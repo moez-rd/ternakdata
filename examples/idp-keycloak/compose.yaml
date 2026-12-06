@@ -1,0 +1,73 @@
+# Example: Keycloak as the identity provider (IdP) of Ternak Data.
+#
+# An overlay on the main compose.yaml. Run from the repo root:
+#
+#   docker compose -f compose.yaml -f examples/idp-keycloak/compose.yaml up -d
+#
+# Paths below are relative to the repo root (the first file's folder), not to this file.
+# Keycloak keeps no volume: every new container imports realm.json from scratch.
+#
+# Example only: the admin password, client secrets and user passwords are public,
+# and Keycloak runs in development mode (HTTP, built-in database).
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-8180}:8080"
+    volumes:
+      - ./examples/idp-keycloak/realm.json:/opt/keycloak/data/import/realm.json:ro
+    healthcheck:
+      # The image has no curl. Ready once the imported realm answers discovery.
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8080 &&
+          printf 'GET /realms/ternakdata/.well-known/openid-configuration HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q jwks_uri <&3
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  lakekeeper:
+    environment:
+      # Lakekeeper reaches Keycloak by its service name. Tokens carry the address they
+      # were requested at as their issuer: the control plane, on the host, asks at
+      # 127.0.0.1, so that issuer is trusted as well.
+      LAKEKEEPER__OPENID_PROVIDER_URI: http://keycloak:8080/realms/ternakdata
+      LAKEKEEPER__OPENID_ADDITIONAL_ISSUERS: http://127.0.0.1:${KEYCLOAK_PORT:-8180}/realms/ternakdata
+      LAKEKEEPER__OPENID_AUDIENCE: lakekeeper
+      # Lakekeeper's own UI logs in from the browser, so it needs the address the browser
+      # reaches Keycloak at, and its own public client.
+      LAKEKEEPER__UI__OPENID_PROVIDER_URI: http://127.0.0.1:${KEYCLOAK_PORT:-8180}/realms/ternakdata
+      LAKEKEEPER__UI__OPENID_CLIENT_ID: lakekeeper-ui
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
+  # Bootstraps Lakekeeper with the control plane's own token, which makes the control
+  # plane's service account Lakekeeper's first admin.
+  lakekeeper-bootstrap:
+    environment:
+      CLIENT_SECRET: ternakdata-example-secret
+    command:
+      - |
+        set -eu
+        LK=http://lakekeeper:8181
+        TOKEN=$$(curl -sf -u "ternakdata:$$CLIENT_SECRET" -d grant_type=client_credentials \
+          http://keycloak:8080/realms/ternakdata/protocol/openid-connect/token \
+          | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
+        AUTH="Authorization: Bearer $$TOKEN"
+        if curl -sf -H "$$AUTH" "$$LK/management/v1/info" | grep -q '"bootstrapped":true'; then
+          echo "Lakekeeper is already bootstrapped"
+        else
+          curl -sf -X POST "$$LK/management/v1/bootstrap" -H "$$AUTH" \
+            -H 'Content-Type: application/json' \
+            -d '{"accept-terms-of-use": true}'
+          echo "Lakekeeper bootstrapped"
+        fi

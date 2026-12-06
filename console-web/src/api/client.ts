@@ -1,0 +1,69 @@
+import createClient from 'openapi-fetch'
+import type { components, paths } from './schema'
+
+export type Project = components['schemas']['ProjectRead']
+export type ProjectCreate = components['schemas']['ProjectCreate']
+export type ProjectStatus = components['schemas']['ProjectStatus']
+export type Catalog = components['schemas']['CatalogRead']
+export type CatalogCreate = components['schemas']['CatalogCreate']
+export type CatalogStatus = components['schemas']['CatalogStatus']
+export type Me = components['schemas']['MeRead']
+export type Member = components['schemas']['MemberRead']
+export type MemberAdd = components['schemas']['MemberAdd']
+export type ProjectRole = components['schemas']['ProjectRole']
+export type User = components['schemas']['UserRead']
+export type UserCreate = components['schemas']['UserCreate']
+
+// Paths in schema.ts already start with /api/v1, and the console is served from the
+// same origin as the API (the Vite proxy in development), so no base URL is needed.
+export const api = createClient<paths>()
+
+// 401: not logged in, or the session ran out. Log in at the IdP, then come back here.
+// Never happens while the control plane has no IdP configured.
+api.use({
+  onResponse({ response }) {
+    if (response.status === 401) {
+      logIn()
+    }
+  },
+})
+
+/** Leaves the console for the login page; the control plane sends the browser back. */
+export function logIn() {
+  const here = window.location.pathname + window.location.search
+  window.location.assign(`/auth/login?next=${encodeURIComponent(here)}`)
+}
+
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+type FetchResult<T> = { data?: T; error?: unknown; response: Response }
+
+/** Returns the response data, or throws an ApiError with the API's message. */
+export async function unwrap<T>(request: Promise<FetchResult<T>>): Promise<T> {
+  const { data, error, response } = await request
+  if (!response.ok) {
+    throw new ApiError(response.status, errorMessage(error, response))
+  }
+  return data as T
+}
+
+function errorMessage(error: unknown, response: Response): string {
+  const detail = (error as { detail?: unknown } | undefined)?.detail
+  // Our own errors: {"detail": "Slug 'sales' is already taken"}.
+  if (typeof detail === 'string') {
+    return detail
+  }
+  // Request validation (422): {"detail": [{"loc": [...], "msg": "..."}]}.
+  if (Array.isArray(detail)) {
+    return detail.map((item: { msg?: string }) => item.msg).join('; ')
+  }
+  return `${response.status} ${response.statusText}`.trim()
+}

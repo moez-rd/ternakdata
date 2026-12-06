@@ -1,0 +1,100 @@
+import uuid
+from collections.abc import Sequence
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from control_plane.access import find_project
+from control_plane.auth.principal import Principal
+from control_plane.errors import ConflictError, NotFoundError
+from control_plane.members.models import ProjectMember, ProjectRole
+from control_plane.members.schemas import MemberAdd, MemberRead, MemberUpdate
+from control_plane.projects.models import Project
+from control_plane.users.models import User
+from control_plane.users.service import find_or_register
+
+
+class MemberService:
+    """Who is in a project. Every member sees the list; only owners change it.
+
+    Adding someone who is not registered yet registers them: this is how people are
+    invited to a project.
+    """
+
+    def __init__(self, session: AsyncSession, principal: Principal, issuer: str | None) -> None:
+        self.session = session
+        self.principal = principal
+        self.issuer = issuer
+
+    async def list(self, project_slug: str) -> Sequence[MemberRead]:
+        project = await find_project(self.session, self.principal, project_slug)
+        rows = await self.session.execute(
+            select(ProjectMember, User)
+            .join(User, User.id == ProjectMember.user_id)
+            .where(ProjectMember.project_id == project.id)
+            .order_by(ProjectMember.created_at)
+        )
+        return [_read(member, user) for member, user in rows]
+
+    async def add(self, project_slug: str, data: MemberAdd) -> MemberRead:
+        project = await find_project(self.session, self.principal, project_slug, owner=True)
+        user = await find_or_register(self.session, data, self.issuer)
+        await self.session.flush()
+        if await self.session.get(ProjectMember, (project.id, user.id)) is not None:
+            raise ConflictError(f"Already a member of project '{project_slug}'")
+        member = ProjectMember(project_id=project.id, user_id=user.id, role=data.role)
+        self.session.add(member)
+        try:
+            await self.session.commit()
+        except IntegrityError:
+            await self.session.rollback()
+            raise ConflictError(f"Already a member of project '{project_slug}'") from None
+        return _read(member, user)
+
+    async def update(self, project_slug: str, user_id: uuid.UUID, data: MemberUpdate) -> MemberRead:
+        project, member, user = await self._get(project_slug, user_id)
+        if data.role != ProjectRole.OWNER:
+            await self._keep_an_owner(project, member)
+        member.role = data.role
+        await self.session.commit()
+        return _read(member, user)
+
+    async def remove(self, project_slug: str, user_id: uuid.UUID) -> None:
+        project, member, _ = await self._get(project_slug, user_id)
+        await self._keep_an_owner(project, member)
+        await self.session.delete(member)
+        await self.session.commit()
+
+    async def _get(
+        self, project_slug: str, user_id: uuid.UUID
+    ) -> tuple[Project, ProjectMember, User]:
+        project = await find_project(self.session, self.principal, project_slug, owner=True)
+        member = await self.session.get(ProjectMember, (project.id, user_id))
+        user = await self.session.get(User, user_id)
+        if member is None or user is None:
+            raise NotFoundError(f"User '{user_id}' is not a member of project '{project_slug}'")
+        return project, member, user
+
+    async def _keep_an_owner(self, project: Project, leaving: ProjectMember) -> None:
+        """Refuses to take away the project's last owner: nobody could manage it then."""
+        if leaving.role != ProjectRole.OWNER:
+            return
+        owners = await self.session.scalar(
+            select(func.count()).where(
+                ProjectMember.project_id == project.id, ProjectMember.role == ProjectRole.OWNER
+            )
+        )
+        if owners == 1:
+            raise ConflictError("A project needs an owner. Make someone else owner first.")
+
+
+def _read(member: ProjectMember, user: User) -> MemberRead:
+    return MemberRead(
+        user_id=user.id,
+        email=user.email,
+        subject=user.subject,
+        display_name=user.display_name,
+        pending=user.pending,
+        role=member.role,
+    )

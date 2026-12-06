@@ -1,0 +1,130 @@
+"""Output ports: the outside systems the services drive, described from their side.
+
+Adapters: lakekeeper/client.py implements CatalogServer, s3/client.py implements
+ObjectStorage. deps.py picks the adapters; tests use in-memory fakes.
+"""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Protocol
+from uuid import UUID
+
+from control_plane.errors import ConflictError, NotFoundError, UpstreamError
+
+
+class CatalogServerError(UpstreamError):
+    """The catalog server could not complete a request. The message is safe to show to users."""
+
+
+class CatalogNotEmptyError(ConflictError):
+    """The catalog still holds namespaces or tables, so it cannot be deleted."""
+
+
+class CatalogObjectNotFoundError(NotFoundError):
+    """A namespace or table does not exist in the catalog."""
+
+
+# A namespace can be nested, so it is a path: ("sales", "bronze") is sales.bronze in SQL.
+Namespace = tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Column:
+    name: str
+    # Iceberg type, e.g. "long", "decimal(10, 2)", "list<string>", "struct<a: int>".
+    type: str
+    required: bool
+    doc: str | None
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    id: int
+    committed_at: datetime
+    operation: str | None  # append, overwrite, delete, replace
+    total_records: int | None
+
+
+@dataclass(frozen=True)
+class Table:
+    """What a table holds and how it is laid out, from its current Iceberg metadata."""
+
+    namespace: Namespace
+    name: str
+    location: str
+    format_version: int
+    columns: Sequence[Column]
+    # Partition fields as in Spark SQL: "region", "day(created_at)", "bucket[16](id)".
+    partitioning: Sequence[str]
+    current_snapshot: Snapshot | None
+    snapshot_count: int
+    properties: Mapping[str, str]
+
+
+class ObjectStorageError(UpstreamError):
+    """The object storage could not complete a request. The message is safe to show to users."""
+
+
+class CatalogServer(Protocol):
+    """The service that hosts our catalogs (Lakekeeper). Each project has its own project there."""
+
+    async def create_project(self, project_id: UUID, name: str) -> str:
+        """Create the catalog server project for `project_id` and return its id there.
+
+        Idempotent: if a previous attempt already created it, return the existing id.
+        """
+        ...
+
+    async def delete_project(self, project_id: UUID) -> None:
+        """Delete the catalog server project for `project_id`, if there is one.
+
+        Idempotent: a missing project is not an error. Keyed by our project id, not the
+        catalog server's id, so a project whose creation timed out can still be cleaned up.
+        """
+        ...
+
+    async def create_catalog(
+        self, project_id: UUID, catalog_id: UUID, name: str, bucket: str
+    ) -> None:
+        """Create catalog `catalog_id` in the project, storing its data in `bucket`.
+
+        `name` is the name engines use for the catalog. Idempotent: an existing
+        catalog with this id is left as it is.
+        """
+        ...
+
+    async def delete_catalog(self, catalog_id: UUID) -> None:
+        """Delete the catalog, if there is one. Its data in the bucket is not touched.
+
+        Idempotent. Raises CatalogNotEmptyError while it still holds namespaces or tables.
+        """
+        ...
+
+    async def list_namespaces(self, catalog_id: UUID, parent: Namespace = ()) -> list[Namespace]:
+        """The namespaces directly below `parent`; the top level when it is empty.
+
+        Raises CatalogObjectNotFoundError when `parent` does not exist.
+        """
+        ...
+
+    async def list_tables(self, catalog_id: UUID, namespace: Namespace) -> list[str]:
+        """The names of the tables in `namespace`, not in its children.
+
+        Raises CatalogObjectNotFoundError when the namespace does not exist.
+        """
+        ...
+
+    async def load_table(self, catalog_id: UUID, namespace: Namespace, name: str) -> Table:
+        """The table's current metadata. Raises CatalogObjectNotFoundError when it is missing."""
+        ...
+
+
+class ObjectStorage(Protocol):
+    async def create_bucket(self, name: str) -> None:
+        """Create the bucket. Idempotent: an existing bucket is left as it is."""
+        ...
+
+    async def delete_bucket(self, name: str) -> None:
+        """Delete the bucket and every object in it. Idempotent."""
+        ...

@@ -1,0 +1,408 @@
+"""The console login, the API and the MCP server with an IdP configured."""
+
+from collections.abc import AsyncGenerator, Mapping
+from datetime import timedelta
+from urllib.parse import parse_qs, urlsplit
+
+import httpx
+import pytest
+from fastapi import FastAPI
+
+from control_plane.auth.authenticator import SESSION_COOKIE, Authenticator
+from control_plane.auth.oidc import OidcClient
+from control_plane.auth.router import LOGIN_COOKIE
+from control_plane.mcp_server.server import RESOURCE_METADATA_PATH
+from tests.fake_idp import ALICE, BOB, CONFIG, ISSUER, FakeIdp
+
+pytestmark = pytest.mark.anyio
+
+
+@pytest.fixture
+def idp() -> FakeIdp:
+    return FakeIdp()
+
+
+@pytest.fixture
+def authenticator(idp: FakeIdp) -> Authenticator:
+    """Overrides conftest's: authentication on, against the fake IdP. Alice is the admin."""
+    return Authenticator(
+        OidcClient(CONFIG, httpx.AsyncClient(transport=idp.transport)),
+        timedelta(hours=1),
+        platform_admins=frozenset({"alice@example.com"}),
+    )
+
+
+async def log_in(
+    client: httpx.AsyncClient,
+    idp: FakeIdp,
+    next: str = "/console/p/sales",
+    who: Mapping[str, object] = ALICE,
+    **claims: object,
+) -> httpx.Response:
+    """Goes through the whole login, as a browser would; returns the callback's response."""
+    start = await client.get("/auth/login", params={"next": next})
+    assert start.status_code == 302
+    code = idp.login(start.headers["location"], {**who, **claims})
+    state = query(start.headers["location"])["state"]
+    return await client.get("/auth/callback", params={"code": code, "state": state})
+
+
+def query(url: str) -> dict[str, str]:
+    return {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+
+
+async def test_login_redirects_to_the_idp(client: httpx.AsyncClient) -> None:
+    response = await client.get("/auth/login")
+
+    location = response.headers["location"]
+    assert location.startswith(f"{ISSUER}/protocol/openid-connect/auth?")
+    params = query(location)
+    assert params["redirect_uri"] == "http://test/auth/callback"
+    assert params["scope"] == "openid profile email"
+    assert params["code_challenge_method"] == "S256"
+    assert LOGIN_COOKIE in response.cookies
+
+
+async def test_full_login(client: httpx.AsyncClient, idp: FakeIdp) -> None:
+    response = await log_in(client, idp)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/console/p/sales"
+    cookie = response.headers["set-cookie"].lower()
+    assert "httponly" in cookie
+    assert "samesite=lax" in cookie
+    me = (await client.get("/api/v1/me")).json()
+    assert me.pop("user_id")
+    assert me == {
+        "username": "alice",
+        "display_name": "Alice Analyst",
+        "email": "alice@example.com",
+        "groups": ["analysts"],
+        "is_platform_admin": True,
+        "auth_enabled": True,
+    }
+
+
+async def test_login_does_not_redirect_to_other_sites(
+    client: httpx.AsyncClient, idp: FakeIdp
+) -> None:
+    for target in ("https://evil.test/", "//evil.test/", "/\\evil.test"):
+        response = await log_in(client, idp, next=target)
+        assert response.headers["location"] == "/console/"
+
+
+async def test_callback_with_wrong_state(client: httpx.AsyncClient, idp: FakeIdp) -> None:
+    start = await client.get("/auth/login")
+    code = idp.login(start.headers["location"])
+
+    response = await client.get("/auth/callback", params={"code": code, "state": "forged"})
+
+    assert response.status_code == 400
+    assert "not started from this browser" in response.text
+    assert SESSION_COOKIE not in client.cookies
+
+
+async def test_callback_without_login_cookie(client: httpx.AsyncClient, idp: FakeIdp) -> None:
+    start = await client.get("/auth/login")
+    code = idp.login(start.headers["location"])
+    client.cookies.clear()
+
+    response = await client.get(
+        "/auth/callback", params={"code": code, "state": query(start.headers["location"])["state"]}
+    )
+
+    assert response.status_code == 400
+
+
+async def test_callback_with_idp_error(client: httpx.AsyncClient) -> None:
+    await client.get("/auth/login")
+
+    response = await client.get(
+        "/auth/callback",
+        params={"error": "access_denied", "error_description": "<b>User cancelled</b>"},
+    )
+
+    assert response.status_code == 400
+    assert "&lt;b&gt;User cancelled&lt;/b&gt;" in response.text  # escaped
+
+
+async def test_code_can_be_used_once(client: httpx.AsyncClient, idp: FakeIdp) -> None:
+    start = await client.get("/auth/login")
+    code = idp.login(start.headers["location"])
+    params = {"code": code, "state": query(start.headers["location"])["state"]}
+    login_cookie = client.cookies[LOGIN_COOKIE]
+    await client.get("/auth/callback", params=params)
+    client.cookies.set(LOGIN_COOKIE, login_cookie)
+
+    response = await client.get("/auth/callback", params=params)
+
+    assert response.status_code == 400
+    assert "Code not valid" in response.text
+
+
+async def test_logout(client: httpx.AsyncClient, idp: FakeIdp) -> None:
+    await log_in(client, idp)
+
+    response = await client.post("/auth/logout")
+
+    assert response.status_code == 303
+    location = response.headers["location"]
+    assert location.startswith(f"{ISSUER}/protocol/openid-connect/logout?")
+    params = query(location)
+    assert params["post_logout_redirect_uri"] == "http://test/console/"
+    assert params["id_token_hint"]
+    assert (await client.get("/api/v1/me")).status_code == 401
+
+
+async def test_session_cookie_from_before_logout_is_dead(
+    client: httpx.AsyncClient, idp: FakeIdp
+) -> None:
+    await log_in(client, idp)
+    stolen = client.cookies[SESSION_COOKIE]
+    await client.post("/auth/logout")
+
+    client.cookies.set(SESSION_COOKIE, stolen)
+
+    assert (await client.get("/api/v1/me")).status_code == 401
+
+
+async def test_api_needs_a_login(client: httpx.AsyncClient) -> None:
+    response = await client.get("/api/v1/projects")
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+async def test_api_with_bearer_token(client: httpx.AsyncClient, idp: FakeIdp) -> None:
+    headers = {"Authorization": f"Bearer {idp.token()}"}
+
+    assert (await client.get("/api/v1/projects", headers=headers)).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "authorization",
+    ["Bearer not-a-jwt", "Basic YWxpY2U6c2VjcmV0", "Bearer"],
+)
+async def test_api_with_bad_authorization(
+    client: httpx.AsyncClient, idp: FakeIdp, authorization: str
+) -> None:
+    # Logged in as well: a bad Authorization header is not saved by the cookie.
+    await log_in(client, idp)
+
+    response = await client.get("/api/v1/projects", headers={"Authorization": authorization})
+
+    assert response.status_code == 401
+
+
+async def test_id_token_is_not_an_access_token(client: httpx.AsyncClient, idp: FakeIdp) -> None:
+    id_token = idp.token(aud=CONFIG.client_id, nonce="n")
+
+    response = await client.get("/api/v1/projects", headers={"Authorization": f"Bearer {id_token}"})
+
+    assert response.status_code == 401
+
+
+async def test_cross_origin_change_is_refused(client: httpx.AsyncClient, idp: FakeIdp) -> None:
+    await log_in(client, idp)
+    body = {"slug": "sales", "display_name": "Sales"}
+
+    foreign = await client.post(
+        "/api/v1/projects", json=body, headers={"Origin": "http://localhost:3000"}
+    )
+    own = await client.post("/api/v1/projects", json=body, headers={"Origin": "http://test"})
+
+    assert foreign.status_code == 403
+    assert own.status_code == 201
+
+
+async def test_cross_origin_logout_is_refused(client: httpx.AsyncClient, idp: FakeIdp) -> None:
+    await log_in(client, idp)
+
+    response = await client.post("/auth/logout", headers={"Origin": "http://evil.test"})
+
+    assert response.status_code == 403
+    assert (await client.get("/api/v1/me")).status_code == 200
+
+
+# --- Who gets in ---------------------------------------------------------------------
+
+
+async def register(client: httpx.AsyncClient, idp: FakeIdp, **ref: str) -> dict[str, object]:
+    """Alice, the platform admin, registers someone with her own token."""
+    alice = {"Authorization": f"Bearer {idp.token()}"}
+    response = await client.post("/api/v1/users", json=ref, headers=alice)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+async def test_unregistered_person_gets_no_session(client: httpx.AsyncClient, idp: FakeIdp) -> None:
+    response = await log_in(client, idp, who=BOB)
+
+    assert response.status_code == 403
+    assert "bob@example.com is not registered" in response.text
+    # A way out: log out at the IdP, to log in with another account.
+    assert f"{ISSUER}/protocol/openid-connect/logout?" in response.text
+    assert SESSION_COOKIE not in client.cookies
+
+
+async def test_registered_email_gets_in_at_first_login(
+    client: httpx.AsyncClient, idp: FakeIdp
+) -> None:
+    registered = await register(client, idp, email="Bob@Example.com")
+    assert registered["pending"] is True
+
+    response = await log_in(client, idp, who=BOB)
+
+    assert response.status_code == 303
+    me = (await client.get("/api/v1/me")).json()
+    assert (me["user_id"], me["username"]) == (registered["id"], "bob")
+    assert me["is_platform_admin"] is False
+    assert (await client.get("/api/v1/projects")).json() == []
+
+
+async def test_unverified_email_does_not_count(client: httpx.AsyncClient, idp: FakeIdp) -> None:
+    await register(client, idp, email="bob@example.com")
+
+    response = await log_in(client, idp, who=BOB, email_verified=False)
+
+    assert response.status_code == 403
+
+
+async def test_email_is_bound_to_the_first_identity(
+    client: httpx.AsyncClient, idp: FakeIdp
+) -> None:
+    await register(client, idp, email="bob@example.com")
+    await log_in(client, idp, who=BOB)
+    client.cookies.clear()
+
+    # Another IdP account that now claims Bob's address does not become Bob.
+    response = await log_in(client, idp, who=BOB, sub="someone-else")
+
+    assert response.status_code == 403
+
+
+async def test_platform_admins_setting_needs_a_verified_email(
+    client: httpx.AsyncClient, idp: FakeIdp
+) -> None:
+    response = await log_in(client, idp, email_verified=False)
+
+    assert response.status_code == 403
+
+
+async def test_unregistered_bearer_token_is_refused(
+    client: httpx.AsyncClient, idp: FakeIdp
+) -> None:
+    token = idp.token(**BOB)
+
+    response = await client.get("/api/v1/projects", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 403
+
+
+async def test_removed_user_is_logged_out(client: httpx.AsyncClient, idp: FakeIdp) -> None:
+    bob = await register(client, idp, email="bob@example.com")
+    await log_in(client, idp, who=BOB)
+    alice = {"Authorization": f"Bearer {idp.token()}"}
+
+    await client.delete(f"/api/v1/users/{bob['id']}", headers=alice)
+
+    assert (await client.get("/api/v1/me")).status_code == 401
+
+
+# --- MCP server ---------------------------------------------------------------------
+# Only the answers before the MCP server itself: its tools are tested in mcp_server/.
+
+MCP_HEADERS = {"Accept": "application/json, text/event-stream", "Host": "127.0.0.1"}
+
+
+@pytest.fixture
+async def mcp_client(client: httpx.AsyncClient) -> AsyncGenerator[httpx.AsyncClient]:
+    # The MCP server only accepts requests addressed to this machine (Host header).
+    client.base_url = httpx.URL("http://127.0.0.1")
+    yield client
+
+
+async def test_mcp_needs_a_bearer_token(mcp_client: httpx.AsyncClient, idp: FakeIdp) -> None:
+    await log_in(mcp_client, idp)  # a console session is not enough
+
+    response = await mcp_client.post("/mcp", json={}, headers=MCP_HEADERS)
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == (
+        f'Bearer resource_metadata="http://127.0.0.1{RESOURCE_METADATA_PATH}"'
+    )
+
+
+async def test_mcp_with_invalid_token(mcp_client: httpx.AsyncClient) -> None:
+    response = await mcp_client.post(
+        "/mcp", json={}, headers={**MCP_HEADERS, "Authorization": "Bearer nope"}
+    )
+
+    assert response.status_code == 401
+    assert 'error="invalid_token"' in response.headers["www-authenticate"]
+
+
+async def test_mcp_tools_act_as_the_caller(
+    app: FastAPI, mcp_client: httpx.AsyncClient, idp: FakeIdp
+) -> None:
+    # list_projects reads only the database; nothing else of the app is needed.
+    app.state.lakekeeper_http = app.state.s3 = None
+    alice = {"Authorization": f"Bearer {idp.token()}"}
+    for slug in ("sales", "finance"):
+        await mcp_client.post(
+            "/api/v1/projects", json={"slug": slug, "display_name": slug}, headers=alice
+        )
+    await register(mcp_client, idp, subject="service-account-agent")
+    await mcp_client.post(
+        "/api/v1/projects/sales/members", json={"subject": "service-account-agent"}, headers=alice
+    )
+    agent = idp.token(sub="service-account-agent", preferred_username="agent", email=None)
+
+    # Started by the app's lifespan, which the test client does not run.
+    async with app.state.mcp_server.session_manager.run():
+        response = await mcp_client.post(
+            "/mcp",
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "list_projects", "arguments": {}},
+            },
+            # With a port: the MCP server checks the Host header against 127.0.0.1:*.
+            headers={**MCP_HEADERS, "Host": "127.0.0.1:8000", "Authorization": f"Bearer {agent}"},
+        )
+
+    assert response.status_code == 200, response.text
+    projects = response.json()["result"]["structuredContent"]["result"]
+    assert [p["slug"] for p in projects] == ["sales"]
+
+
+async def test_mcp_refuses_unregistered_identity(
+    mcp_client: httpx.AsyncClient, idp: FakeIdp
+) -> None:
+    response = await mcp_client.post(
+        "/mcp", json={}, headers={**MCP_HEADERS, "Authorization": f"Bearer {idp.token(**BOB)}"}
+    )
+
+    assert response.status_code == 403
+
+
+async def test_mcp_resource_metadata(mcp_client: httpx.AsyncClient) -> None:
+    response = await mcp_client.get(RESOURCE_METADATA_PATH)
+
+    assert response.json() == {
+        "resource": "http://127.0.0.1/mcp",
+        "resource_name": "Ternak Data",
+        "authorization_servers": [ISSUER],
+        "bearer_methods_supported": ["header"],
+    }
+
+
+async def test_no_auth_routes_without_idp() -> None:
+    from control_plane.main import create_app
+
+    app = create_app(Authenticator(None, timedelta(hours=1)))
+    paths = {getattr(route, "path", None) for route in app.routes}
+
+    assert "/auth/login" not in paths
+    assert RESOURCE_METADATA_PATH not in paths

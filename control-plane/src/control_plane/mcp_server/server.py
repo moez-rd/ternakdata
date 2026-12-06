@@ -1,0 +1,290 @@
+"""MCP server: lets AI agents explore projects, catalogs, namespaces and tables.
+
+Served at /mcp on the control plane's port (Streamable HTTP). The tools only read, and
+call the same services as the REST API, as their caller: an agent sees only the
+projects its identity is a member of. With an IdP configured, every request needs a
+bearer token from it (see `CallerGuard`).
+"""
+
+from collections.abc import Callable, Generator
+from contextlib import AbstractAsyncContextManager, contextmanager
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
+from pydantic import BaseModel, Field
+from starlette.routing import Route
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from control_plane.auth.authenticator import Authenticator
+from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
+from control_plane.catalogs.service import CatalogService
+from control_plane.errors import AppError
+from control_plane.ports import Table
+from control_plane.projects.service import ProjectService
+
+MCP_PATH = "/mcp"
+# RFC 9728: tells MCP clients which IdP issues tokens for this server.
+RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource" + MCP_PATH
+
+INSTRUCTIONS = """\
+Ternak Data is a lakehouse. Data is organised as Project > Catalog > Namespace > Table.
+A project groups catalogs. A catalog is what Spark SQL calls a catalog: a table is
+addressed as catalog.namespace.table, and namespaces can be nested (catalog.a.b.table).
+Projects and catalogs are identified by their slug.
+
+Start with list_projects, then list_catalogs, list_namespaces and list_tables to find
+data, and describe_table for a table's columns, partitioning and latest snapshot.
+These tools only read metadata: they cannot run queries or change anything.
+"""
+
+# Every tool here only reads, and only from this platform.
+READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+
+
+@dataclass(frozen=True)
+class Services:
+    projects: ProjectService
+    catalogs: CatalogService
+
+
+# Opens the services for one tool call, acting as the caller, with their own database session.
+OpenServices = Callable[[Principal], AbstractAsyncContextManager[Services]]
+# Who is calling a tool.
+Caller = Callable[[Context], Principal]
+
+ProjectSlug = Annotated[str, Field(description="Project slug, from list_projects")]
+CatalogSlug = Annotated[str, Field(description="Catalog slug, from list_catalogs")]
+NamespacePath = Annotated[
+    list[str],
+    Field(
+        description='Namespace as a list of levels: ["sales"] for sales, '
+        '["sales", "bronze"] for sales.bronze',
+        min_length=1,
+    ),
+]
+
+
+class ProjectSummary(BaseModel):
+    slug: str
+    display_name: str
+    status: str
+
+
+class CatalogSummary(BaseModel):
+    slug: str = Field(description="Also the catalog name in SQL")
+    display_name: str
+    status: str = Field(description="Only active catalogs can be explored")
+    status_message: str | None
+
+
+class ColumnInfo(BaseModel):
+    name: str
+    type: str
+    required: bool
+    doc: str | None
+
+
+class SnapshotInfo(BaseModel):
+    id: int
+    committed_at: datetime
+    operation: str | None
+    total_records: int | None
+
+
+class TableDescription(BaseModel):
+    sql_name: str = Field(description="Name to use in SQL: catalog.namespace.table")
+    location: str
+    format_version: int
+    columns: list[ColumnInfo]
+    partitioning: list[str]
+    current_snapshot: SnapshotInfo | None = Field(description="None while the table is empty")
+    snapshot_count: int
+    properties: dict[str, str]
+
+
+def caller_from_request(ctx: Context) -> Principal:
+    """The caller, as `CallerGuard` left it on the HTTP request."""
+    request = ctx.request_context.request
+    principal = request.scope.get("state", {}).get("principal") if request is not None else None
+    if not isinstance(principal, Principal):
+        raise ToolError("Not authenticated")
+    return principal
+
+
+def create_mcp_server(
+    open_services: OpenServices, caller: Caller = caller_from_request
+) -> MCPServer:
+    server = MCPServer(name="ternakdata", title="Ternak Data", instructions=INSTRUCTIONS)
+
+    @server.tool(annotations=READ_ONLY)
+    async def list_projects(ctx: Context) -> list[ProjectSummary]:
+        """List the projects you are a member of."""
+        with _app_errors():
+            async with open_services(caller(ctx)) as services:
+                projects = await services.projects.list()
+        return [ProjectSummary.model_validate(p, from_attributes=True) for p in projects]
+
+    @server.tool(annotations=READ_ONLY)
+    async def list_catalogs(project: ProjectSlug, ctx: Context) -> list[CatalogSummary]:
+        """List the catalogs of a project."""
+        with _app_errors():
+            async with open_services(caller(ctx)) as services:
+                catalogs = await services.catalogs.list(project)
+        return [CatalogSummary.model_validate(c, from_attributes=True) for c in catalogs]
+
+    @server.tool(annotations=READ_ONLY)
+    async def list_namespaces(
+        project: ProjectSlug,
+        catalog: CatalogSlug,
+        parent: Annotated[
+            list[str] | None,
+            Field(description="List the namespaces inside this one; omit for the top level"),
+        ] = None,
+        *,
+        ctx: Context,
+    ) -> list[list[str]]:
+        """List the namespaces directly inside a catalog, or inside the parent namespace."""
+        with _app_errors():
+            async with open_services(caller(ctx)) as services:
+                namespaces = await services.catalogs.list_namespaces(
+                    project, catalog, tuple(parent or ())
+                )
+        return [list(namespace) for namespace in namespaces]
+
+    @server.tool(annotations=READ_ONLY)
+    async def list_tables(
+        project: ProjectSlug, catalog: CatalogSlug, namespace: NamespacePath, ctx: Context
+    ) -> list[str]:
+        """List the tables in a namespace (not in its child namespaces)."""
+        with _app_errors():
+            async with open_services(caller(ctx)) as services:
+                tables = await services.catalogs.list_tables(project, catalog, tuple(namespace))
+        return list(tables)
+
+    @server.tool(annotations=READ_ONLY)
+    async def describe_table(
+        project: ProjectSlug,
+        catalog: CatalogSlug,
+        namespace: NamespacePath,
+        table: Annotated[str, Field(description="Table name, from list_tables")],
+        ctx: Context,
+    ) -> TableDescription:
+        """Describe a table: its columns, partitioning and latest snapshot."""
+        with _app_errors():
+            async with open_services(caller(ctx)) as services:
+                found = await services.catalogs.describe_table(
+                    project, catalog, tuple(namespace), table
+                )
+        return _describe(catalog, found)
+
+    return server
+
+
+def mount_mcp(app: FastAPI, server: MCPServer, authenticator: Authenticator) -> None:
+    """Serves `server` at /mcp. Its session manager must run in the app's lifespan."""
+    # json_response and stateless_http: every call is one plain request and response,
+    # with no session to keep. Enough for tools that only read.
+    # host="127.0.0.1": accept only requests addressed to this machine (Host and Origin
+    # headers), which blocks DNS rebinding from web pages.
+    http = server.streamable_http_app(json_response=True, stateless_http=True, host="127.0.0.1")
+    # Its route is /mcp already. Taken over as a route, not mounted, so /mcp needs no
+    # trailing slash and paths outside it keep the API's own 404 response.
+    for route in http.routes:
+        assert isinstance(route, Route)
+        app.router.routes.append(
+            Route(route.path, CallerGuard(route.endpoint, authenticator), methods=route.methods)
+        )
+    oidc = authenticator.oidc
+    if oidc is None:
+        return
+
+    @app.get(RESOURCE_METADATA_PATH, include_in_schema=False)
+    async def resource_metadata(request: Request) -> dict[str, object]:
+        return {
+            "resource": _base_url(request) + MCP_PATH,
+            "resource_name": "Ternak Data",
+            "authorization_servers": [oidc.config.issuer],
+            "bearer_methods_supported": ["header"],
+        }
+
+
+class CallerGuard:
+    """Finds out who calls the MCP server, and lets only registered users through.
+
+    MCP clients send no cookies, so unlike the API only a bearer token counts. The
+    answer to a request without one points to the resource metadata, where clients
+    find the IdP. The caller is left on the request, for `caller_from_request`.
+    """
+
+    def __init__(self, app: ASGIApp, authenticator: Authenticator) -> None:
+        self.app = app
+        self.authenticator = authenticator
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        request = Request(scope)
+        authorization = request.headers.get("authorization")
+        if not self.authenticator.enabled:
+            principal = LOCAL_PRINCIPAL
+        elif authorization is None:
+            await self._unauthorized(request, invalid=False)(scope, receive, send)
+            return
+        else:
+            try:
+                async with request.app.state.open_db() as db:
+                    principal = await self.authenticator.from_bearer(db, authorization)
+            except HTTPException as exc:
+                if exc.status_code == 401:
+                    response = self._unauthorized(request, invalid=True)
+                else:
+                    response = JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+                await response(scope, receive, send)
+                return
+        scope.setdefault("state", {})["principal"] = principal
+        await self.app(scope, receive, send)
+
+    @staticmethod
+    def _unauthorized(request: Request, *, invalid: bool) -> JSONResponse:
+        metadata = _base_url(request) + RESOURCE_METADATA_PATH
+        # RFC 6750: no error code when no token was sent at all.
+        error = 'error="invalid_token", ' if invalid else ""
+        return JSONResponse(
+            {"detail": "A bearer token from the identity provider is required"},
+            status_code=401,
+            headers={"WWW-Authenticate": f'Bearer {error}resource_metadata="{metadata}"'},
+        )
+
+
+def _base_url(request: Request) -> str:
+    return str(request.base_url).rstrip("/")
+
+
+@contextmanager
+def _app_errors() -> Generator[None]:
+    """Shows the agent our own errors, whose messages are safe and meant to be read.
+
+    Any other exception becomes a generic "Error executing tool" for the agent.
+    """
+    try:
+        yield
+    except AppError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+def _describe(catalog: str, table: Table) -> TableDescription:
+    snapshot = table.current_snapshot
+    return TableDescription(
+        sql_name=".".join([catalog, *table.namespace, table.name]),
+        location=table.location,
+        format_version=table.format_version,
+        columns=[ColumnInfo(**vars(column)) for column in table.columns],
+        partitioning=list(table.partitioning),
+        current_snapshot=SnapshotInfo(**vars(snapshot)) if snapshot else None,
+        snapshot_count=table.snapshot_count,
+        properties=dict(table.properties),
+    )

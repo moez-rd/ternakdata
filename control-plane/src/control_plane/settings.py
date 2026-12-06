@@ -1,0 +1,97 @@
+from datetime import timedelta
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated, Self
+
+from pydantic import SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+from control_plane.auth.oidc import OidcConfig
+
+
+class Settings(BaseSettings):
+    """Control plane configuration, read from environment variables and `.env`."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    database_url: str
+    lakekeeper_url: str
+
+    # Object storage (RustFS). The control plane creates and deletes buckets here.
+    s3_endpoint: str
+    # The same storage as the catalog server and query engines reach it. Differs from
+    # s3_endpoint when they run inside compose and the control plane on the host.
+    s3_endpoint_internal: str
+    s3_region: str = "us-east-1"
+    s3_access_key: str
+    s3_secret_key: SecretStr
+
+    # The built console (console-web/dist) to serve under /console, on the API's port.
+    # Unset: the API runs alone, as in development, where Vite serves the console.
+    console_dir: Path | None = None
+
+    # Login through an OpenID Connect identity provider (IdP). Unset: authentication is
+    # off and every caller is the same local user. See examples/idp-keycloak.
+    oidc_issuer: str | None = None
+    oidc_client_id: str | None = None
+    oidc_client_secret: SecretStr | None = None
+    # The `aud` that bearer tokens for the API and MCP server must carry.
+    oidc_audience: str | None = None
+    oidc_scopes: str = "openid profile email"
+    # The claim that lists a user's groups. The IdP must be set up to add it.
+    oidc_groups_claim: str = "groups"
+    # Scope for the control plane's own token to Lakekeeper, when the IdP needs one
+    # (Entra ID does: api://<lakekeeper app>/.default). Keycloak needs none.
+    lakekeeper_token_scope: str | None = None
+    # How long a console login lasts, independent of the IdP's own session.
+    session_lifetime: timedelta = timedelta(hours=8)
+    # Emails, comma-separated, of people who become platform admins when they log in,
+    # if the IdP has verified the address. How the first admin gets in; more can be
+    # made in the console. Removing an email here does not take the role away.
+    platform_admins: Annotated[list[str], NoDecode] = []
+
+    @field_validator("platform_admins", mode="before")
+    @classmethod
+    def _split_emails(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [email.strip().lower() for email in value.split(",") if email.strip()]
+        return value
+
+    @model_validator(mode="after")
+    def _check_oidc(self) -> Self:
+        if self.oidc_issuer is None:
+            return self
+        missing = [
+            name
+            for name in ("oidc_client_id", "oidc_client_secret", "oidc_audience")
+            if getattr(self, name) is None
+        ]
+        if missing:
+            names = ", ".join(name.upper() for name in missing)
+            raise ValueError(f"OIDC_ISSUER is set, so {names} must be set too")
+        if self.oidc_audience == self.oidc_client_id:
+            # An ID token's audience is the client: it would pass as an access token.
+            raise ValueError("OIDC_AUDIENCE must differ from OIDC_CLIENT_ID")
+        return self
+
+    def oidc_config(self) -> OidcConfig | None:
+        if (
+            self.oidc_issuer is None
+            or self.oidc_client_id is None
+            or self.oidc_client_secret is None
+            or self.oidc_audience is None
+        ):
+            return None
+        return OidcConfig(
+            issuer=self.oidc_issuer,
+            client_id=self.oidc_client_id,
+            client_secret=self.oidc_client_secret.get_secret_value(),
+            audience=self.oidc_audience,
+            scopes=self.oidc_scopes,
+            groups_claim=self.oidc_groups_claim,
+        )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

@@ -1,0 +1,47 @@
+[project]
+name = "control-plane"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+license = "Apache-2.0"
+authors = [
+    { name = "moez-rd", email = "83565152+moez-rd@users.noreply.github.com" },
+]
+requires-python = ">=3.15"
+dependencies = [
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
+    "boto3>=1.44.19",
+    "fastapi>=0.165.2",
+    "httpx>=0.29.0",
+    "joserfc>=1.8.0",
+    "mcp>=2.3.0",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "anyio>=4.16.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+    "ty>=1.2.0",
+    "types-boto3[s3]>=1.44.19",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Lets tests import shared helpers as `tests.conftest` without __init__.py files.
+pythonpath = ["."]
+addopts = ["--import-mode=importlib"]

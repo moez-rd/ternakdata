@@ -1,0 +1,296 @@
+"""The access rules (control_plane.access), as every service applies them."""
+
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from control_plane.auth.principal import LOCAL_PRINCIPAL, Identity, Principal
+from control_plane.catalogs.schemas import CatalogCreate, CatalogUpdate
+from control_plane.catalogs.service import CatalogService
+from control_plane.errors import ConflictError, ForbiddenError, NotFoundError
+from control_plane.members.models import ProjectRole
+from control_plane.members.schemas import MemberAdd, MemberUpdate
+from control_plane.members.service import MemberService
+from control_plane.projects.schemas import ProjectCreate, ProjectUpdate
+from control_plane.projects.service import ProjectService
+from control_plane.users.admission import admit, principal_of
+from control_plane.users.models import User
+from control_plane.users.schemas import UserCreate, UserUpdate
+from control_plane.users.service import UserService
+from tests.conftest import FakeCatalogServer, FakeObjectStorage
+
+pytestmark = pytest.mark.anyio
+
+ISSUER = "https://idp.test"
+
+
+def identity(name: str, *, email: str | None = None, verified: bool = True) -> Identity:
+    return Identity(
+        issuer=ISSUER,
+        subject=f"sub-{name}",
+        username=name,
+        display_name=name.title(),
+        email=email if email is not None else f"{name}@example.com",
+        email_verified=verified,
+        groups=(),
+    )
+
+
+class Actors:
+    """Project sales with catalog prod: Olivia owns it, Max is a member, Nina is not in it."""
+
+    def __init__(
+        self,
+        session: AsyncSession,
+        catalog_server: FakeCatalogServer,
+        object_storage: FakeObjectStorage,
+    ) -> None:
+        self.session = session
+        self.catalog_server = catalog_server
+        self.object_storage = object_storage
+        self.users: dict[str, Principal] = {}
+
+    async def setup(self) -> None:
+        admin = LOCAL_PRINCIPAL
+        await self.projects(admin).create(ProjectCreate(slug="sales", display_name="Sales"))
+        await self.projects(admin).create(ProjectCreate(slug="finance", display_name="Finance"))
+        await self.catalogs(admin).create("sales", CatalogCreate(slug="prod", display_name="P"))
+        members = self.members(admin)
+        await members.add("sales", MemberAdd(email="olivia@example.com", role=ProjectRole.OWNER))
+        await members.add("sales", MemberAdd(email="max@example.com"))
+        await UserService(self.session, admin, ISSUER).create(UserCreate(email="nina@example.com"))
+        for name in ("olivia", "max", "nina"):
+            user = await admit(self.session, identity(name), frozenset())
+            assert user is not None
+            self.users[name] = principal_of(user, ())
+
+    def projects(self, principal: Principal) -> ProjectService:
+        return ProjectService(self.session, self.catalog_server, principal)
+
+    def catalogs(self, principal: Principal) -> CatalogService:
+        return CatalogService(self.session, self.catalog_server, self.object_storage, principal)
+
+    def members(self, principal: Principal) -> MemberService:
+        return MemberService(self.session, principal, ISSUER)
+
+
+@pytest.fixture
+async def actors(
+    session: AsyncSession, catalog_server: FakeCatalogServer, object_storage: FakeObjectStorage
+) -> Actors:
+    actors = Actors(session, catalog_server, object_storage)
+    await actors.setup()
+    return actors
+
+
+# --- Projects ---------------------------------------------------------------------------
+
+
+async def test_people_see_only_their_projects(actors: Actors) -> None:
+    for name in ("olivia", "max"):
+        assert [p.slug for p in await actors.projects(actors.users[name]).list()] == ["sales"]
+    assert await actors.projects(actors.users["nina"]).list() == []
+    assert len(await actors.projects(LOCAL_PRINCIPAL).list()) == 2
+
+
+async def test_other_projects_do_not_exist_for_them(actors: Actors) -> None:
+    nina = actors.users["nina"]
+
+    with pytest.raises(NotFoundError, match="Project 'sales' not found"):
+        await actors.projects(nina).get("sales")
+    with pytest.raises(NotFoundError):
+        await actors.catalogs(nina).list("sales")
+
+
+async def test_only_platform_admins_create_and_delete_projects(actors: Actors) -> None:
+    olivia = actors.users["olivia"]
+
+    with pytest.raises(ForbiddenError):
+        await actors.projects(olivia).create(ProjectCreate(slug="mine", display_name="Mine"))
+    with pytest.raises(ForbiddenError):
+        await actors.projects(olivia).delete("sales", confirm_slug="sales")
+
+
+async def test_only_owners_rename_a_project(actors: Actors) -> None:
+    update = ProjectUpdate(display_name="Sales Team")
+
+    with pytest.raises(ForbiddenError):
+        await actors.projects(actors.users["max"]).rename("sales", update)
+    renamed = await actors.projects(actors.users["olivia"]).rename("sales", update)
+
+    assert renamed.display_name == "Sales Team"
+
+
+# --- Catalogs ---------------------------------------------------------------------------
+
+
+async def test_members_work_with_catalogs(actors: Actors) -> None:
+    catalogs = actors.catalogs(actors.users["max"])
+
+    assert [c.slug for c in await catalogs.list("sales")] == ["prod"]
+    assert await catalogs.list_namespaces("sales", "prod") == []
+
+
+async def test_only_owners_manage_catalogs(actors: Actors) -> None:
+    max_ = actors.catalogs(actors.users["max"])
+    olivia = actors.catalogs(actors.users["olivia"])
+    new = CatalogCreate(slug="dev", display_name="Dev")
+
+    with pytest.raises(ForbiddenError):
+        await max_.create("sales", new)
+    with pytest.raises(ForbiddenError):
+        await max_.rename("sales", "prod", CatalogUpdate(display_name="Production"))
+    with pytest.raises(ForbiddenError):
+        await max_.delete("sales", "prod", confirm_slug="prod")
+    assert (await olivia.create("sales", new)).slug == "dev"
+
+
+# --- Members ----------------------------------------------------------------------------
+
+
+async def test_members_see_who_is_in_the_project(actors: Actors) -> None:
+    members = await actors.members(actors.users["max"]).list("sales")
+
+    assert {(m.email, m.role) for m in members} == {
+        ("olivia@example.com", ProjectRole.OWNER),
+        ("max@example.com", ProjectRole.MEMBER),
+    }
+
+
+async def test_owner_invites_someone_new(actors: Actors) -> None:
+    added = await actors.members(actors.users["olivia"]).add(
+        "sales", MemberAdd(email="New.Person@Example.com")
+    )
+
+    assert (added.email, added.pending, added.role) == (
+        "new.person@example.com",
+        True,
+        ProjectRole.MEMBER,
+    )
+
+
+async def test_owner_adds_an_agent_by_subject(actors: Actors) -> None:
+    added = await actors.members(actors.users["olivia"]).add(
+        "sales", MemberAdd(subject="service-account-agent")
+    )
+
+    agent = Identity(
+        issuer=ISSUER,
+        subject="service-account-agent",
+        username="agent",
+        display_name="agent",
+        email=None,
+        email_verified=False,
+        groups=(),
+    )
+    user = await admit(actors.session, agent, frozenset())
+
+    assert (added.subject, added.email) == ("service-account-agent", None)
+    assert user is not None
+    assert [p.slug for p in await actors.projects(principal_of(user, ())).list()] == ["sales"]
+
+
+async def test_members_cannot_change_members(actors: Actors) -> None:
+    max_id = actors.users["max"].user_id
+    assert max_id is not None
+    max_ = actors.members(actors.users["max"])
+
+    with pytest.raises(ForbiddenError):
+        await max_.add("sales", MemberAdd(email="friend@example.com"))
+    with pytest.raises(ForbiddenError):
+        await max_.update("sales", max_id, MemberUpdate(role=ProjectRole.OWNER))
+
+
+async def test_adding_a_member_twice_is_a_conflict(actors: Actors) -> None:
+    with pytest.raises(ConflictError):
+        await actors.members(actors.users["olivia"]).add(
+            "sales", MemberAdd(email="max@example.com")
+        )
+
+
+async def test_the_last_owner_stays(actors: Actors) -> None:
+    olivia = actors.users["olivia"]
+    assert olivia.user_id is not None
+    members = actors.members(olivia)
+
+    with pytest.raises(ConflictError, match="needs an owner"):
+        await members.update("sales", olivia.user_id, MemberUpdate(role=ProjectRole.MEMBER))
+    with pytest.raises(ConflictError, match="needs an owner"):
+        await members.remove("sales", olivia.user_id)
+
+
+async def test_owner_hands_over_and_leaves(actors: Actors) -> None:
+    olivia, max_ = actors.users["olivia"], actors.users["max"]
+    assert olivia.user_id is not None and max_.user_id is not None
+    members = actors.members(olivia)
+
+    await members.update("sales", max_.user_id, MemberUpdate(role=ProjectRole.OWNER))
+    await members.remove("sales", olivia.user_id)
+
+    assert await actors.projects(olivia).list() == []
+
+
+# --- Users ------------------------------------------------------------------------------
+
+
+async def test_only_platform_admins_manage_users(actors: Actors) -> None:
+    with pytest.raises(ForbiddenError):
+        await UserService(actors.session, actors.users["olivia"], ISSUER).list()
+
+
+async def test_admins_cannot_lock_themselves_out(actors: Actors) -> None:
+    admin_user = await admit(actors.session, identity("ada"), frozenset({"ada@example.com"}))
+    assert admin_user is not None
+    users = UserService(actors.session, principal_of(admin_user, ()), ISSUER)
+
+    with pytest.raises(ConflictError):
+        await users.update(admin_user.id, UserUpdate(is_platform_admin=False))
+    with pytest.raises(ConflictError):
+        await users.delete(admin_user.id)
+
+
+async def test_removing_a_user_removes_their_memberships(actors: Actors) -> None:
+    max_ = actors.users["max"]
+    assert max_.user_id is not None
+
+    await UserService(actors.session, LOCAL_PRINCIPAL, ISSUER).delete(max_.user_id)
+
+    members = await actors.members(LOCAL_PRINCIPAL).list("sales")
+    assert [m.email for m in members] == ["olivia@example.com"]
+
+
+# --- Admission --------------------------------------------------------------------------
+
+
+async def test_admission_binds_a_registered_email(session: AsyncSession) -> None:
+    session.add(User(email="pat@example.com"))
+    await session.commit()
+
+    user = await admit(session, identity("pat"), frozenset())
+
+    assert user is not None
+    assert (user.issuer, user.subject, user.display_name) == (ISSUER, "sub-pat", "Pat")
+
+
+async def test_admission_needs_a_verified_email(session: AsyncSession) -> None:
+    session.add(User(email="pat@example.com"))
+    await session.commit()
+
+    assert await admit(session, identity("pat", verified=False), frozenset()) is None
+
+
+async def test_admission_creates_configured_platform_admins(session: AsyncSession) -> None:
+    user = await admit(session, identity("ada"), frozenset({"ada@example.com"}))
+
+    assert user is not None
+    assert user.is_platform_admin
+
+
+async def test_admission_promotes_but_never_demotes(session: AsyncSession) -> None:
+    session.add(User(email="pat@example.com"))
+    await session.commit()
+
+    promoted = await admit(session, identity("pat"), frozenset({"pat@example.com"}))
+    again = await admit(session, identity("pat"), frozenset())
+
+    assert promoted is not None and again is not None
+    assert again.is_platform_admin

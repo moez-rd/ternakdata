@@ -1,0 +1,138 @@
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { useState, type FormEvent } from 'react'
+import { meQuery } from '../api/me'
+import { usersQuery, useRegisterUser, useRemoveUser, useSetPlatformAdmin } from '../api/users'
+import { ErrorMessage } from '../components/ErrorMessage'
+import { useWhoFields } from '../components/WhoFields'
+import { formatDateTime } from '../lib/format'
+
+export const Route = createFileRoute('/users')({
+  loader: async ({ context }) => {
+    const me = await context.queryClient.ensureQueryData(meQuery())
+    if (me.is_platform_admin) {
+      await context.queryClient.ensureQueryData(usersQuery())
+    }
+  },
+  component: UsersPage,
+})
+
+function UsersPage() {
+  const { data: me } = useSuspenseQuery(meQuery())
+  if (!me.is_platform_admin) {
+    return (
+      <section className="card">
+        <h2>Users</h2>
+        <p>Only platform admins manage users.</p>
+        <Link to="/projects">Back to projects</Link>
+      </section>
+    )
+  }
+  return <UserList myId={me.user_id ?? null} />
+}
+
+function UserList({ myId }: { myId: string | null }) {
+  const { data: users } = useSuspenseQuery(usersQuery())
+  const setAdmin = useSetPlatformAdmin()
+  const remove = useRemoveUser()
+
+  return (
+    <>
+      <h1>Users</h1>
+      <p className="muted">
+        Only registered users get in. Platform admins register users and create projects; who
+        may work in a project is set in its Members tab, where owners can invite people too.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Email or subject</th>
+            <th>Platform admin</th>
+            <th>Registered</th>
+            <th aria-label="Actions" />
+          </tr>
+        </thead>
+        <tbody>
+          {users.map((user) => {
+            const isMe = user.id === myId
+            return (
+              <tr key={user.id}>
+                <td>
+                  {user.display_name ?? <span className="muted">Not logged in yet</span>}{' '}
+                  {user.pending && <span className="badge badge-provisioning">invited</span>}
+                </td>
+                <td>{user.email ?? <code>{user.subject}</code>}</td>
+                <td>
+                  <input
+                    type="checkbox"
+                    aria-label="Platform admin"
+                    checked={user.is_platform_admin}
+                    // You cannot take the role away from yourself: someone must keep it.
+                    disabled={isMe || setAdmin.isPending}
+                    onChange={(event) =>
+                      setAdmin.mutate({ userId: user.id, isPlatformAdmin: event.target.checked })
+                    }
+                  />
+                </td>
+                <td>{formatDateTime(user.created_at)}</td>
+                <td>
+                  {!isMe && (
+                    <button
+                      type="button"
+                      className="button-quiet"
+                      disabled={remove.isPending}
+                      onClick={() => remove.mutate(user.id)}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      <ErrorMessage error={setAdmin.error ?? remove.error} />
+      <RegisterUserForm />
+    </>
+  )
+}
+
+function RegisterUserForm() {
+  const register = useRegisterUser()
+  const { who, fields, reset } = useWhoFields()
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    register.mutate(
+      { ...who, is_platform_admin: isPlatformAdmin },
+      {
+        onSuccess: () => {
+          reset()
+          setIsPlatformAdmin(false)
+        },
+      },
+    )
+  }
+
+  return (
+    <form className="card" onSubmit={onSubmit}>
+      <h2>Register a user</h2>
+      {fields}
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={isPlatformAdmin}
+          onChange={(event) => setIsPlatformAdmin(event.target.checked)}
+        />
+        Platform admin
+      </label>
+      <ErrorMessage error={register.error} />
+      <button type="submit" disabled={register.isPending}>
+        {register.isPending ? 'Registering…' : 'Register user'}
+      </button>
+    </form>
+  )
+}

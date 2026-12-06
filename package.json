@@ -1,0 +1,36 @@
+{
+  "name": "ternakdata",
+  "private": true,
+  "license": "Apache-2.0",
+  "scripts": {
+    "setup-env": "bun scripts/setup-env.ts",
+
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down",
+    "infra:reset": "docker compose down -v",
+    "infra:ps": "docker compose ps",
+    "infra:logs": "docker compose logs -f",
+
+    "control-plane:dev": "uv --directory control-plane run uvicorn control_plane.main:app --reload",
+    "control-plane:lint": "uv --directory control-plane run ruff check",
+    "control-plane:format": "uv --directory control-plane run ruff format",
+    "control-plane:typecheck": "uv --directory control-plane run ty check",
+    "control-plane:test": "uv --directory control-plane run pytest",
+    "control-plane:migrate": "uv --directory control-plane run alembic upgrade head",
+    "control-plane:migration-status": "uv --directory control-plane run alembic current",
+    "control-plane:check": "uv --directory control-plane run ruff check && uv --directory control-plane run ruff format --check && uv --directory control-plane run ty check",
+
+    "console:dev": "bun run --cwd console-web dev",
+    "console:build": "bun run --cwd console-web build",
+    "console:lint": "bun run --cwd console-web lint",
+    "console:api-types": "bun run --cwd console-web api:types",
+
+    "check": "bun run control-plane:check && bun run console:lint && bun run console:build"
+  },
+  "workspaces": [
+    "console-web"
+  ],
+  "devDependencies": {
+    "@types/bun": "^1.4.5"
+  }
+}

@@ -1,0 +1,116 @@
+name: ternakdata
+
+# Current stage: Projects, then Catalogs.
+# PostgreSQL (console database + Lakekeeper database), Lakekeeper (catalog server)
+# and RustFS (object storage). Spark and other services are added when their
+# features are built.
+#
+# Run `bun run setup-env` before `docker compose up` to create .env.
+#
+# Ports are bound to 127.0.0.1 only: services are reachable from this machine,
+# not from other machines on the same network.
+
+x-lakekeeper-env: &lakekeeper-env
+  LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:?run bun run setup-env}
+  LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://lakekeeper:${LAKEKEEPER_DB_PASSWORD:?run bun run setup-env}@postgres:5432/lakekeeper
+  LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://lakekeeper:${LAKEKEEPER_DB_PASSWORD:?run bun run setup-env}@postgres:5432/lakekeeper
+
+services:
+  # One PostgreSQL server. Each application gets its own role and database,
+  # created in deploy/compose/postgres/01-create-databases.sh.
+  postgres:
+    image: postgres:17
+    environment:
+      # Superuser, for administration only. Applications never use it.
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run bun run setup-env}
+      # Read by the init script to create the application roles.
+      LAKEKEEPER_DB_PASSWORD: ${LAKEKEEPER_DB_PASSWORD:?run bun run setup-env}
+      CONTROL_PLANE_DB_PASSWORD: ${CONTROL_PLANE_DB_PASSWORD:?run bun run setup-env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # Only runs while the volume is still empty (first start)
+      - ./deploy/compose/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Checked over TCP: the temporary server that runs the init scripts only
+      # listens on the unix socket, so the check passes only after init is done.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  lakekeeper-migrate:
+    image: quay.io/lakekeeper/catalog:v0.15.1
+    command: ["migrate"]
+    restart: "no"
+    environment: *lakekeeper-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  lakekeeper:
+    image: quay.io/lakekeeper/catalog:v0.15.1
+    command: ["serve"]
+    ports:
+      - "127.0.0.1:${LAKEKEEPER_PORT:-8181}:8181"
+    # No OpenID configuration: authentication is off (development stage).
+    # LAKEKEEPER__BASE_URI is left unset so addresses follow the Host header.
+    environment: *lakekeeper-env
+    healthcheck:
+      test: ["CMD", "/home/nonroot/lakekeeper", "healthcheck"]
+      interval: 5s
+      timeout: 10s
+      retries: 5
+      start_period: 5s
+    depends_on:
+      lakekeeper-migrate:
+        condition: service_completed_successfully
+
+  # One-shot: bootstraps Lakekeeper. Safe to run repeatedly.
+  lakekeeper-bootstrap:
+    image: curlimages/curl:8.23.0
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        LK=http://lakekeeper:8181
+        if curl -sf "$$LK/management/v1/info" | grep -q '"bootstrapped":true'; then
+          echo "Lakekeeper is already bootstrapped"
+        else
+          curl -sf -X POST "$$LK/management/v1/bootstrap" \
+            -H 'Content-Type: application/json' \
+            -d '{"accept-terms-of-use": true}'
+          echo "Lakekeeper bootstrapped"
+        fi
+    depends_on:
+      lakekeeper:
+        condition: service_healthy
+
+  # S3-compatible object storage. Every catalog gets its own bucket here.
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      # Root credentials: also the login for the RustFS web console.
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?run bun run setup-env}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?run bun run setup-env}
+      RUSTFS_CONSOLE_ENABLE: "true"
+      # Empty: log to stdout, so `docker compose logs rustfs` shows the logs.
+      RUSTFS_OBS_LOG_DIRECTORY: ""
+    ports:
+      - "127.0.0.1:${RUSTFS_PORT:-9000}:9000" # S3 API
+      - "127.0.0.1:${RUSTFS_CONSOLE_PORT:-9001}:9001" # web console
+    volumes:
+      - rustfs-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  postgres-data:
+  rustfs-data:

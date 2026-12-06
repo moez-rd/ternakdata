@@ -1,0 +1,51 @@
+import type { UseMutationResult } from '@tanstack/react-query'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { ErrorMessage } from './ErrorMessage'
+
+/** Deletes a project or a catalog once its slug is typed in, as the API also requires. */
+export function DeleteForm({
+  noun,
+  slug,
+  remove,
+  onDeleted,
+  children,
+}: {
+  noun: 'project' | 'catalog'
+  slug: string
+  remove: UseMutationResult<unknown, Error, string>
+  onDeleted: () => void
+  /** What the delete removes, shown above the confirmation. */
+  children: ReactNode
+}) {
+  const [confirmSlug, setConfirmSlug] = useState('')
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    remove.mutate(confirmSlug, { onSuccess: onDeleted })
+  }
+
+  return (
+    <form className="card danger" onSubmit={onSubmit}>
+      <h2>Delete {noun}</h2>
+      {children}
+      <label>
+        <span>
+          Type <code>{slug}</code> to confirm
+        </span>
+        <input
+          autoComplete="off"
+          value={confirmSlug}
+          onChange={(event) => setConfirmSlug(event.target.value)}
+        />
+      </label>
+      <ErrorMessage error={remove.error} />
+      <button
+        type="submit"
+        className="button-danger"
+        disabled={confirmSlug !== slug || remove.isPending}
+      >
+        {remove.isPending ? 'Deleting…' : `Delete ${noun}`}
+      </button>
+    </form>
+  )
+}

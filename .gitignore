@@ -1,0 +1,37 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.local
+
+# Python (control plane, runners)
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# JavaScript / Bun (console-web)
+node_modules/
+dist/
+dist-ssr/
+*.tsbuildinfo
+
+# Rust (orchestrator, later) and dbt artifacts (example project)
+target/
+dbt_packages/
+logs/
+*.log
+
+# Editors and OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.DS_Store
+Thumbs.db
+*.swp
