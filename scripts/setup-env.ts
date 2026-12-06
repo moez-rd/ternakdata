@@ -67,13 +67,14 @@ const TARGETS: Target[] = [
   {
     example: "control-plane/.env.example",
     env: "control-plane/.env",
-    secrets: [],
+    secrets: ["SECRETS_ENCRYPTION_KEY"],
     derive: (root) => {
       // The `ternakdata` role is created by deploy/compose/postgres/01-create-databases.sh.
       const password = encodeURIComponent(get(root, "CONTROL_PLANE_DB_PASSWORD", ""));
       const pgPort = get(root, "POSTGRES_PORT", "5432");
       const lkPort = get(root, "LAKEKEEPER_PORT", "8181");
       const s3Port = get(root, "RUSTFS_PORT", "9000");
+      const sparkPort = get(root, "SPARK_CONNECT_PORT", "15002");
       // 127.0.0.1, not localhost: compose binds IPv4 only, and on Windows `localhost`
       // tries IPv6 (::1) first, which costs about 2 seconds per new database connection.
       return {
@@ -83,6 +84,7 @@ const TARGETS: Target[] = [
         S3_ENDPOINT: `http://127.0.0.1:${s3Port}`,
         S3_ACCESS_KEY: get(root, "RUSTFS_ACCESS_KEY", ""),
         S3_SECRET_KEY: get(root, "RUSTFS_SECRET_KEY", ""),
+        SPARK_CONNECT_URL: `sc://127.0.0.1:${sparkPort}`,
       };
     },
   },

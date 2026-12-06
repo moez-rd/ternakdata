@@ -33,7 +33,7 @@ class MemberService:
             select(ProjectMember, User)
             .join(User, User.id == ProjectMember.user_id)
             .where(ProjectMember.project_id == project.id)
-            .order_by(ProjectMember.created_at)
+            .order_by(ProjectMember.created_at, ProjectMember.user_id)
         )
         return [_read(member, user) for member, user in rows]
 

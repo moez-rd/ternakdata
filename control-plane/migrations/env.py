@@ -9,7 +9,9 @@ from sqlalchemy.ext.asyncio import create_async_engine
 # Import every feature's models here so Base.metadata knows all tables.
 import control_plane.auth.sessions  # noqa: F401
 import control_plane.catalogs.models  # noqa: F401
+import control_plane.connections.models  # noqa: F401
 import control_plane.members.models  # noqa: F401
+import control_plane.pipelines.models  # noqa: F401
 import control_plane.projects.models  # noqa: F401
 import control_plane.users.models  # noqa: F401
 from control_plane.db import Base

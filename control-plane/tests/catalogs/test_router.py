@@ -3,7 +3,7 @@ from uuid import UUID
 import httpx
 import pytest
 
-from tests.conftest import FakeCatalogServer
+from tests.conftest import FakeCatalogServer, make_table
 
 pytestmark = pytest.mark.anyio
 
@@ -82,3 +82,86 @@ async def test_project_with_catalogs_returns_409_on_delete(client: httpx.AsyncCl
 
     assert response.status_code == 409
     assert response.json() == {"detail": "Project 'sales' still has catalogs. Delete them first."}
+
+
+async def explore(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) -> None:
+    """Catalog prod, holding bronze.orders and an empty silver.daily."""
+    catalog_id = UUID((await create(client)).json()["id"])
+    catalog_server.add_table(catalog_id, make_table(("bronze",), "orders"))
+    catalog_server.add_namespace(catalog_id, ("silver", "daily"))
+
+
+async def test_list_namespaces(
+    client: httpx.AsyncClient, catalog_server: FakeCatalogServer
+) -> None:
+    await explore(client, catalog_server)
+
+    top = await client.get(f"{CATALOGS}/prod/namespaces")
+    nested = await client.get(f"{CATALOGS}/prod/namespaces", params={"parent": ["silver"]})
+
+    assert top.json() == [["bronze"], ["silver"]]
+    assert nested.json() == [["silver", "daily"]]
+
+
+async def test_list_tables(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) -> None:
+    await explore(client, catalog_server)
+
+    bronze = await client.get(f"{CATALOGS}/prod/tables", params={"namespace": ["bronze"]})
+    daily = await client.get(f"{CATALOGS}/prod/tables", params={"namespace": ["silver", "daily"]})
+
+    assert bronze.json() == ["orders"]
+    assert daily.json() == []
+
+
+async def test_describe_table(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) -> None:
+    await explore(client, catalog_server)
+
+    response = await client.get(f"{CATALOGS}/prod/tables/orders", params={"namespace": ["bronze"]})
+
+    body = response.json()
+    assert body["sql_name"] == "prod.bronze.orders"
+    assert [column["name"] for column in body["columns"]] == ["id", "amount", "created_at"]
+    assert body["current_snapshot"]["total_records"] == 1200
+    # As a string: JavaScript cannot hold every 64-bit id as a number.
+    assert body["current_snapshot"]["id"] == "42"
+
+
+async def test_tables_need_a_namespace(
+    client: httpx.AsyncClient, catalog_server: FakeCatalogServer
+) -> None:
+    await explore(client, catalog_server)
+
+    assert (await client.get(f"{CATALOGS}/prod/tables")).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("path", "params"),
+    [
+        ("namespaces", {"parent": ["gold"]}),
+        ("tables", {"namespace": ["gold"]}),
+        ("tables/nope", {"namespace": ["bronze"]}),
+    ],
+)
+async def test_missing_namespace_or_table_returns_404(
+    client: httpx.AsyncClient,
+    catalog_server: FakeCatalogServer,
+    path: str,
+    params: dict[str, list[str]],
+) -> None:
+    await explore(client, catalog_server)
+
+    response = await client.get(f"{CATALOGS}/prod/{path}", params=params)
+
+    assert response.status_code == 404
+
+
+async def test_exploring_an_inactive_catalog_returns_409(
+    client: httpx.AsyncClient, catalog_server: FakeCatalogServer
+) -> None:
+    catalog_server.fail = True
+    await create(client)  # Provisioning fails: the catalog stays "failed".
+    catalog_server.fail = False
+
+    response = await client.get(f"{CATALOGS}/prod/namespaces")
+
+    assert response.status_code == 409

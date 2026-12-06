@@ -1,0 +1,190 @@
+import httpx
+import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from control_plane.connections.models import Connection
+from control_plane.sealing import SecretBox
+from tests.conftest import FakeSourceDatabase
+
+pytestmark = pytest.mark.anyio
+
+CONNECTIONS = "/api/v1/projects/sales/connections"
+SHOP = {
+    "slug": "shop",
+    "display_name": "Shop",
+    "settings": {"host": "db.internal", "database": "shop", "user": "reader"},
+    "password": "s3cret",
+}
+
+
+@pytest.fixture(autouse=True)
+async def sales(client: httpx.AsyncClient) -> None:
+    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+
+
+async def test_create(client: httpx.AsyncClient) -> None:
+    response = await client.post(CONNECTIONS, json=SHOP)
+
+    assert response.status_code == 201
+    body = response.json()
+    assert (body["slug"], body["kind"]) == ("shop", "postgres")
+    # Defaults filled in; the password is never returned.
+    assert body["settings"] == {
+        "host": "db.internal",
+        "port": 5432,
+        "database": "shop",
+        "user": "reader",
+        "sslmode": "prefer",
+    }
+    assert "password" not in response.text and "s3cret" not in response.text
+
+
+async def test_password_is_stored_sealed(
+    client: httpx.AsyncClient, session: AsyncSession, secret_box: SecretBox
+) -> None:
+    await client.post(CONNECTIONS, json=SHOP)
+
+    connection = await session.scalar(select(Connection).where(Connection.slug == "shop"))
+
+    assert connection is not None
+    assert b"s3cret" not in connection.sealed_secrets
+    assert "s3cret" not in str(connection.settings)
+    assert secret_box.open(connection.sealed_secrets, connection.id.bytes) == {"password": "s3cret"}
+
+
+async def test_list_and_get(client: httpx.AsyncClient) -> None:
+    await client.post(CONNECTIONS, json=SHOP)
+    await client.post(CONNECTIONS, json={**SHOP, "slug": "crm", "display_name": "CRM"})
+
+    listed = (await client.get(CONNECTIONS)).json()
+    got = await client.get(f"{CONNECTIONS}/shop")
+
+    assert [c["slug"] for c in listed] == ["crm", "shop"]
+    assert got.json()["display_name"] == "Shop"
+    assert (await client.get(f"{CONNECTIONS}/nope")).status_code == 404
+
+
+async def test_duplicate_slug_is_a_conflict(client: httpx.AsyncClient) -> None:
+    await client.post(CONNECTIONS, json=SHOP)
+
+    assert (await client.post(CONNECTIONS, json=SHOP)).status_code == 409
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"slug": "Shop"},
+        {"kind": "mysql"},
+        {"password": None},
+        {"settings": {"host": "", "database": "shop", "user": "reader"}},
+        {"settings": {"host": "db", "database": "shop", "user": "reader", "port": 0}},
+        {"settings": {"host": "db", "database": "shop", "user": "reader", "sslmode": "on"}},
+        {"settings": {"host": "db", "database": "shop", "user": "reader", "password": "x"}},
+    ],
+)
+async def test_invalid_body_is_rejected(client: httpx.AsyncClient, change: dict) -> None:
+    assert (await client.post(CONNECTIONS, json={**SHOP, **change})).status_code == 422
+
+
+async def test_update_keeps_what_is_not_given(
+    client: httpx.AsyncClient, source_database: FakeSourceDatabase
+) -> None:
+    await client.post(CONNECTIONS, json=SHOP)
+
+    response = await client.patch(f"{CONNECTIONS}/shop", json={"display_name": "Shop DB"})
+    await client.post(f"{CONNECTIONS}/shop/test")
+
+    assert response.status_code == 200
+    assert response.json()["display_name"] == "Shop DB"
+    assert response.json()["settings"]["host"] == "db.internal"
+    assert source_database.logins[-1].password == "s3cret"
+
+
+async def test_update_replaces_settings_and_password(
+    client: httpx.AsyncClient, source_database: FakeSourceDatabase
+) -> None:
+    await client.post(CONNECTIONS, json=SHOP)
+    settings = {"host": "db2", "port": 6432, "database": "shop", "user": "reader2"}
+
+    await client.patch(f"{CONNECTIONS}/shop", json={"settings": settings, "password": "new"})
+    await client.post(f"{CONNECTIONS}/shop/test")
+
+    login = source_database.logins[-1]
+    assert (login.host, login.port, login.user, login.password) == ("db2", 6432, "reader2", "new")
+
+
+async def test_delete(client: httpx.AsyncClient) -> None:
+    await client.post(CONNECTIONS, json=SHOP)
+
+    assert (await client.delete(f"{CONNECTIONS}/shop")).status_code == 204
+    assert (await client.get(f"{CONNECTIONS}/shop")).status_code == 404
+
+
+async def test_test_connects_with_the_saved_login(
+    client: httpx.AsyncClient, source_database: FakeSourceDatabase
+) -> None:
+    await client.post(CONNECTIONS, json=SHOP)
+
+    response = await client.post(f"{CONNECTIONS}/shop/test")
+
+    assert response.status_code == 204
+    (login,) = source_database.logins
+    assert (login.host, login.port, login.database, login.user, login.password) == (
+        "db.internal",
+        5432,
+        "shop",
+        "reader",
+        "s3cret",
+    )
+    assert "s3cret" not in repr(login)
+
+
+async def test_failed_test_says_why(
+    client: httpx.AsyncClient, source_database: FakeSourceDatabase
+) -> None:
+    await client.post(CONNECTIONS, json=SHOP)
+    source_database.error = "db.internal:5432 refused the user name or password"
+
+    response = await client.post(f"{CONNECTIONS}/shop/test")
+
+    assert response.status_code == 502
+    assert response.json() == {"detail": "db.internal:5432 refused the user name or password"}
+
+
+async def test_list_tables(client: httpx.AsyncClient) -> None:
+    await client.post(CONNECTIONS, json=SHOP)
+
+    response = await client.get(f"{CONNECTIONS}/shop/tables")
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "name": "orders",
+            "columns": [
+                {"name": "id", "type": "bigint", "nullable": False},
+                {"name": "total", "type": "numeric(12,2)", "nullable": True},
+            ],
+            "primary_key": ["id"],
+        }
+    ]
+    assert (await client.get(f"{CONNECTIONS}/shop/tables?schema=sales")).json() == []
+
+
+async def test_schema_name_is_checked(client: httpx.AsyncClient) -> None:
+    await client.post(CONNECTIONS, json=SHOP)
+
+    response = await client.get(f"{CONNECTIONS}/shop/tables", params={"schema": "x; drop"})
+
+    assert response.status_code == 422
+
+
+async def test_deleting_the_project_deletes_its_connections(
+    client: httpx.AsyncClient, session: AsyncSession
+) -> None:
+    await client.post(CONNECTIONS, json=SHOP)
+
+    response = await client.delete("/api/v1/projects/sales", params={"confirm_slug": "sales"})
+
+    assert response.status_code == 204
+    assert await session.scalar(select(Connection)) is None

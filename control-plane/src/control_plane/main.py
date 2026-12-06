@@ -11,15 +11,21 @@ from control_plane.auth.authenticator import Authenticator, ServiceTokenAuth
 from control_plane.auth.deps import get_principal
 from control_plane.auth.oidc import OidcClient
 from control_plane.catalogs import router as catalogs
+from control_plane.connections import router as connections
 from control_plane.console import mount_console
 from control_plane.db import SessionLocal, engine
-from control_plane.deps import services_opener
+from control_plane.deps import get_secret_box, services_opener
 from control_plane.errors import register_error_handlers
 from control_plane.mcp_server.server import create_mcp_server, mount_mcp
 from control_plane.members import router as members
+from control_plane.pipelines import router as pipelines
+from control_plane.pipelines.launcher import RunEnvironment, RunLauncher
 from control_plane.projects import router as projects
+from control_plane.queries import router as queries
+from control_plane.runner.process import ProcessRunner
 from control_plane.s3.client import create_s3_client
 from control_plane.settings import Settings, get_settings
+from control_plane.spark.engine import SparkConnectEngine
 from control_plane.users import router as users
 
 logger = logging.getLogger(__name__)
@@ -53,6 +59,30 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             app.state.mcp_server.session_manager.run(),
         ):
             app.state.lakekeeper_http = http
+            app.state.query_engine = SparkConnectEngine(
+                settings.spark_connect_url,
+                catalog_uri=settings.lakekeeper_url_internal.rstrip("/") + "/catalog",
+                timeout=settings.query_timeout.total_seconds(),
+                catalog_token=lakekeeper_auth.token if lakekeeper_auth is not None else None,
+            )
+            app.state.run_launcher = RunLauncher(
+                app.state.open_db,
+                ProcessRunner(settings.runner_command, settings.run_timeout),
+                get_secret_box(),
+                RunEnvironment(
+                    catalog_uri=settings.lakekeeper_url.rstrip("/") + "/catalog",
+                    storage_endpoint=settings.s3_endpoint,
+                    storage_region=settings.s3_region,
+                    storage_access_key=settings.s3_access_key,
+                    storage_secret_key=settings.s3_secret_key.get_secret_value(),
+                    oidc=authenticator.oidc,
+                    token_scope=settings.lakekeeper_token_scope,
+                ),
+            )
+            try:
+                await app.state.run_launcher.fail_interrupted()
+            except Exception:
+                logger.exception("Could not close the runs a previous start left open")
             yield
     finally:
         await authenticator.aclose()
@@ -79,6 +109,9 @@ def create_app(authenticator: Authenticator | None = None) -> FastAPI:
     app.include_router(auth.me_router, prefix="/api/v1")
     app.include_router(projects.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(catalogs.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(queries.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(connections.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(pipelines.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(members.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(users.router, prefix="/api/v1", dependencies=signed_in)
     if app.state.authenticator.enabled:

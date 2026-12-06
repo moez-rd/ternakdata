@@ -1,8 +1,9 @@
-"""MCP server: lets AI agents explore projects, catalogs, namespaces and tables.
+"""MCP server: lets AI agents explore projects, catalogs, namespaces and tables, query
+the data, and refresh it by running pipelines.
 
-Served at /mcp on the control plane's port (Streamable HTTP). The tools only read, and
-call the same services as the REST API, as their caller: an agent sees only the
-projects its identity is a member of. With an IdP configured, every request needs a
+Served at /mcp on the control plane's port (Streamable HTTP). The tools call the same
+services as the REST API, as their caller: an agent sees only the projects its identity
+is a member of. Only run_pipeline changes anything. With an IdP configured, every request needs a
 bearer token from it (see `CallerGuard`).
 """
 
@@ -10,7 +11,7 @@ from collections.abc import Callable, Generator
 from contextlib import AbstractAsyncContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -23,10 +24,16 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
+from control_plane.catalogs.schemas import TableDescription
 from control_plane.catalogs.service import CatalogService
 from control_plane.errors import AppError
-from control_plane.ports import Table
+from control_plane.pipelines.models import Pipeline, Run
+from control_plane.pipelines.schemas import PipelineTable, TableRowsRead
+from control_plane.pipelines.service import PipelineService
+from control_plane.ports import QueryResult
 from control_plane.projects.service import ProjectService
+from control_plane.queries.schemas import MAX_ROWS
+from control_plane.queries.service import QueryService
 
 MCP_PATH = "/mcp"
 # RFC 9728: tells MCP clients which IdP issues tokens for this server.
@@ -40,17 +47,28 @@ Projects and catalogs are identified by their slug.
 
 Start with list_projects, then list_catalogs, list_namespaces and list_tables to find
 data, and describe_table for a table's columns, partitioning and latest snapshot.
-These tools only read metadata: they cannot run queries or change anything.
+run_query runs one Spark SQL query on a project's catalogs.
+
+A pipeline copies tables from a source database into a namespace of a catalog.
+list_pipelines shows them; run_pipeline starts a run, which goes on in the background:
+follow it with list_runs until its status is succeeded or failed. No tool changes
+settings, pipelines or connections.
 """
 
-# Every tool here only reads, and only from this platform.
+# Tools that only read, and only from this platform.
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+# Refreshes tables a pipeline writes: adds or replaces rows, never deletes a table.
+RUNS_PIPELINE = ToolAnnotations(
+    read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
+)
 
 
 @dataclass(frozen=True)
 class Services:
     projects: ProjectService
     catalogs: CatalogService
+    queries: QueryService
+    pipelines: PipelineService
 
 
 # Opens the services for one tool call, acting as the caller, with their own database session.
@@ -60,6 +78,7 @@ Caller = Callable[[Context], Principal]
 
 ProjectSlug = Annotated[str, Field(description="Project slug, from list_projects")]
 CatalogSlug = Annotated[str, Field(description="Catalog slug, from list_catalogs")]
+PipelineSlug = Annotated[str, Field(description="Pipeline slug, from list_pipelines")]
 NamespacePath = Annotated[
     list[str],
     Field(
@@ -83,29 +102,35 @@ class CatalogSummary(BaseModel):
     status_message: str | None
 
 
-class ColumnInfo(BaseModel):
+class ResultColumn(BaseModel):
     name: str
-    type: str
-    required: bool
-    doc: str | None
+    type: str = Field(description="Spark SQL type")
 
 
-class SnapshotInfo(BaseModel):
-    id: int
-    committed_at: datetime
-    operation: str | None
-    total_records: int | None
+class QueryOutput(BaseModel):
+    columns: list[ResultColumn]
+    rows: list[list[Any]] = Field(
+        description="Values by column position. Decimals, dates and times are strings, "
+        "binary values base64."
+    )
+    truncated: bool = Field(description="True when there were more rows than max_rows")
 
 
-class TableDescription(BaseModel):
-    sql_name: str = Field(description="Name to use in SQL: catalog.namespace.table")
-    location: str
-    format_version: int
-    columns: list[ColumnInfo]
-    partitioning: list[str]
-    current_snapshot: SnapshotInfo | None = Field(description="None while the table is empty")
-    snapshot_count: int
-    properties: dict[str, str]
+class PipelineSummary(BaseModel):
+    slug: str
+    display_name: str
+    source: str = Field(description="connection.schema the tables are read from")
+    target: str = Field(description="catalog.namespace the tables are written to, in SQL")
+    tables: list[PipelineTable]
+
+
+class RunSummary(BaseModel):
+    id: str
+    status: str = Field(description="queued, running, succeeded or failed")
+    tables: list[TableRowsRead] | None = Field(description="Rows written, once succeeded")
+    error: str | None
+    created_at: datetime
+    finished_at: datetime | None
 
 
 def caller_from_request(ctx: Context) -> Principal:
@@ -181,7 +206,60 @@ def create_mcp_server(
                 found = await services.catalogs.describe_table(
                     project, catalog, tuple(namespace), table
                 )
-        return _describe(catalog, found)
+        return TableDescription.of(catalog, found)
+
+    @server.tool(annotations=READ_ONLY)
+    async def run_query(
+        project: ProjectSlug,
+        sql: Annotated[
+            str,
+            Field(
+                description="One Spark SQL query (SELECT, or WITH ... SELECT). Name tables "
+                "in full: catalog.namespace.table, with catalogs of this project"
+            ),
+        ],
+        max_rows: Annotated[int, Field(ge=1, le=MAX_ROWS, description="Rows to return")] = 100,
+        *,
+        ctx: Context,
+    ) -> QueryOutput:
+        """Run a read-only SQL query on a project's catalogs and return its first rows."""
+        with _app_errors():
+            async with open_services(caller(ctx)) as services:
+                result = await services.queries.run(project, sql, max_rows)
+        return _output(result)
+
+    @server.tool(annotations=READ_ONLY)
+    async def list_pipelines(project: ProjectSlug, ctx: Context) -> list[PipelineSummary]:
+        """List the pipelines of a project: what each copies, from where to where."""
+        with _app_errors():
+            async with open_services(caller(ctx)) as services:
+                pipelines = await services.pipelines.list(project)
+        return [_pipeline(p) for p in pipelines]
+
+    @server.tool(annotations=RUNS_PIPELINE)
+    async def run_pipeline(
+        project: ProjectSlug, pipeline: PipelineSlug, ctx: Context
+    ) -> RunSummary:
+        """Start a run of a pipeline, to refresh the tables it writes. Returns at once: the
+        run goes on in the background, so follow it with list_runs."""
+        with _app_errors():
+            async with open_services(caller(ctx)) as services:
+                run = await services.pipelines.start_run(project, pipeline)
+        return _run(run)
+
+    @server.tool(annotations=READ_ONLY)
+    async def list_runs(
+        project: ProjectSlug,
+        pipeline: PipelineSlug,
+        limit: Annotated[int, Field(ge=1, le=100, description="Runs to return")] = 5,
+        *,
+        ctx: Context,
+    ) -> list[RunSummary]:
+        """List a pipeline's latest runs, newest first: their status, rows written, errors."""
+        with _app_errors():
+            async with open_services(caller(ctx)) as services:
+                runs = await services.pipelines.list_runs(project, pipeline, limit)
+        return [_run(r) for r in runs]
 
     return server
 
@@ -276,15 +354,30 @@ def _app_errors() -> Generator[None]:
         raise ToolError(str(exc)) from exc
 
 
-def _describe(catalog: str, table: Table) -> TableDescription:
-    snapshot = table.current_snapshot
-    return TableDescription(
-        sql_name=".".join([catalog, *table.namespace, table.name]),
-        location=table.location,
-        format_version=table.format_version,
-        columns=[ColumnInfo(**vars(column)) for column in table.columns],
-        partitioning=list(table.partitioning),
-        current_snapshot=SnapshotInfo(**vars(snapshot)) if snapshot else None,
-        snapshot_count=table.snapshot_count,
-        properties=dict(table.properties),
+def _output(result: QueryResult) -> QueryOutput:
+    return QueryOutput(
+        columns=[ResultColumn(name=c.name, type=c.type) for c in result.columns],
+        rows=[list(row) for row in result.rows],
+        truncated=result.truncated,
+    )
+
+
+def _pipeline(pipeline: Pipeline) -> PipelineSummary:
+    return PipelineSummary(
+        slug=pipeline.slug,
+        display_name=pipeline.display_name,
+        source=f"{pipeline.connection.slug}.{pipeline.source_schema}",
+        target=f"{pipeline.catalog.slug}.{pipeline.namespace}",
+        tables=[PipelineTable.model_validate(table) for table in pipeline.tables],
+    )
+
+
+def _run(run: Run) -> RunSummary:
+    return RunSummary(
+        id=str(run.id),
+        status=run.status,
+        tables=[TableRowsRead.model_validate(t) for t in run.tables] if run.tables else None,
+        error=run.error,
+        created_at=run.created_at,
+        finished_at=run.finished_at,
     )

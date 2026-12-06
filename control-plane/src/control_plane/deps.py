@@ -13,14 +13,20 @@ from fastapi import Depends, FastAPI, Request
 from control_plane.auth.deps import AuthenticatorDep, PrincipalDep
 from control_plane.auth.principal import Principal
 from control_plane.catalogs.service import CatalogService
+from control_plane.connections.service import ConnectionService
 from control_plane.db import SessionDep
 from control_plane.lakekeeper.client import LakekeeperClient, S3Storage
 from control_plane.mcp_server.server import OpenServices, Services
 from control_plane.members.service import MemberService
-from control_plane.ports import CatalogServer, ObjectStorage
+from control_plane.pipelines.launcher import RunLauncher
+from control_plane.pipelines.service import PipelineService
+from control_plane.ports import CatalogServer, ObjectStorage, QueryEngine, SourceDatabase
 from control_plane.projects.service import ProjectService
+from control_plane.queries.service import QueryService
 from control_plane.s3.client import S3ObjectStorage
+from control_plane.sealing import SecretBox
 from control_plane.settings import get_settings
+from control_plane.sources.postgres import PostgresSources
 from control_plane.users.service import UserService
 
 
@@ -75,6 +81,67 @@ def get_catalog_service(
 CatalogServiceDep = Annotated[CatalogService, Depends(get_catalog_service)]
 
 
+def get_query_engine(request: Request) -> QueryEngine:
+    # The only place that knows the query engine is Spark (set up in main.lifespan).
+    return request.app.state.query_engine
+
+
+QueryEngineDep = Annotated[QueryEngine, Depends(get_query_engine)]
+
+
+def get_query_service(
+    session: SessionDep, engine: QueryEngineDep, principal: PrincipalDep
+) -> QueryService:
+    return QueryService(session, engine, principal)
+
+
+QueryServiceDep = Annotated[QueryService, Depends(get_query_service)]
+
+
+def get_source_database() -> SourceDatabase:
+    # The only place that knows connections lead to PostgreSQL databases.
+    return PostgresSources()
+
+
+SourceDatabaseDep = Annotated[SourceDatabase, Depends(get_source_database)]
+
+
+def get_secret_box() -> SecretBox:
+    return SecretBox(get_settings().secrets_encryption_key.get_secret_value())
+
+
+SecretBoxDep = Annotated[SecretBox, Depends(get_secret_box)]
+
+
+def get_connection_service(
+    session: SessionDep,
+    sources: SourceDatabaseDep,
+    secret_box: SecretBoxDep,
+    principal: PrincipalDep,
+) -> ConnectionService:
+    return ConnectionService(session, sources, secret_box, principal)
+
+
+ConnectionServiceDep = Annotated[ConnectionService, Depends(get_connection_service)]
+
+
+def get_run_launcher(request: Request) -> RunLauncher:
+    # Set up in main.lifespan: runs outlive the request that starts them.
+    return request.app.state.run_launcher
+
+
+RunLauncherDep = Annotated[RunLauncher, Depends(get_run_launcher)]
+
+
+def get_pipeline_service(
+    session: SessionDep, launcher: RunLauncherDep, principal: PrincipalDep
+) -> PipelineService:
+    return PipelineService(session, launcher, principal)
+
+
+PipelineServiceDep = Annotated[PipelineService, Depends(get_pipeline_service)]
+
+
 def get_issuer(authenticator: AuthenticatorDep) -> str | None:
     """The IdP's issuer, which users registered by subject belong to. None without an IdP."""
     return authenticator.oidc.config.issuer if authenticator.oidc is not None else None
@@ -112,6 +179,8 @@ def services_opener(app: FastAPI) -> OpenServices:
             yield Services(
                 projects=ProjectService(session, catalog_server, principal),
                 catalogs=CatalogService(session, catalog_server, object_storage, principal),
+                queries=QueryService(session, app.state.query_engine, principal),
+                pipelines=PipelineService(session, app.state.run_launcher, principal),
             )
 
     return open_services

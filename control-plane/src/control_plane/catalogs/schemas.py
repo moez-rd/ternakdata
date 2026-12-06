@@ -1,10 +1,11 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 from control_plane.catalogs.models import RESERVED_SLUGS, SLUG_PATTERN, CatalogStatus
+from control_plane.ports import Snapshot, Table
 from control_plane.projects.schemas import DisplayName
 
 
@@ -41,3 +42,52 @@ class CatalogRead(BaseModel):
     bucket: str
     created_at: datetime
     updated_at: datetime
+
+
+class ColumnInfo(BaseModel):
+    name: str
+    type: str = Field(description='Iceberg type, such as "long" or "decimal(10, 2)"')
+    required: bool
+    doc: str | None
+
+
+class SnapshotInfo(BaseModel):
+    # Snapshot ids use all 64 bits; a JSON number that large loses digits in JavaScript.
+    id: str = Field(description="The snapshot id, a 64-bit integer written as a string")
+    committed_at: datetime
+    operation: str | None
+    total_records: int | None
+
+    @classmethod
+    def of(cls, snapshot: Snapshot) -> Self:
+        return cls(
+            id=str(snapshot.id),
+            committed_at=snapshot.committed_at,
+            operation=snapshot.operation,
+            total_records=snapshot.total_records,
+        )
+
+
+class TableDescription(BaseModel):
+    sql_name: str = Field(description="Name to use in SQL: catalog.namespace.table")
+    location: str
+    format_version: int
+    columns: list[ColumnInfo]
+    partitioning: list[str]
+    current_snapshot: SnapshotInfo | None = Field(description="None while the table is empty")
+    snapshot_count: int
+    properties: dict[str, str]
+
+    @classmethod
+    def of(cls, catalog: str, table: Table) -> Self:
+        snapshot = table.current_snapshot
+        return cls(
+            sql_name=".".join([catalog, *table.namespace, table.name]),
+            location=table.location,
+            format_version=table.format_version,
+            columns=[ColumnInfo(**vars(column)) for column in table.columns],
+            partitioning=list(table.partitioning),
+            current_snapshot=SnapshotInfo.of(snapshot) if snapshot else None,
+            snapshot_count=table.snapshot_count,
+            properties=dict(table.properties),
+        )

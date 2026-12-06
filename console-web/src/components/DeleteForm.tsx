@@ -2,7 +2,10 @@ import type { UseMutationResult } from '@tanstack/react-query'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { ErrorMessage } from './ErrorMessage'
 
-/** Deletes a project or a catalog once its slug is typed in, as the API also requires. */
+/**
+ * Deletes something once its slug is typed in. The API requires this for projects and
+ * catalogs; connections and pipelines ask for the same care here.
+ */
 export function DeleteForm({
   noun,
   slug,
@@ -10,7 +13,7 @@ export function DeleteForm({
   onDeleted,
   children,
 }: {
-  noun: 'project' | 'catalog'
+  noun: 'project' | 'catalog' | 'connection' | 'pipeline'
   slug: string
   remove: UseMutationResult<unknown, Error, string>
   onDeleted: () => void

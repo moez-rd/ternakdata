@@ -1,5 +1,5 @@
-import type { CatalogStatus, ProjectStatus } from '../api/client'
+import type { CatalogStatus, ProjectStatus, RunStatus } from '../api/client'
 
-export function StatusBadge({ status }: { status: ProjectStatus | CatalogStatus }) {
+export function StatusBadge({ status }: { status: ProjectStatus | CatalogStatus | RunStatus }) {
   return <span className={`badge badge-${status}`}>{status}</span>
 }

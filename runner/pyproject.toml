@@ -1,0 +1,37 @@
+[project]
+name = "runner"
+version = "0.1.0"
+description = "Runs Ternak Data jobs: one run per process, described by a JSON spec on stdin"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.15"
+dependencies = [
+    "dlt[pyiceberg,sql-database]==1.33.0",
+    "psycopg[binary]>=3.3.9",
+    "pydantic>=2.14.4",
+    "s3fs>=2026.9.0",
+]
+
+[project.scripts]
+runner = "runner.main:main"
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+    "ty>=1.2.0",
+]

@@ -5,16 +5,17 @@ import {
   useDeleteCatalog,
   useRenameCatalog,
   useRetryCatalog,
-} from '../../../../api/catalogs'
-import { ApiError } from '../../../../api/client'
-import { useCanManageProject } from '../../../../api/members'
-import { DeleteForm } from '../../../../components/DeleteForm'
-import { DisplayNameForm } from '../../../../components/DisplayNameForm'
-import { ErrorMessage } from '../../../../components/ErrorMessage'
-import { StatusBadge } from '../../../../components/StatusBadge'
-import { formatDateTime } from '../../../../lib/format'
+} from '../../../../../api/catalogs'
+import { ApiError } from '../../../../../api/client'
+import { useCanManageProject } from '../../../../../api/members'
+import { DeleteForm } from '../../../../../components/DeleteForm'
+import { DisplayNameForm } from '../../../../../components/DisplayNameForm'
+import { ErrorMessage } from '../../../../../components/ErrorMessage'
+import { CatalogTree } from '../../../../../components/CatalogTree'
+import { StatusBadge } from '../../../../../components/StatusBadge'
+import { formatDateTime } from '../../../../../lib/format'
 
-export const Route = createFileRoute('/p/$project/catalogs/$catalog')({
+export const Route = createFileRoute('/p/$project/catalogs/$catalog/')({
   loader: async ({ context, params }) => {
     try {
       await context.queryClient.ensureQueryData(catalogQuery(params.project, params.catalog))
@@ -79,6 +80,12 @@ function CatalogPage() {
           <dd>{formatDateTime(catalog.updated_at)}</dd>
         </dl>
       </section>
+      {catalog.status === 'active' && (
+        <section className="card">
+          <h2>Tables</h2>
+          <CatalogTree projectSlug={projectSlug} catalog={slug} />
+        </section>
+      )}
       {canManage && (
         <>
           <DisplayNameForm displayName={catalog.display_name} rename={rename} />

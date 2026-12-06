@@ -1,22 +1,38 @@
 """The access rules (control_plane.access), as every service applies them."""
 
+from contextlib import nullcontext
+
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Identity, Principal
 from control_plane.catalogs.schemas import CatalogCreate, CatalogUpdate
 from control_plane.catalogs.service import CatalogService
+from control_plane.connections.schemas import ConnectionCreate, ConnectionUpdate
+from control_plane.connections.service import ConnectionService
 from control_plane.errors import ConflictError, ForbiddenError, NotFoundError
 from control_plane.members.models import ProjectRole
 from control_plane.members.schemas import MemberAdd, MemberUpdate
 from control_plane.members.service import MemberService
+from control_plane.pipelines.launcher import RunLauncher
+from control_plane.pipelines.schemas import PipelineCreate, PipelineUpdate
+from control_plane.pipelines.service import PipelineService
 from control_plane.projects.schemas import ProjectCreate, ProjectUpdate
 from control_plane.projects.service import ProjectService
+from control_plane.queries.service import QueryService
+from control_plane.sealing import SecretBox
 from control_plane.users.admission import admit, principal_of
 from control_plane.users.models import User
 from control_plane.users.schemas import UserCreate, UserUpdate
 from control_plane.users.service import UserService
-from tests.conftest import FakeCatalogServer, FakeObjectStorage
+from tests.conftest import (
+    RUN_ENVIRONMENT,
+    FakeCatalogServer,
+    FakeIngestRunner,
+    FakeObjectStorage,
+    FakeQueryEngine,
+    FakeSourceDatabase,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -47,6 +63,12 @@ class Actors:
         self.session = session
         self.catalog_server = catalog_server
         self.object_storage = object_storage
+        self.query_engine = FakeQueryEngine()
+        self.source_database = FakeSourceDatabase()
+        self.secret_box = SecretBox("a-test-key-that-is-long-enough-to-use")
+        self.launcher = RunLauncher(
+            lambda: nullcontext(session), FakeIngestRunner(), self.secret_box, RUN_ENVIRONMENT
+        )
         self.users: dict[str, Principal] = {}
 
     async def setup(self) -> None:
@@ -68,6 +90,15 @@ class Actors:
 
     def catalogs(self, principal: Principal) -> CatalogService:
         return CatalogService(self.session, self.catalog_server, self.object_storage, principal)
+
+    def queries(self, principal: Principal) -> QueryService:
+        return QueryService(self.session, self.query_engine, principal)
+
+    def connections(self, principal: Principal) -> ConnectionService:
+        return ConnectionService(self.session, self.source_database, self.secret_box, principal)
+
+    def pipelines(self, principal: Principal) -> PipelineService:
+        return PipelineService(self.session, self.launcher, principal)
 
     def members(self, principal: Principal) -> MemberService:
         return MemberService(self.session, principal, ISSUER)
@@ -130,6 +161,16 @@ async def test_members_work_with_catalogs(actors: Actors) -> None:
     assert await catalogs.list_namespaces("sales", "prod") == []
 
 
+async def test_members_query_their_projects_only(actors: Actors) -> None:
+    sql = "SELECT * FROM prod.bronze.orders"
+
+    await actors.queries(actors.users["max"]).run("sales", sql, 10)
+    with pytest.raises(NotFoundError):
+        await actors.queries(actors.users["nina"]).run("sales", sql, 10)
+
+    assert len(actors.query_engine.runs) == 1
+
+
 async def test_only_owners_manage_catalogs(actors: Actors) -> None:
     max_ = actors.catalogs(actors.users["max"])
     olivia = actors.catalogs(actors.users["olivia"])
@@ -142,6 +183,86 @@ async def test_only_owners_manage_catalogs(actors: Actors) -> None:
     with pytest.raises(ForbiddenError):
         await max_.delete("sales", "prod", confirm_slug="prod")
     assert (await olivia.create("sales", new)).slug == "dev"
+
+
+# --- Connections ------------------------------------------------------------------------
+
+SHOP = ConnectionCreate.model_validate(
+    {
+        "slug": "shop",
+        "display_name": "Shop",
+        "settings": {"host": "db.internal", "database": "shop", "user": "reader"},
+        "password": "s3cret",
+    }
+)
+
+
+async def test_only_owners_manage_connections(actors: Actors) -> None:
+    max_ = actors.connections(actors.users["max"])
+    olivia = actors.connections(actors.users["olivia"])
+
+    with pytest.raises(ForbiddenError):
+        await max_.create("sales", SHOP)
+    await olivia.create("sales", SHOP)
+    with pytest.raises(ForbiddenError):
+        await max_.update("sales", "shop", ConnectionUpdate(display_name="Shop DB"))
+    with pytest.raises(ForbiddenError):
+        await max_.delete("sales", "shop")
+
+
+async def test_members_see_connections_but_cannot_use_them(actors: Actors) -> None:
+    await actors.connections(actors.users["olivia"]).create("sales", SHOP)
+    max_ = actors.connections(actors.users["max"])
+
+    assert [c.slug for c in await max_.list("sales")] == ["shop"]
+    with pytest.raises(ForbiddenError):
+        await max_.test("sales", "shop")
+    with pytest.raises(ForbiddenError):
+        await max_.list_tables("sales", "shop", "public")
+    with pytest.raises(NotFoundError):
+        await actors.connections(actors.users["nina"]).list("sales")
+    assert actors.source_database.logins == []
+
+
+# --- Pipelines --------------------------------------------------------------------------
+
+SHOP_PIPELINE = PipelineCreate.model_validate(
+    {
+        "slug": "shop",
+        "display_name": "Shop",
+        "connection": "shop",
+        "catalog": "prod",
+        "namespace": "shop_raw",
+        "tables": [{"name": "orders", "mode": "replace"}],
+    }
+)
+
+
+async def test_only_owners_define_pipelines(actors: Actors) -> None:
+    await actors.connections(actors.users["olivia"]).create("sales", SHOP)
+    max_ = actors.pipelines(actors.users["max"])
+
+    with pytest.raises(ForbiddenError):
+        await max_.create("sales", SHOP_PIPELINE)
+    await actors.pipelines(actors.users["olivia"]).create("sales", SHOP_PIPELINE)
+    with pytest.raises(ForbiddenError):
+        await max_.update("sales", "shop", PipelineUpdate(namespace="other"))
+    with pytest.raises(ForbiddenError):
+        await max_.delete("sales", "shop")
+
+
+async def test_members_run_pipelines(actors: Actors) -> None:
+    await actors.connections(actors.users["olivia"]).create("sales", SHOP)
+    await actors.pipelines(actors.users["olivia"]).create("sales", SHOP_PIPELINE)
+    max_ = actors.pipelines(actors.users["max"])
+
+    run = await max_.start_run("sales", "shop")
+    await actors.launcher.wait()
+
+    assert [p.slug for p in await max_.list("sales")] == ["shop"]
+    assert [r.id for r in await max_.list_runs("sales", "shop", 5)] == [run.id]
+    with pytest.raises(NotFoundError):
+        await actors.pipelines(actors.users["nina"]).start_run("sales", "shop")
 
 
 # --- Members ----------------------------------------------------------------------------

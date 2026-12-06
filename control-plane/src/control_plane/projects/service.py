@@ -26,7 +26,7 @@ class ProjectService:
 
     async def list(self) -> Sequence[Project]:
         """The projects the caller is a member of; every project for platform admins."""
-        query = select(Project).order_by(Project.created_at)
+        query = select(Project).order_by(Project.created_at, Project.id)
         if not self.principal.is_platform_admin:
             query = query.join(ProjectMember).where(ProjectMember.user_id == self.principal.user_id)
         return (await self.session.scalars(query)).all()

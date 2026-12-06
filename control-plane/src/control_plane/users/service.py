@@ -44,7 +44,7 @@ class UserService:
 
     async def list(self) -> Sequence[User]:
         require_platform_admin(self.principal, "manage users")
-        return (await self.session.scalars(select(User).order_by(User.created_at))).all()
+        return (await self.session.scalars(select(User).order_by(User.created_at, User.id))).all()
 
     async def create(self, data: UserCreate) -> User:
         require_platform_admin(self.principal, "manage users")

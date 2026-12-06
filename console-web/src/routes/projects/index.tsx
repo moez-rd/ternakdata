@@ -6,6 +6,7 @@ import { projectsQuery, useCreateProject } from '../../api/projects'
 import { ErrorMessage } from '../../components/ErrorMessage'
 import { StatusBadge } from '../../components/StatusBadge'
 import { formatDateTime } from '../../lib/format'
+import { SLUG_PATTERN, slugify } from '../../lib/slug'
 
 export const Route = createFileRoute('/projects/')({
   loader: ({ context }) =>
@@ -62,19 +63,6 @@ function ProjectsPage() {
       {me.is_platform_admin && <CreateProjectForm />}
     </>
   )
-}
-
-/** Same rule as SLUG_PATTERN in the control plane. Hyphen escaped for the `v` flag. */
-const SLUG_PATTERN = '[a-z][a-z0-9\\-]{1,38}[a-z0-9]'
-
-/** Suggests a slug from the display name: "Sales Team 2" becomes "sales-team-2". */
-function slugify(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^[^a-z]+/, '')
-    .slice(0, 40)
-    .replace(/-+$/, '')
 }
 
 function CreateProjectForm() {

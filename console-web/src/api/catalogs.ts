@@ -93,3 +93,42 @@ export function useDeleteCatalog(project: string, slug: string) {
     },
   })
 }
+
+// What a catalog holds lives on the catalog server, so it is read when shown, not kept long.
+// A namespace is a list of levels: ['sales', 'bronze'] is sales.bronze in SQL.
+
+export const namespacesQuery = (project: string, catalog: string, parent: string[]) =>
+  queryOptions({
+    queryKey: ['projects', project, 'catalogs', catalog, 'namespaces', parent],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/projects/{project_slug}/catalogs/{slug}/namespaces', {
+          params: { path: { project_slug: project, slug: catalog }, query: { parent } },
+        }),
+      ),
+  })
+
+export const tablesQuery = (project: string, catalog: string, namespace: string[]) =>
+  queryOptions({
+    queryKey: ['projects', project, 'catalogs', catalog, 'tables', namespace],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/projects/{project_slug}/catalogs/{slug}/tables', {
+          params: { path: { project_slug: project, slug: catalog }, query: { namespace } },
+        }),
+      ),
+  })
+
+export const tableQuery = (project: string, catalog: string, namespace: string[], table: string) =>
+  queryOptions({
+    queryKey: ['projects', project, 'catalogs', catalog, 'tables', namespace, table],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/projects/{project_slug}/catalogs/{slug}/tables/{table}', {
+          params: {
+            path: { project_slug: project, slug: catalog, table },
+            query: { namespace },
+          },
+        }),
+      ),
+  })

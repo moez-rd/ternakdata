@@ -1,0 +1,156 @@
+import uuid
+from collections.abc import Sequence
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from control_plane.access import find_project
+from control_plane.auth.principal import Principal
+from control_plane.catalogs.models import Catalog, CatalogStatus
+from control_plane.connections.models import Connection
+from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.pipelines.launcher import RunLauncher
+from control_plane.pipelines.models import ACTIVE_STATUSES, Pipeline, Run
+from control_plane.pipelines.schemas import PipelineCreate, PipelineTable, PipelineUpdate
+from control_plane.projects.models import Project
+
+
+class PipelineService:
+    """A project's pipelines and their runs, as the caller (`principal`) may use them.
+
+    Owners define pipelines. Every member may see them and start a run: a run only
+    refreshes the tables its owner chose, with the connection its owner set.
+    """
+
+    def __init__(self, session: AsyncSession, launcher: RunLauncher, principal: Principal) -> None:
+        self.session = session
+        self.launcher = launcher
+        self.principal = principal
+
+    async def list(self, project_slug: str) -> Sequence[Pipeline]:
+        project = await self._project(project_slug)
+        result = await self.session.scalars(
+            select(Pipeline).where(Pipeline.project_id == project.id).order_by(Pipeline.slug)
+        )
+        return result.all()
+
+    async def get(self, project_slug: str, slug: str, *, owner: bool = False) -> Pipeline:
+        project = await self._project(project_slug, owner=owner)
+        pipeline = await self.session.scalar(
+            select(Pipeline).where(Pipeline.project_id == project.id, Pipeline.slug == slug)
+        )
+        if pipeline is None:
+            raise NotFoundError(f"Pipeline '{slug}' not found in project '{project_slug}'")
+        return pipeline
+
+    async def create(self, project_slug: str, data: PipelineCreate) -> Pipeline:
+        project = await self._project(project_slug, owner=True)
+        pipeline = Pipeline(
+            project_id=project.id,
+            slug=data.slug,
+            display_name=data.display_name,
+            connection=await self._connection(project, data.connection),
+            source_schema=data.source_schema,
+            catalog=await self._catalog(project, data.catalog),
+            namespace=data.namespace,
+            tables=_tables(data.tables),
+        )
+        self.session.add(pipeline)
+        try:
+            await self.session.commit()
+        except IntegrityError:
+            await self.session.rollback()
+            raise ConflictError(
+                f"Slug '{data.slug}' is already taken in project '{project_slug}'"
+            ) from None
+        return pipeline
+
+    async def update(self, project_slug: str, slug: str, data: PipelineUpdate) -> Pipeline:
+        pipeline = await self.get(project_slug, slug, owner=True)
+        project = await self.session.get_one(Project, pipeline.project_id)
+        if data.display_name is not None:
+            pipeline.display_name = data.display_name
+        if data.connection is not None:
+            pipeline.connection = await self._connection(project, data.connection)
+        if data.source_schema is not None:
+            pipeline.source_schema = data.source_schema
+        if data.catalog is not None:
+            pipeline.catalog = await self._catalog(project, data.catalog)
+        if data.namespace is not None:
+            pipeline.namespace = data.namespace
+        if data.tables is not None:
+            pipeline.tables = _tables(data.tables)
+        await self.session.commit()
+        return pipeline
+
+    async def delete(self, project_slug: str, slug: str) -> None:
+        pipeline = await self.get(project_slug, slug, owner=True)
+        if await self._active_run(pipeline) is not None:
+            raise ConflictError(f"Pipeline '{slug}' has a run in progress: wait for it to end")
+        await self.session.delete(pipeline)
+        await self.session.commit()
+
+    async def start_run(self, project_slug: str, slug: str) -> Run:
+        """Queues a run and starts it in the background. Its status tells how it goes."""
+        pipeline = await self.get(project_slug, slug)
+        run = Run(pipeline_id=pipeline.id)
+        self.session.add(run)
+        try:
+            await self.session.commit()
+        except IntegrityError:
+            # The partial unique index: this pipeline already has a queued or running run.
+            await self.session.rollback()
+            raise ConflictError(f"Pipeline '{slug}' already has a run in progress") from None
+        self.launcher.start(run.id)
+        return run
+
+    async def list_runs(self, project_slug: str, slug: str, limit: int) -> Sequence[Run]:
+        """The latest runs first."""
+        pipeline = await self.get(project_slug, slug)
+        result = await self.session.scalars(
+            select(Run)
+            .where(Run.pipeline_id == pipeline.id)
+            .order_by(Run.created_at.desc(), Run.id.desc())
+            .limit(limit)
+        )
+        return result.all()
+
+    async def get_run(self, project_slug: str, slug: str, run_id: uuid.UUID) -> Run:
+        pipeline = await self.get(project_slug, slug)
+        run = await self.session.scalar(
+            select(Run).where(Run.id == run_id, Run.pipeline_id == pipeline.id)
+        )
+        if run is None:
+            raise NotFoundError(f"Run {run_id} not found in pipeline '{slug}'")
+        return run
+
+    async def _active_run(self, pipeline: Pipeline) -> Run | None:
+        return await self.session.scalar(
+            select(Run).where(Run.pipeline_id == pipeline.id, Run.status.in_(ACTIVE_STATUSES))
+        )
+
+    async def _connection(self, project: Project, slug: str) -> Connection:
+        connection = await self.session.scalar(
+            select(Connection).where(Connection.project_id == project.id, Connection.slug == slug)
+        )
+        if connection is None:
+            raise InvalidRequestError(f"Project '{project.slug}' has no connection '{slug}'")
+        return connection
+
+    async def _catalog(self, project: Project, slug: str) -> Catalog:
+        catalog = await self.session.scalar(
+            select(Catalog).where(Catalog.project_id == project.id, Catalog.slug == slug)
+        )
+        if catalog is None:
+            raise InvalidRequestError(f"Project '{project.slug}' has no catalog '{slug}'")
+        if catalog.status != CatalogStatus.ACTIVE:
+            raise InvalidRequestError(f"Catalog '{slug}' is not active")
+        return catalog
+
+    async def _project(self, slug: str, *, owner: bool = False) -> Project:
+        return await find_project(self.session, self.principal, slug, owner=owner)
+
+
+def _tables(tables: Sequence[PipelineTable]) -> list[dict[str, object]]:
+    return [table.model_dump() for table in tables]

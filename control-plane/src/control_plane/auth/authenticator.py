@@ -122,23 +122,29 @@ class ServiceTokenAuth(httpx.Auth):
         self._token: ServiceToken | None = None
         self._lock = anyio.Lock()
 
+    async def token(self, valid_for: float = MARGIN) -> str:
+        """The token, renewed first unless it stays valid for `valid_for` seconds.
+
+        For services that keep a token for a while, such as the query engine. The IdP
+        decides how long a token lasts, so a new one may still last less.
+        """
+        async with self._lock:
+            if self._token is None or self._token.expires_at - valid_for <= time.monotonic():
+                self._token = await self._oidc.service_token(self._scope)
+            return self._token.value
+
     async def async_auth_flow(
         self, request: httpx.Request
     ) -> AsyncGenerator[httpx.Request, httpx.Response]:
-        request.headers["Authorization"] = f"Bearer {await self._current()}"
+        request.headers["Authorization"] = f"Bearer {await self.token()}"
         response = yield request
         if response.status_code == httpx.codes.UNAUTHORIZED:
-            request.headers["Authorization"] = f"Bearer {await self._current(renew=True)}"
+            request.headers["Authorization"] = f"Bearer {await self._renew()}"
             yield request
 
-    async def _current(self, *, renew: bool = False) -> str:
+    async def _renew(self) -> str:
         async with self._lock:
-            if (
-                renew
-                or self._token is None
-                or self._token.expires_at - self.MARGIN <= time.monotonic()
-            ):
-                self._token = await self._oidc.service_token(self._scope)
+            self._token = await self._oidc.service_token(self._scope)
             return self._token.value
 
 

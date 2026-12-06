@@ -9,21 +9,41 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
 from control_plane.catalogs.schemas import CatalogCreate
 from control_plane.catalogs.service import CatalogService
+from control_plane.connections.schemas import ConnectionCreate
+from control_plane.connections.service import ConnectionService
 from control_plane.mcp_server.server import Services, create_mcp_server
+from control_plane.pipelines.launcher import RunLauncher
+from control_plane.pipelines.schemas import PipelineCreate
+from control_plane.pipelines.service import PipelineService
 from control_plane.projects.schemas import ProjectCreate
 from control_plane.projects.service import ProjectService
-from tests.conftest import FakeCatalogServer, FakeObjectStorage, make_table
+from control_plane.queries.service import QueryService
+from control_plane.sealing import SecretBox
+from tests.conftest import (
+    FakeCatalogServer,
+    FakeIngestRunner,
+    FakeObjectStorage,
+    FakeQueryEngine,
+    FakeSourceDatabase,
+    make_table,
+)
 
 pytestmark = pytest.mark.anyio
 
 
 @pytest.fixture
 def services(
-    session: AsyncSession, catalog_server: FakeCatalogServer, object_storage: FakeObjectStorage
+    session: AsyncSession,
+    catalog_server: FakeCatalogServer,
+    object_storage: FakeObjectStorage,
+    query_engine: FakeQueryEngine,
+    run_launcher: RunLauncher,
 ) -> Services:
     return Services(
         projects=ProjectService(session, catalog_server, LOCAL_PRINCIPAL),
         catalogs=CatalogService(session, catalog_server, object_storage, LOCAL_PRINCIPAL),
+        queries=QueryService(session, query_engine, LOCAL_PRINCIPAL),
+        pipelines=PipelineService(session, run_launcher, LOCAL_PRINCIPAL),
     )
 
 
@@ -58,7 +78,7 @@ async def call(client: Client, tool: str, **arguments: Any) -> Any:
     return result.structured_content.get("result", result.structured_content)
 
 
-async def test_every_tool_is_read_only(client: Client) -> None:
+async def test_only_run_pipeline_changes_anything(client: Client) -> None:
     tools = (await client.list_tools()).tools
 
     assert {tool.name for tool in tools} == {
@@ -67,10 +87,15 @@ async def test_every_tool_is_read_only(client: Client) -> None:
         "list_namespaces",
         "list_tables",
         "describe_table",
+        "run_query",
+        "list_pipelines",
+        "run_pipeline",
+        "list_runs",
     }
     for tool in tools:
         assert tool.annotations is not None
-        assert tool.annotations.read_only_hint is True
+        assert tool.annotations.read_only_hint is (tool.name != "run_pipeline")
+        assert tool.annotations.destructive_hint is not True
 
 
 async def test_list_projects(client: Client) -> None:
@@ -125,6 +150,77 @@ async def test_describe_table(client: Client) -> None:
     assert table["current_snapshot"]["total_records"] == 1200
 
 
+async def test_run_query(client: Client, query_engine: FakeQueryEngine) -> None:
+    result = await call(
+        client, "run_query", project="sales", sql="SELECT * FROM prod.bronze.orders"
+    )
+
+    assert result == {
+        "columns": [{"name": "one", "type": "int"}],
+        "rows": [[1]],
+        "truncated": False,
+    }
+    ((catalogs, _, max_rows),) = query_engine.runs
+    assert ([c.name for c in catalogs], max_rows) == (["prod"], 100)
+
+
+@pytest.fixture
+async def shop(services: Services, session: AsyncSession, secret_box: SecretBox) -> None:
+    """Pipeline shop: shop's public.orders into prod.shop_raw."""
+    connections = ConnectionService(session, FakeSourceDatabase(), secret_box, LOCAL_PRINCIPAL)
+    await connections.create(
+        "sales",
+        ConnectionCreate.model_validate(
+            {
+                "slug": "shop",
+                "display_name": "Shop",
+                "settings": {"host": "db", "database": "shop", "user": "reader"},
+                "password": "s3cret",
+            }
+        ),
+    )
+    await services.pipelines.create(
+        "sales",
+        PipelineCreate.model_validate(
+            {
+                "slug": "shop",
+                "display_name": "Shop",
+                "connection": "shop",
+                "catalog": "prod",
+                "namespace": "shop_raw",
+                "tables": [{"name": "orders", "mode": "replace"}],
+            }
+        ),
+    )
+
+
+@pytest.mark.usefixtures("shop")
+async def test_list_pipelines(client: Client) -> None:
+    assert await call(client, "list_pipelines", project="sales") == [
+        {
+            "slug": "shop",
+            "display_name": "Shop",
+            "source": "shop.public",
+            "target": "prod.shop_raw",
+            "tables": [{"name": "orders", "mode": "replace", "primary_key": [], "cursor": None}],
+        }
+    ]
+
+
+@pytest.mark.usefixtures("shop")
+async def test_run_pipeline_and_follow_it(
+    client: Client, run_launcher: RunLauncher, ingest_runner: FakeIngestRunner
+) -> None:
+    started = await call(client, "run_pipeline", project="sales", pipeline="shop")
+    await run_launcher.wait()
+    (latest,) = await call(client, "list_runs", project="sales", pipeline="shop")
+
+    assert started["status"] == "queued"
+    assert (latest["id"], latest["status"]) == (started["id"], "succeeded")
+    assert latest["tables"] == [{"name": "orders", "rows": 3}]
+    assert len(ingest_runner.specs) == 1
+
+
 @pytest.mark.parametrize(
     ("tool", "arguments", "message"),
     [
@@ -138,6 +234,16 @@ async def test_describe_table(client: Client) -> None:
             "describe_table",
             {"project": "sales", "catalog": "prod", "namespace": ["bronze"], "table": "nope"},
             "Table nope does not exist",
+        ),
+        (
+            "run_query",
+            {"project": "sales", "sql": "DROP TABLE prod.bronze.orders"},
+            "Only queries that read data can run here",
+        ),
+        (
+            "run_pipeline",
+            {"project": "sales", "pipeline": "nope"},
+            "Pipeline 'nope' not found",
         ),
     ],
 )

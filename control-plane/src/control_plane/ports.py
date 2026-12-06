@@ -1,16 +1,17 @@
 """Output ports: the outside systems the services drive, described from their side.
 
-Adapters: lakekeeper/client.py implements CatalogServer, s3/client.py implements
-ObjectStorage. deps.py picks the adapters; tests use in-memory fakes.
+Adapters: lakekeeper/client.py implements CatalogServer, s3/client.py ObjectStorage,
+spark/engine.py QueryEngine, sources/postgres.py SourceDatabase and runner/process.py
+IngestRunner. deps.py picks the adapters; tests use in-memory fakes.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Protocol
+from typing import Any, Literal, Protocol
 from uuid import UUID
 
-from control_plane.errors import ConflictError, NotFoundError, UpstreamError
+from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError, UpstreamError
 
 
 class CatalogServerError(UpstreamError):
@@ -127,4 +128,122 @@ class ObjectStorage(Protocol):
 
     async def delete_bucket(self, name: str) -> None:
         """Delete the bucket and every object in it. Idempotent."""
+        ...
+
+
+class QueryEngineError(UpstreamError):
+    """The query engine is unreachable or failed. The message is safe to show to users."""
+
+
+class QueryFailedError(InvalidRequestError):
+    """The engine ran the query and rejected it: a SQL error, a missing table, a timeout.
+
+    The message comes from the engine and is meant for whoever wrote the query.
+    """
+
+
+@dataclass(frozen=True)
+class QueryCatalog:
+    """A catalog the query may use, as the engine finds it on the catalog server."""
+
+    name: str  # the catalog name in SQL: its slug
+    project_id: UUID
+    catalog_id: UUID
+
+
+@dataclass(frozen=True)
+class ResultColumn:
+    name: str
+    type: str  # Spark SQL type, e.g. "bigint", "decimal(10,2)", "array<string>"
+
+
+# A value as JSON holds it: decimals, dates and times as strings, binary as base64.
+JsonValue = None | bool | int | float | str | list["JsonValue"] | dict[str, "JsonValue"]
+
+
+@dataclass(frozen=True)
+class QueryResult:
+    columns: Sequence[ResultColumn]
+    rows: Sequence[Sequence[JsonValue]]
+    # True when the query returned more rows than were asked for; the rest are left out.
+    truncated: bool
+
+
+class QueryEngine(Protocol):
+    """Runs SQL (Spark). Each run gets its own engine session, with only `catalogs` in it."""
+
+    async def run(self, catalogs: Sequence[QueryCatalog], sql: str, max_rows: int) -> QueryResult:
+        """Run one query and return its first `max_rows` rows.
+
+        Raises QueryFailedError when the engine rejects the query or it takes too long,
+        and QueryEngineError when the engine cannot be reached.
+        """
+        ...
+
+
+class SourceError(UpstreamError):
+    """A source database could not be reached or refused us. The message is safe to show."""
+
+
+@dataclass(frozen=True)
+class PostgresLogin:
+    """How to connect to a user's PostgreSQL database."""
+
+    host: str
+    port: int
+    database: str
+    user: str
+    password: str = field(repr=False)
+    sslmode: str
+
+
+@dataclass(frozen=True)
+class SourceColumn:
+    name: str
+    type: str  # as the source database writes it, e.g. "numeric(12,2)"
+    nullable: bool
+
+
+@dataclass(frozen=True)
+class SourceTable:
+    name: str
+    columns: Sequence[SourceColumn]
+    primary_key: Sequence[str]  # column names, in key order; empty without a primary key
+
+
+class SourceDatabase(Protocol):
+    """Databases users connect to as a source of data (PostgreSQL)."""
+
+    async def check(self, login: PostgresLogin) -> None:
+        """Connects and disconnects. Raises SourceError when that fails."""
+        ...
+
+    async def list_tables(self, login: PostgresLogin, schema: str) -> list[SourceTable]:
+        """The tables in `schema` the login may read, by name. Raises SourceError."""
+        ...
+
+
+@dataclass(frozen=True)
+class TableRows:
+    name: str
+    rows: int
+
+
+@dataclass(frozen=True)
+class RunOutcome:
+    status: Literal["succeeded", "failed"]
+    tables: Sequence[TableRows] = ()
+    # Why the run failed, safe to show to users.
+    error: str | None = None
+
+
+class IngestRunner(Protocol):
+    """Copies tables from a source database into the lakehouse, one run at a time."""
+
+    async def run(self, spec: Mapping[str, Any]) -> RunOutcome:
+        """Runs once, as the runner's RunSpec (runner/src/runner/spec.py) describes it.
+
+        The spec holds secrets: never log it. Never raises: a run that fails, or cannot
+        even start, comes back failed, with the reason.
+        """
         ...

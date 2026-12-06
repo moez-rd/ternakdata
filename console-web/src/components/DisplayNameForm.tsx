@@ -2,7 +2,10 @@ import type { UseMutationResult } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { ErrorMessage } from './ErrorMessage'
 
-/** Renames a project or a catalog. Only the display name can change; the slug never does. */
+/**
+ * Renames a project, catalog, connection or pipeline. Only the display name can change; the
+ * slug never does.
+ */
 export function DisplayNameForm({
   displayName,
   rename,

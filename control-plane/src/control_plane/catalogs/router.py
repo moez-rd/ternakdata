@@ -2,10 +2,22 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, status
 
-from control_plane.catalogs.schemas import CatalogCreate, CatalogRead, CatalogUpdate
+from control_plane.catalogs.schemas import (
+    CatalogCreate,
+    CatalogRead,
+    CatalogUpdate,
+    TableDescription,
+)
 from control_plane.deps import CatalogServiceDep
 
 router = APIRouter(prefix="/projects/{project_slug}/catalogs", tags=["catalogs"])
+
+# A namespace is a path of levels, repeated in the query: ?namespace=sales&namespace=bronze
+# for sales.bronze. No level then needs escaping, whatever it holds.
+NamespaceQuery = Annotated[
+    list[str],
+    Query(min_length=1, description="The namespace's levels, outermost first"),
+]
 
 
 @router.get("")
@@ -46,3 +58,37 @@ async def delete_catalog(
 @router.post("/{slug}/retry")
 async def retry_catalog(project_slug: str, slug: str, service: CatalogServiceDep) -> CatalogRead:
     return CatalogRead.model_validate(await service.retry(project_slug, slug))
+
+
+@router.get("/{slug}/namespaces")
+async def list_namespaces(
+    project_slug: str,
+    slug: str,
+    service: CatalogServiceDep,
+    parent: Annotated[
+        list[str] | None,
+        Query(description="List the namespaces inside this one, by its levels; omit for the top"),
+    ] = None,
+) -> list[list[str]]:
+    namespaces = await service.list_namespaces(project_slug, slug, tuple(parent or ()))
+    return [list(namespace) for namespace in namespaces]
+
+
+@router.get("/{slug}/tables")
+async def list_tables(
+    project_slug: str, slug: str, namespace: NamespaceQuery, service: CatalogServiceDep
+) -> list[str]:
+    """The tables directly in the namespace, not in the namespaces inside it."""
+    return list(await service.list_tables(project_slug, slug, tuple(namespace)))
+
+
+@router.get("/{slug}/tables/{table}")
+async def describe_table(
+    project_slug: str,
+    slug: str,
+    table: str,
+    namespace: NamespaceQuery,
+    service: CatalogServiceDep,
+) -> TableDescription:
+    found = await service.describe_table(project_slug, slug, tuple(namespace), table)
+    return TableDescription.of(slug, found)

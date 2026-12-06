@@ -26,6 +26,32 @@ class Settings(BaseSettings):
     s3_access_key: str
     s3_secret_key: SecretStr
 
+    # The query engine: a Spark Connect server (sc://host:port).
+    spark_connect_url: str
+    # Lakekeeper as the query engine reaches it: by its service name inside compose.
+    lakekeeper_url_internal: str
+    # How long one query may run before it is stopped.
+    query_timeout: timedelta = timedelta(minutes=2)
+
+    # Encrypts the secrets kept for users, such as connection passwords. A long random
+    # string. Changing it makes every saved password unreadable: enter them again.
+    secrets_encryption_key: SecretStr
+
+    # How to start the runner (the repository's runner/ project), one process per run:
+    # a command and its arguments, separated by spaces. Relative paths start from the
+    # directory the control plane runs in. It reaches the catalog server at
+    # LAKEKEEPER_URL and the object storage at S3_ENDPOINT, as the control plane does.
+    runner_command: Annotated[list[str], NoDecode] = [
+        "uv",
+        "--directory",
+        "../runner",
+        "run",
+        "--frozen",
+        "runner",
+    ]
+    # How long one run may take before it is stopped.
+    run_timeout: timedelta = timedelta(hours=1)
+
     # The built console (console-web/dist) to serve under /console, on the API's port.
     # Unset: the API runs alone, as in development, where Vite serves the console.
     console_dir: Path | None = None
@@ -49,6 +75,11 @@ class Settings(BaseSettings):
     # if the IdP has verified the address. How the first admin gets in; more can be
     # made in the console. Removing an email here does not take the role away.
     platform_admins: Annotated[list[str], NoDecode] = []
+
+    @field_validator("runner_command", mode="before")
+    @classmethod
+    def _split_command(cls, value: object) -> object:
+        return value.split() if isinstance(value, str) else value
 
     @field_validator("platform_admins", mode="before")
     @classmethod

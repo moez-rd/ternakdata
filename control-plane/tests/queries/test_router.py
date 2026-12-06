@@ -1,0 +1,92 @@
+import httpx
+import pytest
+
+from control_plane.ports import QueryEngineError, QueryFailedError, QueryResult, ResultColumn
+from tests.conftest import FakeCatalogServer, FakeQueryEngine
+
+pytestmark = pytest.mark.anyio
+
+QUERY = "/api/v1/projects/sales/query"
+SQL = "SELECT * FROM prod.bronze.orders"
+
+
+@pytest.fixture(autouse=True)
+async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) -> None:
+    """Project sales with catalogs prod (active) and broken (failed)."""
+    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    await client.post(
+        "/api/v1/projects/sales/catalogs", json={"slug": "prod", "display_name": "Production"}
+    )
+    catalog_server.fail = True
+    await client.post(
+        "/api/v1/projects/sales/catalogs", json={"slug": "broken", "display_name": "Broken"}
+    )
+    catalog_server.fail = False
+
+
+async def test_run(client: httpx.AsyncClient, query_engine: FakeQueryEngine) -> None:
+    query_engine.result = QueryResult(
+        columns=[ResultColumn("id", "bigint"), ResultColumn("amount", "decimal(10,2)")],
+        rows=[[1, "15000.00"], [2, None]],
+        truncated=True,
+    )
+
+    response = await client.post(QUERY, json={"sql": SQL, "max_rows": 2})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "columns": [{"name": "id", "type": "bigint"}, {"name": "amount", "type": "decimal(10,2)"}],
+        "rows": [[1, "15000.00"], [2, None]],
+        "truncated": True,
+    }
+    ((catalogs, sql, max_rows),) = query_engine.runs
+    # Only active catalogs are set up for the query.
+    assert ([c.name for c in catalogs], sql, max_rows) == (["prod"], SQL, 2)
+
+
+async def test_max_rows_defaults_to_1000(
+    client: httpx.AsyncClient, query_engine: FakeQueryEngine
+) -> None:
+    await client.post(QUERY, json={"sql": SQL})
+
+    assert query_engine.runs[0][2] == 1000
+
+
+@pytest.mark.parametrize(
+    "body", [{"sql": ""}, {"sql": SQL, "max_rows": 0}, {"sql": SQL, "max_rows": 10_001}, {}]
+)
+async def test_invalid_body_is_rejected(client: httpx.AsyncClient, body: dict) -> None:
+    assert (await client.post(QUERY, json=body)).status_code == 422
+
+
+async def test_refused_query_never_reaches_the_engine(
+    client: httpx.AsyncClient, query_engine: FakeQueryEngine
+) -> None:
+    response = await client.post(QUERY, json={"sql": "SELECT * FROM broken.bronze.orders"})
+
+    assert response.status_code == 400
+    assert "with a catalog of this project" in response.json()["detail"]
+    assert query_engine.runs == []
+
+
+@pytest.mark.parametrize(
+    ("error", "status_code"),
+    [
+        (QueryFailedError("[TABLE_OR_VIEW_NOT_FOUND] The table or view cannot be found."), 400),
+        (QueryEngineError("Could not reach the query engine"), 502),
+    ],
+)
+async def test_engine_errors(
+    client: httpx.AsyncClient, query_engine: FakeQueryEngine, error: Exception, status_code: int
+) -> None:
+    query_engine.error = error
+
+    response = await client.post(QUERY, json={"sql": SQL})
+
+    assert (response.status_code, response.json()["detail"]) == (status_code, str(error))
+
+
+async def test_unknown_project_returns_404(client: httpx.AsyncClient) -> None:
+    response = await client.post("/api/v1/projects/missing/query", json={"sql": "SELECT 1"})
+
+    assert response.status_code == 404

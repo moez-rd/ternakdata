@@ -42,7 +42,9 @@ class CatalogService:
     async def list(self, project_slug: str) -> Sequence[Catalog]:
         project = await self._project(project_slug)
         result = await self.session.scalars(
-            select(Catalog).where(Catalog.project_id == project.id).order_by(Catalog.created_at)
+            select(Catalog)
+            .where(Catalog.project_id == project.id)
+            .order_by(Catalog.created_at, Catalog.id)
         )
         return result.all()
 
@@ -111,13 +113,13 @@ class CatalogService:
         self, project_slug: str, slug: str, parent: Namespace = ()
     ) -> Sequence[Namespace]:
         catalog = await self._active(project_slug, slug)
-        return await self.catalog_server.list_namespaces(catalog.id, parent)
+        return sorted(await self.catalog_server.list_namespaces(catalog.id, parent))
 
     async def list_tables(
         self, project_slug: str, slug: str, namespace: Namespace
     ) -> Sequence[str]:
         catalog = await self._active(project_slug, slug)
-        return await self.catalog_server.list_tables(catalog.id, namespace)
+        return sorted(await self.catalog_server.list_tables(catalog.id, namespace))
 
     async def describe_table(
         self, project_slug: str, slug: str, namespace: Namespace, name: str
