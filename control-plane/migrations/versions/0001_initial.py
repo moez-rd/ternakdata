@@ -329,10 +329,155 @@ def upgrade() -> None:
         op.f("ix_transformations_catalog_id"), "transformations", ["catalog_id"], unique=False
     )
     op.create_table(
+        "jobs",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("project_id", sa.Uuid(), nullable=False),
+        sa.Column("slug", sa.String(length=40), nullable=False),
+        sa.Column("display_name", sa.String(length=100), nullable=False),
+        sa.Column("pipeline_id", sa.Uuid(), nullable=True),
+        sa.Column("transformation_id", sa.Uuid(), nullable=True),
+        sa.Column("parameters", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+        sa.Column("retries", sa.Integer(), nullable=False),
+        sa.Column("retry_delay_seconds", sa.Integer(), nullable=False),
+        sa.Column("enabled", sa.Boolean(), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.CheckConstraint(
+            "slug ~ '^[a-z][a-z0-9-]{1,38}[a-z0-9]$'", name=op.f("ck_jobs_slug_format")
+        ),
+        sa.CheckConstraint(
+            "num_nonnulls(pipeline_id, transformation_id) = 1", name=op.f("ck_jobs_one_target")
+        ),
+        sa.CheckConstraint("retries BETWEEN 0 AND 10", name=op.f("ck_jobs_retries_range")),
+        sa.CheckConstraint(
+            "retry_delay_seconds BETWEEN 0 AND 86400", name=op.f("ck_jobs_retry_delay_range")
+        ),
+        sa.ForeignKeyConstraint(
+            ["pipeline_id"],
+            ["pipelines.id"],
+            name=op.f("fk_jobs_pipeline_id_pipelines"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["project_id"],
+            ["projects.id"],
+            name=op.f("fk_jobs_project_id_projects"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["transformation_id"],
+            ["transformations.id"],
+            name=op.f("fk_jobs_transformation_id_transformations"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_jobs")),
+        sa.UniqueConstraint("project_id", "slug", name=op.f("uq_jobs_project_id_slug")),
+    )
+    op.create_index(op.f("ix_jobs_pipeline_id"), "jobs", ["pipeline_id"], unique=False)
+    op.create_index(op.f("ix_jobs_transformation_id"), "jobs", ["transformation_id"], unique=False)
+    op.create_table(
+        "job_triggers",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("job_id", sa.Uuid(), nullable=False),
+        sa.Column(
+            "kind",
+            sa.Enum(
+                "schedule",
+                "after",
+                name="kind",
+                native_enum=False,
+                create_constraint=True,
+                length=20,
+            ),
+            nullable=False,
+        ),
+        sa.Column("cron", sa.String(length=100), nullable=True),
+        sa.Column("timezone", sa.String(length=64), nullable=True),
+        sa.Column("next_run_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("after_pipeline_id", sa.Uuid(), nullable=True),
+        sa.Column("after_transformation_id", sa.Uuid(), nullable=True),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.CheckConstraint(
+            "(kind = 'schedule' AND cron IS NOT NULL AND timezone IS NOT NULL"
+            " AND num_nonnulls(after_pipeline_id, after_transformation_id) = 0)"
+            " OR (kind = 'after' AND cron IS NULL AND timezone IS NULL AND next_run_at IS NULL"
+            " AND num_nonnulls(after_pipeline_id, after_transformation_id) = 1)",
+            name=op.f("ck_job_triggers_kind_fields"),
+        ),
+        sa.ForeignKeyConstraint(
+            ["after_pipeline_id"],
+            ["pipelines.id"],
+            name=op.f("fk_job_triggers_after_pipeline_id_pipelines"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["after_transformation_id"],
+            ["transformations.id"],
+            name=op.f("fk_job_triggers_after_transformation_id_transformations"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_job_triggers_job_id_jobs"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_job_triggers")),
+    )
+    op.create_index(
+        op.f("ix_job_triggers_after_pipeline_id"),
+        "job_triggers",
+        ["after_pipeline_id"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_job_triggers_after_transformation_id"),
+        "job_triggers",
+        ["after_transformation_id"],
+        unique=False,
+    )
+    op.create_index(op.f("ix_job_triggers_job_id"), "job_triggers", ["job_id"], unique=False)
+    op.create_index(
+        op.f("ix_job_triggers_next_run_at"), "job_triggers", ["next_run_at"], unique=False
+    )
+    op.create_table(
         "runs",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("pipeline_id", sa.Uuid(), nullable=True),
         sa.Column("transformation_id", sa.Uuid(), nullable=True),
+        sa.Column("job_id", sa.Uuid(), nullable=True),
+        sa.Column(
+            "cause",
+            sa.Enum(
+                "manual",
+                "schedule",
+                "after",
+                "retry",
+                name="cause",
+                native_enum=False,
+                create_constraint=True,
+                length=20,
+            ),
+            nullable=False,
+        ),
+        sa.Column("cause_run_id", sa.Uuid(), nullable=True),
+        sa.Column("attempt", sa.Integer(), nullable=False),
+        sa.Column("not_before", sa.DateTime(timezone=True), nullable=True),
         sa.Column(
             "status",
             sa.Enum(
@@ -340,6 +485,7 @@ def upgrade() -> None:
                 "running",
                 "succeeded",
                 "failed",
+                "cancelled",
                 name="status",
                 native_enum=False,
                 create_constraint=True,
@@ -347,10 +493,14 @@ def upgrade() -> None:
             ),
             nullable=False,
         ),
+        sa.Column("parameters", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("tables", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
         sa.Column("commit_sha", sa.String(length=40), nullable=True),
         sa.Column("nodes", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
         sa.Column("error", sa.Text(), nullable=True),
+        sa.Column("worker_id", sa.String(length=100), nullable=True),
+        sa.Column("lease_expires_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("cancel_requested_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -360,7 +510,19 @@ def upgrade() -> None:
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
-            "num_nonnulls(pipeline_id, transformation_id) = 1", name=op.f("ck_runs_one_job")
+            "num_nonnulls(pipeline_id, transformation_id) = 1", name=op.f("ck_runs_one_target")
+        ),
+        sa.ForeignKeyConstraint(
+            ["cause_run_id"],
+            ["runs.id"],
+            name=op.f("fk_runs_cause_run_id_runs"),
+            ondelete="SET NULL",
+        ),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_runs_job_id_jobs"),
+            ondelete="SET NULL",
         ),
         sa.ForeignKeyConstraint(
             ["pipeline_id"],
@@ -376,40 +538,82 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_runs")),
     )
+    op.create_index(op.f("ix_runs_job_id"), "runs", ["job_id"], unique=False)
     op.create_index(op.f("ix_runs_pipeline_id"), "runs", ["pipeline_id"], unique=False)
     op.create_index(op.f("ix_runs_transformation_id"), "runs", ["transformation_id"], unique=False)
-    op.create_index(
-        "uq_runs_one_active_per_pipeline",
-        "runs",
-        ["pipeline_id"],
-        unique=True,
-        postgresql_where=sa.text("status IN ('queued', 'running')"),
+    # One running and one queued run at most per target.
+    for status in ("running", "queued"):
+        for target in ("pipeline", "transformation"):
+            op.create_index(
+                f"uq_runs_one_{status}_per_{target}",
+                "runs",
+                [f"{target}_id"],
+                unique=True,
+                postgresql_where=sa.text(f"status = '{status}'"),
+            )
+    op.create_table(
+        "run_logs",
+        sa.Column("run_id", sa.Uuid(), nullable=False),
+        sa.Column("seq", sa.Integer(), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.ForeignKeyConstraint(
+            ["run_id"],
+            ["runs.id"],
+            name=op.f("fk_run_logs_run_id_runs"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("run_id", "seq", name=op.f("pk_run_logs")),
     )
-    op.create_index(
-        "uq_runs_one_active_per_transformation",
-        "runs",
-        ["transformation_id"],
-        unique=True,
-        postgresql_where=sa.text("status IN ('queued', 'running')"),
+    op.create_table(
+        "orchestrators",
+        sa.Column("worker_id", sa.String(length=100), nullable=False),
+        sa.Column("max_concurrent_runs", sa.Integer(), nullable=False),
+        sa.Column(
+            "started_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column(
+            "seen_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.PrimaryKeyConstraint("worker_id", name=op.f("pk_orchestrators")),
     )
     # ### end Alembic commands ###
 
 
 def downgrade() -> None:
     # ### commands auto generated by Alembic - please adjust! ###
-    op.drop_index(
-        "uq_runs_one_active_per_transformation",
-        table_name="runs",
-        postgresql_where=sa.text("status IN ('queued', 'running')"),
-    )
-    op.drop_index(
-        "uq_runs_one_active_per_pipeline",
-        table_name="runs",
-        postgresql_where=sa.text("status IN ('queued', 'running')"),
-    )
+    op.drop_table("orchestrators")
+    op.drop_table("run_logs")
+    for status in ("running", "queued"):
+        for target in ("pipeline", "transformation"):
+            op.drop_index(
+                f"uq_runs_one_{status}_per_{target}",
+                table_name="runs",
+                postgresql_where=sa.text(f"status = '{status}'"),
+            )
     op.drop_index(op.f("ix_runs_transformation_id"), table_name="runs")
     op.drop_index(op.f("ix_runs_pipeline_id"), table_name="runs")
+    op.drop_index(op.f("ix_runs_job_id"), table_name="runs")
     op.drop_table("runs")
+    op.drop_index(op.f("ix_job_triggers_next_run_at"), table_name="job_triggers")
+    op.drop_index(op.f("ix_job_triggers_job_id"), table_name="job_triggers")
+    op.drop_index(op.f("ix_job_triggers_after_transformation_id"), table_name="job_triggers")
+    op.drop_index(op.f("ix_job_triggers_after_pipeline_id"), table_name="job_triggers")
+    op.drop_table("job_triggers")
+    op.drop_index(op.f("ix_jobs_transformation_id"), table_name="jobs")
+    op.drop_index(op.f("ix_jobs_pipeline_id"), table_name="jobs")
+    op.drop_table("jobs")
     op.drop_index(op.f("ix_transformations_catalog_id"), table_name="transformations")
     op.drop_table("transformations")
     op.drop_index(op.f("ix_pipelines_connection_id"), table_name="pipelines")

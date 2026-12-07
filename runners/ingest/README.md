@@ -4,10 +4,11 @@ Runs a pipeline of Ternak Data: copies PostgreSQL tables into Iceberg tables of 
 catalog, with [dlt](https://dlthub.com/docs), through the Iceberg REST catalog
 (Lakekeeper). Transformations have a runner of their own: [`runners/dbt`](../dbt).
 
-One process runs one run. The control plane starts it, writes a run spec (JSON) to its
-stdin and reads the result from its stdout. The runner reads no configuration of its own
-and keeps nothing between runs: dlt keeps the pipeline's state (its cursors) in the
-target bucket, and restores it at the start of each run.
+One process runs one run. The [orchestrator](../../orchestrator) starts it, writes the
+run spec (JSON) the control plane made to its stdin, and reads the result from its
+stdout; what it writes to stderr becomes the run's log. The runner reads no
+configuration of its own and keeps nothing between runs: dlt keeps the pipeline's state
+(its cursors) in the target bucket, and restores it at the start of each run.
 
 ```sh
 uv --directory runners/ingest run ingest-runner < spec.json
@@ -45,7 +46,8 @@ uv --directory runners/ingest run ingest-runner < spec.json
       "scope": "openid"
     }
   },
-  "storage": {"endpoint": "http://127.0.0.1:9000", "access_key": "…", "secret_key": "…"}
+  "storage": {"endpoint": "http://127.0.0.1:9000", "access_key": "…", "secret_key": "…"},
+  "full_refresh": false
 }
 ```
 
@@ -57,6 +59,12 @@ Modes:
 - `append`: rows are added. With a `cursor`, only rows past the last run's cursor;
   without one, every row again on every run.
 - `merge`: rows past the cursor are upserted by `primary_key`.
+
+`full_refresh` starts the spec's tables over: dlt empties them, forgets their cursors,
+and copies every row again (its `drop_data` refresh). The tables themselves stay, with
+their schema and their history, and the pipeline's other tables are left as they are.
+Use it when the target has drifted from the source, for example after rows were deleted
+there, which `append` and `merge` never carry over.
 
 ## Result
 

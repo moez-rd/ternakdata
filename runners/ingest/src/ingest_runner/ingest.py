@@ -50,7 +50,7 @@ def ingest(spec: RunSpec) -> list[TableResult]:
             dataset_name=spec.target.namespace,
             pipelines_dir=work_dir,
         )
-        info = pipeline.run(source, table_format="iceberg")
+        info = pipeline.run(source, table_format="iceberg", **_refresh(spec))
         return _rows(spec.tables, pipeline, info)
 
 
@@ -74,6 +74,13 @@ def _configure_dlt(target: Target) -> None:
             catalog["scope"] = target.auth.scope
     dlt.secrets["iceberg_catalog.iceberg_catalog_type"] = "rest"
     dlt.secrets["iceberg_catalog.iceberg_catalog_config"] = catalog
+
+
+def _refresh(spec: RunSpec) -> dict[str, Any]:
+    """How dlt starts the tables over, as pipeline.run takes it. drop_data empties the
+    tables being loaded and resets their cursors, but keeps the tables, their schema and
+    their history (Iceberg snapshots)."""
+    return {"refresh": "drop_data"} if spec.full_refresh else {}
 
 
 def _postgres_url(source: PostgresSource) -> URL:

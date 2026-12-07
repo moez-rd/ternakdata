@@ -349,7 +349,8 @@ export interface paths {
         put?: never;
         /**
          * Start Run
-         * @description Starts a run in the background. Follow it with GET .../runs/{run_id}.
+         * @description Queues a run, of all the pipeline's tables unless the body names some. The
+         *     orchestrator starts it; follow it with GET .../runs/{run_id}.
          */
         post: operations["start_run_api_v1_projects__project_slug__pipelines__slug__runs_post"];
         delete?: never;
@@ -367,6 +368,48 @@ export interface paths {
         };
         /** Get Run */
         get: operations["get_run_api_v1_projects__project_slug__pipelines__slug__runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/pipelines/{slug}/runs/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Run
+         * @description Cancels a queued run at once. A running one is asked to stop: it ends as cancelled
+         *     once the orchestrator has stopped it.
+         */
+        post: operations["cancel_run_api_v1_projects__project_slug__pipelines__slug__runs__run_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/pipelines/{slug}/runs/{run_id}/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Run Logs
+         * @description What the runner wrote while the run went on, in pieces, in order. Ask again with
+         *     the last seq as `after` for what came since.
+         */
+        get: operations["get_run_logs_api_v1_projects__project_slug__pipelines__slug__runs__run_id__logs_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -430,7 +473,8 @@ export interface paths {
         put?: never;
         /**
          * Start Transformation Run
-         * @description Starts a run (dbt build) in the background. Follow it with GET .../runs/{run_id}.
+         * @description Queues a run: dbt build of every node, unless the body says otherwise. The
+         *     orchestrator starts it; follow it with GET .../runs/{run_id}.
          */
         post: operations["start_transformation_run_api_v1_projects__project_slug__transformations__slug__runs_post"];
         delete?: never;
@@ -448,6 +492,136 @@ export interface paths {
         };
         /** Get Transformation Run */
         get: operations["get_transformation_run_api_v1_projects__project_slug__transformations__slug__runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/transformations/{slug}/runs/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Transformation Run
+         * @description Cancels a queued run at once. A running one is asked to stop: it ends as cancelled
+         *     once the orchestrator has stopped it.
+         */
+        post: operations["cancel_transformation_run_api_v1_projects__project_slug__transformations__slug__runs__run_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/transformations/{slug}/runs/{run_id}/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Transformation Run Logs
+         * @description What the runner wrote while the run went on, in pieces, in order. Ask again with
+         *     the last seq as `after` for what came since.
+         */
+        get: operations["get_transformation_run_logs_api_v1_projects__project_slug__transformations__slug__runs__run_id__logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Jobs */
+        get: operations["list_jobs_api_v1_projects__project_slug__jobs_get"];
+        put?: never;
+        /** Create Job */
+        post: operations["create_job_api_v1_projects__project_slug__jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/jobs/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Job */
+        get: operations["get_job_api_v1_projects__project_slug__jobs__slug__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Job
+         * @description Deletes the job. Its runs stay in its target's history; those still waiting are
+         *     cancelled.
+         */
+        delete: operations["delete_job_api_v1_projects__project_slug__jobs__slug__delete"];
+        options?: never;
+        head?: never;
+        /** Update Job */
+        patch: operations["update_job_api_v1_projects__project_slug__jobs__slug__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/jobs/{slug}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Job Runs
+         * @description The job's runs, the latest first: those its triggers started, its retries, and
+         *     those started with POST .../runs.
+         */
+        get: operations["list_job_runs_api_v1_projects__project_slug__jobs__slug__runs_get"];
+        put?: never;
+        /**
+         * Start Job Run
+         * @description Queues a run of the job's target with the job's parameters. A failed run is tried
+         *     again as the job says. Follow it on its target's runs.
+         */
+        post: operations["start_job_run_api_v1_projects__project_slug__jobs__slug__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orchestrators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Orchestrators
+         * @description The orchestrators running now. None: queued runs wait, and no job fires, until one
+         *     starts.
+         */
+        get: operations["list_orchestrators_api_v1_orchestrators_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -532,6 +706,28 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AfterTrigger
+         * @description Runs the job whenever a run of another target, a pipeline or a transformation of
+         *     the project, succeeds: Run now, or one of a job.
+         */
+        AfterTrigger: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "after";
+            /**
+             * Pipeline
+             * @description Slug of a pipeline
+             */
+            pipeline?: string | null;
+            /**
+             * Transformation
+             * @description Slug of a transformation
+             */
+            transformation?: string | null;
+        };
         /** CatalogCreate */
         CatalogCreate: {
             /** Slug */
@@ -666,6 +862,119 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** JobCreate */
+        JobCreate: {
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Pipeline
+             * @description Slug of the pipeline to run
+             */
+            pipeline?: string | null;
+            /**
+             * Transformation
+             * @description Slug of the transformation to run
+             */
+            transformation?: string | null;
+            /**
+             * Parameters
+             * @description What each run does: a PipelineRunRequest for a pipeline, a TransformationRunRequest for a transformation. Unset: what Run now does
+             * @default {}
+             */
+            parameters: {
+                [key: string]: unknown;
+            };
+            /**
+             * Retries
+             * @description How many times a failed run is tried again
+             * @default 0
+             */
+            retries: number;
+            /**
+             * Retry Delay Seconds
+             * @description How long after a failed run it is tried again
+             * @default 60
+             */
+            retry_delay_seconds: number;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Triggers
+             * @default []
+             */
+            triggers: (components["schemas"]["ScheduleTrigger"] | components["schemas"]["AfterTrigger"])[];
+        };
+        /** JobRead */
+        JobRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /** Pipeline */
+            pipeline: string | null;
+            /** Transformation */
+            transformation: string | null;
+            /** Parameters */
+            parameters: {
+                [key: string]: unknown;
+            };
+            /** Retries */
+            retries: number;
+            /** Retry Delay Seconds */
+            retry_delay_seconds: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Triggers */
+            triggers: components["schemas"]["TriggerRead"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * JobUpdate
+         * @description Only what is given changes. The target is fixed: make another job to run another
+         *     one. `triggers` replaces the job's triggers; a schedule left as it was keeps its next
+         *     time.
+         */
+        JobUpdate: {
+            /** Display Name */
+            display_name?: string | null;
+            /**
+             * Parameters
+             * @description What each run does: a PipelineRunRequest for a pipeline, a TransformationRunRequest for a transformation. Unset: what Run now does
+             */
+            parameters?: {
+                [key: string]: unknown;
+            } | null;
+            /** Retries */
+            retries?: number | null;
+            /** Retry Delay Seconds */
+            retry_delay_seconds?: number | null;
+            /**
+             * Enabled
+             * @description Disabling a job also cancels its runs that still wait
+             */
+            enabled?: boolean | null;
+            /** Triggers */
+            triggers?: (components["schemas"]["ScheduleTrigger"] | components["schemas"]["AfterTrigger"])[] | null;
+        };
         /** MeRead */
         MeRead: {
             /** User Id */
@@ -743,6 +1052,23 @@ export interface components {
              */
             relation: string | null;
         };
+        /** OrchestratorRead */
+        OrchestratorRead: {
+            /** Worker Id */
+            worker_id: string;
+            /** Max Concurrent Runs */
+            max_concurrent_runs: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Seen At
+             * Format: date-time
+             */
+            seen_at: string;
+        };
         /** PipelineCreate */
         PipelineCreate: {
             /** Slug */
@@ -803,6 +1129,23 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * PipelineRunRequest
+         * @description What one run of a pipeline does.
+         */
+        PipelineRunRequest: {
+            /**
+             * Tables
+             * @description Copy only these of the pipeline's tables. Unset: all of them
+             */
+            tables?: string[] | null;
+            /**
+             * Full Refresh
+             * @description Start the tables over: empty them, forget their cursors and copy every row again
+             * @default false
+             */
+            full_refresh: boolean;
         };
         /**
          * PipelineTable
@@ -951,6 +1294,29 @@ export interface components {
             type: string;
         };
         /**
+         * RunCause
+         * @enum {string}
+         */
+        RunCause: "manual" | "schedule" | "after" | "retry";
+        /**
+         * RunLogRead
+         * @description A piece of what the runner wrote while the run went on.
+         */
+        RunLogRead: {
+            /**
+             * Seq
+             * @description Its place in the run's log; ask for those after it next
+             */
+            seq: number;
+            /** Text */
+            text: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
          * RunRead
          * @description A run of a pipeline or of a transformation.
          */
@@ -961,6 +1327,35 @@ export interface components {
              */
             id: string;
             status: components["schemas"]["RunStatus"];
+            /**
+             * Job Id
+             * @description The job it ran for. Unset: Run now on the target
+             */
+            job_id: string | null;
+            /** @description manual: Run now, of the target or of a job. schedule or after: a job's trigger. retry: a job's failed run, tried again */
+            cause: components["schemas"]["RunCause"];
+            /**
+             * Cause Run Id
+             * @description after: the run that succeeded and started this one. retry: the attempt that failed
+             */
+            cause_run_id: string | null;
+            /**
+             * Attempt
+             * @description 1, then 2 for the first retry, and so on
+             */
+            attempt: number;
+            /**
+             * Not Before
+             * @description A retry waits in the queue until then
+             */
+            not_before: string | null;
+            /**
+             * Parameters
+             * @description What the run was asked to do: a PipelineRunRequest or a TransformationRunRequest
+             */
+            parameters: {
+                [key: string]: unknown;
+            };
             /**
              * Tables
              * @description A pipeline's run: rows written per table, once it succeeded
@@ -990,12 +1385,40 @@ export interface components {
             started_at: string | null;
             /** Finished At */
             finished_at: string | null;
+            /**
+             * Cancel Requested At
+             * @description When someone asked to stop the run while it was running
+             */
+            cancel_requested_at: string | null;
         };
         /**
          * RunStatus
          * @enum {string}
          */
-        RunStatus: "queued" | "running" | "succeeded" | "failed";
+        RunStatus: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+        /**
+         * ScheduleTrigger
+         * @description Runs the job at the times a cron pattern gives. A time that passes while the job
+         *     is disabled, or while the orchestrator is down, is skipped.
+         */
+        ScheduleTrigger: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "schedule";
+            /**
+             * Cron
+             * @description Minute, hour, day of month, month, day of week, as in '30 2 * * MON-FRI'; or @hourly, @daily, @weekly, @monthly, @yearly
+             */
+            cron: string;
+            /**
+             * Timezone
+             * @description The time zone the pattern is read in
+             * @default UTC
+             */
+            timezone: string;
+        };
         /** SnapshotInfo */
         SnapshotInfo: {
             /**
@@ -1152,6 +1575,36 @@ export interface components {
             updated_at: string;
         };
         /**
+         * TransformationRunRequest
+         * @description What one run of a transformation does: a dbt command, on all nodes or a selection.
+         */
+        TransformationRunRequest: {
+            /**
+             * Command
+             * @default build
+             * @enum {string}
+             */
+            command: "build" | "run" | "test";
+            /**
+             * Select
+             * @description dbt --select
+             * @default []
+             */
+            select: string[];
+            /**
+             * Exclude
+             * @description dbt --exclude
+             * @default []
+             */
+            exclude: string[];
+            /**
+             * Full Refresh
+             * @description Rebuild incremental models from scratch (build and run)
+             * @default false
+             */
+            full_refresh: boolean;
+        };
+        /**
          * TransformationUpdate
          * @description Only what is given changes. A new repository_url without a git_token removes the
          *     saved token: it was meant for the old repository's server.
@@ -1179,6 +1632,34 @@ export interface components {
             catalog?: string | null;
             /** Namespace */
             namespace?: string | null;
+        };
+        /**
+         * TriggerKind
+         * @enum {string}
+         */
+        TriggerKind: "schedule" | "after";
+        /** TriggerRead */
+        TriggerRead: {
+            kind: components["schemas"]["TriggerKind"];
+            /** Cron */
+            cron: string | null;
+            /** Timezone */
+            timezone: string | null;
+            /**
+             * Next Run At
+             * @description A schedule: when it fires next. Unset until the orchestrator has worked it out, and while the job is disabled
+             */
+            next_run_at: string | null;
+            /**
+             * Pipeline
+             * @description After: the pipeline whose runs start the job
+             */
+            pipeline: string | null;
+            /**
+             * Transformation
+             * @description After: the transformation whose runs start the job
+             */
+            transformation: string | null;
         };
         /** UserCreate */
         UserCreate: {
@@ -2243,7 +2724,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PipelineRunRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {
@@ -2285,6 +2770,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_run_api_v1_projects__project_slug__pipelines__slug__runs__run_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_logs_api_v1_projects__project_slug__pipelines__slug__runs__run_id__logs_get: {
+        parameters: {
+            query?: {
+                /** @description Only the pieces after this seq */
+                after?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunLogRead"][];
                 };
             };
             /** @description Validation Error */
@@ -2506,7 +3061,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TransformationRunRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {
@@ -2557,6 +3116,326 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_transformation_run_api_v1_projects__project_slug__transformations__slug__runs__run_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_transformation_run_logs_api_v1_projects__project_slug__transformations__slug__runs__run_id__logs_get: {
+        parameters: {
+            query?: {
+                /** @description Only the pieces after this seq */
+                after?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunLogRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_jobs_api_v1_projects__project_slug__jobs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_job_api_v1_projects__project_slug__jobs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_job_api_v1_projects__project_slug__jobs__slug__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_job_api_v1_projects__project_slug__jobs__slug__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_job_api_v1_projects__project_slug__jobs__slug__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_job_runs_api_v1_projects__project_slug__jobs__slug__runs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_job_run_api_v1_projects__project_slug__jobs__slug__runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_orchestrators_api_v1_orchestrators_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrchestratorRead"][];
                 };
             };
         };

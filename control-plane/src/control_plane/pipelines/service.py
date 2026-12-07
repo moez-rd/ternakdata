@@ -10,23 +10,24 @@ from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.connections.models import Connection
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.jobs.service import check_starts_no_job
 from control_plane.pipelines.models import Pipeline
 from control_plane.pipelines.schemas import PipelineCreate, PipelineTable, PipelineUpdate
 from control_plane.projects.models import Project
-from control_plane.runs.launcher import RunLauncher
-from control_plane.runs.models import ACTIVE_STATUSES, Run
+from control_plane.runs import queue
+from control_plane.runs.models import ACTIVE_STATUSES, Run, RunLog
+from control_plane.runs.schemas import PipelineRunRequest
 
 
 class PipelineService:
     """A project's pipelines and their runs, as the caller (`principal`) may use them.
 
-    Owners define pipelines. Every member may see them and start a run: a run only
-    refreshes the tables its owner chose, with the connection its owner set.
+    Owners define pipelines. Every member may see them, and start and stop runs: a run
+    only refreshes the tables its owner chose, with the connection its owner set.
     """
 
-    def __init__(self, session: AsyncSession, launcher: RunLauncher, principal: Principal) -> None:
+    def __init__(self, session: AsyncSession, principal: Principal) -> None:
         self.session = session
-        self.launcher = launcher
         self.principal = principal
 
     async def list(self, project_slug: str) -> Sequence[Pipeline]:
@@ -89,22 +90,33 @@ class PipelineService:
         pipeline = await self.get(project_slug, slug, owner=True)
         if await self._active_run(pipeline) is not None:
             raise ConflictError(f"Pipeline '{slug}' has a run in progress: wait for it to end")
+        await check_starts_no_job(self.session, pipeline)
         await self.session.delete(pipeline)
         await self.session.commit()
 
-    async def start_run(self, project_slug: str, slug: str) -> Run:
-        """Queues a run and starts it in the background. Its status tells how it goes."""
+    async def start_run(self, project_slug: str, slug: str, request: PipelineRunRequest) -> Run:
+        """Queues a run. The orchestrator starts it once the pipeline's previous run has
+        ended; its status tells how it goes."""
         pipeline = await self.get(project_slug, slug)
-        run = Run(pipeline_id=pipeline.id)
-        self.session.add(run)
-        try:
-            await self.session.commit()
-        except IntegrityError:
-            # The partial unique index: this pipeline already has a queued or running run.
-            await self.session.rollback()
-            raise ConflictError(f"Pipeline '{slug}' already has a run in progress") from None
-        self.launcher.start(run.id)
-        return run
+        if request.tables is not None:
+            known = {table["name"] for table in pipeline.tables}
+            unknown = sorted(set(request.tables) - known)
+            if unknown:
+                raise InvalidRequestError(f"Pipeline '{slug}' has no table {', '.join(unknown)}")
+        run = Run(pipeline_id=pipeline.id, parameters=request.model_dump(exclude_none=True))
+        return await queue.enqueue(
+            self.session, run, already_queued=f"Pipeline '{slug}' already has a run waiting"
+        )
+
+    async def cancel_run(self, project_slug: str, slug: str, run_id: uuid.UUID) -> Run:
+        """Cancels a queued run, or asks a running one to stop."""
+        return await queue.cancel(self.session, await self.get_run(project_slug, slug, run_id))
+
+    async def run_logs(
+        self, project_slug: str, slug: str, run_id: uuid.UUID, *, after: int, limit: int
+    ) -> Sequence[RunLog]:
+        run = await self.get_run(project_slug, slug, run_id)
+        return await queue.logs(self.session, run, after=after, limit=limit)
 
     async def list_runs(self, project_slug: str, slug: str, limit: int) -> Sequence[Run]:
         """The latest runs first."""

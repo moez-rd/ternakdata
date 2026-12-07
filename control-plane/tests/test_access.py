@@ -1,7 +1,5 @@
 """The access rules (control_plane.access), as every service applies them."""
 
-from contextlib import nullcontext
-
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,16 +9,18 @@ from control_plane.catalogs.service import CatalogService
 from control_plane.connections.schemas import ConnectionCreate, ConnectionUpdate
 from control_plane.connections.service import ConnectionService
 from control_plane.errors import ConflictError, ForbiddenError, NotFoundError
+from control_plane.jobs.schemas import JobCreate, JobUpdate
+from control_plane.jobs.service import JobService
 from control_plane.members.models import ProjectRole
 from control_plane.members.schemas import MemberAdd, MemberUpdate
 from control_plane.members.service import MemberService
 from control_plane.pipelines.schemas import PipelineCreate, PipelineUpdate
 from control_plane.pipelines.service import PipelineService
-from control_plane.ports import RunOutcome
 from control_plane.projects.schemas import ProjectCreate, ProjectUpdate
 from control_plane.projects.service import ProjectService
 from control_plane.queries.service import QueryService
-from control_plane.runs.launcher import RunLauncher
+from control_plane.runs.models import RunStatus
+from control_plane.runs.schemas import PipelineRunRequest, TransformationRunRequest
 from control_plane.sealing import SecretBox
 from control_plane.transformations.schemas import TransformationCreate, TransformationUpdate
 from control_plane.transformations.service import TransformationService
@@ -29,9 +29,7 @@ from control_plane.users.models import User
 from control_plane.users.schemas import UserCreate, UserUpdate
 from control_plane.users.service import UserService
 from tests.conftest import (
-    RUN_ENVIRONMENT,
     FakeCatalogServer,
-    FakeJobRunner,
     FakeObjectStorage,
     FakeQueryEngine,
     FakeSourceDatabase,
@@ -69,13 +67,6 @@ class Actors:
         self.query_engine = FakeQueryEngine()
         self.source_database = FakeSourceDatabase()
         self.secret_box = SecretBox("a-test-key-that-is-long-enough-to-use")
-        self.launcher = RunLauncher(
-            lambda: nullcontext(session),
-            ingest_runner=FakeJobRunner(RunOutcome(status="succeeded")),
-            dbt_runner=FakeJobRunner(RunOutcome(status="succeeded")),
-            secret_box=self.secret_box,
-            environment=RUN_ENVIRONMENT,
-        )
         self.users: dict[str, Principal] = {}
 
     async def setup(self) -> None:
@@ -105,10 +96,13 @@ class Actors:
         return ConnectionService(self.session, self.source_database, self.secret_box, principal)
 
     def pipelines(self, principal: Principal) -> PipelineService:
-        return PipelineService(self.session, self.launcher, principal)
+        return PipelineService(self.session, principal)
 
     def transformations(self, principal: Principal) -> TransformationService:
-        return TransformationService(self.session, self.launcher, self.secret_box, principal)
+        return TransformationService(self.session, self.secret_box, principal)
+
+    def jobs(self, principal: Principal) -> JobService:
+        return JobService(self.session, principal)
 
     def members(self, principal: Principal) -> MemberService:
         return MemberService(self.session, principal, ISSUER)
@@ -266,13 +260,17 @@ async def test_members_run_pipelines(actors: Actors) -> None:
     await actors.pipelines(actors.users["olivia"]).create("sales", SHOP_PIPELINE)
     max_ = actors.pipelines(actors.users["max"])
 
-    run = await max_.start_run("sales", "shop")
-    await actors.launcher.wait()
+    run = await max_.start_run("sales", "shop", PipelineRunRequest())
+    cancelled = await max_.cancel_run("sales", "shop", run.id)
 
     assert [p.slug for p in await max_.list("sales")] == ["shop"]
     assert [r.id for r in await max_.list_runs("sales", "shop", 5)] == [run.id]
+    assert cancelled.status == RunStatus.CANCELLED
+    nina = actors.pipelines(actors.users["nina"])
     with pytest.raises(NotFoundError):
-        await actors.pipelines(actors.users["nina"]).start_run("sales", "shop")
+        await nina.start_run("sales", "shop", PipelineRunRequest())
+    with pytest.raises(NotFoundError):
+        await nina.run_logs("sales", "shop", run.id, after=0, limit=10)
 
 
 # --- Transformations --------------------------------------------------------------------
@@ -302,13 +300,48 @@ async def test_members_run_transformations(actors: Actors) -> None:
     await actors.transformations(actors.users["olivia"]).create("sales", SHOP_TRANSFORMATION)
     max_ = actors.transformations(actors.users["max"])
 
-    run = await max_.start_run("sales", "shop")
-    await actors.launcher.wait()
+    run = await max_.start_run("sales", "shop", TransformationRunRequest())
+    cancelled = await max_.cancel_run("sales", "shop", run.id)
 
     assert [t.slug for t in await max_.list("sales")] == ["shop"]
     assert [r.id for r in await max_.list_runs("sales", "shop", 5)] == [run.id]
+    assert cancelled.status == RunStatus.CANCELLED
+    nina = actors.transformations(actors.users["nina"])
     with pytest.raises(NotFoundError):
-        await actors.transformations(actors.users["nina"]).start_run("sales", "shop")
+        await nina.start_run("sales", "shop", TransformationRunRequest())
+    with pytest.raises(NotFoundError):
+        await nina.cancel_run("sales", "shop", run.id)
+
+
+# --- Jobs -------------------------------------------------------------------------------
+
+NIGHTLY = JobCreate(slug="nightly", display_name="Nightly", transformation="shop")
+
+
+async def test_only_owners_define_jobs(actors: Actors) -> None:
+    await actors.transformations(actors.users["olivia"]).create("sales", SHOP_TRANSFORMATION)
+    max_ = actors.jobs(actors.users["max"])
+
+    with pytest.raises(ForbiddenError):
+        await max_.create("sales", NIGHTLY)
+    await actors.jobs(actors.users["olivia"]).create("sales", NIGHTLY)
+    with pytest.raises(ForbiddenError):
+        await max_.update("sales", "nightly", JobUpdate(enabled=False))
+    with pytest.raises(ForbiddenError):
+        await max_.delete("sales", "nightly")
+
+
+async def test_members_run_jobs(actors: Actors) -> None:
+    await actors.transformations(actors.users["olivia"]).create("sales", SHOP_TRANSFORMATION)
+    await actors.jobs(actors.users["olivia"]).create("sales", NIGHTLY)
+    max_ = actors.jobs(actors.users["max"])
+
+    run = await max_.start_run("sales", "nightly")
+
+    assert [j.slug for j in await max_.list("sales")] == ["nightly"]
+    assert [r.id for r in await max_.list_runs("sales", "nightly", 5)] == [run.id]
+    with pytest.raises(NotFoundError):
+        await actors.jobs(actors.users["nina"]).start_run("sales", "nightly")
 
 
 # --- Members ----------------------------------------------------------------------------

@@ -4,9 +4,10 @@ import {
   unwrap,
   type Transformation,
   type TransformationCreate,
+  type TransformationRunRequest,
   type TransformationUpdate,
 } from './client'
-import { isActive } from './runs'
+import { isActive, replaceRun } from './runs'
 
 export const transformationsQuery = (project: string) =>
   queryOptions({
@@ -122,10 +123,11 @@ export function useDeleteTransformation(project: string, slug: string) {
 export function useStartTransformationRun(project: string, slug: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () =>
+    mutationFn: (body?: TransformationRunRequest) =>
       unwrap(
         api.POST('/api/v1/projects/{project_slug}/transformations/{slug}/runs', {
           params: { path: { project_slug: project, slug } },
+          body,
         }),
       ),
     onSuccess: (run) => {
@@ -134,6 +136,23 @@ export function useStartTransformationRun(project: string, slug: string) {
         run,
         ...(runs ?? []),
       ])
+    },
+  })
+}
+
+export function useCancelTransformationRun(project: string, slug: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (runId: string) =>
+      unwrap(
+        api.POST('/api/v1/projects/{project_slug}/transformations/{slug}/runs/{run_id}/cancel', {
+          params: { path: { project_slug: project, slug, run_id: runId } },
+        }),
+      ),
+    onSuccess: (run) => {
+      queryClient.setQueryData(transformationRunsQuery(project, slug).queryKey, (runs) =>
+        replaceRun(runs, run),
+      )
     },
   })
 }

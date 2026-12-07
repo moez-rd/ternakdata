@@ -13,7 +13,7 @@ export function DeleteForm({
   onDeleted,
   children,
 }: {
-  noun: 'project' | 'catalog' | 'connection' | 'pipeline' | 'transformation'
+  noun: 'project' | 'catalog' | 'connection' | 'pipeline' | 'transformation' | 'job'
   slug: string
   remove: UseMutationResult<unknown, Error, string>
   onDeleted: () => void

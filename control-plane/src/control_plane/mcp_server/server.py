@@ -35,7 +35,7 @@ from control_plane.projects.service import ProjectService
 from control_plane.queries.schemas import MAX_ROWS
 from control_plane.queries.service import QueryService
 from control_plane.runs.models import Run
-from control_plane.runs.schemas import TableRowsRead
+from control_plane.runs.schemas import PipelineRunRequest, TableRowsRead
 
 MCP_PATH = "/mcp"
 # RFC 9728: tells MCP clients which IdP issues tokens for this server.
@@ -52,8 +52,8 @@ data, and describe_table for a table's columns, partitioning and latest snapshot
 run_query runs one Spark SQL query on a project's catalogs.
 
 A pipeline copies tables from a source database into a namespace of a catalog.
-list_pipelines shows them; run_pipeline starts a run, which goes on in the background:
-follow it with list_runs until its status is succeeded or failed. No tool changes
+list_pipelines shows them; run_pipeline queues a run, which the orchestrator starts:
+follow it with list_runs until its status is succeeded, failed or cancelled. No tool changes
 settings, pipelines or connections.
 """
 
@@ -242,11 +242,11 @@ def create_mcp_server(
     async def run_pipeline(
         project: ProjectSlug, pipeline: PipelineSlug, ctx: Context
     ) -> RunSummary:
-        """Start a run of a pipeline, to refresh the tables it writes. Returns at once: the
-        run goes on in the background, so follow it with list_runs."""
+        """Queue a run of a pipeline, to refresh the tables it writes. Returns at once: the
+        orchestrator starts the run when the pipeline is free, so follow it with list_runs."""
         with _app_errors():
             async with open_services(caller(ctx)) as services:
-                run = await services.pipelines.start_run(project, pipeline)
+                run = await services.pipelines.start_run(project, pipeline, PipelineRunRequest())
         return _run(run)
 
     @server.tool(annotations=READ_ONLY)

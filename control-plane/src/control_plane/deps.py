@@ -15,6 +15,7 @@ from control_plane.auth.principal import Principal
 from control_plane.catalogs.service import CatalogService
 from control_plane.connections.service import ConnectionService
 from control_plane.db import SessionDep
+from control_plane.jobs.service import JobService
 from control_plane.lakekeeper.client import LakekeeperClient, S3Storage
 from control_plane.mcp_server.server import OpenServices, Services
 from control_plane.members.service import MemberService
@@ -22,7 +23,7 @@ from control_plane.pipelines.service import PipelineService
 from control_plane.ports import CatalogServer, ObjectStorage, QueryEngine, SourceDatabase
 from control_plane.projects.service import ProjectService
 from control_plane.queries.service import QueryService
-from control_plane.runs.launcher import RunLauncher
+from control_plane.runs.environment import RunEnvironment
 from control_plane.s3.client import S3ObjectStorage
 from control_plane.sealing import SecretBox
 from control_plane.settings import get_settings
@@ -126,29 +127,26 @@ def get_connection_service(
 ConnectionServiceDep = Annotated[ConnectionService, Depends(get_connection_service)]
 
 
-def get_run_launcher(request: Request) -> RunLauncher:
-    # Set up in main.lifespan: runs outlive the request that starts them.
-    return request.app.state.run_launcher
+def get_run_environment(request: Request) -> RunEnvironment:
+    # Set up in main.lifespan.
+    return request.app.state.run_environment
 
 
-RunLauncherDep = Annotated[RunLauncher, Depends(get_run_launcher)]
+RunEnvironmentDep = Annotated[RunEnvironment, Depends(get_run_environment)]
 
 
-def get_pipeline_service(
-    session: SessionDep, launcher: RunLauncherDep, principal: PrincipalDep
-) -> PipelineService:
-    return PipelineService(session, launcher, principal)
+def get_pipeline_service(session: SessionDep, principal: PrincipalDep) -> PipelineService:
+    return PipelineService(session, principal)
 
 
 PipelineServiceDep = Annotated[PipelineService, Depends(get_pipeline_service)]
 
 
 def get_transformation_service(
-    session: SessionDep, launcher: RunLauncherDep, secret_box: SecretBoxDep, principal: PrincipalDep
+    session: SessionDep, secret_box: SecretBoxDep, principal: PrincipalDep
 ) -> TransformationService:
     return TransformationService(
         session,
-        launcher,
         secret_box,
         principal,
         allow_local_repositories=get_settings().allow_local_repositories,
@@ -156,6 +154,13 @@ def get_transformation_service(
 
 
 TransformationServiceDep = Annotated[TransformationService, Depends(get_transformation_service)]
+
+
+def get_job_service(session: SessionDep, principal: PrincipalDep) -> JobService:
+    return JobService(session, principal)
+
+
+JobServiceDep = Annotated[JobService, Depends(get_job_service)]
 
 
 def get_issuer(authenticator: AuthenticatorDep) -> str | None:
@@ -196,7 +201,7 @@ def services_opener(app: FastAPI) -> OpenServices:
                 projects=ProjectService(session, catalog_server, principal),
                 catalogs=CatalogService(session, catalog_server, object_storage, principal),
                 queries=QueryService(session, app.state.query_engine, principal),
-                pipelines=PipelineService(session, app.state.run_launcher, principal),
+                pipelines=PipelineService(session, principal),
             )
 
     return open_services

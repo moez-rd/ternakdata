@@ -18,19 +18,6 @@ def git(*args: str, cwd: Path) -> str:
     return done.stdout.strip()
 
 
-@pytest.fixture
-def repository(tmp_path: Path) -> Path:
-    """A repository with a dbt project in folder dbt, on branch main and tag v1."""
-    repo = tmp_path / "origin"
-    (repo / "dbt").mkdir(parents=True)
-    (repo / "dbt" / "dbt_project.yml").write_text("name: shop\n", encoding="utf-8")
-    git("init", "--quiet", "--initial-branch", "main", cwd=repo)
-    git("add", ".", cwd=repo)
-    git("commit", "--quiet", "-m", "first", cwd=repo)
-    git("tag", "v1", cwd=repo)
-    return repo
-
-
 def test_checkout_returns_the_commit(repository: Path, tmp_path: Path) -> None:
     head = git("rev-parse", "HEAD", cwd=repository)
     source = GitSource(url=repository.as_uri(), ref="main", subdirectory="dbt")

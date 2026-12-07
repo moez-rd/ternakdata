@@ -62,6 +62,7 @@ const TARGETS: Target[] = [
       "CONTROL_PLANE_DB_PASSWORD",
       "LAKEKEEPER_ENCRYPTION_KEY",
       "RUSTFS_SECRET_KEY",
+      "INTERNAL_TOKEN",
     ],
   },
   {
@@ -85,6 +86,21 @@ const TARGETS: Target[] = [
         S3_ACCESS_KEY: get(root, "RUSTFS_ACCESS_KEY", ""),
         S3_SECRET_KEY: get(root, "RUSTFS_SECRET_KEY", ""),
         SPARK_CONNECT_URL: `sc://127.0.0.1:${sparkPort}`,
+        INTERNAL_TOKEN: get(root, "INTERNAL_TOKEN", ""),
+      };
+    },
+  },
+  {
+    example: "orchestrator/.env.example",
+    env: "orchestrator/.env",
+    secrets: [],
+    derive: (root) => {
+      const password = encodeURIComponent(get(root, "CONTROL_PLANE_DB_PASSWORD", ""));
+      const pgPort = get(root, "POSTGRES_PORT", "5432");
+      return {
+        // The control plane's database and role: the orchestrator works on its runs.
+        DATABASE_URL: `postgres://ternakdata:${password}@127.0.0.1:${pgPort}/ternakdata`,
+        INTERNAL_TOKEN: get(root, "INTERNAL_TOKEN", ""),
       };
     },
   },

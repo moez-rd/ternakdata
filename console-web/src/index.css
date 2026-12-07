@@ -149,8 +149,10 @@ tbody tr:last-child td {
   background: var(--fail-bg);
 }
 
-/* A dbt node that did not run, because one it depends on failed. */
-.badge-skipped {
+/* A dbt node that did not run, because one it depends on failed; a run stopped on
+   purpose. */
+.badge-skipped,
+.badge-cancelled {
   border: 1px solid var(--border);
 }
 
@@ -376,6 +378,39 @@ textarea.sql {
 .result td {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+/* A run's log: the runner's own lines, kept as written, scrolling inside the card. */
+.log {
+  max-height: 50vh;
+  margin: 0 0 1rem;
+  padding: 0.75rem;
+  overflow: auto;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+/* One trigger of a job in its form: its fields side by side, and a way to remove it. */
+fieldset.trigger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+fieldset.trigger label {
+  margin-bottom: 0;
+}
+
+/* How a run came about, under its status. */
+.run-origin {
+  display: block;
+  font-size: 0.85rem;
 }
 
 .result .type {

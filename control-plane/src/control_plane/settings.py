@@ -37,35 +37,18 @@ class Settings(BaseSettings):
     # string. Changing it makes every saved password unreadable: enter them again.
     secrets_encryption_key: SecretStr
 
-    # How to start the runners (the repository's runners/ projects), one process per run:
-    # a command and its arguments, separated by spaces. Relative paths start from the
-    # directory the control plane runs in.
-    # The ingest runner, for pipelines, reaches the catalog server at LAKEKEEPER_URL and
-    # the object storage at S3_ENDPOINT, as the control plane does.
-    ingest_runner_command: Annotated[list[str], NoDecode] = [
-        "uv",
-        "--directory",
-        "../runners/ingest",
-        "run",
-        "--frozen",
-        "ingest-runner",
-    ]
-    # The dbt runner, for transformations, needs git. It works through the Spark Connect
-    # server at SPARK_CONNECT_URL, which reaches the catalog server at
-    # LAKEKEEPER_URL_INTERNAL and the IdP at OIDC_TOKEN_URL_INTERNAL.
-    dbt_runner_command: Annotated[list[str], NoDecode] = [
-        "uv",
-        "--directory",
-        "../runners/dbt",
-        "run",
-        "--frozen",
-        "dbt-runner",
-    ]
-    # Whether transformations may clone file:// repositories, from the control plane's
-    # own disk. For development only: any project owner could read local repositories.
+    # The secret the orchestrator signs in to the internal API with, to get the specs of
+    # the runs it starts. A long random string, the same as the orchestrator's. Unset:
+    # nothing can start runs.
+    # Runs reach what the control plane gives them in their spec: the ingest runner, for
+    # pipelines, the catalog server at LAKEKEEPER_URL and the object storage at
+    # S3_ENDPOINT; the dbt runner, for transformations, the Spark Connect server at
+    # SPARK_CONNECT_URL, which reaches the catalog server at LAKEKEEPER_URL_INTERNAL and
+    # the IdP at OIDC_TOKEN_URL_INTERNAL.
+    internal_token: SecretStr | None = None
+    # Whether transformations may clone file:// repositories, from the runner's own disk.
+    # For development only: any project owner could read local repositories.
     allow_local_repositories: bool = False
-    # How long one run may take before it is stopped.
-    run_timeout: timedelta = timedelta(hours=1)
 
     # The built console (console-web/dist) to serve under /console, on the API's port.
     # Unset: the API runs alone, as in development, where Vite serves the console.
@@ -94,11 +77,6 @@ class Settings(BaseSettings):
     # if the IdP has verified the address. How the first admin gets in; more can be
     # made in the console. Removing an email here does not take the role away.
     platform_admins: Annotated[list[str], NoDecode] = []
-
-    @field_validator("ingest_runner_command", "dbt_runner_command", mode="before")
-    @classmethod
-    def _split_command(cls, value: object) -> object:
-        return value.split() if isinstance(value, str) else value
 
     @field_validator("platform_admins", mode="before")
     @classmethod

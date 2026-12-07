@@ -4,21 +4,28 @@ import { useState, type FormEvent } from 'react'
 import { catalogsQuery } from '../../../../api/catalogs'
 import { ApiError, type Run, type Transformation } from '../../../../api/client'
 import { useCanManageProject } from '../../../../api/members'
-import { isActive } from '../../../../api/runs'
+import { isQueued } from '../../../../api/runs'
 import {
   transformationQuery,
   transformationRunsQuery,
   useDeleteTransformation,
   useRenameTransformation,
+  useCancelTransformationRun,
   useStartTransformationRun,
   useUpdateTransformation,
 } from '../../../../api/transformations'
 import { DeleteForm } from '../../../../components/DeleteForm'
 import { DisplayNameForm } from '../../../../components/DisplayNameForm'
 import { ErrorMessage } from '../../../../components/ErrorMessage'
+import { FullRefreshNotice } from '../../../../components/FullRefreshNotice'
 import { RepositoryFields, type Repository } from '../../../../components/RepositoryFields'
+import { NoOrchestrator } from '../../../../components/NoOrchestrator'
+import { RunLog } from '../../../../components/RunLog'
+import { RunOrigin } from '../../../../components/RunOrigin'
+import { RunStatusCell } from '../../../../components/RunStatusCell'
 import { StatusBadge } from '../../../../components/StatusBadge'
 import { formatDateTime, formatDuration } from '../../../../lib/format'
+import { nodeSummary } from '../../../../lib/runs'
 
 export const Route = createFileRoute('/p/$project/transformations/$transformation')({
   loader: async ({ context, params }) => {
@@ -108,10 +115,13 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
   // Not in the loader: the page shows without waiting for the history.
   const runs = useQuery(transformationRunsQuery(projectSlug, slug))
   const start = useStartTransformationRun(projectSlug, slug)
-  const running = runs.data?.some(isActive) ?? false
+  const cancel = useCancelTransformationRun(projectSlug, slug)
+  // One run may wait while another runs: no more until it has started.
+  const waiting = runs.data?.some(isQueued) ?? false
   // The run whose nodes are shown: the one picked, or else the latest.
   const [picked, setPicked] = useState<string | null>(null)
   const shown = runs.data?.find((run) => run.id === picked) ?? runs.data?.[0]
+  const [confirming, setConfirming] = useState(false)
 
   return (
     <section className="card">
@@ -119,13 +129,48 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
       <div className="actions">
         <button
           type="button"
-          disabled={start.isPending || running}
+          disabled={start.isPending || waiting}
           onClick={() => start.mutate(undefined, { onSuccess: () => setPicked(null) })}
         >
-          {running ? 'Running…' : 'Run now'}
+          {waiting ? 'Queued…' : 'Run now'}
         </button>
+        {!confirming && (
+          <button
+            type="button"
+            className="button-quiet"
+            disabled={start.isPending || waiting}
+            onClick={() => setConfirming(true)}
+          >
+            Full refresh…
+          </button>
+        )}
         <ErrorMessage error={start.error} />
+        <ErrorMessage error={cancel.error} />
       </div>
+      <NoOrchestrator when={waiting} />
+      {confirming && (
+        <FullRefreshNotice
+          disabled={start.isPending || waiting}
+          onStart={() =>
+            start.mutate(
+              { command: 'build', select: [], exclude: [], full_refresh: true },
+              {
+                onSuccess: () => {
+                  setConfirming(false)
+                  setPicked(null)
+                },
+              },
+            )
+          }
+          onCancel={() => setConfirming(false)}
+        >
+          <p>
+            A full refresh runs <code>dbt build --full-refresh</code>: incremental models
+            are built again from scratch, from all the data they read, instead of adding to
+            what they hold. It takes longer than a usual run.
+          </p>
+        </FullRefreshNotice>
+      )}
       <ErrorMessage error={runs.error} />
       {runs.data &&
         (runs.data.length === 0 ? (
@@ -145,7 +190,11 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
               {runs.data.map((run) => (
                 <tr key={run.id} className={run.id === shown?.id ? 'selected' : undefined}>
                   <td>
-                    <StatusBadge status={run.status} />
+                    <RunStatusCell
+                      run={run}
+                      onCancel={(runId) => cancel.mutate(runId)}
+                      cancelling={cancel.isPending}
+                    />
                   </td>
                   <td>
                     <button
@@ -155,6 +204,7 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
                     >
                       {formatDateTime(run.started_at ?? run.created_at)}
                     </button>
+                    <RunOrigin project={projectSlug} run={run} />
                   </td>
                   <td>
                     {run.started_at && run.finished_at
@@ -172,24 +222,11 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
           </table>
         ))}
       {shown && <NodesTable run={shown} />}
+      {shown && (
+        <RunLog target={{ kind: 'transformation', project: projectSlug, slug }} run={shown} />
+      )}
     </section>
   )
-}
-
-/** "12 succeeded, 1 failed, 3 skipped": how many nodes went how. */
-function nodeSummary(run: Run): string {
-  if (!run.nodes || run.nodes.length === 0) {
-    return ''
-  }
-  const counts = new Map<string, number>()
-  for (const node of run.nodes) {
-    counts.set(node.status, (counts.get(node.status) ?? 0) + 1)
-  }
-  const words = { success: 'succeeded', warn: 'warned', error: 'failed', skipped: 'skipped' }
-  return Object.entries(words)
-    .filter(([status]) => counts.has(status))
-    .map(([status, word]) => `${counts.get(status)} ${word}`)
-    .join(', ')
 }
 
 function NodesTable({ run }: { run: Run }) {

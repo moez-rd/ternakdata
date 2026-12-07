@@ -15,7 +15,7 @@ def transformation_spec(
 ) -> dict[str, Any]:
     """The dbt runner's RunSpec (runners/dbt/src/dbt_runner/spec.py) for one run, with
     `catalogs` for Spark: the transformation's own and those it may read from. Holds
-    secrets."""
+    secrets. The command and selection, the run's own, are added by runs.specs."""
     return {
         "transformation": transformation.runner_name,
         "git": {
@@ -40,5 +40,4 @@ def transformation_spec(
             "default_catalog": transformation.catalog.slug,
             "default_namespace": transformation.namespace,
         },
-        "command": "build",
     }

@@ -1,6 +1,7 @@
 """What a run is given (RunSpec, on stdin) and what it answers (RunResult, on stdout).
 
-The contract with the control plane, which starts one runner process per run.
+The contract with the orchestrator, which starts one runner process per run with the
+spec the control plane made.
 Everything a run needs is in the spec, secrets included: the runner reads no
 configuration of its own, and keeps nothing between runs.
 """
@@ -94,6 +95,9 @@ class RunSpec(Strict):
     tables: list[TableSpec] = Field(min_length=1)
     target: Target
     storage: Storage
+    # Start the tables over: empty them, forget their cursors, and copy every row again.
+    # Only the tables of this spec; the others keep theirs.
+    full_refresh: bool = False
 
     @model_validator(mode="after")
     def _unique_tables(self) -> Self:

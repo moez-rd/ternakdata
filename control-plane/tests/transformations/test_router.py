@@ -1,4 +1,3 @@
-import asyncio
 import uuid
 from typing import Any
 
@@ -6,11 +5,10 @@ import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_plane.ports import RunOutcome
-from control_plane.runs.launcher import RunLauncher
+from control_plane.runs.models import RunStatus
 from control_plane.sealing import SecretBox
 from control_plane.transformations.models import Transformation
-from tests.conftest import FakeCatalogServer, FakeJobRunner
+from tests.conftest import FakeCatalogServer, FakeOrchestrator
 
 pytestmark = pytest.mark.anyio
 
@@ -46,12 +44,11 @@ async def create(client: httpx.AsyncClient, **change: Any) -> dict[str, Any]:
     return response.json()
 
 
-async def run(client: httpx.AsyncClient, launcher: RunLauncher) -> dict[str, Any]:
-    """Starts a run of shop, waits for it to end, and returns it."""
-    started = await client.post(f"{TRANSFORMATIONS}/shop/runs")
-    assert started.status_code == 202, started.text
-    await launcher.wait()
-    return (await client.get(f"{TRANSFORMATIONS}/shop/runs/{started.json()['id']}")).json()
+async def queue(client: httpx.AsyncClient, **body: Any) -> dict[str, Any]:
+    """Queues a run of shop and returns it."""
+    response = await client.post(f"{TRANSFORMATIONS}/shop/runs", json=body or None)
+    assert response.status_code == 202, response.text
+    return response.json()
 
 
 # --- Transformations --------------------------------------------------------------------
@@ -167,36 +164,36 @@ async def test_a_new_repository_drops_the_old_token(client: httpx.AsyncClient) -
     assert with_token.json()["has_git_token"] is True
 
 
-async def test_delete_removes_its_runs(
-    client: httpx.AsyncClient, run_launcher: RunLauncher
-) -> None:
+async def test_delete_removes_its_runs(client: httpx.AsyncClient) -> None:
     await create(client)
-    finished = await run(client, run_launcher)
+    run = await queue(client)
+    await client.post(f"{TRANSFORMATIONS}/shop/runs/{run['id']}/cancel")
 
     assert (await client.delete(f"{TRANSFORMATIONS}/shop")).status_code == 204
     await create(client)
-    response = await client.get(f"{TRANSFORMATIONS}/shop/runs/{finished['id']}")
+    response = await client.get(f"{TRANSFORMATIONS}/shop/runs/{run['id']}")
     assert response.status_code == 404
 
 
 # --- Runs -------------------------------------------------------------------------------
 
 
-async def test_run_succeeds(
-    client: httpx.AsyncClient, run_launcher: RunLauncher, dbt_runner: FakeJobRunner
+async def test_spec_of_a_claimed_run(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:
     transformation = await create(client, git_username="ci", git_token="glpat-s3cret")
+    run = await queue(client)
 
-    finished = await run(client, run_launcher)
+    body = await orchestrator.claimed_spec(run["id"])
 
-    assert finished["status"] == "succeeded"
-    assert finished["commit_sha"] == "83050db07eba66455c25662857e895b3fa41a4fc"
-    assert finished["tables"] is None
-    assert [(n["name"], n["status"], n["relation"]) for n in finished["nodes"]] == [
-        ("fct_sales", "success", "lab.shop_mart.fct_sales"),
-        ("unique_fct_sales_id", "success", None),
-    ]
-    (spec,) = dbt_runner.specs
+    assert run["parameters"] == {
+        "command": "build",
+        "select": [],
+        "exclude": [],
+        "full_refresh": False,
+    }
+    assert body["runner"] == "dbt"
+    spec = body["spec"]
     assert spec["transformation"] == f"transformation_{uuid.UUID(transformation['id']).hex}"
     assert spec["git"] == {
         "url": "https://git.example.com/analytics.git",
@@ -205,7 +202,12 @@ async def test_run_succeeds(
         "username": "ci",
         "token": "glpat-s3cret",
     }
-    assert spec["command"] == "build"
+    assert (spec["command"], spec["select"], spec["exclude"], spec["full_refresh"]) == (
+        "build",
+        [],
+        [],
+        False,
+    )
     spark = spec["spark"]
     assert spark["remote"] == "sc://spark.test:15002"
     assert (spark["default_catalog"], spark["default_namespace"]) == ("lab", "analytics")
@@ -217,63 +219,134 @@ async def test_run_succeeds(
         assert catalog["auth"] is None
 
 
-async def test_failed_run_keeps_its_nodes(
-    client: httpx.AsyncClient, run_launcher: RunLauncher, dbt_runner: FakeJobRunner
+async def test_run_with_a_command_and_selection(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:
     await create(client)
-    dbt_runner.outcome = RunOutcome(
-        status="failed",
-        commit="abc",
-        nodes=dbt_runner.outcome.nodes,
+    asked = {
+        "command": "run",
+        "select": ["+fct_sales", "tag:nightly"],
+        "exclude": ["path:models/staging"],
+        "full_refresh": True,
+    }
+
+    run = await queue(client, **asked)
+    spec = (await orchestrator.claimed_spec(run["id"]))["spec"]
+
+    assert run["parameters"] == asked
+    assert {key: spec[key] for key in asked} == asked
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"command": "seed"},
+        {"command": "test", "full_refresh": True},
+        {"select": ["--vars"]},
+        {"select": ["a b"]},
+        {"threads": 4},
+    ],
+)
+async def test_run_parameters_are_checked(client: httpx.AsyncClient, body: dict[str, Any]) -> None:
+    await create(client)
+
+    response = await client.post(f"{TRANSFORMATIONS}/shop/runs", json=body)
+
+    assert response.status_code == 422
+
+
+async def test_finished_run_keeps_its_nodes(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+) -> None:
+    await create(client)
+    run = await queue(client)
+    await orchestrator.claim(run["id"])
+    nodes = [
+        {
+            "name": "fct_sales",
+            "kind": "model",
+            "status": "success",
+            "seconds": 0.5,
+            "message": None,
+            "relation": "lab.shop_mart.fct_sales",
+        },
+        {
+            "name": "unique_fct_sales_id",
+            "kind": "test",
+            "status": "error",
+            "seconds": 0.2,
+            "message": "Got 3 results",
+            "relation": None,
+        },
+    ]
+    await orchestrator.finish(
+        run["id"],
+        RunStatus.FAILED,
+        commit_sha="abc",
+        nodes=nodes,
         error="1 of 2 failed: unique_fct_sales_id (test)",
     )
 
-    finished = await run(client, run_launcher)
+    finished = (await client.get(f"{TRANSFORMATIONS}/shop/runs/{run['id']}")).json()
 
-    assert (finished["status"], finished["commit_sha"], len(finished["nodes"])) == (
+    assert (finished["status"], finished["commit_sha"], finished["nodes"]) == (
         "failed",
         "abc",
-        2,
+        nodes,
     )
     assert finished["error"] == "1 of 2 failed: unique_fct_sales_id (test)"
 
 
-async def test_one_run_at_a_time(
-    client: httpx.AsyncClient, run_launcher: RunLauncher, dbt_runner: FakeJobRunner
+async def test_one_running_and_one_queued_run(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:
     await create(client)
-    dbt_runner.gate = asyncio.Event()
 
-    first = await client.post(f"{TRANSFORMATIONS}/shop/runs")
-    await dbt_runner.started.wait()
+    first = await queue(client)
+    waiting = await client.post(f"{TRANSFORMATIONS}/shop/runs")
+    await orchestrator.claim(first["id"])
     second = await client.post(f"{TRANSFORMATIONS}/shop/runs")
+    third = await client.post(f"{TRANSFORMATIONS}/shop/runs")
     deleted = await client.delete(f"{TRANSFORMATIONS}/shop")
-    dbt_runner.gate.set()
-    await run_launcher.wait()
 
-    assert first.status_code == 202
-    assert second.status_code == 409
-    assert "already has a run in progress" in second.json()["detail"]
+    assert waiting.status_code == 409
+    assert waiting.json()["detail"] == "Transformation 'shop' already has a run waiting"
+    assert second.status_code == 202
+    assert third.status_code == 409
     assert deleted.status_code == 409
-    assert (await run(client, run_launcher))["status"] == "succeeded"
 
 
-async def test_list_runs_newest_first(client: httpx.AsyncClient, run_launcher: RunLauncher) -> None:
+async def test_cancel_and_logs(client: httpx.AsyncClient, orchestrator: FakeOrchestrator) -> None:
     await create(client)
-    ids = [(await run(client, run_launcher))["id"] for _ in range(3)]
+    run = await queue(client)
+    await orchestrator.claim(run["id"])
+    await orchestrator.log(run["id"], "Running with dbt\n")
+
+    cancelled = await client.post(f"{TRANSFORMATIONS}/shop/runs/{run['id']}/cancel")
+    logs = await client.get(f"{TRANSFORMATIONS}/shop/runs/{run['id']}/logs")
+
+    assert cancelled.json()["cancel_requested_at"] is not None
+    assert [log["text"] for log in logs.json()] == ["Running with dbt\n"]
+
+
+async def test_list_runs_newest_first(client: httpx.AsyncClient) -> None:
+    await create(client)
+    ids = []
+    for _ in range(3):
+        run = await queue(client)
+        await client.post(f"{TRANSFORMATIONS}/shop/runs/{run['id']}/cancel")
+        ids.append(run["id"])
 
     listed = (await client.get(f"{TRANSFORMATIONS}/shop/runs")).json()
 
     assert [r["id"] for r in listed] == ids[::-1]
 
 
-async def test_runs_belong_to_their_transformation(
-    client: httpx.AsyncClient, run_launcher: RunLauncher
-) -> None:
+async def test_runs_belong_to_their_transformation(client: httpx.AsyncClient) -> None:
     await create(client)
     await create(client, slug="crm", display_name="CRM")
-    finished = await run(client, run_launcher)
+    run = await queue(client)
 
-    assert (await client.get(f"{TRANSFORMATIONS}/crm/runs/{finished['id']}")).status_code == 404
-    pipeline_path = f"/api/v1/projects/sales/pipelines/shop/runs/{finished['id']}"
+    assert (await client.get(f"{TRANSFORMATIONS}/crm/runs/{run['id']}")).status_code == 404
+    pipeline_path = f"/api/v1/projects/sales/pipelines/shop/runs/{run['id']}"
     assert (await client.get(pipeline_path)).status_code == 404

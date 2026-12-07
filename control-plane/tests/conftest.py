@@ -1,5 +1,4 @@
-import asyncio
-from collections.abc import AsyncGenerator, Mapping, Sequence
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -8,6 +7,8 @@ from uuid import UUID
 import httpx
 import pytest
 from fastapi import FastAPI
+from pydantic import SecretStr
+from sqlalchemy import func, update
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -27,22 +28,19 @@ from control_plane.ports import (
     CatalogServerError,
     Column,
     Namespace,
-    NodeResult,
     ObjectStorageError,
     PostgresLogin,
     QueryCatalog,
     QueryResult,
     ResultColumn,
-    RunOutcome,
     Snapshot,
     SourceColumn,
     SourceError,
     SourceTable,
     Table,
-    TableRows,
 )
 from control_plane.runs.environment import RunEnvironment
-from control_plane.runs.launcher import RunLauncher
+from control_plane.runs.models import Run, RunLog, RunStatus
 from control_plane.sealing import SecretBox
 from control_plane.settings import get_settings
 
@@ -216,25 +214,48 @@ class FakeSourceDatabase:
             raise SourceError(self.error)
 
 
-class FakeJobRunner:
-    """JobRunner that keeps every spec it gets and answers with `outcome`.
+INTERNAL_TOKEN = "test-internal-token"
 
-    Set `gate` to an unset asyncio.Event to hold runs as running until it is set;
-    `started` is set once a run has reached the runner.
-    """
 
-    def __init__(self, outcome: RunOutcome) -> None:
-        self.specs: list[dict[str, Any]] = []
-        self.outcome = outcome
-        self.gate: asyncio.Event | None = None
-        self.started = asyncio.Event()
+class FakeOrchestrator:
+    """Does what the orchestrator does to runs, on the test's session and through the
+    internal API: claims them, asks for their spec, writes logs and finishes them."""
 
-    async def run(self, spec: Mapping[str, Any]) -> RunOutcome:
-        self.specs.append(dict(spec))
-        self.started.set()
-        if self.gate is not None:
-            await self.gate.wait()
-        return self.outcome
+    def __init__(self, session: AsyncSession, client: httpx.AsyncClient) -> None:
+        self.session = session
+        self.client = client
+
+    async def claim(self, run_id: str | UUID) -> None:
+        await self._update(
+            run_id,
+            status=RunStatus.RUNNING,
+            worker_id="test-worker",
+            started_at=func.now(),
+            lease_expires_at=func.now() + timedelta(minutes=1),
+        )
+
+    async def spec(self, run_id: str | UUID, token: str | None = INTERNAL_TOKEN) -> httpx.Response:
+        headers = {"Authorization": f"Bearer {token}"} if token is not None else {}
+        return await self.client.post(f"/internal/v1/runs/{run_id}/spec", headers=headers)
+
+    async def claimed_spec(self, run_id: str | UUID) -> dict[str, Any]:
+        """Claims the run and returns its spec, which must be there."""
+        await self.claim(run_id)
+        response = await self.spec(run_id)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    async def log(self, run_id: str | UUID, *texts: str) -> None:
+        for seq, text in enumerate(texts, start=1):
+            self.session.add(RunLog(run_id=UUID(str(run_id)), seq=seq, text=text))
+        await self.session.commit()
+
+    async def finish(self, run_id: str | UUID, status: RunStatus, **fields: Any) -> None:
+        await self._update(run_id, status=status, finished_at=func.now(), **fields)
+
+    async def _update(self, run_id: str | UUID, **values: Any) -> None:
+        await self.session.execute(update(Run).where(Run.id == UUID(str(run_id))).values(**values))
+        await self.session.commit()
 
 
 RUN_ENVIRONMENT = RunEnvironment(
@@ -279,31 +300,6 @@ def secret_box() -> SecretBox:
 
 
 @pytest.fixture
-def ingest_runner() -> FakeJobRunner:
-    return FakeJobRunner(RunOutcome(status="succeeded", tables=[TableRows("orders", 3)]))
-
-
-@pytest.fixture
-def dbt_runner() -> FakeJobRunner:
-    return FakeJobRunner(
-        RunOutcome(
-            status="succeeded",
-            commit="83050db07eba66455c25662857e895b3fa41a4fc",
-            nodes=[
-                NodeResult(
-                    name="fct_sales",
-                    kind="model",
-                    status="success",
-                    seconds=0.5,
-                    relation="lab.shop_mart.fct_sales",
-                ),
-                NodeResult(name="unique_fct_sales_id", kind="test", status="success", seconds=0.2),
-            ],
-        )
-    )
-
-
-@pytest.fixture
 async def session() -> AsyncGenerator[AsyncSession]:
     """A session on the real database whose changes are rolled back after each test.
 
@@ -329,23 +325,6 @@ async def session() -> AsyncGenerator[AsyncSession]:
 
 
 @pytest.fixture
-def run_launcher(
-    session: AsyncSession,
-    ingest_runner: FakeJobRunner,
-    dbt_runner: FakeJobRunner,
-    secret_box: SecretBox,
-) -> RunLauncher:
-    """Carries out runs on the test's session. Await `wait()` before checking a run."""
-    return RunLauncher(
-        lambda: nullcontext(session),
-        ingest_runner=ingest_runner,
-        dbt_runner=dbt_runner,
-        secret_box=secret_box,
-        environment=RUN_ENVIRONMENT,
-    )
-
-
-@pytest.fixture
 def principal() -> Principal:
     """Who the services act for in service tests: the local user, who may do everything."""
     return LOCAL_PRINCIPAL
@@ -365,8 +344,8 @@ def app(
     query_engine: FakeQueryEngine,
     source_database: FakeSourceDatabase,
     secret_box: SecretBox,
-    run_launcher: RunLauncher,
     authenticator: Authenticator,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> FastAPI:
     app = create_app(authenticator)
     app.dependency_overrides[get_session] = lambda: session
@@ -376,7 +355,10 @@ def app(
     app.dependency_overrides[get_secret_box] = lambda: secret_box
     # Read from app.state, as the MCP server does too; set there by the lifespan.
     app.state.query_engine = query_engine
-    app.state.run_launcher = run_launcher
+    app.state.run_environment = RUN_ENVIRONMENT
+    monkeypatch.setattr(get_settings(), "internal_token", SecretStr(INTERNAL_TOKEN))
+    # As in production, whatever the developer's .env says.
+    monkeypatch.setattr(get_settings(), "allow_local_repositories", False)
     # The MCP server opens its own database sessions: the test's one, kept open.
     app.state.open_db = lambda: nullcontext(session)
     return app
@@ -387,3 +369,8 @@ async def client(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient]:
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
+
+
+@pytest.fixture
+def orchestrator(session: AsyncSession, client: httpx.AsyncClient) -> FakeOrchestrator:
+    return FakeOrchestrator(session, client)

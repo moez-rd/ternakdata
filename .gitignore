@@ -21,7 +21,7 @@ dist/
 dist-ssr/
 *.tsbuildinfo
 
-# Rust (orchestrator, later) and dbt artifacts (example project)
+# Rust (orchestrator) and dbt artifacts (example project)
 target/
 dbt_packages/
 logs/

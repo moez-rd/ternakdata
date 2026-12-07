@@ -8,14 +8,19 @@ import {
   runsQuery,
   useDeletePipeline,
   useRenamePipeline,
+  useCancelRun,
   useStartRun,
   useUpdatePipeline,
 } from '../../../../api/pipelines'
-import { isActive } from '../../../../api/runs'
+import { isQueued } from '../../../../api/runs'
 import { DeleteForm } from '../../../../components/DeleteForm'
 import { DisplayNameForm } from '../../../../components/DisplayNameForm'
 import { ErrorMessage } from '../../../../components/ErrorMessage'
-import { StatusBadge } from '../../../../components/StatusBadge'
+import { FullRefreshNotice } from '../../../../components/FullRefreshNotice'
+import { NoOrchestrator } from '../../../../components/NoOrchestrator'
+import { RunLog } from '../../../../components/RunLog'
+import { RunOrigin } from '../../../../components/RunOrigin'
+import { RunStatusCell } from '../../../../components/RunStatusCell'
 import { TablePicker } from '../../../../components/TablePicker'
 import { formatDateTime, formatDuration } from '../../../../lib/format'
 import { tableProblem } from '../../../../lib/tables'
@@ -100,7 +105,7 @@ function PipelinePage() {
           </tbody>
         </table>
       </section>
-      <RunsCard projectSlug={projectSlug} slug={slug} />
+      <RunsCard projectSlug={projectSlug} pipeline={pipeline} />
       {canManage && (
         <>
           <TablesForm projectSlug={projectSlug} pipeline={pipeline} />
@@ -124,11 +129,36 @@ function PipelinePage() {
   )
 }
 
-function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) {
+function RunsCard({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pipeline }) {
+  const slug = pipeline.slug
   // Not in the loader: the page shows without waiting for the history.
   const runs = useQuery(runsQuery(projectSlug, slug))
   const start = useStartRun(projectSlug, slug)
-  const running = runs.data?.some(isActive) ?? false
+  const cancel = useCancelRun(projectSlug, slug)
+  // One run may wait while another runs: no more until it has started.
+  const waiting = runs.data?.some(isQueued) ?? false
+  // The run whose log is shown: the one picked, or else the latest.
+  const [picked, setPicked] = useState<string | null>(null)
+  const shown = runs.data?.find((run) => run.id === picked) ?? runs.data?.[0]
+  // Asking which tables to start over, before a full refresh.
+  const [refreshing, setRefreshing] = useState<string[] | null>(null)
+  const allNames = pipeline.tables.map((table) => table.name)
+
+  function startFullRefresh(tables: string[]) {
+    start.mutate(
+      {
+        full_refresh: true,
+        // All of them: the run follows the pipeline's tables as they are when it starts.
+        tables: tables.length === allNames.length ? null : tables,
+      },
+      {
+        onSuccess: () => {
+          setRefreshing(null)
+          setPicked(null)
+        },
+      },
+    )
+  }
 
   return (
     <section className="card">
@@ -136,13 +166,56 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
       <div className="actions">
         <button
           type="button"
-          disabled={start.isPending || running}
-          onClick={() => start.mutate()}
+          disabled={start.isPending || waiting}
+          onClick={() => start.mutate(undefined, { onSuccess: () => setPicked(null) })}
         >
-          {running ? 'Running…' : 'Run now'}
+          {waiting ? 'Queued…' : 'Run now'}
         </button>
+        {refreshing === null && (
+          <button
+            type="button"
+            className="button-quiet"
+            disabled={start.isPending || waiting}
+            onClick={() => setRefreshing(allNames)}
+          >
+            Full refresh…
+          </button>
+        )}
         <ErrorMessage error={start.error} />
+        <ErrorMessage error={cancel.error} />
       </div>
+      <NoOrchestrator when={waiting} />
+      {refreshing !== null && (
+        <FullRefreshNotice
+          disabled={start.isPending || waiting || refreshing.length === 0}
+          onStart={() => startFullRefresh(refreshing)}
+          onCancel={() => setRefreshing(null)}
+        >
+          <p>
+            A full refresh empties the tables you pick, forgets how far earlier runs got,
+            and copies every row again. Use it when a table has drifted from the source, such
+            as after rows were deleted there. The tables keep their history.
+          </p>
+          <fieldset>
+            {allNames.map((name) => (
+              <label key={name} className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={refreshing.includes(name)}
+                  onChange={(event) =>
+                    setRefreshing(
+                      event.target.checked
+                        ? allNames.filter((n) => n === name || refreshing.includes(n))
+                        : refreshing.filter((n) => n !== name),
+                    )
+                  }
+                />
+                <code>{name}</code>
+              </label>
+            ))}
+          </fieldset>
+        </FullRefreshNotice>
+      )}
       <ErrorMessage error={runs.error} />
       {runs.data &&
         (runs.data.length === 0 ? (
@@ -159,11 +232,24 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
             </thead>
             <tbody>
               {runs.data.map((run) => (
-                <tr key={run.id}>
+                <tr key={run.id} className={run.id === shown?.id ? 'selected' : undefined}>
                   <td>
-                    <StatusBadge status={run.status} />
+                    <RunStatusCell
+                      run={run}
+                      onCancel={(runId) => cancel.mutate(runId)}
+                      cancelling={cancel.isPending}
+                    />
                   </td>
-                  <td>{formatDateTime(run.started_at ?? run.created_at)}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="button-link"
+                      onClick={() => setPicked(run.id)}
+                    >
+                      {formatDateTime(run.started_at ?? run.created_at)}
+                    </button>
+                    <RunOrigin project={projectSlug} run={run} />
+                  </td>
                   <td>
                     {run.started_at && run.finished_at
                       ? formatDuration(run.started_at, run.finished_at)
@@ -178,6 +264,9 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
             </tbody>
           </table>
         ))}
+      {shown && (
+        <RunLog target={{ kind: 'pipeline', project: projectSlug, slug }} run={shown} />
+      )}
     </section>
   )
 }

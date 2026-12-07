@@ -8,7 +8,7 @@ JobRunner. deps.py picks the adapters; tests use in-memory fakes.
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Literal, Protocol
+from typing import Protocol
 from uuid import UUID
 
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError, UpstreamError
@@ -220,49 +220,4 @@ class SourceDatabase(Protocol):
 
     async def list_tables(self, login: PostgresLogin, schema: str) -> list[SourceTable]:
         """The tables in `schema` the login may read, by name. Raises SourceError."""
-        ...
-
-
-@dataclass(frozen=True)
-class TableRows:
-    name: str
-    rows: int
-
-
-@dataclass(frozen=True)
-class NodeResult:
-    """How one node of a transformation (a dbt model, test, seed or snapshot) went."""
-
-    name: str
-    kind: str  # model, test, seed, snapshot
-    status: Literal["success", "warn", "error", "skipped"]
-    seconds: float
-    # Why it failed, warned or was skipped.
-    message: str | None = None
-    # The table or view a model wrote, as catalog.namespace.name.
-    relation: str | None = None
-
-
-@dataclass(frozen=True)
-class RunOutcome:
-    status: Literal["succeeded", "failed"]
-    # Rows written per table, by a pipeline's run.
-    tables: Sequence[TableRows] = ()
-    # The commit a transformation's run used, and how each of its nodes went.
-    commit: str | None = None
-    nodes: Sequence[NodeResult] = ()
-    # Why the run failed, safe to show to users.
-    error: str | None = None
-
-
-class JobRunner(Protocol):
-    """Carries out one run of a job: a pipeline (runners/ingest) or a transformation
-    (runners/dbt)."""
-
-    async def run(self, spec: Mapping[str, Any]) -> RunOutcome:
-        """Runs once, as the runner's RunSpec (src/*/spec.py in its folder) describes it.
-
-        The spec holds secrets: never log it. Never raises: a run that fails, or cannot
-        even start, comes back failed, with the reason.
-        """
         ...

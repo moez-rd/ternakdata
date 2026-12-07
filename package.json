@@ -26,12 +26,16 @@
     "dbt-runner:test": "uv --directory runners/dbt run pytest",
     "dbt-runner:check": "uv --directory runners/dbt run ruff check && uv --directory runners/dbt run ruff format --check && uv --directory runners/dbt run ty check",
 
+    "orchestrator:dev": "cd orchestrator && cargo run",
+    "orchestrator:test": "cd orchestrator && cargo test",
+    "orchestrator:check": "cd orchestrator && cargo fmt --check && cargo clippy --all-targets -- -D warnings",
+
     "console:dev": "bun run --cwd console-web dev",
     "console:build": "bun run --cwd console-web build",
     "console:lint": "bun run --cwd console-web lint",
     "console:api-types": "bun run --cwd console-web api:types",
 
-    "check": "bun run control-plane:check && bun run ingest-runner:check && bun run dbt-runner:check && bun run console:lint && bun run console:build"
+    "check": "bun run control-plane:check && bun run ingest-runner:check && bun run dbt-runner:check && bun run orchestrator:check && bun run console:lint && bun run console:build"
   },
   "workspaces": [
     "console-web"

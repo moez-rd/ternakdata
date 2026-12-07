@@ -1,10 +1,54 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from control_plane.runs.models import RunStatus
+from control_plane.pipelines.schemas import Identifier
+from control_plane.runs.models import RunCause, RunStatus
+
+# A dbt node selector, as dbt's --select and --exclude take them: "fct_sales",
+# "+fct_sales", "tag:nightly", "path:models/mart", "a,b" (both). Never starting with "-",
+# which dbt would read as an option.
+Selector = Annotated[
+    str, StringConstraints(pattern=r"^[A-Za-z0-9_.:/+*@,=][A-Za-z0-9_.:/+*@,=-]*$", max_length=200)
+]
+
+
+class PipelineRunRequest(BaseModel):
+    """What one run of a pipeline does."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tables: list[Identifier] | None = Field(
+        default=None,
+        min_length=1,
+        description="Copy only these of the pipeline's tables. Unset: all of them",
+    )
+    full_refresh: bool = Field(
+        default=False,
+        description="Start the tables over: empty them, forget their cursors and copy "
+        "every row again",
+    )
+
+
+class TransformationRunRequest(BaseModel):
+    """What one run of a transformation does: a dbt command, on all nodes or a selection."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    command: Literal["build", "run", "test"] = "build"
+    select: list[Selector] = Field(default=[], max_length=50, description="dbt --select")
+    exclude: list[Selector] = Field(default=[], max_length=50, description="dbt --exclude")
+    full_refresh: bool = Field(
+        default=False, description="Rebuild incremental models from scratch (build and run)"
+    )
+
+    @model_validator(mode="after")
+    def _check_full_refresh(self) -> Self:
+        if self.full_refresh and self.command == "test":
+            raise ValueError("full_refresh does not apply to the test command")
+        return self
 
 
 class TableRowsRead(BaseModel):
@@ -32,6 +76,21 @@ class RunRead(BaseModel):
 
     id: UUID
     status: RunStatus
+    job_id: UUID | None = Field(description="The job it ran for. Unset: Run now on the target")
+    cause: RunCause = Field(
+        description="manual: Run now, of the target or of a job. schedule or after: a job's "
+        "trigger. retry: a job's failed run, tried again"
+    )
+    cause_run_id: UUID | None = Field(
+        description="after: the run that succeeded and started this one. retry: the attempt "
+        "that failed"
+    )
+    attempt: int = Field(description="1, then 2 for the first retry, and so on")
+    not_before: datetime | None = Field(description="A retry waits in the queue until then")
+    parameters: dict[str, Any] = Field(
+        description="What the run was asked to do: a PipelineRunRequest or a "
+        "TransformationRunRequest"
+    )
     tables: list[TableRowsRead] | None = Field(
         description="A pipeline's run: rows written per table, once it succeeded"
     )
@@ -43,3 +102,16 @@ class RunRead(BaseModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    cancel_requested_at: datetime | None = Field(
+        description="When someone asked to stop the run while it was running"
+    )
+
+
+class RunLogRead(BaseModel):
+    """A piece of what the runner wrote while the run went on."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    seq: int = Field(description="Its place in the run's log; ask for those after it next")
+    text: str
+    created_at: datetime

@@ -1,6 +1,13 @@
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { api, unwrap, type Pipeline, type PipelineCreate, type PipelineUpdate } from './client'
-import { isActive } from './runs'
+import {
+  api,
+  unwrap,
+  type Pipeline,
+  type PipelineCreate,
+  type PipelineRunRequest,
+  type PipelineUpdate,
+} from './client'
+import { isActive, replaceRun } from './runs'
 
 export const pipelinesQuery = (project: string) =>
   queryOptions({
@@ -110,15 +117,31 @@ export function useDeletePipeline(project: string, slug: string) {
 export function useStartRun(project: string, slug: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () =>
+    mutationFn: (body?: PipelineRunRequest) =>
       unwrap(
         api.POST('/api/v1/projects/{project_slug}/pipelines/{slug}/runs', {
           params: { path: { project_slug: project, slug } },
+          body,
         }),
       ),
     onSuccess: (run) => {
       // Show the new run at once; polling takes over from there.
       queryClient.setQueryData(runsQuery(project, slug).queryKey, (runs) => [run, ...(runs ?? [])])
+    },
+  })
+}
+
+export function useCancelRun(project: string, slug: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (runId: string) =>
+      unwrap(
+        api.POST('/api/v1/projects/{project_slug}/pipelines/{slug}/runs/{run_id}/cancel', {
+          params: { path: { project_slug: project, slug, run_id: runId } },
+        }),
+      ),
+    onSuccess: (run) => {
+      queryClient.setQueryData(runsQuery(project, slug).queryKey, (runs) => replaceRun(runs, run))
     },
   })
 }

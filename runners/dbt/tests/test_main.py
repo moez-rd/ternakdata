@@ -69,3 +69,18 @@ def test_a_failure_without_failed_nodes_names_the_command(spec: dict[str, Any]) 
     run = RunSpec.model_validate(spec)
 
     assert _summary([], run) == "dbt build failed"
+
+
+def test_a_run_without_spark_fails_with_the_commit(
+    spec: dict[str, Any], repository: Path, closed_port: int
+) -> None:
+    spec["git"] |= {"url": repository.as_uri(), "token": None}
+    spec["spark"]["remote"] = f"sc://127.0.0.1:{closed_port}"
+
+    done = run_cli(spec)
+
+    assert done.returncode == 1
+    result = json.loads(done.stdout)
+    assert result["status"] == "failed"
+    assert result["commit"] is not None
+    assert result["error"].startswith(f"Spark Connect at 127.0.0.1:{closed_port} cannot be")

@@ -7,9 +7,11 @@ the catalogs of the run, and dbt then works through it.
 
 import json
 import os
+import socket
 import warnings
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from dbt_runner.spec import NodeResult, RunSpec, Spark
 
@@ -19,6 +21,11 @@ warnings.filterwarnings("ignore", message=r".*spark\.sql\.catalogImplementation.
 
 PROFILE = "ternakdata"
 TARGET = "run"
+
+# Spark Connect's own default port, for an address without one.
+SPARK_CONNECT_PORT = 15002
+# Seconds to wait for the Spark Connect server to accept a connection.
+CONNECT_TIMEOUT = 10
 
 # dbt's statuses, by what they mean for the run.
 STATUSES = {
@@ -67,6 +74,22 @@ def session_conf(spark: Spark) -> dict[str, str]:
     return conf
 
 
+def check_reachable(remote: str, timeout: float = CONNECT_TIMEOUT) -> None:
+    """Raises DbtFailed when nothing listens at the Spark Connect address.
+
+    The Spark Connect client would retry for about 12 minutes before it gives up: a run
+    against a Spark server that is down should fail at once, saying so.
+    """
+    address = urlsplit(remote.split(";", 1)[0])
+    host = address.hostname or "localhost"
+    port = address.port or SPARK_CONNECT_PORT
+    try:
+        socket.create_connection((host, port), timeout=timeout).close()
+    except OSError as exc:
+        reason = exc.strerror or type(exc).__name__
+        raise DbtFailed(f"Spark Connect at {host}:{port} cannot be reached: {reason}") from None
+
+
 def profiles(spec: RunSpec) -> dict[str, Any]:
     """profiles.yml for the run. JSON is YAML too."""
     output = {
@@ -82,13 +105,15 @@ def profiles(spec: RunSpec) -> dict[str, Any]:
 
 
 def run_dbt(spec: RunSpec, project: Path, workdir: Path) -> tuple[bool, list[NodeResult]]:
-    """Runs spec.command on the project. Returns whether dbt succeeded, and every node.
+    """Runs spec.command on the project's nodes it selects. Returns whether dbt
+    succeeded, and every node.
 
     Raises DbtFailed when dbt stopped before running any node.
     """
     from dbt.cli.main import dbtRunner
     from pyspark.sql import SparkSession
 
+    check_reachable(spec.spark.remote)
     os.environ["SPARK_REMOTE"] = spec.spark.remote
     conf: dict[str, Any] = session_conf(spec.spark)
     session = SparkSession.builder.remote(spec.spark.remote).config(map=conf).getOrCreate()
@@ -112,7 +137,7 @@ def run_dbt(spec: RunSpec, project: Path, workdir: Path) -> tuple[bool, list[Nod
             deps = runner.invoke(["deps", *common])
             if not deps.success:
                 raise DbtFailed(_message(deps.exception) or "dbt deps failed")
-        result = runner.invoke([spec.command, *common])
+        result = runner.invoke([*spec.dbt_args(), *common])
     finally:
         session.stop()
 

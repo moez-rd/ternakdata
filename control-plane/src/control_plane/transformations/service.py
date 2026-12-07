@@ -9,9 +9,11 @@ from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.jobs.service import check_starts_no_job
 from control_plane.projects.models import Project
-from control_plane.runs.launcher import RunLauncher
-from control_plane.runs.models import ACTIVE_STATUSES, Run
+from control_plane.runs import queue
+from control_plane.runs.models import ACTIVE_STATUSES, Run, RunLog
+from control_plane.runs.schemas import TransformationRunRequest
 from control_plane.sealing import SecretBox
 from control_plane.transformations.models import Transformation
 from control_plane.transformations.schemas import TransformationCreate, TransformationUpdate
@@ -20,21 +22,19 @@ from control_plane.transformations.schemas import TransformationCreate, Transfor
 class TransformationService:
     """A project's transformations and their runs, as the caller (`principal`) may use them.
 
-    Owners define transformations. Every member may see them and start a run: a run only
-    builds what the repository's ref holds, where its owner chose.
+    Owners define transformations. Every member may see them, and start and stop runs: a
+    run only builds what the repository's ref holds, where its owner chose.
     """
 
     def __init__(
         self,
         session: AsyncSession,
-        launcher: RunLauncher,
         secret_box: SecretBox,
         principal: Principal,
         *,
         allow_local_repositories: bool = False,
     ) -> None:
         self.session = session
-        self.launcher = launcher
         self.secret_box = secret_box
         self.principal = principal
         # file:// URLs clone from the control plane's own disk: for development only.
@@ -126,22 +126,32 @@ class TransformationService:
             raise ConflictError(
                 f"Transformation '{slug}' has a run in progress: wait for it to end"
             )
+        await check_starts_no_job(self.session, transformation)
         await self.session.delete(transformation)
         await self.session.commit()
 
-    async def start_run(self, project_slug: str, slug: str) -> Run:
-        """Queues a run and starts it in the background. Its status tells how it goes."""
+    async def start_run(
+        self, project_slug: str, slug: str, request: TransformationRunRequest
+    ) -> Run:
+        """Queues a run. The orchestrator starts it once the transformation's previous run
+        has ended; its status tells how it goes."""
         transformation = await self.get(project_slug, slug)
-        run = Run(transformation_id=transformation.id)
-        self.session.add(run)
-        try:
-            await self.session.commit()
-        except IntegrityError:
-            # The partial unique index: this transformation already has an active run.
-            await self.session.rollback()
-            raise ConflictError(f"Transformation '{slug}' already has a run in progress") from None
-        self.launcher.start(run.id)
-        return run
+        run = Run(transformation_id=transformation.id, parameters=request.model_dump())
+        return await queue.enqueue(
+            self.session,
+            run,
+            already_queued=f"Transformation '{slug}' already has a run waiting",
+        )
+
+    async def cancel_run(self, project_slug: str, slug: str, run_id: uuid.UUID) -> Run:
+        """Cancels a queued run, or asks a running one to stop."""
+        return await queue.cancel(self.session, await self.get_run(project_slug, slug, run_id))
+
+    async def run_logs(
+        self, project_slug: str, slug: str, run_id: uuid.UUID, *, after: int, limit: int
+    ) -> Sequence[RunLog]:
+        run = await self.get_run(project_slug, slug, run_id)
+        return await queue.logs(self.session, run, after=after, limit=limit)
 
     async def list_runs(self, project_slug: str, slug: str, limit: int) -> Sequence[Run]:
         """The latest runs first."""

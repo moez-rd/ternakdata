@@ -7,6 +7,9 @@ name: ternakdata
 #
 # Run `bun run setup-env` before `docker compose up` to create .env.
 #
+# Long-running services restart on their own when they stop (restart: unless-stopped),
+# but not after `docker compose stop` or `down`.
+#
 # Ports are bound to 127.0.0.1 only: services are reachable from this machine,
 # not from other machines on the same network.
 
@@ -20,6 +23,7 @@ services:
   # created in deploy/compose/postgres/01-create-databases.sh.
   postgres:
     image: postgres:17
+    restart: unless-stopped
     environment:
       # Superuser, for administration only. Applications never use it.
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
@@ -53,6 +57,7 @@ services:
   lakekeeper:
     image: quay.io/lakekeeper/catalog:v0.15.1
     command: ["serve"]
+    restart: unless-stopped
     ports:
       - "127.0.0.1:${LAKEKEEPER_PORT:-8181}:8181"
     # No OpenID configuration: authentication is off (development stage).
@@ -92,6 +97,7 @@ services:
   # S3-compatible object storage. Every catalog gets its own bucket here.
   rustfs:
     image: rustfs/rustfs:1.0.7
+    restart: unless-stopped
     environment:
       # Root credentials: also the login for the RustFS web console.
       RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?run bun run setup-env}
@@ -116,6 +122,8 @@ services:
   spark-connect:
     build: ./deploy/compose/spark
     image: ternakdata/spark:4.1.4
+    # Back up on its own after it stops, as after the host slept: it keeps no state.
+    restart: unless-stopped
     command:
       - /opt/spark/sbin/start-connect-server.sh
       - --master

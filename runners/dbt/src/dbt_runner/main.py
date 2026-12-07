@@ -56,7 +56,7 @@ def run(spec: RunSpec) -> RunResult:
             logger.info("checking out %s at %s", spec.git.url, spec.git.ref)
             commit = checkout(spec.git, workdir / "repo")
             project = project_dir(workdir / "repo", spec.git.subdirectory)
-            logger.info("running dbt %s on commit %s", spec.command, commit)
+            logger.info("running dbt %s on commit %s", " ".join(spec.dbt_args()), commit)
             succeeded, nodes = run_dbt(spec, project, workdir)
         except (GitError, DbtFailed) as exc:
             return _failed(spec, str(exc), commit)

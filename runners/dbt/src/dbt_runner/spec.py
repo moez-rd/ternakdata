@@ -1,6 +1,7 @@
 """What a run is given (RunSpec, on stdin) and what it answers (RunResult, on stdout).
 
-The contract with the control plane, which starts one runner process per run.
+The contract with the orchestrator, which starts one runner process per run with the
+spec the control plane made.
 Everything a run needs is in the spec, secrets included: the runner reads no
 configuration of its own, and keeps nothing between runs.
 """
@@ -11,6 +12,12 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, m
 
 # A plain SQL identifier: catalog and namespace names as the control plane allows them.
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$", max_length=63)]
+
+# A dbt node selector: "fct_sales", "+fct_sales", "tag:nightly", "path:models/mart",
+# "a,b" (both). One word, never starting with "-", which dbt would read as an option.
+Selector = Annotated[
+    str, Field(pattern=r"^[A-Za-z0-9_.:/+*@,=][A-Za-z0-9_.:/+*@,=-]*$", max_length=200)
+]
 
 
 class Strict(BaseModel):
@@ -90,6 +97,28 @@ class RunSpec(Strict):
     spark: Spark
     # The dbt command: build runs and tests every model in order; run skips the tests.
     command: Literal["build", "run", "test"] = "build"
+    # Which nodes, as dbt's --select and --exclude take them. Empty: every node.
+    select: list[Selector] = Field(default=[], max_length=50)
+    exclude: list[Selector] = Field(default=[], max_length=50)
+    # Rebuild incremental models from scratch (build and run).
+    full_refresh: bool = False
+
+    @model_validator(mode="after")
+    def _check_full_refresh(self) -> Self:
+        if self.full_refresh and self.command == "test":
+            raise ValueError("full_refresh does not apply to the test command")
+        return self
+
+    def dbt_args(self) -> list[str]:
+        """The command and its selection, as dbt's command line takes them."""
+        args: list[str] = [self.command]
+        if self.select:
+            args += ["--select", " ".join(self.select)]
+        if self.exclude:
+            args += ["--exclude", " ".join(self.exclude)]
+        if self.full_refresh:
+            args.append("--full-refresh")
+        return args
 
 
 class NodeResult(Strict):

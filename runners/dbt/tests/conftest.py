@@ -1,3 +1,6 @@
+import socket
+import subprocess
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -45,3 +48,32 @@ def make_spec(**changes: Any) -> dict[str, Any]:
 @pytest.fixture
 def spec() -> dict[str, Any]:
     return make_spec()
+
+
+@pytest.fixture
+def repository(tmp_path: Path) -> Path:
+    """A repository with a dbt project in folder dbt, on branch main and tag v1."""
+    repo = tmp_path / "origin"
+    (repo / "dbt").mkdir(parents=True)
+    (repo / "dbt" / "dbt_project.yml").write_text("name: shop\n", encoding="utf-8")
+    for args in (
+        ["init", "--quiet", "--initial-branch", "main"],
+        ["add", "."],
+        ["commit", "--quiet", "-m", "first"],
+        ["tag", "v1"],
+    ):
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", *args],
+            cwd=repo,
+            capture_output=True,
+            check=True,
+        )
+    return repo
+
+
+@pytest.fixture
+def closed_port() -> int:
+    """A local port nothing listens on."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]

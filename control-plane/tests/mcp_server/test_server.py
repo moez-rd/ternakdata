@@ -1,9 +1,11 @@
+import uuid
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
 from mcp import Client
+from sqlalchemy import func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
@@ -17,11 +19,10 @@ from control_plane.pipelines.service import PipelineService
 from control_plane.projects.schemas import ProjectCreate
 from control_plane.projects.service import ProjectService
 from control_plane.queries.service import QueryService
-from control_plane.runs.launcher import RunLauncher
+from control_plane.runs.models import Run, RunStatus
 from control_plane.sealing import SecretBox
 from tests.conftest import (
     FakeCatalogServer,
-    FakeJobRunner,
     FakeObjectStorage,
     FakeQueryEngine,
     FakeSourceDatabase,
@@ -37,13 +38,12 @@ def services(
     catalog_server: FakeCatalogServer,
     object_storage: FakeObjectStorage,
     query_engine: FakeQueryEngine,
-    run_launcher: RunLauncher,
 ) -> Services:
     return Services(
         projects=ProjectService(session, catalog_server, LOCAL_PRINCIPAL),
         catalogs=CatalogService(session, catalog_server, object_storage, LOCAL_PRINCIPAL),
         queries=QueryService(session, query_engine, LOCAL_PRINCIPAL),
-        pipelines=PipelineService(session, run_launcher, LOCAL_PRINCIPAL),
+        pipelines=PipelineService(session, LOCAL_PRINCIPAL),
     )
 
 
@@ -208,17 +208,25 @@ async def test_list_pipelines(client: Client) -> None:
 
 
 @pytest.mark.usefixtures("shop")
-async def test_run_pipeline_and_follow_it(
-    client: Client, run_launcher: RunLauncher, ingest_runner: FakeJobRunner
-) -> None:
+async def test_run_pipeline_and_follow_it(client: Client, session: AsyncSession) -> None:
     started = await call(client, "run_pipeline", project="sales", pipeline="shop")
-    await run_launcher.wait()
+    # What the orchestrator does with it.
+    await session.execute(
+        update(Run)
+        .where(Run.id == uuid.UUID(started["id"]))
+        .values(
+            status=RunStatus.SUCCEEDED,
+            tables=[{"name": "orders", "rows": 3}],
+            started_at=func.now(),
+            finished_at=func.now(),
+        )
+    )
+    await session.commit()
     (latest,) = await call(client, "list_runs", project="sales", pipeline="shop")
 
     assert started["status"] == "queued"
     assert (latest["id"], latest["status"]) == (started["id"], "succeeded")
     assert latest["tables"] == [{"name": "orders", "rows": 3}]
-    assert len(ingest_runner.specs) == 1
 
 
 @pytest.mark.parametrize(

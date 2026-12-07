@@ -1,0 +1,52 @@
+import type { PipelineRunRequest, Run, RunCause, TransformationRunRequest } from '../api/client'
+
+/** What a run, or each run of a job, does, in a few words: "orders, customers · full
+ * refresh", "dbt run --select tag:daily". Empty for a plain run of a whole pipeline. */
+export function describeParameters(parameters: Record<string, unknown>): string {
+  if ('command' in parameters) {
+    const request = parameters as TransformationRunRequest
+    const words = [`dbt ${request.command ?? 'build'}`]
+    if (request.select?.length) {
+      words.push(`--select ${request.select.join(' ')}`)
+    }
+    if (request.exclude?.length) {
+      words.push(`--exclude ${request.exclude.join(' ')}`)
+    }
+    if (request.full_refresh) {
+      words.push('--full-refresh')
+    }
+    return words.join(' ')
+  }
+  const request = parameters as PipelineRunRequest
+  const words = []
+  if (request.tables) {
+    words.push(request.tables.join(', '))
+  }
+  if (request.full_refresh) {
+    words.push('full refresh')
+  }
+  return words.join(' · ')
+}
+
+export const CAUSE_LABELS: Record<RunCause, string> = {
+  manual: 'Run now',
+  schedule: 'Schedule',
+  after: 'After another run',
+  retry: 'Retry',
+}
+
+/** "12 succeeded, 1 failed, 3 skipped": how many nodes went how. */
+export function nodeSummary(run: Run): string {
+  if (!run.nodes || run.nodes.length === 0) {
+    return ''
+  }
+  const counts = new Map<string, number>()
+  for (const node of run.nodes) {
+    counts.set(node.status, (counts.get(node.status) ?? 0) + 1)
+  }
+  const words = { success: 'succeeded', warn: 'warned', error: 'failed', skipped: 'skipped' }
+  return Object.entries(words)
+    .filter(([status]) => counts.has(status))
+    .map(([status, word]) => `${counts.get(status)} ${word}`)
+    .join(', ')
+}

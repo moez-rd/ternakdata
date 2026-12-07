@@ -74,3 +74,39 @@ def test_unknown_commands_are_refused(spec: dict[str, Any]) -> None:
 def test_unknown_fields_are_refused(spec: dict[str, Any]) -> None:
     with pytest.raises(ValidationError, match="extra"):
         RunSpec.model_validate(spec | {"extra": "x"})
+
+
+def test_dbt_args_carry_the_selection(spec: dict[str, Any]) -> None:
+    run = RunSpec.model_validate(
+        spec
+        | {
+            "command": "run",
+            "select": ["+fct_sales", "tag:nightly"],
+            "exclude": ["path:models/staging"],
+            "full_refresh": True,
+        }
+    )
+
+    assert run.dbt_args() == [
+        "run",
+        "--select",
+        "+fct_sales tag:nightly",
+        "--exclude",
+        "path:models/staging",
+        "--full-refresh",
+    ]
+    assert RunSpec.model_validate(spec).dbt_args() == ["build"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"select": ["--vars"]},
+        {"select": ["a b"]},
+        {"exclude": [""]},
+        {"command": "test", "full_refresh": True},
+    ],
+)
+def test_bad_selections_are_refused(spec: dict[str, Any], change: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        RunSpec.model_validate(spec | change)

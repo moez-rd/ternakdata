@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from ingest_runner.ingest import _hints, _postgres_url
+from ingest_runner.ingest import _hints, _postgres_url, _refresh
 from ingest_runner.main import _safe_message
 from ingest_runner.spec import RunSpec, TableSpec
 
@@ -55,6 +55,11 @@ def test_a_complete_spec_is_valid() -> None:
     assert run.source.db_schema == "public"
     # Secrets do not show when the spec is printed or logged.
     assert PASSWORD not in repr(run)
+
+
+def test_a_full_refresh_starts_the_tables_over() -> None:
+    assert _refresh(RunSpec.model_validate(spec())) == {}
+    assert _refresh(RunSpec.model_validate(spec(full_refresh=True))) == {"refresh": "drop_data"}
 
 
 @pytest.mark.parametrize(

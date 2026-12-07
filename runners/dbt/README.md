@@ -4,10 +4,11 @@ Runs a transformation of Ternak Data: a [dbt](https://docs.getdbt.com) project, 
 from a Git repository, on Spark through Spark Connect, writing Iceberg tables and views
 to the catalogs of the project.
 
-One process runs one run. The control plane starts it, writes a run spec (JSON) to its
-stdin and reads the result from its stdout. The runner reads no configuration of its own
-and keeps nothing between runs: each run clones the repository again, into a temporary
-folder that is removed afterwards.
+One process runs one run. The [orchestrator](../../orchestrator) starts it, writes the
+run spec (JSON) the control plane made to its stdin, and reads the result from its
+stdout; what it writes to stderr becomes the run's log. The runner reads no
+configuration of its own and keeps nothing between runs: each run clones the repository
+again, into a temporary folder that is removed afterwards.
 
 ```sh
 uv --directory runners/dbt run dbt-runner < spec.json
@@ -19,11 +20,13 @@ It needs `git` on the `PATH`.
 
 1. `git clone --depth 1 --branch <ref>` of the repository, and the commit it got.
 2. A Spark Connect session with every catalog of the run, as Iceberg REST catalogs on
-   Lakekeeper, the default one set as `spark.sql.defaultCatalog`.
+   Lakekeeper, the default one set as `spark.sql.defaultCatalog`. When nothing answers
+   at the Spark Connect address within 10 seconds, the run fails there and says so,
+   rather than waiting out the client's retries (about 12 minutes).
 3. A `profiles.yml` of its own, with dbt-spark's `session` method: dbt works through
    that session. A profile in the repository is never used, and needs no secrets.
 4. `dbt deps` if the project has `packages.yml` or `dependencies.yml`, then
-   `dbt build` (or `run`, or `test`).
+   `dbt build` (or `run`, or `test`), on the nodes the spec selects.
 5. One line of result on stdout: the commit, and how every node went.
 
 ## Writing a project for it
@@ -69,9 +72,17 @@ It needs `git` on the `PATH`.
     "default_catalog": "lab",
     "default_namespace": "analytics"
   },
-  "command": "build"
+  "command": "build",
+  "select": ["+fct_daily_sales"],
+  "exclude": [],
+  "full_refresh": false
 }
 ```
+
+`command`, `select`, `exclude` and `full_refresh` are what the run was asked to do.
+`select` and `exclude` take dbt's node selectors, one per item (`fct_sales`,
+`+fct_sales`, `tag:nightly`, `path:models/mart`); empty, every node is run.
+`full_refresh` rebuilds incremental models from scratch, for `build` and `run`.
 
 The catalogs' `uri` and `token_url` are as the Spark server reaches them, inside
 compose: Spark, not the runner, talks to the catalog server and the IdP. A spec holds
