@@ -12,16 +12,16 @@ from control_plane.catalogs.service import CatalogService
 from control_plane.connections.schemas import ConnectionCreate
 from control_plane.connections.service import ConnectionService
 from control_plane.mcp_server.server import Services, create_mcp_server
-from control_plane.pipelines.launcher import RunLauncher
 from control_plane.pipelines.schemas import PipelineCreate
 from control_plane.pipelines.service import PipelineService
 from control_plane.projects.schemas import ProjectCreate
 from control_plane.projects.service import ProjectService
 from control_plane.queries.service import QueryService
+from control_plane.runs.launcher import RunLauncher
 from control_plane.sealing import SecretBox
 from tests.conftest import (
     FakeCatalogServer,
-    FakeIngestRunner,
+    FakeJobRunner,
     FakeObjectStorage,
     FakeQueryEngine,
     FakeSourceDatabase,
@@ -209,7 +209,7 @@ async def test_list_pipelines(client: Client) -> None:
 
 @pytest.mark.usefixtures("shop")
 async def test_run_pipeline_and_follow_it(
-    client: Client, run_launcher: RunLauncher, ingest_runner: FakeIngestRunner
+    client: Client, run_launcher: RunLauncher, ingest_runner: FakeJobRunner
 ) -> None:
     started = await call(client, "run_pipeline", project="sales", pipeline="shop")
     await run_launcher.wait()

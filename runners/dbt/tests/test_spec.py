@@ -1,0 +1,76 @@
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+from dbt_runner.spec import GitSource, RunSpec
+
+
+def test_a_complete_spec_is_valid(spec: dict[str, Any]) -> None:
+    run = RunSpec.model_validate(spec)
+
+    assert run.command == "build"
+    assert run.git.subdirectory == "dbt"
+    # Secrets do not show when the spec is printed or logged.
+    assert spec["git"]["token"] not in repr(run)
+    assert spec["spark"]["catalogs"][0]["auth"]["client_secret"] not in repr(run)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("", ""),
+        ("/", ""),
+        ("dbt/", "dbt"),
+        ("/a/b/", "a/b"),
+        ("examples/dbt-shop", "examples/dbt-shop"),
+    ],
+)
+def test_subdirectories_are_normalized(value: str, expected: str) -> None:
+    source = GitSource(url="https://git.example.com/a.git", subdirectory=value)
+
+    assert source.subdirectory == expected
+
+
+@pytest.mark.parametrize("value", ["..", "a/../b", "./a", "a//b", r"a\b"])
+def test_subdirectories_stay_in_the_repository(value: str) -> None:
+    with pytest.raises(ValidationError, match="plain relative path"):
+        GitSource(url="https://git.example.com/a.git", subdirectory=value)
+
+
+@pytest.mark.parametrize(
+    "url", ["ssh://git@example.com/a.git", "git@example.com:a.git", "ext::sh -c id", "https://"]
+)
+def test_only_http_and_file_urls_are_allowed(url: str) -> None:
+    with pytest.raises(ValidationError, match="url"):
+        GitSource(url=url)
+
+
+@pytest.mark.parametrize("ref", ["--upload-pack=x", "-b", "main branch", ""])
+def test_refs_cannot_be_options(ref: str) -> None:
+    with pytest.raises(ValidationError, match="ref"):
+        GitSource(url="https://git.example.com/a.git", ref=ref)
+
+
+def test_the_default_catalog_must_be_listed(spec: dict[str, Any]) -> None:
+    spec["spark"]["default_catalog"] = "other"
+
+    with pytest.raises(ValidationError, match="not in catalogs"):
+        RunSpec.model_validate(spec)
+
+
+def test_a_catalog_is_listed_once(spec: dict[str, Any]) -> None:
+    spec["spark"]["catalogs"].append(spec["spark"]["catalogs"][0])
+
+    with pytest.raises(ValidationError, match="once"):
+        RunSpec.model_validate(spec)
+
+
+def test_unknown_commands_are_refused(spec: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError, match="command"):
+        RunSpec.model_validate(spec | {"command": "run-operation"})
+
+
+def test_unknown_fields_are_refused(spec: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError, match="extra"):
+        RunSpec.model_validate(spec | {"extra": "x"})

@@ -375,6 +375,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_slug}/transformations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Transformations */
+        get: operations["list_transformations_api_v1_projects__project_slug__transformations_get"];
+        put?: never;
+        /** Create Transformation */
+        post: operations["create_transformation_api_v1_projects__project_slug__transformations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/transformations/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Transformation */
+        get: operations["get_transformation_api_v1_projects__project_slug__transformations__slug__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Transformation
+         * @description Deletes the transformation and its runs. The tables and views it built stay.
+         */
+        delete: operations["delete_transformation_api_v1_projects__project_slug__transformations__slug__delete"];
+        options?: never;
+        head?: never;
+        /** Update Transformation */
+        patch: operations["update_transformation_api_v1_projects__project_slug__transformations__slug__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/transformations/{slug}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Transformation Runs
+         * @description The latest runs first.
+         */
+        get: operations["list_transformation_runs_api_v1_projects__project_slug__transformations__slug__runs_get"];
+        put?: never;
+        /**
+         * Start Transformation Run
+         * @description Starts a run (dbt build) in the background. Follow it with GET .../runs/{run_id}.
+         */
+        post: operations["start_transformation_run_api_v1_projects__project_slug__transformations__slug__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/transformations/{slug}/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Transformation Run */
+        get: operations["get_transformation_run_api_v1_projects__project_slug__transformations__slug__runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_slug}/members": {
         parameters: {
             query?: never;
@@ -632,6 +713,36 @@ export interface components {
         MemberUpdate: {
             role: components["schemas"]["ProjectRole"];
         };
+        /**
+         * NodeResultRead
+         * @description How one dbt node of a transformation's run went.
+         */
+        NodeResultRead: {
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @description model, test, seed or snapshot
+             */
+            kind: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "success" | "warn" | "error" | "skipped";
+            /** Seconds */
+            seconds: number;
+            /**
+             * Message
+             * @description Why it failed, warned or was skipped
+             */
+            message: string | null;
+            /**
+             * Relation
+             * @description The table or view a model wrote, as catalog.namespace.name
+             */
+            relation: string | null;
+        };
         /** PipelineCreate */
         PipelineCreate: {
             /** Slug */
@@ -839,7 +950,10 @@ export interface components {
              */
             type: string;
         };
-        /** RunRead */
+        /**
+         * RunRead
+         * @description A run of a pipeline or of a transformation.
+         */
         RunRead: {
             /**
              * Id
@@ -849,9 +963,19 @@ export interface components {
             status: components["schemas"]["RunStatus"];
             /**
              * Tables
-             * @description Set once the run succeeded
+             * @description A pipeline's run: rows written per table, once it succeeded
              */
             tables: components["schemas"]["TableRowsRead"][] | null;
+            /**
+             * Commit Sha
+             * @description A transformation's run: the commit it used
+             */
+            commit_sha: string | null;
+            /**
+             * Nodes
+             * @description A transformation's run: how each dbt node went
+             */
+            nodes: components["schemas"]["NodeResultRead"][] | null;
             /**
              * Error
              * @description Why the run failed
@@ -943,6 +1067,118 @@ export interface components {
              * @description Rows written: all for replace, new or changed otherwise
              */
             rows: number;
+        };
+        /** TransformationCreate */
+        TransformationCreate: {
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Repository Url
+             * @description https:// (or http://) URL to clone the repository from. file:// URLs work only where the control plane allows local repositories
+             */
+            repository_url: string;
+            /**
+             * Ref
+             * @description A branch or a tag
+             * @default main
+             */
+            ref: string;
+            /**
+             * Subdirectory
+             * @description The folder that holds dbt_project.yml; empty: the root
+             * @default
+             */
+            subdirectory: string;
+            /**
+             * Git Username
+             * @description For a private repository; most Git servers take any
+             */
+            git_username?: string | null;
+            /**
+             * Git Token
+             * @description An access token, for a private repository. Never shown again
+             */
+            git_token?: string | null;
+            /**
+             * Catalog
+             * @description Slug of a catalog of the project, to write to
+             */
+            catalog: string;
+            /**
+             * Namespace
+             * @description Where models without a schema of their own are written
+             */
+            namespace: string;
+        };
+        /** TransformationRead */
+        TransformationRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /** Repository Url */
+            repository_url: string;
+            /** Ref */
+            ref: string;
+            /** Subdirectory */
+            subdirectory: string;
+            /** Git Username */
+            git_username: string | null;
+            /**
+             * Has Git Token
+             * @description Whether an access token is saved; it is never shown
+             */
+            has_git_token: boolean;
+            /** Catalog */
+            catalog: string;
+            /** Namespace */
+            namespace: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * TransformationUpdate
+         * @description Only what is given changes. A new repository_url without a git_token removes the
+         *     saved token: it was meant for the old repository's server.
+         */
+        TransformationUpdate: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Repository Url */
+            repository_url?: string | null;
+            /** Ref */
+            ref?: string | null;
+            /** Subdirectory */
+            subdirectory?: string | null;
+            /**
+             * Git Username
+             * @description Empty to remove it
+             */
+            git_username?: string | null;
+            /**
+             * Git Token
+             * @description Empty to remove it
+             */
+            git_token?: string | null;
+            /** Catalog */
+            catalog?: string | null;
+            /** Namespace */
+            namespace?: string | null;
         };
         /** UserCreate */
         UserCreate: {
@@ -2030,6 +2266,269 @@ export interface operations {
         };
     };
     get_run_api_v1_projects__project_slug__pipelines__slug__runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_transformations_api_v1_projects__project_slug__transformations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransformationRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_transformation_api_v1_projects__project_slug__transformations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransformationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransformationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_transformation_api_v1_projects__project_slug__transformations__slug__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransformationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_transformation_api_v1_projects__project_slug__transformations__slug__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_transformation_api_v1_projects__project_slug__transformations__slug__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransformationUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransformationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_transformation_runs_api_v1_projects__project_slug__transformations__slug__runs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_transformation_run_api_v1_projects__project_slug__transformations__slug__runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_transformation_run_api_v1_projects__project_slug__transformations__slug__runs__run_id__get: {
         parameters: {
             query?: never;
             header?: never;

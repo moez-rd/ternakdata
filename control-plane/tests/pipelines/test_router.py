@@ -5,9 +5,9 @@ from typing import Any
 import httpx
 import pytest
 
-from control_plane.pipelines.launcher import RunLauncher
 from control_plane.ports import RunOutcome
-from tests.conftest import FakeCatalogServer, FakeIngestRunner
+from control_plane.runs.launcher import RunLauncher
+from tests.conftest import FakeCatalogServer, FakeJobRunner
 
 pytestmark = pytest.mark.anyio
 
@@ -163,7 +163,7 @@ async def test_delete_removes_its_runs(
 
 
 async def test_run_succeeds(
-    client: httpx.AsyncClient, run_launcher: RunLauncher, ingest_runner: FakeIngestRunner
+    client: httpx.AsyncClient, run_launcher: RunLauncher, ingest_runner: FakeJobRunner
 ) -> None:
     pipeline = await create(client)
 
@@ -195,7 +195,7 @@ async def test_run_succeeds(
 
 
 async def test_runs_keep_the_runner_name_when_the_slug_changes(
-    client: httpx.AsyncClient, run_launcher: RunLauncher, ingest_runner: FakeIngestRunner
+    client: httpx.AsyncClient, run_launcher: RunLauncher, ingest_runner: FakeJobRunner
 ) -> None:
     await create(client)
     await run(client, run_launcher)
@@ -207,7 +207,7 @@ async def test_runs_keep_the_runner_name_when_the_slug_changes(
 
 
 async def test_failed_run_says_why(
-    client: httpx.AsyncClient, run_launcher: RunLauncher, ingest_runner: FakeIngestRunner
+    client: httpx.AsyncClient, run_launcher: RunLauncher, ingest_runner: FakeJobRunner
 ) -> None:
     await create(client)
     ingest_runner.outcome = RunOutcome(status="failed", error="OperationalError: refused")
@@ -222,7 +222,7 @@ async def test_failed_run_says_why(
 
 
 async def test_one_run_at_a_time(
-    client: httpx.AsyncClient, run_launcher: RunLauncher, ingest_runner: FakeIngestRunner
+    client: httpx.AsyncClient, run_launcher: RunLauncher, ingest_runner: FakeJobRunner
 ) -> None:
     await create(client)
     ingest_runner.gate = asyncio.Event()

@@ -53,6 +53,8 @@ OIDC_CLIENT_ID=ternakdata
 OIDC_CLIENT_SECRET=ternakdata-example-secret
 OIDC_AUDIENCE=ternakdata-api
 PLATFORM_ADMINS=alice@example.com
+# Spark (for transformations) reaches Keycloak by its service name inside compose.
+OIDC_TOKEN_URL_INTERNAL=http://keycloak:8080/realms/ternakdata/protocol/openid-connect/token
 ```
 
 Start the control plane and the console as usual (`bun run control-plane:dev`,

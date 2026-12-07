@@ -1,0 +1,12 @@
+version: 2
+
+sources:
+  # Loaded by a pipeline from examples/source-postgres, into the transformation's catalog.
+  # For a namespace in another catalog of the project, write it in full: lab.shop_raw.
+  - name: shop_raw
+    schema: shop_raw
+    tables:
+      - name: customers
+      - name: products
+      - name: orders
+      - name: order_items

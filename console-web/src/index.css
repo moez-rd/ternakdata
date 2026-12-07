@@ -49,6 +49,11 @@ h2 {
   font-size: 1.1rem;
 }
 
+h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1rem;
+}
+
 .topbar {
   display: flex;
   align-items: center;
@@ -127,18 +132,26 @@ tbody tr:last-child td {
 }
 
 .badge-active,
-.badge-succeeded {
+.badge-succeeded,
+.badge-success {
   background: var(--ok-bg);
 }
 
 .badge-provisioning,
 .badge-queued,
-.badge-running {
+.badge-running,
+.badge-warn {
   background: var(--warn-bg);
 }
 
-.badge-failed {
+.badge-failed,
+.badge-error {
   background: var(--fail-bg);
+}
+
+/* A dbt node that did not run, because one it depends on failed. */
+.badge-skipped {
+  border: 1px solid var(--border);
 }
 
 .tabs {
@@ -246,6 +259,29 @@ button:disabled {
   border: 1px solid var(--border);
 }
 
+/* A button that reads as a link, such as a row to pick in a table. */
+.button-link {
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  background: none;
+  border: none;
+}
+
+/* Text whose words may be too long for its box, such as a dbt test's name. */
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+tr.selected td {
+  background: var(--bg);
+}
+
 .button-danger {
   color: #ffffff;
   background: var(--danger);
@@ -283,6 +319,9 @@ button:disabled {
 
 .details dd {
   margin: 0;
+  /* Long values, such as a repository URL, wrap instead of widening the page. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 form label.wide {

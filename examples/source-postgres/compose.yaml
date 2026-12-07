@@ -1,0 +1,37 @@
+# Example: a PostgreSQL database to ingest from, standing in for a user's own system.
+#
+# An overlay on the main compose.yaml. Run from the repo root:
+#
+#   docker compose -f compose.yaml -f examples/source-postgres/compose.yaml up -d
+#
+# Paths below are relative to the repo root (the first file's folder), not to this file.
+# It is a separate server from the platform's own PostgreSQL on purpose: a source belongs
+# to someone else, and Ternak Data only ever reads from it.
+#
+# Example only: the passwords are public. init.sql runs only while the data is empty,
+# so after `docker compose down -v` the shop starts again from the same data.
+
+services:
+  source-postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: shop-admin-example
+      POSTGRES_DB: shop
+    ports:
+      - "127.0.0.1:${SOURCE_POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - source-postgres-data:/var/lib/postgresql/data
+      - ./examples/source-postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      # Not run at start: for `psql -f`, to simulate new activity in the shop.
+      - ./examples/source-postgres/changes.sql:/examples/changes.sql:ro
+    healthcheck:
+      # Over TCP: the temporary server that runs init.sql only listens on the unix
+      # socket, so the check passes only after the data is loaded.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d shop"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  source-postgres-data:

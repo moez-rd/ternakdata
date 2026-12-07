@@ -21,13 +21,13 @@ from control_plane.deps import (
     get_source_database,
 )
 from control_plane.main import create_app
-from control_plane.pipelines.launcher import RunEnvironment, RunLauncher
 from control_plane.ports import (
     CatalogNotEmptyError,
     CatalogObjectNotFoundError,
     CatalogServerError,
     Column,
     Namespace,
+    NodeResult,
     ObjectStorageError,
     PostgresLogin,
     QueryCatalog,
@@ -41,6 +41,8 @@ from control_plane.ports import (
     Table,
     TableRows,
 )
+from control_plane.runs.environment import RunEnvironment
+from control_plane.runs.launcher import RunLauncher
 from control_plane.sealing import SecretBox
 from control_plane.settings import get_settings
 
@@ -214,16 +216,16 @@ class FakeSourceDatabase:
             raise SourceError(self.error)
 
 
-class FakeIngestRunner:
-    """IngestRunner that keeps every spec it gets and answers with `outcome`.
+class FakeJobRunner:
+    """JobRunner that keeps every spec it gets and answers with `outcome`.
 
     Set `gate` to an unset asyncio.Event to hold runs as running until it is set;
     `started` is set once a run has reached the runner.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, outcome: RunOutcome) -> None:
         self.specs: list[dict[str, Any]] = []
-        self.outcome = RunOutcome(status="succeeded", tables=[TableRows("orders", 3)])
+        self.outcome = outcome
         self.gate: asyncio.Event | None = None
         self.started = asyncio.Event()
 
@@ -241,6 +243,8 @@ RUN_ENVIRONMENT = RunEnvironment(
     storage_region="us-east-1",
     storage_access_key="storage-user",
     storage_secret_key="storage-secret",
+    spark_remote="sc://spark.test:15002",
+    spark_catalog_uri="http://lakekeeper.internal.test/catalog",
 )
 
 
@@ -275,8 +279,28 @@ def secret_box() -> SecretBox:
 
 
 @pytest.fixture
-def ingest_runner() -> FakeIngestRunner:
-    return FakeIngestRunner()
+def ingest_runner() -> FakeJobRunner:
+    return FakeJobRunner(RunOutcome(status="succeeded", tables=[TableRows("orders", 3)]))
+
+
+@pytest.fixture
+def dbt_runner() -> FakeJobRunner:
+    return FakeJobRunner(
+        RunOutcome(
+            status="succeeded",
+            commit="83050db07eba66455c25662857e895b3fa41a4fc",
+            nodes=[
+                NodeResult(
+                    name="fct_sales",
+                    kind="model",
+                    status="success",
+                    seconds=0.5,
+                    relation="lab.shop_mart.fct_sales",
+                ),
+                NodeResult(name="unique_fct_sales_id", kind="test", status="success", seconds=0.2),
+            ],
+        )
+    )
 
 
 @pytest.fixture
@@ -306,10 +330,19 @@ async def session() -> AsyncGenerator[AsyncSession]:
 
 @pytest.fixture
 def run_launcher(
-    session: AsyncSession, ingest_runner: FakeIngestRunner, secret_box: SecretBox
+    session: AsyncSession,
+    ingest_runner: FakeJobRunner,
+    dbt_runner: FakeJobRunner,
+    secret_box: SecretBox,
 ) -> RunLauncher:
     """Carries out runs on the test's session. Await `wait()` before checking a run."""
-    return RunLauncher(lambda: nullcontext(session), ingest_runner, secret_box, RUN_ENVIRONMENT)
+    return RunLauncher(
+        lambda: nullcontext(session),
+        ingest_runner=ingest_runner,
+        dbt_runner=dbt_runner,
+        secret_box=secret_box,
+        environment=RUN_ENVIRONMENT,
+    )
 
 
 @pytest.fixture

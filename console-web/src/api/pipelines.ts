@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { api, unwrap, type Pipeline, type PipelineCreate, type PipelineUpdate, type Run } from './client'
+import { api, unwrap, type Pipeline, type PipelineCreate, type PipelineUpdate } from './client'
+import { isActive } from './runs'
 
 export const pipelinesQuery = (project: string) =>
   queryOptions({
@@ -22,12 +23,6 @@ export const pipelineQuery = (project: string, slug: string) =>
         }),
       ),
   })
-
-const ACTIVE: Run['status'][] = ['queued', 'running']
-
-export function isActive(run: Run): boolean {
-  return ACTIVE.includes(run.status)
-}
 
 /** The latest runs. Polls while one of them is still queued or running. */
 export const runsQuery = (project: string, slug: string) =>

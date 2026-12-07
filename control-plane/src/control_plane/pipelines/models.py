@@ -1,19 +1,14 @@
 import uuid
 from datetime import datetime
-from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
-    Enum,
     ForeignKey,
-    Index,
     String,
-    Text,
     UniqueConstraint,
     func,
-    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -64,54 +59,3 @@ class Pipeline(Base):
         """The name the runner keeps this pipeline's state under (its cursors). Fixed for
         the pipeline's life: renaming its slug must not make the next run start over."""
         return f"pipeline_{self.id.hex}"
-
-
-class RunStatus(StrEnum):
-    QUEUED = "queued"
-    RUNNING = "running"
-    SUCCEEDED = "succeeded"
-    FAILED = "failed"
-
-
-ACTIVE_STATUSES = (RunStatus.QUEUED, RunStatus.RUNNING)
-
-
-class Run(Base):
-    """One execution of a pipeline, and how it went."""
-
-    __tablename__ = "runs"
-    __table_args__ = (
-        # At most one queued or running run per pipeline: two at once would write the same
-        # tables and the same cursors.
-        Index(
-            "uq_runs_one_active_per_pipeline",
-            "pipeline_id",
-            unique=True,
-            postgresql_where=text("status IN ('queued', 'running')"),
-        ),
-    )
-    __mapper_args__ = {"eager_defaults": True}
-
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
-    # CASCADE: a pipeline's runs are its history, gone with it.
-    pipeline_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("pipelines.id", ondelete="CASCADE"), index=True
-    )
-    status: Mapped[RunStatus] = mapped_column(
-        Enum(
-            RunStatus,
-            name="status",
-            native_enum=False,
-            create_constraint=True,
-            length=20,
-            values_callable=lambda statuses: [s.value for s in statuses],
-        ),
-        default=RunStatus.QUEUED,
-    )
-    # Rows written per table, once the run succeeded: [{"name": ..., "rows": ...}].
-    tables: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
-    # Why the run failed, safe to show.
-    error: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

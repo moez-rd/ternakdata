@@ -4,7 +4,8 @@ from uuid import UUID
 from fastapi import APIRouter, Query, status
 
 from control_plane.deps import PipelineServiceDep
-from control_plane.pipelines.schemas import PipelineCreate, PipelineRead, PipelineUpdate, RunRead
+from control_plane.pipelines.schemas import PipelineCreate, PipelineRead, PipelineUpdate
+from control_plane.runs.schemas import RunRead
 
 router = APIRouter(prefix="/projects/{project_slug}/pipelines", tags=["pipelines"])
 

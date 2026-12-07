@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from control_plane.pipelines.models import Pipeline, RunStatus
+from control_plane.pipelines.models import Pipeline
 from control_plane.projects.schemas import DisplayName, Slug
 
 # A plain SQL identifier, as the runner accepts it for schemas, tables and columns.
@@ -112,20 +112,3 @@ class PipelineRead(BaseModel):
             created_at=pipeline.created_at,
             updated_at=pipeline.updated_at,
         )
-
-
-class TableRowsRead(BaseModel):
-    name: str
-    rows: int = Field(description="Rows written: all for replace, new or changed otherwise")
-
-
-class RunRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: UUID
-    status: RunStatus
-    tables: list[TableRowsRead] | None = Field(description="Set once the run succeeded")
-    error: str | None = Field(description="Why the run failed")
-    created_at: datetime
-    started_at: datetime | None
-    finished_at: datetime | None

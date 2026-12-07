@@ -37,18 +37,33 @@ class Settings(BaseSettings):
     # string. Changing it makes every saved password unreadable: enter them again.
     secrets_encryption_key: SecretStr
 
-    # How to start the runner (the repository's runner/ project), one process per run:
+    # How to start the runners (the repository's runners/ projects), one process per run:
     # a command and its arguments, separated by spaces. Relative paths start from the
-    # directory the control plane runs in. It reaches the catalog server at
-    # LAKEKEEPER_URL and the object storage at S3_ENDPOINT, as the control plane does.
-    runner_command: Annotated[list[str], NoDecode] = [
+    # directory the control plane runs in.
+    # The ingest runner, for pipelines, reaches the catalog server at LAKEKEEPER_URL and
+    # the object storage at S3_ENDPOINT, as the control plane does.
+    ingest_runner_command: Annotated[list[str], NoDecode] = [
         "uv",
         "--directory",
-        "../runner",
+        "../runners/ingest",
         "run",
         "--frozen",
-        "runner",
+        "ingest-runner",
     ]
+    # The dbt runner, for transformations, needs git. It works through the Spark Connect
+    # server at SPARK_CONNECT_URL, which reaches the catalog server at
+    # LAKEKEEPER_URL_INTERNAL and the IdP at OIDC_TOKEN_URL_INTERNAL.
+    dbt_runner_command: Annotated[list[str], NoDecode] = [
+        "uv",
+        "--directory",
+        "../runners/dbt",
+        "run",
+        "--frozen",
+        "dbt-runner",
+    ]
+    # Whether transformations may clone file:// repositories, from the control plane's
+    # own disk. For development only: any project owner could read local repositories.
+    allow_local_repositories: bool = False
     # How long one run may take before it is stopped.
     run_timeout: timedelta = timedelta(hours=1)
 
@@ -69,6 +84,10 @@ class Settings(BaseSettings):
     # Scope for the control plane's own token to Lakekeeper, when the IdP needs one
     # (Entra ID does: api://<lakekeeper app>/.default). Keycloak needs none.
     lakekeeper_token_scope: str | None = None
+    # The IdP's token endpoint as Spark reaches it, for transformations: Spark gets its own
+    # tokens for the catalog server. Unset: the endpoint the IdP announces, which Spark
+    # cannot reach when that is a localhost URL and Spark runs inside compose.
+    oidc_token_url_internal: str | None = None
     # How long a console login lasts, independent of the IdP's own session.
     session_lifetime: timedelta = timedelta(hours=8)
     # Emails, comma-separated, of people who become platform admins when they log in,
@@ -76,7 +95,7 @@ class Settings(BaseSettings):
     # made in the console. Removing an email here does not take the role away.
     platform_admins: Annotated[list[str], NoDecode] = []
 
-    @field_validator("runner_command", mode="before")
+    @field_validator("ingest_runner_command", "dbt_runner_command", mode="before")
     @classmethod
     def _split_command(cls, value: object) -> object:
         return value.split() if isinstance(value, str) else value

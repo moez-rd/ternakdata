@@ -1,0 +1,44 @@
+from typing import Any
+
+from control_plane.pipelines.models import Pipeline
+from control_plane.ports import PostgresLogin
+from control_plane.runs.environment import RunEnvironment
+
+
+def pipeline_spec(
+    pipeline: Pipeline,
+    login: PostgresLogin,
+    environment: RunEnvironment,
+    catalog_auth: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """The ingest runner's RunSpec (runners/ingest/src/ingest_runner/spec.py) for one run.
+    Holds secrets."""
+    catalog = pipeline.catalog
+    return {
+        "pipeline": pipeline.runner_name,
+        "source": {
+            "kind": "postgres",
+            "host": login.host,
+            "port": login.port,
+            "database": login.database,
+            "user": login.user,
+            "password": login.password,
+            "sslmode": login.sslmode,
+            "db_schema": pipeline.source_schema,
+        },
+        "tables": pipeline.tables,
+        "target": {
+            "catalog_uri": environment.catalog_uri,
+            # Lakekeeper finds a warehouse by its project and name.
+            "warehouse": f"{catalog.project_id}/{catalog.slug}",
+            "namespace": pipeline.namespace,
+            "bucket": catalog.bucket,
+            "auth": catalog_auth,
+        },
+        "storage": {
+            "endpoint": environment.storage_endpoint,
+            "region": environment.storage_region,
+            "access_key": environment.storage_access_key,
+            "secret_key": environment.storage_secret_key,
+        },
+    }

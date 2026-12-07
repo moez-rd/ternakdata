@@ -4,7 +4,6 @@ import { useState, type FormEvent } from 'react'
 import { ApiError, type Pipeline } from '../../../../api/client'
 import { useCanManageProject } from '../../../../api/members'
 import {
-  isActive,
   pipelineQuery,
   runsQuery,
   useDeletePipeline,
@@ -12,6 +11,7 @@ import {
   useStartRun,
   useUpdatePipeline,
 } from '../../../../api/pipelines'
+import { isActive } from '../../../../api/runs'
 import { DeleteForm } from '../../../../components/DeleteForm'
 import { DisplayNameForm } from '../../../../components/DisplayNameForm'
 import { ErrorMessage } from '../../../../components/ErrorMessage'

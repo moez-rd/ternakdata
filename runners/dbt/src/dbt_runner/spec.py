@@ -1,0 +1,114 @@
+"""What a run is given (RunSpec, on stdin) and what it answers (RunResult, on stdout).
+
+The contract with the control plane, which starts one runner process per run.
+Everything a run needs is in the spec, secrets included: the runner reads no
+configuration of its own, and keeps nothing between runs.
+"""
+
+from typing import Annotated, Literal, Self
+
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
+
+# A plain SQL identifier: catalog and namespace names as the control plane allows them.
+Identifier = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$", max_length=63)]
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class GitSource(Strict):
+    """Where the dbt project is: a Git repository, one branch or tag of it, and the folder
+    in it that holds dbt_project.yml."""
+
+    # https:// or http:// for a Git server, file:// for a repository on this machine.
+    url: Annotated[str, Field(pattern=r"^(https?|file)://\S+$", max_length=500)]
+    # A branch or a tag. Never starts with "-", so git cannot take it for an option.
+    ref: Annotated[str, Field(pattern=r"^[A-Za-z0-9._][A-Za-z0-9._/-]*$", max_length=255)] = "main"
+    # Relative to the repository's root; empty for the root itself.
+    subdirectory: str = ""
+    # HTTP basic authentication, for a private repository: an access token as the password.
+    # Most Git servers accept any user name with a token.
+    username: str | None = None
+    token: SecretStr | None = None
+
+    @field_validator("subdirectory")
+    @classmethod
+    def _check_subdirectory(cls, value: str) -> str:
+        parts = value.strip("/").split("/") if value.strip("/") else []
+        if any(part in ("", ".", "..") or "\\" in part for part in parts):
+            raise ValueError("must be a plain relative path, without . or .. parts")
+        return "/".join(parts)
+
+
+class CatalogAuth(Strict):
+    """OAuth2 client credentials for the catalog server, as the Spark server reaches the IdP.
+    Spark gets and renews the token itself, so a run may last longer than one token."""
+
+    token_url: str
+    client_id: str
+    client_secret: SecretStr
+    scope: str | None = None
+
+
+class SparkCatalog(Strict):
+    """An Iceberg catalog on the Iceberg REST catalog server (Lakekeeper), as Spark names
+    it in SQL, and as the Spark server reaches the catalog server."""
+
+    name: Identifier
+    uri: str
+    # Lakekeeper names a warehouse by its project: "<project id>/<catalog slug>".
+    warehouse: str
+    # None when the catalog server needs no authentication.
+    auth: CatalogAuth | None = None
+
+
+class Spark(Strict):
+    # The Spark Connect server, as sc://host:port.
+    remote: Annotated[str, Field(pattern=r"^sc://\S+$")]
+    # Every catalog the run may read; sources in another one are written in full.
+    catalogs: list[SparkCatalog] = Field(min_length=1)
+    # Where models are written: the catalog of names without one (dbt's "database") and
+    # the namespace of models without a schema of their own (dbt's target schema).
+    default_catalog: Identifier
+    default_namespace: Identifier
+
+    @model_validator(mode="after")
+    def _check_catalogs(self) -> Self:
+        names = [catalog.name for catalog in self.catalogs]
+        if len(names) != len(set(names)):
+            raise ValueError("each catalog may be listed once")
+        if self.default_catalog not in names:
+            raise ValueError(f"default_catalog {self.default_catalog} is not in catalogs")
+        return self
+
+
+class RunSpec(Strict):
+    # Names the transformation in logs.
+    transformation: Identifier
+    git: GitSource
+    spark: Spark
+    # The dbt command: build runs and tests every model in order; run skips the tests.
+    command: Literal["build", "run", "test"] = "build"
+
+
+class NodeResult(Strict):
+    """How one dbt node (a model, test, seed or snapshot) went."""
+
+    name: str
+    kind: str
+    status: Literal["success", "warn", "error", "skipped"]
+    seconds: float
+    # Why it failed, warned or was skipped.
+    message: str | None = None
+    # The table or view a model wrote, as catalog.namespace.name.
+    relation: str | None = None
+
+
+class RunResult(Strict):
+    status: Literal["succeeded", "failed"]
+    # The commit the run used, once the repository was checked out.
+    commit: str | None = None
+    nodes: list[NodeResult] = []
+    # Why the run failed, safe to show to users: secrets from the spec are removed.
+    error: str | None = None

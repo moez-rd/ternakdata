@@ -10,10 +10,11 @@ from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.connections.models import Connection
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
-from control_plane.pipelines.launcher import RunLauncher
-from control_plane.pipelines.models import ACTIVE_STATUSES, Pipeline, Run
+from control_plane.pipelines.models import Pipeline
 from control_plane.pipelines.schemas import PipelineCreate, PipelineTable, PipelineUpdate
 from control_plane.projects.models import Project
+from control_plane.runs.launcher import RunLauncher
+from control_plane.runs.models import ACTIVE_STATUSES, Run
 
 
 class PipelineService:

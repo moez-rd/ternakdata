@@ -3,8 +3,8 @@ import { useState, type FormEvent } from 'react'
 import { ErrorMessage } from './ErrorMessage'
 
 /**
- * Renames a project, catalog, connection or pipeline. Only the display name can change; the
- * slug never does.
+ * Renames a project, catalog, connection, pipeline or transformation. Only the display name
+ * can change; the slug never does.
  */
 export function DisplayNameForm({
   displayName,

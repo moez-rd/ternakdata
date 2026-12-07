@@ -1,8 +1,8 @@
 """Output ports: the outside systems the services drive, described from their side.
 
 Adapters: lakekeeper/client.py implements CatalogServer, s3/client.py ObjectStorage,
-spark/engine.py QueryEngine, sources/postgres.py SourceDatabase and runner/process.py
-IngestRunner. deps.py picks the adapters; tests use in-memory fakes.
+spark/engine.py QueryEngine, sources/postgres.py SourceDatabase and runs/process.py
+JobRunner. deps.py picks the adapters; tests use in-memory fakes.
 """
 
 from collections.abc import Mapping, Sequence
@@ -230,18 +230,37 @@ class TableRows:
 
 
 @dataclass(frozen=True)
+class NodeResult:
+    """How one node of a transformation (a dbt model, test, seed or snapshot) went."""
+
+    name: str
+    kind: str  # model, test, seed, snapshot
+    status: Literal["success", "warn", "error", "skipped"]
+    seconds: float
+    # Why it failed, warned or was skipped.
+    message: str | None = None
+    # The table or view a model wrote, as catalog.namespace.name.
+    relation: str | None = None
+
+
+@dataclass(frozen=True)
 class RunOutcome:
     status: Literal["succeeded", "failed"]
+    # Rows written per table, by a pipeline's run.
     tables: Sequence[TableRows] = ()
+    # The commit a transformation's run used, and how each of its nodes went.
+    commit: str | None = None
+    nodes: Sequence[NodeResult] = ()
     # Why the run failed, safe to show to users.
     error: str | None = None
 
 
-class IngestRunner(Protocol):
-    """Copies tables from a source database into the lakehouse, one run at a time."""
+class JobRunner(Protocol):
+    """Carries out one run of a job: a pipeline (runners/ingest) or a transformation
+    (runners/dbt)."""
 
     async def run(self, spec: Mapping[str, Any]) -> RunOutcome:
-        """Runs once, as the runner's RunSpec (runner/src/runner/spec.py) describes it.
+        """Runs once, as the runner's RunSpec (src/*/spec.py in its folder) describes it.
 
         The spec holds secrets: never log it. Never raises: a run that fails, or cannot
         even start, comes back failed, with the reason.

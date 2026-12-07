@@ -26,7 +26,11 @@ export type PipelineCreate = components['schemas']['PipelineCreate']
 export type PipelineUpdate = components['schemas']['PipelineUpdate']
 export type PipelineTable = components['schemas']['PipelineTable']
 export type Run = components['schemas']['RunRead']
+export type NodeResult = components['schemas']['NodeResultRead']
 export type RunStatus = components['schemas']['RunStatus']
+export type Transformation = components['schemas']['TransformationRead']
+export type TransformationCreate = components['schemas']['TransformationCreate']
+export type TransformationUpdate = components['schemas']['TransformationUpdate']
 
 // Paths in schema.ts already start with /api/v1, and the console is served from the
 // same origin as the API (the Vite proxy in development), so no base URL is needed.

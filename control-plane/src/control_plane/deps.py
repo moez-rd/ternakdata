@@ -18,15 +18,16 @@ from control_plane.db import SessionDep
 from control_plane.lakekeeper.client import LakekeeperClient, S3Storage
 from control_plane.mcp_server.server import OpenServices, Services
 from control_plane.members.service import MemberService
-from control_plane.pipelines.launcher import RunLauncher
 from control_plane.pipelines.service import PipelineService
 from control_plane.ports import CatalogServer, ObjectStorage, QueryEngine, SourceDatabase
 from control_plane.projects.service import ProjectService
 from control_plane.queries.service import QueryService
+from control_plane.runs.launcher import RunLauncher
 from control_plane.s3.client import S3ObjectStorage
 from control_plane.sealing import SecretBox
 from control_plane.settings import get_settings
 from control_plane.sources.postgres import PostgresSources
+from control_plane.transformations.service import TransformationService
 from control_plane.users.service import UserService
 
 
@@ -140,6 +141,21 @@ def get_pipeline_service(
 
 
 PipelineServiceDep = Annotated[PipelineService, Depends(get_pipeline_service)]
+
+
+def get_transformation_service(
+    session: SessionDep, launcher: RunLauncherDep, secret_box: SecretBoxDep, principal: PrincipalDep
+) -> TransformationService:
+    return TransformationService(
+        session,
+        launcher,
+        secret_box,
+        principal,
+        allow_local_repositories=get_settings().allow_local_repositories,
+    )
+
+
+TransformationServiceDep = Annotated[TransformationService, Depends(get_transformation_service)]
 
 
 def get_issuer(authenticator: AuthenticatorDep) -> str | None:

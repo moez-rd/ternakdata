@@ -20,15 +20,18 @@
     "control-plane:migration-status": "uv --directory control-plane run alembic current",
     "control-plane:check": "uv --directory control-plane run ruff check && uv --directory control-plane run ruff format --check && uv --directory control-plane run ty check",
 
-    "runner:test": "uv --directory runner run pytest",
-    "runner:check": "uv --directory runner run ruff check && uv --directory runner run ruff format --check && uv --directory runner run ty check",
+    "ingest-runner:test": "uv --directory runners/ingest run pytest",
+    "ingest-runner:check": "uv --directory runners/ingest run ruff check && uv --directory runners/ingest run ruff format --check && uv --directory runners/ingest run ty check",
+
+    "dbt-runner:test": "uv --directory runners/dbt run pytest",
+    "dbt-runner:check": "uv --directory runners/dbt run ruff check && uv --directory runners/dbt run ruff format --check && uv --directory runners/dbt run ty check",
 
     "console:dev": "bun run --cwd console-web dev",
     "console:build": "bun run --cwd console-web build",
     "console:lint": "bun run --cwd console-web lint",
     "console:api-types": "bun run --cwd console-web api:types",
 
-    "check": "bun run control-plane:check && bun run runner:check && bun run console:lint && bun run console:build"
+    "check": "bun run control-plane:check && bun run ingest-runner:check && bun run dbt-runner:check && bun run console:lint && bun run console:build"
   },
   "workspaces": [
     "console-web"

@@ -13,17 +13,18 @@ from control_plane.catalogs.schemas import CatalogCreate
 from control_plane.catalogs.service import CatalogService
 from control_plane.connections.schemas import ConnectionCreate
 from control_plane.connections.service import ConnectionService
-from control_plane.pipelines.launcher import RunLauncher
-from control_plane.pipelines.models import Pipeline, Run, RunStatus
+from control_plane.pipelines.models import Pipeline
 from control_plane.pipelines.schemas import PipelineCreate
 from control_plane.pipelines.service import PipelineService
 from control_plane.projects.schemas import ProjectCreate
 from control_plane.projects.service import ProjectService
+from control_plane.runs.launcher import RunLauncher
+from control_plane.runs.models import Run, RunStatus
 from control_plane.sealing import SecretBox
 from tests.conftest import (
     RUN_ENVIRONMENT,
     FakeCatalogServer,
-    FakeIngestRunner,
+    FakeJobRunner,
     FakeObjectStorage,
     FakeSourceDatabase,
 )
@@ -82,10 +83,16 @@ async def start(session: AsyncSession, launcher: RunLauncher) -> Run:
 
 @pytest.mark.usefixtures("pipeline")
 async def test_undecryptable_password_fails_the_run(
-    session: AsyncSession, ingest_runner: FakeIngestRunner
+    session: AsyncSession, ingest_runner: FakeJobRunner, dbt_runner: FakeJobRunner
 ) -> None:
     other_key = SecretBox("another-test-key-that-is-long-enough")
-    launcher = RunLauncher(lambda: nullcontext(session), ingest_runner, other_key, RUN_ENVIRONMENT)
+    launcher = RunLauncher(
+        lambda: nullcontext(session),
+        ingest_runner=ingest_runner,
+        dbt_runner=dbt_runner,
+        secret_box=other_key,
+        environment=RUN_ENVIRONMENT,
+    )
 
     run = await start(session, launcher)
 
@@ -98,7 +105,8 @@ async def test_undecryptable_password_fails_the_run(
 @pytest.mark.usefixtures("pipeline")
 async def test_runner_signs_in_as_the_control_plane(
     session: AsyncSession,
-    ingest_runner: FakeIngestRunner,
+    ingest_runner: FakeJobRunner,
+    dbt_runner: FakeJobRunner,
     secret_box: SecretBox,
     token_scope: str | None,
     scope: str,
@@ -110,7 +118,13 @@ async def test_runner_signs_in_as_the_control_plane(
         metadata=metadata, config=SimpleNamespace(client_id="cp", client_secret="cp-secret")
     )
     environment = replace(RUN_ENVIRONMENT, oidc=cast(OidcClient, oidc), token_scope=token_scope)
-    launcher = RunLauncher(lambda: nullcontext(session), ingest_runner, secret_box, environment)
+    launcher = RunLauncher(
+        lambda: nullcontext(session),
+        ingest_runner=ingest_runner,
+        dbt_runner=dbt_runner,
+        secret_box=secret_box,
+        environment=environment,
+    )
 
     await start(session, launcher)
 

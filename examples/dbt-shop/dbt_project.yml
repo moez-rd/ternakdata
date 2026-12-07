@@ -1,0 +1,20 @@
+# The shop's analytics: staging views over the raw tables that the source-postgres
+# example loads (shop_raw), and marts built from them (shop_mart).
+#
+# Ternak Data writes its own profile for each run and passes --profile and --target,
+# so the profile named here is only for running dbt by hand.
+
+name: shop
+version: "1.0.0"
+profile: ternakdata
+
+models:
+  shop:
+    # Iceberg tables in the transformation's catalog. Views need no file format.
+    +file_format: iceberg
+    staging:
+      +schema: shop_staging
+      +materialized: view
+    marts:
+      +schema: shop_mart
+      +materialized: table

@@ -14,13 +14,16 @@ from control_plane.errors import ConflictError, ForbiddenError, NotFoundError
 from control_plane.members.models import ProjectRole
 from control_plane.members.schemas import MemberAdd, MemberUpdate
 from control_plane.members.service import MemberService
-from control_plane.pipelines.launcher import RunLauncher
 from control_plane.pipelines.schemas import PipelineCreate, PipelineUpdate
 from control_plane.pipelines.service import PipelineService
+from control_plane.ports import RunOutcome
 from control_plane.projects.schemas import ProjectCreate, ProjectUpdate
 from control_plane.projects.service import ProjectService
 from control_plane.queries.service import QueryService
+from control_plane.runs.launcher import RunLauncher
 from control_plane.sealing import SecretBox
+from control_plane.transformations.schemas import TransformationCreate, TransformationUpdate
+from control_plane.transformations.service import TransformationService
 from control_plane.users.admission import admit, principal_of
 from control_plane.users.models import User
 from control_plane.users.schemas import UserCreate, UserUpdate
@@ -28,7 +31,7 @@ from control_plane.users.service import UserService
 from tests.conftest import (
     RUN_ENVIRONMENT,
     FakeCatalogServer,
-    FakeIngestRunner,
+    FakeJobRunner,
     FakeObjectStorage,
     FakeQueryEngine,
     FakeSourceDatabase,
@@ -67,7 +70,11 @@ class Actors:
         self.source_database = FakeSourceDatabase()
         self.secret_box = SecretBox("a-test-key-that-is-long-enough-to-use")
         self.launcher = RunLauncher(
-            lambda: nullcontext(session), FakeIngestRunner(), self.secret_box, RUN_ENVIRONMENT
+            lambda: nullcontext(session),
+            ingest_runner=FakeJobRunner(RunOutcome(status="succeeded")),
+            dbt_runner=FakeJobRunner(RunOutcome(status="succeeded")),
+            secret_box=self.secret_box,
+            environment=RUN_ENVIRONMENT,
         )
         self.users: dict[str, Principal] = {}
 
@@ -99,6 +106,9 @@ class Actors:
 
     def pipelines(self, principal: Principal) -> PipelineService:
         return PipelineService(self.session, self.launcher, principal)
+
+    def transformations(self, principal: Principal) -> TransformationService:
+        return TransformationService(self.session, self.launcher, self.secret_box, principal)
 
     def members(self, principal: Principal) -> MemberService:
         return MemberService(self.session, principal, ISSUER)
@@ -263,6 +273,42 @@ async def test_members_run_pipelines(actors: Actors) -> None:
     assert [r.id for r in await max_.list_runs("sales", "shop", 5)] == [run.id]
     with pytest.raises(NotFoundError):
         await actors.pipelines(actors.users["nina"]).start_run("sales", "shop")
+
+
+# --- Transformations --------------------------------------------------------------------
+
+SHOP_TRANSFORMATION = TransformationCreate(
+    slug="shop",
+    display_name="Shop",
+    repository_url="https://git.example.com/analytics.git",
+    catalog="prod",
+    namespace="analytics",
+)
+
+
+async def test_only_owners_define_transformations(actors: Actors) -> None:
+    max_ = actors.transformations(actors.users["max"])
+
+    with pytest.raises(ForbiddenError):
+        await max_.create("sales", SHOP_TRANSFORMATION)
+    await actors.transformations(actors.users["olivia"]).create("sales", SHOP_TRANSFORMATION)
+    with pytest.raises(ForbiddenError):
+        await max_.update("sales", "shop", TransformationUpdate(ref="dev"))
+    with pytest.raises(ForbiddenError):
+        await max_.delete("sales", "shop")
+
+
+async def test_members_run_transformations(actors: Actors) -> None:
+    await actors.transformations(actors.users["olivia"]).create("sales", SHOP_TRANSFORMATION)
+    max_ = actors.transformations(actors.users["max"])
+
+    run = await max_.start_run("sales", "shop")
+    await actors.launcher.wait()
+
+    assert [t.slug for t in await max_.list("sales")] == ["shop"]
+    assert [r.id for r in await max_.list_runs("sales", "shop", 5)] == [run.id]
+    with pytest.raises(NotFoundError):
+        await actors.transformations(actors.users["nina"]).start_run("sales", "shop")
 
 
 # --- Members ----------------------------------------------------------------------------

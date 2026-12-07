@@ -27,13 +27,15 @@ from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
 from control_plane.catalogs.schemas import TableDescription
 from control_plane.catalogs.service import CatalogService
 from control_plane.errors import AppError
-from control_plane.pipelines.models import Pipeline, Run
-from control_plane.pipelines.schemas import PipelineTable, TableRowsRead
+from control_plane.pipelines.models import Pipeline
+from control_plane.pipelines.schemas import PipelineTable
 from control_plane.pipelines.service import PipelineService
 from control_plane.ports import QueryResult
 from control_plane.projects.service import ProjectService
 from control_plane.queries.schemas import MAX_ROWS
 from control_plane.queries.service import QueryService
+from control_plane.runs.models import Run
+from control_plane.runs.schemas import TableRowsRead
 
 MCP_PATH = "/mcp"
 # RFC 9728: tells MCP clients which IdP issues tokens for this server.

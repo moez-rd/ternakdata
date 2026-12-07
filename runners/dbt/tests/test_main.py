@@ -1,0 +1,71 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+from dbt_runner.main import _summary
+from dbt_runner.spec import NodeResult, RunSpec
+
+
+def run_cli(spec: dict[str, Any]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "dbt_runner"],
+        input=json.dumps(spec),
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+def test_an_invalid_spec_exits_with_2_and_says_where(spec: dict[str, Any]) -> None:
+    spec["git"]["ref"] = "-x"
+
+    done = run_cli(spec)
+
+    assert done.returncode == 2
+    assert json.loads(done.stdout) == {
+        "status": "failed",
+        "commit": None,
+        "nodes": [],
+        "error": "Invalid run spec: git.ref",
+    }
+    assert spec["git"]["token"] not in done.stdout + done.stderr
+
+
+def test_a_repository_that_cannot_be_cloned_exits_with_1(
+    spec: dict[str, Any], tmp_path: Path
+) -> None:
+    spec["git"]["url"] = (tmp_path / "missing").as_uri()
+
+    done = run_cli(spec)
+
+    assert done.returncode == 1
+    result = json.loads(done.stdout)
+    assert result["status"] == "failed"
+    assert result["commit"] is None
+    assert result["error"]
+    # stdout holds the result line only.
+    assert len(done.stdout.splitlines()) == 1
+
+
+def test_the_summary_names_failed_nodes_without_secrets(spec: dict[str, Any]) -> None:
+    run = RunSpec.model_validate(spec)
+    secret = spec["spark"]["catalogs"][0]["auth"]["client_secret"]
+    nodes = [
+        NodeResult(name="ok", kind="model", status="success", seconds=1),
+        NodeResult(name=f"bad_{secret}", kind="model", status="error", seconds=1),
+        *(NodeResult(name=f"t{i}", kind="test", status="error", seconds=1) for i in range(6)),
+    ]
+
+    summary = _summary(nodes, run)
+
+    assert summary == (
+        "7 of 8 failed: bad_*** (model), t0 (test), t1 (test), t2 (test), t3 (test) and 2 more"
+    )
+
+
+def test_a_failure_without_failed_nodes_names_the_command(spec: dict[str, Any]) -> None:
+    run = RunSpec.model_validate(spec)
+
+    assert _summary([], run) == "dbt build failed"

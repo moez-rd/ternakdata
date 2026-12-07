@@ -1,0 +1,103 @@
+# dbt runner
+
+Runs a transformation of Ternak Data: a [dbt](https://docs.getdbt.com) project, taken
+from a Git repository, on Spark through Spark Connect, writing Iceberg tables and views
+to the catalogs of the project.
+
+One process runs one run. The control plane starts it, writes a run spec (JSON) to its
+stdin and reads the result from its stdout. The runner reads no configuration of its own
+and keeps nothing between runs: each run clones the repository again, into a temporary
+folder that is removed afterwards.
+
+```sh
+uv --directory runners/dbt run dbt-runner < spec.json
+```
+
+It needs `git` on the `PATH`.
+
+## How a run goes
+
+1. `git clone --depth 1 --branch <ref>` of the repository, and the commit it got.
+2. A Spark Connect session with every catalog of the run, as Iceberg REST catalogs on
+   Lakekeeper, the default one set as `spark.sql.defaultCatalog`.
+3. A `profiles.yml` of its own, with dbt-spark's `session` method: dbt works through
+   that session. A profile in the repository is never used, and needs no secrets.
+4. `dbt deps` if the project has `packages.yml` or `dependencies.yml`, then
+   `dbt build` (or `run`, or `test`).
+5. One line of result on stdout: the commit, and how every node went.
+
+## Writing a project for it
+
+- A model's schema is its Iceberg namespace. Override `generate_schema_name` so that
+  `+schema: shop_mart` lands in `shop_mart`, not in `<default namespace>_shop_mart` as
+  dbt would make it; [`examples/dbt-shop`](../../examples/dbt-shop) shows how.
+- Models without a schema land in the transformation's default namespace.
+- dbt-spark has no `database`: models are written to the default catalog. A source in
+  another catalog of the project names it in its schema, as `schema: lab.shop_raw`.
+- Set `+file_format: iceberg` for tables. `incremental` models can use the `merge`
+  strategy with a `unique_key`.
+
+## Run spec
+
+`src/dbt_runner/spec.py` (`RunSpec`) is the contract. An example, with placeholders:
+
+```json
+{
+  "transformation": "transformation_01a24b26",
+  "git": {
+    "url": "https://github.com/example/analytics.git",
+    "ref": "main",
+    "subdirectory": "dbt",
+    "username": null,
+    "token": "…"
+  },
+  "spark": {
+    "remote": "sc://127.0.0.1:15002",
+    "catalogs": [
+      {
+        "name": "lab",
+        "uri": "http://lakekeeper:8181/catalog",
+        "warehouse": "<project id>/lab",
+        "auth": {
+          "token_url": "http://keycloak:8080/realms/ternakdata/protocol/openid-connect/token",
+          "client_id": "ternakdata",
+          "client_secret": "…",
+          "scope": "openid"
+        }
+      }
+    ],
+    "default_catalog": "lab",
+    "default_namespace": "analytics"
+  },
+  "command": "build"
+}
+```
+
+The catalogs' `uri` and `token_url` are as the Spark server reaches them, inside
+compose: Spark, not the runner, talks to the catalog server and the IdP. A spec holds
+secrets: never commit one.
+
+## Result
+
+stdout carries exactly one line, the result; dbt's output and the logs go to stderr.
+
+```json
+{"status": "failed", "commit": "3f2c…", "nodes": [
+  {"name": "fct_daily_sales", "kind": "model", "status": "success", "seconds": 0.41,
+   "message": null, "relation": "lab.shop_mart.fct_daily_sales"},
+  {"name": "unique_dim_customers_customer_id", "kind": "test", "status": "error",
+   "seconds": 0.2, "message": "Got 3 results, configured to fail if != 0", "relation": null}
+], "error": "1 of 2 failed: unique_dim_customers_customer_id (test)"}
+```
+
+A node's status is `success`, `warn`, `error` or `skipped`. Exit codes: 0 succeeded,
+1 the run failed (`error` says why, with secrets from the spec removed), 2 the spec is
+not valid.
+
+## Notes
+
+- The Spark server gets the control plane's client credentials in the session's
+  settings, and renews the catalog token with them: a run may outlast one token. Spark
+  hides settings named like `credential` in its UI and logs.
+- dbt runs one node at a time (`threads: 1`): its threads would share the one session.
+- dbt's anonymous usage reports are turned off.
