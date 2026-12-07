@@ -1,5 +1,7 @@
 # Ternakdata
 
+[![License](https://img.shields.io/github/license/moez-rd/ternakdata)](LICENSE) [![Status: unstable](https://img.shields.io/badge/status-unstable-orange)](CONTRIBUTING.md) [![Lakehouse: Iceberg · Spark 4.1](https://img.shields.io/badge/lakehouse-Iceberg_%C2%B7_Spark_4.1-blue)](docs/ARCHITECTURE.md#components) [![Built with: Python 3.15 · Rust · React 19](https://img.shields.io/badge/built_with-Python_3.15_%C2%B7_Rust_%C2%B7_React_19-informational)](docs/ARCHITECTURE.md#components)
+
 A self-hosted lakehouse. It copies tables from your databases into Apache Iceberg,
 transforms them with dbt, runs both on schedules, and shares the results with people,
 apps and AI agents.
