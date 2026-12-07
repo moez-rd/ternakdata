@@ -33,7 +33,7 @@ bun run console:dev            # console at http://localhost:5173/console/
 Without an identity provider, login is off and everyone acts as an admin. To try one,
 and some data to work with:
 
-- [examples/idp-keycloak](examples/idp-keycloak): logins with Keycloak, and agents.
+- [examples/idp-keycloak](examples/idp-keycloak): logins with Keycloak, and service accounts.
 - [examples/source-postgres](examples/source-postgres): a shop database to copy, and a data endpoint.
 - [examples/dbt-shop](examples/dbt-shop): a dbt project for that shop.
 

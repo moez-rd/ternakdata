@@ -59,8 +59,8 @@ the other parts through ports in `control_plane/ports.py` (`CatalogServer`,
 
 - Logins come from any OIDC identity provider. Keycloak is only an example
   ([examples/idp-keycloak](../examples/idp-keycloak)).
-- Only **registered** users get in. A person is registered by email and an agent by its
-  IdP subject. Access checks live in the service layer (`control_plane/access.py`), so
+- Only **registered** users get in. A person is registered by email and a service
+  account (an app, a job or an AI agent) by its IdP subject. Access checks live in the service layer (`control_plane/access.py`), so
   the API, the MCP server and the console all follow the same rules.
 
 | Who | May |

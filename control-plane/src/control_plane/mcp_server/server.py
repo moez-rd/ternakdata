@@ -55,7 +55,7 @@ data, and describe_table for a table's columns, partitioning and latest snapshot
 run_query runs one Spark SQL query on a project's catalogs.
 
 A data endpoint is a fixed query a project publishes, with named parameters, for its
-members and for the people and agents it is shared with. list_shared_endpoints shows the
+members and for the people and service accounts it is shared with. list_shared_endpoints shows the
 endpoints shared with you, list_endpoints those of a project you are a member of, and
 call_endpoint runs one with values for its parameters. To read data of a project you are
 not a member of, endpoints are the only way.

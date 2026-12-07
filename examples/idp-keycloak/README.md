@@ -14,7 +14,7 @@ that supports the standards listed under [Using another IdP](#using-another-idp)
 |---|---|
 | Keycloak, realm `ternakdata` | The IdP: users, groups, login page, tokens |
 | Client `ternakdata` | The control plane. Logs people in to the console (authorization code + PKCE), and gets its own token for Lakekeeper (client credentials) |
-| Client `ternakdata-agent` | An example machine identity, such as an AI agent using the MCP server. Its subject is fixed: `a9e47000-0000-4000-8000-000000000001` |
+| Client `ternakdata-agent` | An example service account: an AI agent using the MCP server. Its subject is fixed: `a9e47000-0000-4000-8000-000000000001` |
 | Users `alice` (group `analysts`) and `bob` (group `data-engineers`) | Password = username. `alice` is the first platform admin (`PLATFORM_ADMINS`); `bob` gets in once invited |
 | Lakekeeper | Now requires a token from this IdP on every request |
 
@@ -102,10 +102,10 @@ page. There are three roles:
 A project someone is not a member of does not exist for them, in the console, the API
 and the MCP server alike, except for the endpoints it shares with them.
 
-## Use the MCP server or the API as an agent
+## Use the MCP server or the API as a service account
 
-An agent is a user too, registered by its subject, since it has no email. Add it to a
-project on its **Members** page: choose "An agent", and enter
+A service account is a user too, registered by its subject, since it has no email. Add
+the agent to a project on its **Members** page: choose "A service account", and enter
 `a9e47000-0000-4000-8000-000000000001`. Without that, its requests get 403.
 
 It gets its own token with client credentials:
@@ -134,16 +134,16 @@ and sends the `access_token` as `Authorization: Bearer <token>` to `/api/v1/...`
 Tokens last 5 minutes in this realm. Without a token, `/mcp` answers 401 and points to
 `/.well-known/oauth-protected-resource/mcp`, which names the IdP (RFC 9728).
 
-### Call a data endpoint shared with the agent
+### Call a data endpoint shared with a service account
 
 An app or agent that only needs some answers, not the whole project, can be a consumer
 of a data endpoint instead of a member. This follows on from
 [the PostgreSQL source example](../source-postgres/README.md#share-it-through-a-data-endpoint),
 which publishes `customer-orders` in project `sales`.
 
-As an owner of `sales`, open the endpoint, and under **Consumers** choose "An agent" and
-enter `a9e47000-0000-4000-8000-000000000001`. The agent is now registered, and may call
-that endpoint and no other. Its project list stays empty.
+As an owner of `sales`, open the endpoint, and under **Consumers** choose "A service
+account" and enter `a9e47000-0000-4000-8000-000000000001`. The agent is now registered,
+and may call that endpoint and no other. Its project list stays empty.
 
 With a token as above, in `TOKEN`:
 
@@ -199,7 +199,7 @@ Ternakdata only needs what any OIDC IdP offers. Set it up with:
    - redirect URI `https://<your host>/auth/callback`;
    - post-logout redirect URI `https://<your host>/console/`.
 3. **A groups claim** in ID tokens, or set `OIDC_GROUPS_CLAIM` to the claim your IdP uses.
-4. **An audience for the API** (`OIDC_AUDIENCE`) on tokens that agents and scripts get.
+4. **An audience for the API** (`OIDC_AUDIENCE`) on tokens that service accounts and scripts get.
    It must differ from the client id.
 5. **An audience for Lakekeeper** on the control plane's own token. If your IdP picks
    the audience from a scope (Entra ID does), set `LAKEKEEPER_TOKEN_SCOPE`, for example

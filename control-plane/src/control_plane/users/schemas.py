@@ -14,7 +14,7 @@ Subject = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 
 
 class UserRef(BaseModel):
-    """Who: a person by email, or an agent's service account by its subject at the IdP.
+    """Who: a person by email, or a service account by its subject at the IdP.
 
     Someone not registered yet is registered by this: a person can then log in with an
     IdP account whose verified email is this one.

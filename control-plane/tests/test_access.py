@@ -442,7 +442,7 @@ async def test_owner_invites_someone_new(actors: Actors) -> None:
     )
 
 
-async def test_owner_adds_an_agent_by_subject(actors: Actors) -> None:
+async def test_owner_adds_a_service_account_by_subject(actors: Actors) -> None:
     added = await actors.members(actors.users["olivia"]).add(
         "sales", MemberAdd(subject="service-account-agent")
     )

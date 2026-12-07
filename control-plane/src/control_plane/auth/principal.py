@@ -22,7 +22,7 @@ class Identity:
 
 @dataclass(frozen=True)
 class Principal:
-    """Who is calling, as a registered user: a person, or an agent's service account."""
+    """Who is calling, as a registered user: a person, or a service account."""
 
     user_id: uuid.UUID | None  # None only for LOCAL_PRINCIPAL
     username: str

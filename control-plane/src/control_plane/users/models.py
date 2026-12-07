@@ -13,7 +13,7 @@ class User(Base):
     A person is registered by email, before their first login. At that login the IdP's
     stable id (issuer + subject) is bound to the row, and from then on only that id
     counts, so a later change of email at the IdP does not hand the account to someone
-    else. An agent's service account has no email, so it is registered by subject.
+    else. A service account has no email, so it is registered by subject.
     """
 
     __tablename__ = "users"

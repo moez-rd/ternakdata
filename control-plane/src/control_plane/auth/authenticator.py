@@ -29,7 +29,7 @@ NOT_REGISTERED = "This identity is not registered in Ternakdata"
 
 
 class Authenticator:
-    """Who is calling: from a bearer token (API clients, agents) or a session cookie (console).
+    """Who is calling: a bearer token (scripts, service accounts) or a session cookie (console).
 
     Without an OIDC client authentication is off: every caller is LOCAL_PRINCIPAL.
     """

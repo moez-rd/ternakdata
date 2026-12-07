@@ -119,10 +119,10 @@ call runs the query on Spark, so it always reads the latest data.
 2. On the endpoint's page, **Call it** with `customer` 7. The same card shows the URL
    to call it from elsewhere, and **Open as CSV**.
 
-3. To share it, an owner adds people by email, or agents by their subject at the
+3. To share it, an owner adds people by email, or service accounts by their subject at the
    identity provider, under **Consumers**. They find it under **Shared with me** in the
    console, and through the API or the MCP server: see
-   [the Keycloak example](../idp-keycloak/README.md#call-a-data-endpoint-shared-with-the-agent).
+   [the Keycloak example](../idp-keycloak/README.md#call-a-data-endpoint-shared-with-a-service-account).
 
 Through the API, a call is a GET, with a value for each parameter in the query string:
 

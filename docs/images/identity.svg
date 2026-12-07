@@ -29,8 +29,8 @@
   <text class="s" x="140" y="308" text-anchor="middle">not what they may do.</text>
 
   <rect class="ext" x="40" y="420" width="200" height="70" rx="10"/>
-  <text class="t" x="140" y="450" text-anchor="middle">Agent or app</text>
-  <text class="s" x="140" y="470" text-anchor="middle">a service account</text>
+  <text class="t" x="140" y="450" text-anchor="middle">Service account</text>
+  <text class="s" x="140" y="470" text-anchor="middle">an app, a job or an AI agent</text>
 
   <!-- Middle: the control plane decides -->
   <rect class="own" x="360" y="150" width="300" height="270" rx="10"/>
@@ -42,7 +42,7 @@
   <text class="b" x="378" y="292">   project member.</text>
   <text class="b" x="378" y="320">• Endpoint consumers call only the</text>
   <text class="b" x="378" y="338">   endpoints shared with them.</text>
-  <text class="b" x="378" y="366">• Tokens of agents must be for</text>
+  <text class="b" x="378" y="366">• Service account tokens must be for</text>
   <text class="b" x="378" y="384">   <tspan style="font-family:ui-monospace,Consolas,monospace">ternakdata-api</tspan> (OIDC_AUDIENCE).</text>
 
   <!-- Right: what the control plane calls -->
