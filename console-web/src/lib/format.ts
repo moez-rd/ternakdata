@@ -1,4 +1,4 @@
-import type { PostgresSettings } from '../api/client'
+import type { ConnectionSettings, PostgresSettings } from '../api/client'
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -9,6 +9,11 @@ export function formatDateTime(iso: string): string {
 /** "host:port/database", as people write a database's address. */
 export function formatDatabase(settings: PostgresSettings): string {
   return `${settings.host}:${settings.port}/${settings.database}`
+}
+
+/** Where a connection reads from: a database, or a REST API's base URL. */
+export function formatSource(settings: ConnectionSettings): string {
+  return 'host' in settings ? formatDatabase(settings) : settings.base_url
 }
 
 /** How long from one time to another, as "45 s" or "3 min 5 s". */

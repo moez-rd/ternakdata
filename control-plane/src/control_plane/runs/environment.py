@@ -24,3 +24,5 @@ class RunEnvironment:
     token_scope: str | None = None
     # The IdP's token endpoint as Spark reaches it. None: the one the IdP announces.
     spark_token_url: str | None = None
+    # Whether the ingest runner may call private addresses for REST API sources.
+    allow_private_sources: bool = False

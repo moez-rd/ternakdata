@@ -321,7 +321,8 @@ form label.checkbox {
   gap: 0.5rem;
 }
 
-input[type='checkbox'] {
+input[type='checkbox'],
+input[type='radio'] {
   width: 1rem;
   height: 1rem;
   padding: 0;

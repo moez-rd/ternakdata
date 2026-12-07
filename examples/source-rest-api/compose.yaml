@@ -1,0 +1,27 @@
+# Example: a REST API to ingest from, standing in for a user's own system.
+#
+# An overlay on the main compose.yaml. Run from the repo root:
+#
+#   docker compose -f compose.yaml -f examples/source-rest-api/compose.yaml up -d
+#
+# Paths below are relative to the repo root (the first file's folder), not to this file.
+# Example only: the token is public. The shop lives in memory: a restart starts it over.
+
+services:
+  source-rest-api:
+    image: python:3.13-slim
+    restart: unless-stopped
+    command: ["python", "-u", "/app/server.py"]
+    ports:
+      - "127.0.0.1:${SOURCE_REST_API_PORT:-8090}:8000"
+    volumes:
+      - ./examples/source-rest-api/server.py:/app/server.py:ro
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8000/v1/me', headers={'Authorization': 'Bearer shop-api-example'}))"
+      interval: 5s
+      timeout: 5s
+      retries: 10

@@ -3,7 +3,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { connectionsQuery } from '../../../../api/connections'
 import { useCanManageProject } from '../../../../api/members'
 import { PageHeader } from '../../../../components/PageHeader'
-import { formatDatabase } from '../../../../lib/format'
+import { formatSource } from '../../../../lib/format'
 
 export const Route = createFileRoute('/p/$project/connections/')({
   loader: ({ context, params }) =>
@@ -42,8 +42,8 @@ function ConnectionsPage() {
             <tr>
               <th>Name</th>
               <th>Slug</th>
-              <th>Database</th>
-              <th>User</th>
+              <th>Kind</th>
+              <th>Reads from</th>
             </tr>
           </thead>
           <tbody>
@@ -60,11 +60,9 @@ function ConnectionsPage() {
                 <td>
                   <code>{connection.slug}</code>
                 </td>
+                <td>{connection.kind === 'postgres' ? 'PostgreSQL' : 'REST API'}</td>
                 <td>
-                  <code>{formatDatabase(connection.settings)}</code>
-                </td>
-                <td>
-                  <code>{connection.settings.user}</code>
+                  <code>{formatSource(connection.settings)}</code>
                 </td>
               </tr>
             ))}

@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
 from control_plane.catalogs.schemas import CatalogCreate
 from control_plane.catalogs.service import CatalogService
-from control_plane.connections.schemas import ConnectionCreate
+from control_plane.connections.schemas import PostgresConnectionCreate
 from control_plane.connections.service import ConnectionService
 from control_plane.endpoints.schemas import EndpointCreate
 from control_plane.endpoints.service import EndpointService
@@ -29,6 +29,7 @@ from tests.conftest import (
     FakeCatalogServer,
     FakeObjectStorage,
     FakeQueryEngine,
+    FakeSourceApi,
     FakeSourceDatabase,
     make_table,
 )
@@ -256,10 +257,12 @@ async def test_call_endpoint_never_returns_more_than_its_max(
 @pytest.fixture
 async def shop(services: Services, session: AsyncSession, secret_box: SecretBox) -> None:
     """Pipeline shop: shop's public.orders into prod.shop_raw."""
-    connections = ConnectionService(session, FakeSourceDatabase(), secret_box, LOCAL_PRINCIPAL)
+    connections = ConnectionService(
+        session, FakeSourceDatabase(), FakeSourceApi(), secret_box, LOCAL_PRINCIPAL
+    )
     await connections.create(
         "sales",
-        ConnectionCreate.model_validate(
+        PostgresConnectionCreate.model_validate(
             {
                 "slug": "shop",
                 "display_name": "Shop",
@@ -277,7 +280,7 @@ async def shop(services: Services, session: AsyncSession, secret_box: SecretBox)
                 "connection": "shop",
                 "catalog": "prod",
                 "namespace": "shop_raw",
-                "tables": [{"name": "orders", "mode": "replace"}],
+                "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "replace"}]},
             }
         ),
     )
@@ -289,9 +292,15 @@ async def test_list_pipelines(client: Client) -> None:
         {
             "slug": "shop",
             "display_name": "Shop",
-            "source": "shop.public",
+            "connection": "shop",
+            "source": {
+                "kind": "postgres",
+                "db_schema": "public",
+                "tables": [
+                    {"name": "orders", "mode": "replace", "primary_key": [], "cursor": None}
+                ],
+            },
             "target": "prod.shop_raw",
-            "tables": [{"name": "orders", "mode": "replace", "primary_key": [], "cursor": None}],
         }
     ]
 

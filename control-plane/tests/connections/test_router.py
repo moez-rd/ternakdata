@@ -13,6 +13,7 @@ CONNECTIONS = "/api/v1/projects/sales/connections"
 SHOP = {
     "slug": "shop",
     "display_name": "Shop",
+    "kind": "postgres",
     "settings": {"host": "db.internal", "database": "shop", "user": "reader"},
     "password": "s3cret",
 }

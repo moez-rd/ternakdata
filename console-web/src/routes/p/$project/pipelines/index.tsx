@@ -3,6 +3,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useCanManageProject } from '../../../../api/members'
 import { pipelinesQuery } from '../../../../api/pipelines'
 import { PageHeader } from '../../../../components/PageHeader'
+import { sourceNames } from '../../../../lib/tables'
 
 export const Route = createFileRoute('/p/$project/pipelines/')({
   loader: ({ context, params }) =>
@@ -59,7 +60,9 @@ function PipelinesPage() {
                 </td>
                 <td>
                   <code>
-                    {pipeline.connection}.{pipeline.source_schema}
+                    {pipeline.source.kind === 'postgres'
+                      ? `${pipeline.connection}.${pipeline.source.db_schema}`
+                      : pipeline.connection}
                   </code>
                 </td>
                 <td>
@@ -67,7 +70,7 @@ function PipelinesPage() {
                     {pipeline.catalog}.{pipeline.namespace}
                   </code>
                 </td>
-                <td>{pipeline.tables.map((table) => table.name).join(', ')}</td>
+                <td>{sourceNames(pipeline.source).join(', ')}</td>
               </tr>
             ))}
           </tbody>

@@ -19,6 +19,7 @@ from control_plane.deps import (
     get_catalog_server,
     get_object_storage,
     get_secret_box,
+    get_source_api,
     get_source_database,
 )
 from control_plane.main import create_app
@@ -33,7 +34,9 @@ from control_plane.ports import (
     QueryArg,
     QueryCatalog,
     QueryResult,
+    RestApiLogin,
     ResultColumn,
+    Sample,
     Snapshot,
     SourceColumn,
     SourceError,
@@ -224,6 +227,35 @@ class FakeSourceDatabase:
             raise SourceError(self.error)
 
 
+class FakeSourceApi:
+    """SourceApi that keeps every login it gets, and answers a sample with `rows`.
+
+    Set `error` to a message to make it fail as an unreachable API would.
+    """
+
+    def __init__(self) -> None:
+        self.logins: list[RestApiLogin] = []
+        self.rows: list[dict[str, Any]] = [{"id": 1, "total": 9.5}]
+        self.error: str | None = None
+
+    async def check(self, login: RestApiLogin) -> None:
+        self._call(login)
+
+    async def sample(self, login: RestApiLogin, resource: Any, parent: Any) -> Sample:
+        self._call(login)
+        return Sample(
+            url=f"{login.base_url}/{resource.path}",
+            data_selector=resource.data_selector,
+            rows=self.rows,
+            row_count=len(self.rows),
+        )
+
+    def _call(self, login: RestApiLogin) -> None:
+        self.logins.append(login)
+        if self.error is not None:
+            raise SourceError(self.error)
+
+
 INTERNAL_TOKEN = "test-internal-token"
 
 
@@ -305,6 +337,11 @@ def source_database() -> FakeSourceDatabase:
 
 
 @pytest.fixture
+def source_api() -> FakeSourceApi:
+    return FakeSourceApi()
+
+
+@pytest.fixture
 def secret_box() -> SecretBox:
     return SecretBox("a-test-key-that-is-long-enough-to-use")
 
@@ -353,6 +390,7 @@ def app(
     object_storage: FakeObjectStorage,
     query_engine: FakeQueryEngine,
     source_database: FakeSourceDatabase,
+    source_api: FakeSourceApi,
     secret_box: SecretBox,
     authenticator: Authenticator,
     monkeypatch: pytest.MonkeyPatch,
@@ -362,6 +400,7 @@ def app(
     app.dependency_overrides[get_catalog_server] = lambda: catalog_server
     app.dependency_overrides[get_object_storage] = lambda: object_storage
     app.dependency_overrides[get_source_database] = lambda: source_database
+    app.dependency_overrides[get_source_api] = lambda: source_api
     app.dependency_overrides[get_secret_box] = lambda: secret_box
     # Read from app.state, as the MCP server does too; set there by the lifespan.
     app.state.query_engine = query_engine

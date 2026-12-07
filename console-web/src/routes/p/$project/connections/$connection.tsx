@@ -1,9 +1,11 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import { ApiError, type Connection } from '../../../../api/client'
+import { ApiError, type PostgresSettings, type RestApiSettings } from '../../../../api/client'
 import {
   connectionQuery,
+  isPostgres,
+  SECRET_LABELS,
   useDeleteConnection,
   useRenameConnection,
   useSourceTables,
@@ -15,6 +17,7 @@ import { DeleteForm } from '../../../../components/DeleteForm'
 import { DisplayNameForm } from '../../../../components/DisplayNameForm'
 import { ErrorMessage } from '../../../../components/ErrorMessage'
 import { PostgresFields } from '../../../../components/PostgresFields'
+import { RestApiFields } from '../../../../components/RestApiFields'
 import { formatDatabase, formatDateTime } from '../../../../lib/format'
 
 export const Route = createFileRoute('/p/$project/connections/$connection')({
@@ -41,26 +44,18 @@ function ConnectionPage() {
   const rename = useRenameConnection(projectSlug, slug)
   const remove = useDeleteConnection(projectSlug, slug)
   const canManage = useCanManageProject(projectSlug)
+  const settings = connection.settings
 
   return (
     <>
       <section className="card">
         <h2>{connection.display_name}</h2>
         <dl className="details">
-          <dt>Kind</dt>
-          <dd>PostgreSQL</dd>
-          <dt>Database</dt>
-          <dd>
-            <code>{formatDatabase(connection.settings)}</code>
-          </dd>
-          <dt>User</dt>
-          <dd>
-            <code>{connection.settings.user}</code>
-          </dd>
-          <dt>TLS</dt>
-          <dd>
-            <code>{connection.settings.sslmode}</code>
-          </dd>
+          {isPostgres(settings) ? (
+            <PostgresDetails settings={settings} />
+          ) : (
+            <RestApiDetails settings={settings} />
+          )}
           <dt>Created</dt>
           <dd>{formatDateTime(connection.created_at)}</dd>
           <dt>Updated</dt>
@@ -74,8 +69,14 @@ function ConnectionPage() {
       </section>
       {canManage && (
         <>
-          <SourceTablesCard projectSlug={projectSlug} slug={slug} />
-          <SettingsForm projectSlug={projectSlug} connection={connection} />
+          {isPostgres(settings) ? (
+            <>
+              <SourceTablesCard projectSlug={projectSlug} slug={slug} />
+              <PostgresSettingsForm projectSlug={projectSlug} slug={slug} initial={settings} />
+            </>
+          ) : (
+            <RestApiSettingsForm projectSlug={projectSlug} slug={slug} initial={settings} />
+          )}
           <DisplayNameForm displayName={connection.display_name} rename={rename} />
           <DeleteForm
             noun="connection"
@@ -86,12 +87,83 @@ function ConnectionPage() {
             }
           >
             <p>
-              This deletes the connection and its saved password. Pipelines that use it must be
+              This deletes the connection and its saved secret. Pipelines that use it must be
               deleted, or changed to use another connection, first.
             </p>
           </DeleteForm>
         </>
       )}
+    </>
+  )
+}
+
+function PostgresDetails({ settings }: { settings: PostgresSettings }) {
+  return (
+    <>
+      <dt>Kind</dt>
+      <dd>PostgreSQL</dd>
+      <dt>Database</dt>
+      <dd>
+        <code>{formatDatabase(settings)}</code>
+      </dd>
+      <dt>User</dt>
+      <dd>
+        <code>{settings.user}</code>
+      </dd>
+      <dt>TLS</dt>
+      <dd>
+        <code>{settings.sslmode}</code>
+      </dd>
+    </>
+  )
+}
+
+const AUTH_NAMES = {
+  none: 'none',
+  bearer: 'bearer token',
+  api_key: 'API key',
+  basic: 'HTTP basic',
+  oauth2_client_credentials: 'OAuth2 client credentials',
+}
+
+function RestApiDetails({ settings }: { settings: RestApiSettings }) {
+  const auth = settings.auth ?? { type: 'none' }
+  const headers = Object.keys(settings.headers)
+
+  return (
+    <>
+      <dt>Kind</dt>
+      <dd>REST API</dd>
+      <dt>Base URL</dt>
+      <dd>
+        <code>{settings.base_url}</code>
+      </dd>
+      <dt>Sign in</dt>
+      <dd>
+        {AUTH_NAMES[auth.type]}
+        {auth.type === 'api_key' && (
+          <>
+            {' '}
+            <code>{auth.name}</code> in the {auth.location}
+          </>
+        )}
+        {auth.type === 'basic' && (
+          <>
+            {' '}
+            as <code>{auth.username}</code>
+          </>
+        )}
+        {auth.type === 'oauth2_client_credentials' && (
+          <>
+            {' '}
+            as <code>{auth.client_id}</code> from <code>{auth.token_url}</code>
+          </>
+        )}
+      </dd>
+      <dt>Headers</dt>
+      <dd>{headers.length > 0 ? <code>{headers.join(', ')}</code> : '—'}</dd>
+      <dt>Check path</dt>
+      <dd>{settings.check_path ? <code>{settings.check_path}</code> : '—'}</dd>
     </>
   )
 }
@@ -187,9 +259,17 @@ function SourceTablesCard({ projectSlug, slug }: { projectSlug: string; slug: st
   )
 }
 
-function SettingsForm({ projectSlug, connection }: { projectSlug: string; connection: Connection }) {
-  const update = useUpdateConnection(projectSlug, connection.slug)
-  const [settings, setSettings] = useState(connection.settings)
+function PostgresSettingsForm({
+  projectSlug,
+  slug,
+  initial,
+}: {
+  projectSlug: string
+  slug: string
+  initial: PostgresSettings
+}) {
+  const update = useUpdateConnection(projectSlug, slug)
+  const [settings, setSettings] = useState(initial)
   const [password, setPassword] = useState('')
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -215,6 +295,57 @@ function SettingsForm({ projectSlug, connection }: { projectSlug: string; connec
         />
         <small className="muted">Leave empty to keep the saved one.</small>
       </label>
+      <ErrorMessage error={update.error} />
+      {update.isSuccess && !update.isPending && <p className="ok">Saved.</p>}
+      <button type="submit" disabled={update.isPending}>
+        {update.isPending ? 'Saving…' : 'Save settings'}
+      </button>
+    </form>
+  )
+}
+
+function RestApiSettingsForm({
+  projectSlug,
+  slug,
+  initial,
+}: {
+  projectSlug: string
+  slug: string
+  initial: RestApiSettings
+}) {
+  const update = useUpdateConnection(projectSlug, slug)
+  const [settings, setSettings] = useState(initial)
+  const [secret, setSecret] = useState('')
+  const authType = settings.auth?.type ?? 'none'
+  // Another way to sign in needs its own secret; the same one keeps the saved secret.
+  const needsSecret = authType !== 'none' && authType !== (initial.auth?.type ?? 'none')
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    update.mutate(
+      { settings, ...(secret && authType !== 'none' ? { secret } : {}) },
+      { onSuccess: () => setSecret('') },
+    )
+  }
+
+  return (
+    <form className="card" onSubmit={onSubmit}>
+      <h2>Settings</h2>
+      <RestApiFields settings={settings} onChange={setSettings} />
+      {authType !== 'none' && (
+        <label>
+          {needsSecret ? SECRET_LABELS[authType] : `New ${SECRET_LABELS[authType].toLowerCase()}`}
+          <input
+            required={needsSecret}
+            type="password"
+            autoComplete="new-password"
+            maxLength={5000}
+            value={secret}
+            onChange={(event) => setSecret(event.target.value)}
+          />
+          {!needsSecret && <small className="muted">Leave empty to keep the saved one.</small>}
+        </label>
+      )}
       <ErrorMessage error={update.error} />
       {update.isSuccess && !update.isPending && <p className="ok">Saved.</p>}
       <button type="submit" disabled={update.isPending}>

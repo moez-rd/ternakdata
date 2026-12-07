@@ -1,18 +1,21 @@
 """Output ports: the outside systems the services drive, described from their side.
 
 Adapters: lakekeeper/client.py implements CatalogServer, s3/client.py ObjectStorage,
-spark/engine.py QueryEngine and sources/postgres.py SourceDatabase. deps.py picks the
-adapters; tests use in-memory fakes.
+spark/engine.py QueryEngine, sources/postgres.py SourceDatabase and sources/rest_api.py
+SourceApi. deps.py picks the adapters; tests use in-memory fakes.
 """
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 from uuid import UUID
 
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError, UpstreamError
+
+if TYPE_CHECKING:
+    from control_plane.pipelines.schemas import RestResource
 
 
 class CatalogServerError(UpstreamError):
@@ -232,4 +235,42 @@ class SourceDatabase(Protocol):
 
     async def list_tables(self, login: PostgresLogin, schema: str) -> list[SourceTable]:
         """The tables in `schema` the login may read, by name. Raises SourceError."""
+        ...
+
+
+@dataclass(frozen=True)
+class RestApiLogin:
+    """How to call a user's REST API: RestApiSettings, with the secret."""
+
+    base_url: str
+    # RestApiSettings.auth, as a dict: {"type": "bearer"}, {"type": "api_key", ...}, ...
+    auth: Mapping[str, Any]
+    headers: Mapping[str, str]
+    check_path: str | None
+    secret: str | None = field(repr=False)
+
+
+@dataclass(frozen=True)
+class Sample:
+    """The first page of a REST resource."""
+
+    url: str  # without the secret
+    data_selector: str | None  # where the rows were found; None: the body itself
+    rows: Sequence[Mapping[str, Any]]  # the first few
+    row_count: int  # on the page
+
+
+class SourceApi(Protocol):
+    """REST APIs users connect to as a source of data. Calls only public addresses, unless
+    the deployment allows private ones (ALLOW_PRIVATE_SOURCES)."""
+
+    async def check(self, login: RestApiLogin) -> None:
+        """Signs in, and calls the check path when there is one. Raises SourceError."""
+        ...
+
+    async def sample(
+        self, login: RestApiLogin, resource: RestResource, parent: RestResource | None
+    ) -> Sample:
+        """The first page of `resource`; for a child resource, of the first row of `parent`.
+        Raises SourceError."""
         ...

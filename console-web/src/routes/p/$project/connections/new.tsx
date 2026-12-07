@@ -1,10 +1,17 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import { EMPTY_SETTINGS, useCreateConnection } from '../../../../api/connections'
+import type { ConnectionCreate } from '../../../../api/client'
+import {
+  EMPTY_REST_API_SETTINGS,
+  EMPTY_SETTINGS,
+  SECRET_LABELS,
+  useCreateConnection,
+} from '../../../../api/connections'
 import { useCanManageProject } from '../../../../api/members'
 import { ErrorMessage } from '../../../../components/ErrorMessage'
 import { PageHeader } from '../../../../components/PageHeader'
 import { PostgresFields } from '../../../../components/PostgresFields'
+import { RestApiFields } from '../../../../components/RestApiFields'
 import { SLUG_PATTERN, slugify } from '../../../../lib/slug'
 
 export const Route = createFileRoute('/p/$project/connections/new')({
@@ -23,7 +30,7 @@ function NewConnectionPage() {
             Connections
           </Link>
         }
-        title="New PostgreSQL connection"
+        title="New connection"
       />
       {canManage ? (
         <CreateConnectionForm projectSlug={projectSlug} />
@@ -39,22 +46,28 @@ function CreateConnectionForm({ projectSlug }: { projectSlug: string }) {
   const createConnection = useCreateConnection(projectSlug)
   const [displayName, setDisplayName] = useState('')
   const [editedSlug, setEditedSlug] = useState<string | null>(null)
+  const [kind, setKind] = useState<ConnectionCreate['kind']>('postgres')
   const [settings, setSettings] = useState(EMPTY_SETTINGS)
+  const [apiSettings, setApiSettings] = useState(EMPTY_REST_API_SETTINGS)
   const [password, setPassword] = useState('')
+  const [secret, setSecret] = useState('')
   const slug = editedSlug ?? slugify(displayName)
+  const authType = apiSettings.auth?.type ?? 'none'
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    createConnection.mutate(
-      { slug, display_name: displayName, kind: 'postgres', settings, password },
-      {
-        onSuccess: (connection) =>
-          navigate({
-            to: '/p/$project/connections/$connection',
-            params: { project: projectSlug, connection: connection.slug },
-          }),
-      },
-    )
+    const named = { slug, display_name: displayName }
+    const body: ConnectionCreate =
+      kind === 'postgres'
+        ? { ...named, kind, settings, password }
+        : { ...named, kind, settings: apiSettings, secret: authType === 'none' ? null : secret }
+    createConnection.mutate(body, {
+      onSuccess: (connection) =>
+        navigate({
+          to: '/p/$project/connections/$connection',
+          params: { project: projectSlug, connection: connection.slug },
+        }),
+    })
   }
 
   return (
@@ -81,21 +94,40 @@ function CreateConnectionForm({ projectSlug }: { projectSlug: string }) {
           later.
         </small>
       </label>
-      <PostgresFields settings={settings} onChange={setSettings} />
-      <label>
-        Password
-        <input
-          required
-          type="password"
-          autoComplete="new-password"
-          maxLength={1000}
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
-        <small className="muted">
-          Stored encrypted. It is never shown again; you can replace it later.
-        </small>
-      </label>
+      <fieldset>
+        <legend>Reads from</legend>
+        <label className="checkbox">
+          <input
+            type="radio"
+            name="kind"
+            checked={kind === 'postgres'}
+            onChange={() => setKind('postgres')}
+          />
+          A PostgreSQL database
+        </label>
+        <label className="checkbox">
+          <input
+            type="radio"
+            name="kind"
+            checked={kind === 'rest_api'}
+            onChange={() => setKind('rest_api')}
+          />
+          A REST API that answers JSON
+        </label>
+      </fieldset>
+      {kind === 'postgres' ? (
+        <>
+          <PostgresFields settings={settings} onChange={setSettings} />
+          <SecretField label="Password" value={password} onChange={setPassword} />
+        </>
+      ) : (
+        <>
+          <RestApiFields settings={apiSettings} onChange={setApiSettings} />
+          {authType !== 'none' && (
+            <SecretField label={SECRET_LABELS[authType]} value={secret} onChange={setSecret} />
+          )}
+        </>
+      )}
       <ErrorMessage error={createConnection.error} />
       <div className="actions">
         <button type="submit" disabled={createConnection.isPending}>
@@ -104,6 +136,25 @@ function CreateConnectionForm({ projectSlug }: { projectSlug: string }) {
         <CancelLink projectSlug={projectSlug} />
       </div>
     </form>
+  )
+}
+
+function SecretField(props: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <label>
+      {props.label}
+      <input
+        required
+        type="password"
+        autoComplete="new-password"
+        maxLength={5000}
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value)}
+      />
+      <small className="muted">
+        Stored encrypted. It is never shown again; you can replace it later.
+      </small>
+    </label>
   )
 }
 

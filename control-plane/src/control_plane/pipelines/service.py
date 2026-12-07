@@ -12,7 +12,7 @@ from control_plane.connections.models import Connection
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
 from control_plane.jobs.service import check_starts_no_job
 from control_plane.pipelines.models import Pipeline
-from control_plane.pipelines.schemas import PipelineCreate, PipelineTable, PipelineUpdate
+from control_plane.pipelines.schemas import PipelineCreate, PipelineSource, PipelineUpdate
 from control_plane.projects.models import Project
 from control_plane.runs import queue
 from control_plane.runs.models import ACTIVE_STATUSES, Run, RunLog
@@ -48,15 +48,16 @@ class PipelineService:
 
     async def create(self, project_slug: str, data: PipelineCreate) -> Pipeline:
         project = await self._project(project_slug, owner=True)
+        connection = await self._connection(project, data.connection)
+        _check_kind(connection, data.source)
         pipeline = Pipeline(
             project_id=project.id,
             slug=data.slug,
             display_name=data.display_name,
-            connection=await self._connection(project, data.connection),
-            source_schema=data.source_schema,
+            connection=connection,
+            source=data.source.model_dump(),
             catalog=await self._catalog(project, data.catalog),
             namespace=data.namespace,
-            tables=_tables(data.tables),
         )
         self.session.add(pipeline)
         try:
@@ -75,14 +76,13 @@ class PipelineService:
             pipeline.display_name = data.display_name
         if data.connection is not None:
             pipeline.connection = await self._connection(project, data.connection)
-        if data.source_schema is not None:
-            pipeline.source_schema = data.source_schema
+        if data.source is not None:
+            pipeline.source = data.source.model_dump()
+        _check_kind(pipeline.connection, pipeline.source)
         if data.catalog is not None:
             pipeline.catalog = await self._catalog(project, data.catalog)
         if data.namespace is not None:
             pipeline.namespace = data.namespace
-        if data.tables is not None:
-            pipeline.tables = _tables(data.tables)
         await self.session.commit()
         return pipeline
 
@@ -99,7 +99,7 @@ class PipelineService:
         ended; its status tells how it goes."""
         pipeline = await self.get(project_slug, slug)
         if request.tables is not None:
-            known = {table["name"] for table in pipeline.tables}
+            known = set(pipeline.table_names)
             unknown = sorted(set(request.tables) - known)
             if unknown:
                 raise InvalidRequestError(f"Pipeline '{slug}' has no table {', '.join(unknown)}")
@@ -165,5 +165,9 @@ class PipelineService:
         return await find_project(self.session, self.principal, slug, owner=owner)
 
 
-def _tables(tables: Sequence[PipelineTable]) -> list[dict[str, object]]:
-    return [table.model_dump() for table in tables]
+def _check_kind(connection: Connection, source: PipelineSource | dict[str, object]) -> None:
+    kind = source.kind if not isinstance(source, dict) else source["kind"]
+    if kind != connection.kind:
+        raise InvalidRequestError(
+            f"Connection '{connection.slug}' is {connection.kind}: the source must be too"
+        )

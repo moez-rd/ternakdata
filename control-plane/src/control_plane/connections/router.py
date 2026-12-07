@@ -6,6 +6,8 @@ from control_plane.connections.schemas import (
     ConnectionCreate,
     ConnectionRead,
     ConnectionUpdate,
+    SampleRead,
+    SampleRequest,
     SchemaName,
     SourceTableRead,
 )
@@ -49,7 +51,8 @@ async def delete_connection(project_slug: str, slug: str, service: ConnectionSer
 
 @router.post("/{slug}/test", status_code=status.HTTP_204_NO_CONTENT)
 async def test_connection(project_slug: str, slug: str, service: ConnectionServiceDep) -> None:
-    """Connects with the saved settings and password. 502 with the reason when that fails."""
+    """Connects with the saved settings and secret: for a REST API, signs in and calls its
+    check path. 502 with the reason when that fails."""
     await service.test(project_slug, slug)
 
 
@@ -60,6 +63,21 @@ async def list_source_tables(
     service: ConnectionServiceDep,
     schema: Annotated[SchemaName, Query(description="The PostgreSQL schema")] = "public",
 ) -> list[SourceTableRead]:
-    """The tables in the schema that the connection's user may read."""
+    """The tables in the schema that the connection's user may read. PostgreSQL only."""
     tables = await service.list_tables(project_slug, slug, schema)
     return [SourceTableRead.model_validate(t) for t in tables]
+
+
+@router.post("/{slug}/sample")
+async def sample_resource(
+    project_slug: str, slug: str, data: SampleRequest, service: ConnectionServiceDep
+) -> SampleRead:
+    """The first page of a REST API resource, as a pipeline would read it, to try one
+    before saving it. Nothing is saved. 502 with the reason when the API fails."""
+    sample = await service.sample(project_slug, slug, data)
+    return SampleRead(
+        url=sample.url,
+        data_selector=sample.data_selector,
+        rows=[dict(row) for row in sample.rows],
+        row_count=sample.row_count,
+    )

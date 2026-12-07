@@ -40,6 +40,7 @@ async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) ->
         json={
             "slug": "shop",
             "display_name": "Shop",
+            "kind": "postgres",
             "settings": {"host": "db.internal", "database": "shop", "user": "reader"},
             "password": "s3cret",
         },
@@ -52,10 +53,13 @@ async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) ->
             "connection": "shop",
             "catalog": "lab",
             "namespace": "shop_raw",
-            "tables": [
-                {"name": "orders", "mode": "replace"},
-                {"name": "customers", "mode": "replace"},
-            ],
+            "source": {
+                "kind": "postgres",
+                "tables": [
+                    {"name": "orders", "mode": "replace"},
+                    {"name": "customers", "mode": "replace"},
+                ],
+            },
         },
     )
     assert response.status_code == 201, response.text

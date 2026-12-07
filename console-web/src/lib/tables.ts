@@ -1,4 +1,10 @@
-import type { PipelineTable, SourceTable } from '../api/client'
+import type { PipelineSource, PipelineTable, SourceTable } from '../api/client'
+
+/** The tables a pipeline writes: its source's tables, or its REST API's resources. */
+export function sourceNames(source: PipelineSource): string[] {
+  const items = source.kind === 'postgres' ? source.tables : source.resources
+  return items.map((item) => item.name)
+}
 
 /** Column names that usually grow when a row changes, to suggest as the cursor. */
 const CURSOR_NAMES = ['updated_at', 'modified_at', 'last_modified', 'updated', 'changed_at']

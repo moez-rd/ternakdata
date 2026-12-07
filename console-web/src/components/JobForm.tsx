@@ -18,6 +18,7 @@ import {
   type TargetKey,
 } from '../lib/jobs'
 import { SLUG_PATTERN, slugify } from '../lib/slug'
+import { sourceNames } from '../lib/tables'
 import { ErrorMessage } from './ErrorMessage'
 
 type TriggerDraft =
@@ -99,7 +100,7 @@ export function JobForm({
   const picked = target ? parseTargetKey(target) : undefined
   const pipeline =
     picked?.kind === 'pipeline' ? pipelines.find((p) => p.slug === picked.slug) : undefined
-  const allTables = pipeline?.tables.map((table) => table.name) ?? []
+  const allTables = pipeline ? sourceNames(pipeline.source) : []
 
   if (!target || !picked) {
     return (

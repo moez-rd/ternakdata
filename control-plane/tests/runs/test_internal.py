@@ -27,6 +27,7 @@ async def sales(client: httpx.AsyncClient) -> None:
         json={
             "slug": "shop",
             "display_name": "Shop",
+            "kind": "postgres",
             "settings": {"host": "db", "database": "shop", "user": "reader"},
             "password": "s3cret",
         },
@@ -39,7 +40,7 @@ async def sales(client: httpx.AsyncClient) -> None:
             "connection": "shop",
             "catalog": "lab",
             "namespace": "shop_raw",
-            "tables": [{"name": "orders", "mode": "replace"}],
+            "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "replace"}]},
         },
     )
     await client.post(
@@ -110,7 +111,7 @@ async def test_not_in_the_api_docs(client: httpx.AsyncClient) -> None:
 @pytest.mark.parametrize(
     ("kind", "error"),
     [
-        ("pipelines", "The password of connection 'shop' cannot be decrypted: enter it again"),
+        ("pipelines", "The secret of connection 'shop' cannot be decrypted: enter it again"),
         (
             "transformations",
             "The access token of transformation 'shop' cannot be decrypted: enter it again",

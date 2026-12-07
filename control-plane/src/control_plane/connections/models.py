@@ -22,10 +22,11 @@ from control_plane.projects.models import SLUG_PATTERN
 
 class ConnectionKind(StrEnum):
     POSTGRES = "postgres"
+    REST_API = "rest_api"
 
 
 class Connection(Base):
-    """How to reach a source of data, such as a PostgreSQL database. Belongs to a project."""
+    """How to reach a source of data: a PostgreSQL database or a REST API. Belongs to a project."""
 
     __tablename__ = "connections"
     __table_args__ = (
@@ -49,9 +50,10 @@ class Connection(Base):
             values_callable=lambda kinds: [k.value for k in kinds],
         )
     )
-    # What is not secret, as the kind's schema says (PostgresSettings for postgres).
+    # What is not secret, as the kind's schema says (PostgresSettings, RestApiSettings).
     settings: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    # What is: the password, sealed with SecretBox, bound to this row's id.
+    # What is, sealed with SecretBox and bound to this row's id: {"password"} for postgres,
+    # {"secret"} (token, API key, password or client secret; "" without auth) for rest_api.
     sealed_secrets: Mapped[bytes] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

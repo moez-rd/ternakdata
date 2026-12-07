@@ -83,6 +83,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
                 oidc=authenticator.oidc,
                 token_scope=settings.lakekeeper_token_scope,
                 spark_token_url=settings.oidc_token_url_internal,
+                allow_private_sources=settings.allow_private_sources,
             )
             yield
     finally:

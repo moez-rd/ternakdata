@@ -10,17 +10,42 @@ import {
   unwrap,
   type Connection,
   type ConnectionCreate,
+  type ConnectionSettings,
   type ConnectionUpdate,
   type PostgresSettings,
+  type RestApiSettings,
+  type RestAuth,
+  type RestResource,
 } from './client'
 
-/** A new connection's settings, with the API's defaults. */
+/** A new PostgreSQL connection's settings, with the API's defaults. */
 export const EMPTY_SETTINGS: PostgresSettings = {
   host: '',
   port: 5432,
   database: '',
   user: '',
   sslmode: 'prefer',
+}
+
+/** A new REST API connection's settings. */
+export const EMPTY_REST_API_SETTINGS: RestApiSettings = {
+  base_url: '',
+  auth: { type: 'none' },
+  headers: {},
+  check_path: null,
+}
+
+/** What a REST API connection's secret is, for each way to sign in. */
+export const SECRET_LABELS: Record<RestAuth['type'], string> = {
+  none: 'Secret',
+  bearer: 'Token',
+  api_key: 'API key',
+  basic: 'Password',
+  oauth2_client_credentials: 'Client secret',
+}
+
+export function isPostgres(settings: ConnectionSettings): settings is PostgresSettings {
+  return 'host' in settings
 }
 
 export const connectionsQuery = (project: string) =>
@@ -122,6 +147,22 @@ export function useTestConnection(project: string, slug: string) {
       unwrap(
         api.POST('/api/v1/projects/{project_slug}/connections/{slug}/test', {
           params: { path: { project_slug: project, slug } },
+        }),
+      ),
+  })
+}
+
+/**
+ * The first page of a REST API resource, as a pipeline would read it. Nothing is saved. A
+ * child resource is tried with the first row of its parent.
+ */
+export function useSampleResource(project: string, slug: string) {
+  return useMutation({
+    mutationFn: (body: { resource: RestResource; parent: RestResource | null }) =>
+      unwrap(
+        api.POST('/api/v1/projects/{project_slug}/connections/{slug}/sample', {
+          params: { path: { project_slug: project, slug } },
+          body,
         }),
       ),
   })

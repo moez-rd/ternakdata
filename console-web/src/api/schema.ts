@@ -265,7 +265,8 @@ export interface paths {
         put?: never;
         /**
          * Test Connection
-         * @description Connects with the saved settings and password. 502 with the reason when that fails.
+         * @description Connects with the saved settings and secret: for a REST API, signs in and calls its
+         *     check path. 502 with the reason when that fails.
          */
         post: operations["test_connection_api_v1_projects__project_slug__connections__slug__test_post"];
         delete?: never;
@@ -283,11 +284,32 @@ export interface paths {
         };
         /**
          * List Source Tables
-         * @description The tables in the schema that the connection's user may read.
+         * @description The tables in the schema that the connection's user may read. PostgreSQL only.
          */
         get: operations["list_source_tables_api_v1_projects__project_slug__connections__slug__tables_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/connections/{slug}/sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sample Resource
+         * @description The first page of a REST API resource, as a pipeline would read it, to try one
+         *     before saving it. Nothing is saved. 502 with the reason when the API fails.
+         */
+        post: operations["sample_resource_api_v1_projects__project_slug__connections__slug__sample_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -922,6 +944,63 @@ export interface components {
              */
             transformation?: string | null;
         };
+        /**
+         * ApiKeyAuth
+         * @description The secret as a header or a query parameter of every request.
+         */
+        ApiKeyAuth: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "api_key";
+            /**
+             * Name
+             * @default X-API-Key
+             */
+            name: string;
+            /**
+             * Location
+             * @default header
+             * @enum {string}
+             */
+            location: "header" | "query";
+        };
+        /**
+         * AutoPaginator
+         * @description The runner finds out how the API pages, from its first answer.
+         */
+        AutoPaginator: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "auto";
+        };
+        /**
+         * BasicAuth
+         * @description HTTP basic: this user, and the secret as the password.
+         */
+        BasicAuth: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "basic";
+            /** Username */
+            username: string;
+        };
+        /**
+         * BearerAuth
+         * @description Authorization: Bearer <secret>.
+         */
+        BearerAuth: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "bearer";
+        };
         /** CatalogCreate */
         CatalogCreate: {
             /** Slug */
@@ -980,30 +1059,11 @@ export interface components {
             /** Doc */
             doc: string | null;
         };
-        /** ConnectionCreate */
-        ConnectionCreate: {
-            /** Slug */
-            slug: string;
-            /** Display Name */
-            display_name: string;
-            /**
-             * Kind
-             * @default postgres
-             * @constant
-             */
-            kind: "postgres";
-            settings: components["schemas"]["PostgresSettings"];
-            /**
-             * Password
-             * Format: password
-             */
-            password: string;
-        };
         /**
          * ConnectionKind
          * @enum {string}
          */
-        ConnectionKind: "postgres";
+        ConnectionKind: "postgres" | "rest_api";
         /** ConnectionRead */
         ConnectionRead: {
             /**
@@ -1016,7 +1076,8 @@ export interface components {
             /** Display Name */
             display_name: string;
             kind: components["schemas"]["ConnectionKind"];
-            settings: components["schemas"]["PostgresSettings"];
+            /** Settings */
+            settings: components["schemas"]["PostgresSettings"] | components["schemas"]["RestApiSettings"];
             /**
              * Created At
              * Format: date-time
@@ -1030,14 +1091,26 @@ export interface components {
         };
         /**
          * ConnectionUpdate
-         * @description Only what is given changes. A password, once given, can be replaced but not read.
+         * @description Only what is given changes. A secret, once given, can be replaced but not read.
          */
         ConnectionUpdate: {
             /** Display Name */
             display_name?: string | null;
-            settings?: components["schemas"]["PostgresSettings"] | null;
-            /** Password */
+            /**
+             * Settings
+             * @description Of the connection's kind
+             */
+            settings?: components["schemas"]["PostgresSettings"] | components["schemas"]["RestApiSettings"] | null;
+            /**
+             * Password
+             * @description postgres
+             */
             password?: string | null;
+            /**
+             * Secret
+             * @description rest_api
+             */
+            secret?: string | null;
         };
         /** ConsumerAdd */
         ConsumerAdd: {
@@ -1076,6 +1149,27 @@ export interface components {
              * Format: date-time
              */
             added_at: string;
+        };
+        /**
+         * CursorPaginator
+         * @description The body holds a token for the next page, to send back as a query parameter.
+         */
+        CursorPaginator: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "cursor";
+            /**
+             * Cursor Path
+             * @default cursors.next
+             */
+            cursor_path: string;
+            /**
+             * Cursor Param
+             * @default cursor
+             */
+            cursor_param: string;
         };
         /** EndpointAccess */
         EndpointAccess: {
@@ -1185,6 +1279,17 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * HeaderLinkPaginator
+         * @description The next page's URL is in the Link header (rel="next").
+         */
+        HeaderLinkPaginator: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "header_link";
         };
         /** HealthRead */
         HealthRead: {
@@ -1311,6 +1416,22 @@ export interface components {
             /** Triggers */
             triggers?: (components["schemas"]["ScheduleTrigger"] | components["schemas"]["AfterTrigger"])[] | null;
         };
+        /**
+         * JsonLinkPaginator
+         * @description The next page's URL is in the body.
+         */
+        JsonLinkPaginator: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "json_link";
+            /**
+             * Next Url Path
+             * @default next
+             */
+            next_url_path: string;
+        };
         /** MeRead */
         MeRead: {
             /** User Id */
@@ -1365,6 +1486,14 @@ export interface components {
         MemberUpdate: {
             role: components["schemas"]["ProjectRole"];
         };
+        /** NoAuth */
+        NoAuth: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "none";
+        };
         /**
          * NodeResultRead
          * @description How one dbt node of a transformation's run went.
@@ -1395,6 +1524,53 @@ export interface components {
              */
             relation: string | null;
         };
+        /**
+         * OAuth2ClientCredentials
+         * @description A token from `token_url` with this client and the secret as the client secret,
+         *     renewed when it runs out.
+         */
+        OAuth2ClientCredentials: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "oauth2_client_credentials";
+            /** Token Url */
+            token_url: string;
+            /** Client Id */
+            client_id: string;
+            /** Scope */
+            scope?: string | null;
+        };
+        /** OffsetPaginator */
+        OffsetPaginator: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "offset";
+            /**
+             * Limit
+             * @description Rows per page
+             * @default 100
+             */
+            limit: number;
+            /**
+             * Offset Param
+             * @default offset
+             */
+            offset_param: string;
+            /**
+             * Limit Param
+             * @default limit
+             */
+            limit_param: string;
+            /**
+             * Total Path
+             * @description Where the body says how many rows there are. None: stop at the first empty page
+             */
+            total_path?: string | null;
+        };
         /** OrchestratorRead */
         OrchestratorRead: {
             /** Worker Id */
@@ -1411,6 +1587,30 @@ export interface components {
              * Format: date-time
              */
             seen_at: string;
+        };
+        /** PageNumberPaginator */
+        PageNumberPaginator: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "page_number";
+            /**
+             * Page Param
+             * @default page
+             */
+            page_param: string;
+            /**
+             * Base Page
+             * @description The first page's number
+             * @default 1
+             */
+            base_page: number;
+            /**
+             * Total Path
+             * @description Where the body says how many pages there are. None: stop at the first empty page
+             */
+            total_path?: string | null;
         };
         /**
          * ParameterType
@@ -1429,10 +1629,10 @@ export interface components {
              */
             connection: string;
             /**
-             * Source Schema
-             * @default public
+             * Source
+             * @description What to read, of the connection's kind
              */
-            source_schema: string;
+            source: components["schemas"]["PostgresPipelineSource"] | components["schemas"]["RestApiPipelineSource"];
             /**
              * Catalog
              * @description Slug of a catalog of the project, to write to
@@ -1443,8 +1643,6 @@ export interface components {
              * @description Created on the first run if it does not exist
              */
             namespace: string;
-            /** Tables */
-            tables: components["schemas"]["PipelineTable"][];
         };
         /** PipelineRead */
         PipelineRead: {
@@ -1459,14 +1657,12 @@ export interface components {
             display_name: string;
             /** Connection */
             connection: string;
-            /** Source Schema */
-            source_schema: string;
+            /** Source */
+            source: components["schemas"]["PostgresPipelineSource"] | components["schemas"]["RestApiPipelineSource"];
             /** Catalog */
             catalog: string;
             /** Namespace */
             namespace: string;
-            /** Tables */
-            tables: components["schemas"]["PipelineTable"][];
             /**
              * Created At
              * Format: date-time
@@ -1497,14 +1693,14 @@ export interface components {
         };
         /**
          * PipelineTable
-         * @description One table to copy, into a table of the same name in the pipeline's namespace.
+         * @description One PostgreSQL table to copy, into a table of the same name in the pipeline's namespace.
          */
         PipelineTable: {
             /** Name */
             name: string;
             /**
              * Mode
-             * @description replace: copy the whole table each run. append: add rows; with a cursor, only rows past the last run's cursor. merge: upsert rows past the cursor by primary key
+             * @description replace: copy it all each run. append: add rows; with a cursor, only rows past the last run's cursor. merge: upsert rows by primary key
              * @enum {string}
              */
             mode: "replace" | "append" | "merge";
@@ -1522,21 +1718,53 @@ export interface components {
         /**
          * PipelineUpdate
          * @description Only what is given changes. A new namespace or catalog starts over: the first run
-         *     there copies everything again.
+         *     there copies everything again. A connection of another kind needs a new source.
          */
         PipelineUpdate: {
             /** Display Name */
             display_name?: string | null;
             /** Connection */
             connection?: string | null;
-            /** Source Schema */
-            source_schema?: string | null;
+            /** Source */
+            source?: (components["schemas"]["PostgresPipelineSource"] | components["schemas"]["RestApiPipelineSource"]) | null;
             /** Catalog */
             catalog?: string | null;
             /** Namespace */
             namespace?: string | null;
+        };
+        /** PostgresConnectionCreate */
+        PostgresConnectionCreate: {
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "postgres";
+            settings: components["schemas"]["PostgresSettings"];
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+        };
+        /** PostgresPipelineSource */
+        PostgresPipelineSource: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "postgres";
+            /**
+             * Db Schema
+             * @description The PostgreSQL schema
+             * @default public
+             */
+            db_schema: string;
             /** Tables */
-            tables?: components["schemas"]["PipelineTable"][] | null;
+            tables: components["schemas"]["PipelineTable"][];
         };
         /** PostgresSettings */
         PostgresSettings: {
@@ -1636,6 +1864,125 @@ export interface components {
              * @default 1000
              */
             max_rows: number;
+        };
+        /** RestApiConnectionCreate */
+        RestApiConnectionCreate: {
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "rest_api";
+            settings: components["schemas"]["RestApiSettings"];
+            /**
+             * Secret
+             * @description The token, API key, password or client secret, as auth says. None without auth
+             */
+            secret?: string | null;
+        };
+        /** RestApiPipelineSource */
+        RestApiPipelineSource: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "rest_api";
+            /** Resources */
+            resources: components["schemas"]["RestResource"][];
+        };
+        /** RestApiSettings */
+        RestApiSettings: {
+            /**
+             * Base Url
+             * @description Resource paths are under it
+             */
+            base_url: string;
+            /** Auth */
+            auth?: components["schemas"]["NoAuth"] | components["schemas"]["BearerAuth"] | components["schemas"]["ApiKeyAuth"] | components["schemas"]["BasicAuth"] | components["schemas"]["OAuth2ClientCredentials"];
+            /**
+             * Headers
+             * @description Sent with every request. Not for secrets
+             * @default {}
+             */
+            headers: {
+                [key: string]: string;
+            };
+            /**
+             * Check Path
+             * @description A path that answers 2xx when the API can be used, to test the connection
+             */
+            check_path?: string | null;
+        };
+        /**
+         * RestCursor
+         * @description How a run asks only for what changed since the last run.
+         */
+        RestCursor: {
+            /**
+             * Field
+             * @description A field of each row that grows, such as updated_at
+             */
+            field: string;
+            /**
+             * Param
+             * @description The query parameter to send its last value in
+             */
+            param: string;
+            /**
+             * Initial Value
+             * @description Sent on the first run, such as 2026-01-01
+             */
+            initial_value: string;
+        };
+        /**
+         * RestResource
+         * @description One endpoint of a REST API, copied into a table of its name in the pipeline's namespace.
+         *     Nested lists in its rows become child tables (orders__items), up to `max_nesting` levels.
+         */
+        RestResource: {
+            /** Name */
+            name: string;
+            /**
+             * Path
+             * @description Under the connection's base URL. A child resource has its parent's field in it: orders/{orders.id}/items
+             */
+            path: string;
+            /**
+             * Params
+             * @description Sent with every request
+             * @default {}
+             */
+            params: {
+                [key: string]: string;
+            };
+            /**
+             * Data Selector
+             * @description Where the rows are in the body. None: found from the body
+             */
+            data_selector?: string | null;
+            /** Paginator */
+            paginator?: components["schemas"]["AutoPaginator"] | components["schemas"]["SinglePagePaginator"] | components["schemas"]["JsonLinkPaginator"] | components["schemas"]["HeaderLinkPaginator"] | components["schemas"]["OffsetPaginator"] | components["schemas"]["PageNumberPaginator"] | components["schemas"]["CursorPaginator"];
+            /**
+             * Mode
+             * @description replace: copy it all each run. append: add rows; with a cursor, only rows past the last run's cursor. merge: upsert rows by primary key
+             * @enum {string}
+             */
+            mode: "replace" | "append" | "merge";
+            /**
+             * Primary Key
+             * @default []
+             */
+            primary_key: string[];
+            cursor?: components["schemas"]["RestCursor"] | null;
+            /**
+             * Max Nesting
+             * @description Nested lists that become child tables; deeper ones stay as JSON text
+             * @default 1
+             */
+            max_nesting: number;
         };
         /** ResultColumnRead */
         ResultColumnRead: {
@@ -1751,6 +2098,43 @@ export interface components {
          */
         RunStatus: "queued" | "running" | "succeeded" | "failed" | "cancelled";
         /**
+         * SampleRead
+         * @description The first page of a resource. Nothing is saved.
+         */
+        SampleRead: {
+            /**
+             * Url
+             * @description What was asked, without the secret
+             */
+            url: string;
+            /**
+             * Data Selector
+             * @description Where the rows were found; None: the body
+             */
+            data_selector: string | null;
+            /**
+             * Rows
+             * @description The first rows, at most 20
+             */
+            rows: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Row Count
+             * @description The rows on the first page
+             */
+            row_count: number;
+        };
+        /**
+         * SampleRequest
+         * @description A resource to try, as a pipeline would read it. A child resource needs its parent,
+         *     for the value in its path.
+         */
+        SampleRequest: {
+            resource: components["schemas"]["RestResource"];
+            parent?: components["schemas"]["RestResource"] | null;
+        };
+        /**
          * ScheduleTrigger
          * @description Runs the job at the times a cron pattern gives. A time that passes while the job
          *     is disabled, or while the orchestrator is down, is skipped.
@@ -1852,6 +2236,14 @@ export interface components {
             parameters: components["schemas"]["EndpointParameter"][];
             /** Max Rows */
             max_rows: number;
+        };
+        /** SinglePagePaginator */
+        SinglePagePaginator: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "single_page";
         };
         /** SnapshotInfo */
         SnapshotInfo: {
@@ -2832,7 +3224,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ConnectionCreate"];
+                "application/json": components["schemas"]["PostgresConnectionCreate"] | components["schemas"]["RestApiConnectionCreate"];
             };
         };
         responses: {
@@ -3006,6 +3398,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SourceTableRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sample_resource_api_v1_projects__project_slug__connections__slug__sample_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SampleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SampleRead"];
                 };
             };
             /** @description Validation Error */

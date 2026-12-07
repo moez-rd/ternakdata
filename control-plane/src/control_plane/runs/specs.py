@@ -10,7 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
-from control_plane.connections.service import login_of
+from control_plane.connections.models import ConnectionKind
+from control_plane.connections.service import api_login_of, login_of
 from control_plane.errors import AppError
 from control_plane.pipelines.models import Pipeline
 from control_plane.pipelines.spec import pipeline_spec
@@ -49,23 +50,26 @@ async def _pipeline(
     pipeline: Pipeline, run: Run, secret_box: SecretBox, environment: RunEnvironment
 ) -> dict[str, Any]:
     _check_active(pipeline.catalog)
+    connection = pipeline.connection
     try:
-        login = login_of(pipeline.connection, secret_box)
+        if connection.kind == ConnectionKind.POSTGRES:
+            login = login_of(connection, secret_box)
+        else:
+            login = api_login_of(connection, secret_box)
     except ValueError:
         raise RunCannotStart(
-            f"The password of connection '{pipeline.connection.slug}' cannot be "
-            "decrypted: enter it again"
+            f"The secret of connection '{connection.slug}' cannot be decrypted: enter it again"
         ) from None
     # The ingest runner runs beside the orchestrator: the IdP's own token endpoint.
     auth = await _catalog_auth(environment, None)
     spec = pipeline_spec(pipeline, login, environment, auth)
     request = PipelineRunRequest.model_validate(run.parameters)
     spec["full_refresh"] = request.full_refresh
-    wanted = request.tables
-    if wanted is not None:
+    spec["select"] = None
+    if request.tables is not None:
         # The pipeline may have changed since the run was queued.
-        spec["tables"] = [table for table in spec["tables"] if table["name"] in wanted]
-        if not spec["tables"]:
+        spec["select"] = [name for name in pipeline.table_names if name in request.tables]
+        if not spec["select"]:
             raise RunCannotStart("None of the tables asked for is in the pipeline any more")
     return spec
 

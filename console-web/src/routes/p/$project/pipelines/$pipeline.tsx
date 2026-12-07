@@ -1,7 +1,13 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import { ApiError, type Pipeline } from '../../../../api/client'
+import {
+  ApiError,
+  type Pipeline,
+  type PipelineSource,
+  type PipelineTable,
+  type RestResource,
+} from '../../../../api/client'
 import { useCanManageProject } from '../../../../api/members'
 import {
   pipelineQuery,
@@ -18,12 +24,14 @@ import { DisplayNameForm } from '../../../../components/DisplayNameForm'
 import { ErrorMessage } from '../../../../components/ErrorMessage'
 import { FullRefreshNotice } from '../../../../components/FullRefreshNotice'
 import { NoOrchestrator } from '../../../../components/NoOrchestrator'
+import { ResourceEditor } from '../../../../components/ResourceEditor'
 import { RunLog } from '../../../../components/RunLog'
 import { RunOrigin } from '../../../../components/RunOrigin'
 import { RunStatusCell } from '../../../../components/RunStatusCell'
 import { TablePicker } from '../../../../components/TablePicker'
 import { formatDateTime, formatDuration } from '../../../../lib/format'
-import { tableProblem } from '../../../../lib/tables'
+import { resourceProblem } from '../../../../lib/resources'
+import { sourceNames, tableProblem } from '../../../../lib/tables'
 
 export const Route = createFileRoute('/p/$project/pipelines/$pipeline')({
   loader: async ({ context, params }) => {
@@ -53,6 +61,8 @@ function PipelinePage() {
   const rename = useRenamePipeline(projectSlug, slug)
   const remove = useDeletePipeline(projectSlug, slug)
   const canManage = useCanManageProject(projectSlug)
+  const source = pipeline.source
+  const into = `${pipeline.catalog}.${pipeline.namespace}`
 
   return (
     <>
@@ -67,7 +77,13 @@ function PipelinePage() {
             >
               {pipeline.connection}
             </Link>
-            , schema <code>{pipeline.source_schema}</code>
+            {source.kind === 'postgres' ? (
+              <>
+                , schema <code>{source.db_schema}</code>
+              </>
+            ) : (
+              ', a REST API'
+            )}
           </dd>
           <dt>Into</dt>
           <dd>
@@ -80,35 +96,16 @@ function PipelinePage() {
           <dt>Updated</dt>
           <dd>{formatDateTime(pipeline.updated_at)}</dd>
         </dl>
-        <table>
-          <thead>
-            <tr>
-              <th>Table</th>
-              <th>Mode</th>
-              <th>Primary key</th>
-              <th>Cursor</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pipeline.tables.map((table) => (
-              <tr key={table.name}>
-                <td>
-                  <code>
-                    {pipeline.catalog}.{pipeline.namespace}.{table.name}
-                  </code>
-                </td>
-                <td>{MODE_LABELS[table.mode]}</td>
-                <td>{table.primary_key.length > 0 ? table.primary_key.join(', ') : '—'}</td>
-                <td>{table.cursor ?? '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {source.kind === 'postgres' ? (
+          <TablesTable into={into} tables={source.tables} />
+        ) : (
+          <ResourcesTable into={into} resources={source.resources} />
+        )}
       </section>
       <RunsCard projectSlug={projectSlug} pipeline={pipeline} />
       {canManage && (
         <>
-          <TablesForm projectSlug={projectSlug} pipeline={pipeline} />
+          <SourceForm projectSlug={projectSlug} pipeline={pipeline} />
           <DisplayNameForm displayName={pipeline.display_name} rename={rename} />
           <DeleteForm
             noun="pipeline"
@@ -129,6 +126,76 @@ function PipelinePage() {
   )
 }
 
+function TablesTable({ into, tables }: { into: string; tables: PipelineTable[] }) {
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>Table</th>
+          <th>Mode</th>
+          <th>Primary key</th>
+          <th>Cursor</th>
+        </tr>
+      </thead>
+      <tbody>
+        {tables.map((table) => (
+          <tr key={table.name}>
+            <td>
+              <code>
+                {into}.{table.name}
+              </code>
+            </td>
+            <td>{MODE_LABELS[table.mode]}</td>
+            <td>{table.primary_key.length > 0 ? table.primary_key.join(', ') : '—'}</td>
+            <td>{table.cursor ?? '—'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+function ResourcesTable({ into, resources }: { into: string; resources: RestResource[] }) {
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>Table</th>
+          <th>Path</th>
+          <th>Mode</th>
+          <th>Primary key</th>
+          <th>Cursor</th>
+        </tr>
+      </thead>
+      <tbody>
+        {resources.map((resource) => (
+          <tr key={resource.name}>
+            <td>
+              <code>
+                {into}.{resource.name}
+              </code>
+            </td>
+            <td>
+              <code className="wrap">{resource.path}</code>
+            </td>
+            <td>{MODE_LABELS[resource.mode]}</td>
+            <td>{resource.primary_key.length > 0 ? resource.primary_key.join(', ') : '—'}</td>
+            <td>
+              {resource.cursor ? (
+                <>
+                  {resource.cursor.field} as <code>{resource.cursor.param}</code>
+                </>
+              ) : (
+                '—'
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
 function RunsCard({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pipeline }) {
   const slug = pipeline.slug
   // Not in the loader: the page shows without waiting for the history.
@@ -142,7 +209,7 @@ function RunsCard({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pi
   const shown = runs.data?.find((run) => run.id === picked) ?? runs.data?.[0]
   // Asking which tables to start over, before a full refresh.
   const [refreshing, setRefreshing] = useState<string[] | null>(null)
-  const allNames = pipeline.tables.map((table) => table.name)
+  const allNames = sourceNames(pipeline.source)
 
   function startFullRefresh(tables: string[]) {
     start.mutate(
@@ -271,43 +338,55 @@ function RunsCard({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pi
   )
 }
 
-function TablesForm({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pipeline }) {
+/** Changes what the pipeline copies: its tables, or its REST API's resources. */
+function SourceForm({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pipeline }) {
   const update = useUpdatePipeline(projectSlug, pipeline.slug)
-  const [tables, setTables] = useState(pipeline.tables)
+  const [source, setSource] = useState<PipelineSource>(pipeline.source)
   // Reading the source needs the connection: only when asked, not on every visit.
   const [editing, setEditing] = useState(false)
-  const problems = tables.some((table) => tableProblem(table) !== null)
+  const noun = source.kind === 'postgres' ? 'tables' : 'resources'
+  const incomplete =
+    source.kind === 'postgres'
+      ? source.tables.length === 0 || source.tables.some((t) => tableProblem(t) !== null)
+      : source.resources.length === 0 ||
+        source.resources.some((r) => resourceProblem(r, source.resources) !== null)
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    update.mutate({ tables }, { onSuccess: () => setEditing(false) })
+    update.mutate({ source }, { onSuccess: () => setEditing(false) })
   }
 
   return (
     <form className="card" onSubmit={onSubmit}>
-      <h2>Tables to copy</h2>
+      <h2>{source.kind === 'postgres' ? 'Tables to copy' : 'Resources to copy'}</h2>
       {editing ? (
         <>
-          <TablePicker
-            projectSlug={projectSlug}
-            connection={pipeline.connection}
-            schema={pipeline.source_schema}
-            value={tables}
-            onChange={setTables}
-          />
+          {source.kind === 'postgres' ? (
+            <TablePicker
+              projectSlug={projectSlug}
+              connection={pipeline.connection}
+              schema={source.db_schema}
+              value={source.tables}
+              onChange={(tables) => setSource({ ...source, tables })}
+            />
+          ) : (
+            <ResourceEditor
+              projectSlug={projectSlug}
+              connection={pipeline.connection}
+              value={source.resources}
+              onChange={(resources) => setSource({ ...source, resources })}
+            />
+          )}
           <ErrorMessage error={update.error} />
           <div className="actions">
-            <button
-              type="submit"
-              disabled={update.isPending || tables.length === 0 || problems}
-            >
-              {update.isPending ? 'Saving…' : 'Save tables'}
+            <button type="submit" disabled={update.isPending || incomplete}>
+              {update.isPending ? 'Saving…' : `Save ${noun}`}
             </button>
             <button
               type="button"
               className="button-quiet"
               onClick={() => {
-                setTables(pipeline.tables)
+                setSource(pipeline.source)
                 setEditing(false)
               }}
             >
@@ -318,17 +397,18 @@ function TablesForm({ projectSlug, pipeline }: { projectSlug: string; pipeline: 
       ) : (
         <>
           <p className="muted">
-            Add or remove tables, or change how they are copied. A table that changes mode
-            keeps what it holds; the next run writes to it in the new way.
+            Add or remove {noun}, or change how they are copied. A table that changes mode keeps
+            what it holds; the next run writes to it in the new way.
           </p>
           <button type="button" onClick={() => setEditing(true)}>
-            Change tables
+            Change {noun}
           </button>
         </>
       )}
     </form>
   )
 }
+
 
 function PipelineNotFound() {
   const { project: projectSlug, pipeline: slug } = Route.useParams()

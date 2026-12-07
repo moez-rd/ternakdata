@@ -20,7 +20,7 @@ SHOP = {
     "connection": "shop",
     "catalog": "lab",
     "namespace": "shop_raw",
-    "tables": TABLES,
+    "source": {"kind": "postgres", "tables": TABLES},
 }
 
 
@@ -39,6 +39,7 @@ async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) ->
         json={
             "slug": "shop",
             "display_name": "Shop",
+            "kind": "postgres",
             "settings": {"host": "db.internal", "database": "shop", "user": "reader"},
             "password": "s3cret",
         },
@@ -68,16 +69,19 @@ async def get_run(client: httpx.AsyncClient, run_id: str) -> dict[str, Any]:
 async def test_create(client: httpx.AsyncClient) -> None:
     pipeline = await create(client)
 
-    assert {k: pipeline[k] for k in ("slug", "connection", "source_schema", "catalog")} == {
+    assert {k: pipeline[k] for k in ("slug", "connection", "catalog")} == {
         "slug": "shop",
         "connection": "shop",
-        "source_schema": "public",
         "catalog": "lab",
     }
-    assert pipeline["tables"] == [
-        {"name": "orders", "mode": "merge", "primary_key": ["id"], "cursor": "updated_at"},
-        {"name": "customers", "mode": "replace", "primary_key": [], "cursor": None},
-    ]
+    assert pipeline["source"] == {
+        "kind": "postgres",
+        "db_schema": "public",
+        "tables": [
+            {"name": "orders", "mode": "merge", "primary_key": ["id"], "cursor": "updated_at"},
+            {"name": "customers", "mode": "replace", "primary_key": [], "cursor": None},
+        ],
+    }
 
 
 async def test_list_and_get(client: httpx.AsyncClient) -> None:
@@ -102,7 +106,8 @@ async def test_list_and_get(client: httpx.AsyncClient) -> None:
     ],
 )
 async def test_invalid_tables_are_rejected(client: httpx.AsyncClient, tables: list) -> None:
-    assert (await client.post(PIPELINES, json=SHOP | {"tables": tables})).status_code == 422
+    source = {"kind": "postgres", "tables": tables}
+    assert (await client.post(PIPELINES, json=SHOP | {"source": source})).status_code == 422
 
 
 @pytest.mark.parametrize(
@@ -130,13 +135,16 @@ async def test_update(client: httpx.AsyncClient) -> None:
 
     response = await client.patch(
         f"{PIPELINES}/shop",
-        json={"namespace": "shop_v2", "tables": [{"name": "orders", "mode": "append"}]},
+        json={
+            "namespace": "shop_v2",
+            "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "append"}]},
+        },
     )
 
     assert response.status_code == 200
     assert response.json()["namespace"] == "shop_v2"
     assert response.json()["display_name"] == "Shop"
-    assert [t["name"] for t in response.json()["tables"]] == ["orders"]
+    assert [t["name"] for t in response.json()["source"]["tables"]] == ["orders"]
 
 
 async def test_connection_in_use_cannot_be_deleted(client: httpx.AsyncClient) -> None:
@@ -194,8 +202,9 @@ async def test_spec_of_a_claimed_run(
         "password": "s3cret",
         "sslmode": "prefer",
         "db_schema": "public",
+        "tables": pipeline["source"]["tables"],
     }
-    assert spec["tables"] == pipeline["tables"]
+    assert spec["select"] is None
     assert spec["full_refresh"] is False
     target = spec["target"]
     assert target["catalog_uri"] == "http://lakekeeper.test/catalog"
@@ -217,7 +226,7 @@ async def test_run_of_some_tables(
     assert unknown.status_code == 400
     assert unknown.json()["detail"] == "Pipeline 'shop' has no table payments"
     assert run["parameters"] == {"tables": ["customers"], "full_refresh": False}
-    assert [t["name"] for t in spec["tables"]] == ["customers"]
+    assert spec["select"] == ["customers"]
 
 
 async def test_full_refresh(client: httpx.AsyncClient, orchestrator: FakeOrchestrator) -> None:
@@ -227,7 +236,7 @@ async def test_full_refresh(client: httpx.AsyncClient, orchestrator: FakeOrchest
     spec = (await orchestrator.claimed_spec(run["id"]))["spec"]
 
     assert run["parameters"] == {"tables": ["orders"], "full_refresh": True}
-    assert ([t["name"] for t in spec["tables"]], spec["full_refresh"]) == (["orders"], True)
+    assert (spec["select"], spec["full_refresh"]) == (["orders"], True)
 
 
 async def test_tables_gone_since_queued_fail_the_spec(
@@ -235,7 +244,9 @@ async def test_tables_gone_since_queued_fail_the_spec(
 ) -> None:
     await create(client)
     run = await queue(client, tables=["customers"])
-    await client.patch(f"{PIPELINES}/shop", json={"tables": TABLES[:1]})
+    await client.patch(
+        f"{PIPELINES}/shop", json={"source": {"kind": "postgres", "tables": TABLES[:1]}}
+    )
 
     await orchestrator.claim(run["id"])
     response = await orchestrator.spec(run["id"])

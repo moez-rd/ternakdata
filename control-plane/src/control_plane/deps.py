@@ -21,7 +21,13 @@ from control_plane.lakekeeper.client import LakekeeperClient, S3Storage
 from control_plane.mcp_server.server import OpenServices, Services
 from control_plane.members.service import MemberService
 from control_plane.pipelines.service import PipelineService
-from control_plane.ports import CatalogServer, ObjectStorage, QueryEngine, SourceDatabase
+from control_plane.ports import (
+    CatalogServer,
+    ObjectStorage,
+    QueryEngine,
+    SourceApi,
+    SourceDatabase,
+)
 from control_plane.projects.service import ProjectService
 from control_plane.queries.service import QueryService
 from control_plane.runs.environment import RunEnvironment
@@ -30,6 +36,7 @@ from control_plane.sealing import SecretBox
 from control_plane.service_accounts.service import ServiceAccountService
 from control_plane.settings import get_settings
 from control_plane.sources.postgres import PostgresSources
+from control_plane.sources.rest_api import RestApiSources
 from control_plane.transformations.service import TransformationService
 from control_plane.users.service import UserService
 
@@ -110,6 +117,13 @@ def get_source_database() -> SourceDatabase:
 SourceDatabaseDep = Annotated[SourceDatabase, Depends(get_source_database)]
 
 
+def get_source_api() -> SourceApi:
+    return RestApiSources(allow_private=get_settings().allow_private_sources)
+
+
+SourceApiDep = Annotated[SourceApi, Depends(get_source_api)]
+
+
 def get_secret_box() -> SecretBox:
     return SecretBox(get_settings().secrets_encryption_key.get_secret_value())
 
@@ -120,10 +134,11 @@ SecretBoxDep = Annotated[SecretBox, Depends(get_secret_box)]
 def get_connection_service(
     session: SessionDep,
     sources: SourceDatabaseDep,
+    apis: SourceApiDep,
     secret_box: SecretBoxDep,
     principal: PrincipalDep,
 ) -> ConnectionService:
-    return ConnectionService(session, sources, secret_box, principal)
+    return ConnectionService(session, sources, apis, secret_box, principal)
 
 
 ConnectionServiceDep = Annotated[ConnectionService, Depends(get_connection_service)]

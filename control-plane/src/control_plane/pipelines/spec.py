@@ -1,13 +1,13 @@
 from typing import Any
 
 from control_plane.pipelines.models import Pipeline
-from control_plane.ports import PostgresLogin
+from control_plane.ports import PostgresLogin, RestApiLogin
 from control_plane.runs.environment import RunEnvironment
 
 
 def pipeline_spec(
     pipeline: Pipeline,
-    login: PostgresLogin,
+    login: PostgresLogin | RestApiLogin,
     environment: RunEnvironment,
     catalog_auth: dict[str, Any] | None,
 ) -> dict[str, Any]:
@@ -16,17 +16,7 @@ def pipeline_spec(
     catalog = pipeline.catalog
     return {
         "pipeline": pipeline.runner_name,
-        "source": {
-            "kind": "postgres",
-            "host": login.host,
-            "port": login.port,
-            "database": login.database,
-            "user": login.user,
-            "password": login.password,
-            "sslmode": login.sslmode,
-            "db_schema": pipeline.source_schema,
-        },
-        "tables": pipeline.tables,
+        "source": _source(pipeline, login, environment),
         "target": {
             "catalog_uri": environment.catalog_uri,
             # Lakekeeper finds a warehouse by its project and name.
@@ -41,4 +31,30 @@ def pipeline_spec(
             "access_key": environment.storage_access_key,
             "secret_key": environment.storage_secret_key,
         },
+    }
+
+
+def _source(
+    pipeline: Pipeline, login: PostgresLogin | RestApiLogin, environment: RunEnvironment
+) -> dict[str, Any]:
+    if isinstance(login, PostgresLogin):
+        return {
+            "kind": "postgres",
+            "host": login.host,
+            "port": login.port,
+            "database": login.database,
+            "user": login.user,
+            "password": login.password,
+            "sslmode": login.sslmode,
+            "db_schema": pipeline.source["db_schema"],
+            "tables": pipeline.source["tables"],
+        }
+    return {
+        "kind": "rest_api",
+        "base_url": login.base_url,
+        "auth": dict(login.auth),
+        "secret": login.secret,
+        "headers": dict(login.headers),
+        "allow_private": environment.allow_private_sources,
+        "resources": pipeline.source["resources"],
     }

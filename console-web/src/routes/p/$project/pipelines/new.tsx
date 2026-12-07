@@ -2,14 +2,16 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { catalogsQuery } from '../../../../api/catalogs'
-import type { PipelineTable } from '../../../../api/client'
+import type { PipelineSource, PipelineTable, RestResource } from '../../../../api/client'
 import { connectionsQuery } from '../../../../api/connections'
 import { useCanManageProject } from '../../../../api/members'
 import { useCreatePipeline } from '../../../../api/pipelines'
 import { ErrorMessage } from '../../../../components/ErrorMessage'
 import { PageHeader } from '../../../../components/PageHeader'
+import { ResourceEditor } from '../../../../components/ResourceEditor'
 import { TablePicker } from '../../../../components/TablePicker'
 import { SLUG_PATTERN, slugify } from '../../../../lib/slug'
+import { newResource, resourceProblem } from '../../../../lib/resources'
 import { tableProblem } from '../../../../lib/tables'
 
 export const Route = createFileRoute('/p/$project/pipelines/new')({
@@ -62,8 +64,15 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
   const [catalog, setCatalog] = useState(activeCatalogs[0]?.slug ?? '')
   const [namespace, setNamespace] = useState('')
   const [tables, setTables] = useState<PipelineTable[]>([])
+  const [resources, setResources] = useState<RestResource[]>(() => [newResource()])
   const slug = editedSlug ?? slugify(displayName)
-  const problems = tables.some((table) => tableProblem(table) !== null)
+  const isRestApi = connections.find((c) => c.slug === connection)?.kind === 'rest_api'
+  const source: PipelineSource = isRestApi
+    ? { kind: 'rest_api', resources }
+    : { kind: 'postgres', db_schema: schema, tables }
+  const incomplete = isRestApi
+    ? resources.length === 0 || resources.some((r) => resourceProblem(r, resources) !== null)
+    : tables.length === 0 || tables.some((table) => tableProblem(table) !== null)
 
   if (connections.length === 0 || activeCatalogs.length === 0) {
     return (
@@ -90,10 +99,9 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
         slug,
         display_name: displayName,
         connection,
-        source_schema: schema,
+        source,
         catalog,
         namespace,
-        tables,
       },
       {
         onSuccess: (pipeline) =>
@@ -136,6 +144,7 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
           onChange={(event) => {
             setConnection(event.target.value)
             setTables([])
+            setResources([newResource()])
           }}
         >
           {connections.map((c) => (
@@ -145,22 +154,24 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
           ))}
         </select>
       </label>
-      <label>
-        Schema
-        <input
-          required
-          pattern={IDENTIFIER_PATTERN}
-          maxLength={63}
-          value={schemaInput}
-          onChange={(event) => setSchemaInput(event.target.value)}
-          onBlur={() => {
-            if (schemaInput !== schema) {
-              setSchema(schemaInput)
-              setTables([])
-            }
-          }}
-        />
-      </label>
+      {!isRestApi && (
+        <label>
+          Schema
+          <input
+            required
+            pattern={IDENTIFIER_PATTERN}
+            maxLength={63}
+            value={schemaInput}
+            onChange={(event) => setSchemaInput(event.target.value)}
+            onBlur={() => {
+              if (schemaInput !== schema) {
+                setSchema(schemaInput)
+                setTables([])
+              }
+            }}
+          />
+        </label>
+      )}
       <label>
         Into catalog
         <select value={catalog} onChange={(event) => setCatalog(event.target.value)}>
@@ -189,22 +200,32 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
           .
         </small>
       </label>
-      <fieldset>
-        <legend>Tables</legend>
-        <TablePicker
-          projectSlug={projectSlug}
-          connection={connection}
-          schema={schema}
-          value={tables}
-          onChange={setTables}
-        />
-      </fieldset>
+      {isRestApi ? (
+        <fieldset>
+          <legend>Resources</legend>
+          <ResourceEditor
+            key={connection}
+            projectSlug={projectSlug}
+            connection={connection}
+            value={resources}
+            onChange={setResources}
+          />
+        </fieldset>
+      ) : (
+        <fieldset>
+          <legend>Tables</legend>
+          <TablePicker
+            projectSlug={projectSlug}
+            connection={connection}
+            schema={schema}
+            value={tables}
+            onChange={setTables}
+          />
+        </fieldset>
+      )}
       <ErrorMessage error={createPipeline.error} />
       <div className="actions">
-        <button
-          type="submit"
-          disabled={createPipeline.isPending || tables.length === 0 || problems}
-        >
+        <button type="submit" disabled={createPipeline.isPending || incomplete}>
           {createPipeline.isPending ? 'Saving…' : 'Create pipeline'}
         </button>
         <CancelLink projectSlug={projectSlug} />

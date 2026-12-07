@@ -277,7 +277,7 @@ def _parameters(target: Target, parameters: dict[str, Any]) -> dict[str, Any]:
     try:
         if isinstance(target, Pipeline):
             request = PipelineRunRequest.model_validate(parameters)
-            known = {table["name"] for table in target.tables}
+            known = set(target.table_names)
             unknown = sorted(set(request.tables or []) - known)
             if unknown:
                 raise InvalidRequestError(

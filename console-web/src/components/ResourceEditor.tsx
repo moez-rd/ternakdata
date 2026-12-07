@@ -1,0 +1,556 @@
+import { useState } from 'react'
+import type { Paginator, RestResource, Sample } from '../api/client'
+import { useSampleResource } from '../api/connections'
+import { newPaginator, newResource, parentOf, resourceProblem } from '../lib/resources'
+import { ErrorMessage } from './ErrorMessage'
+import { KeyValueFields } from './KeyValueFields'
+
+type Mode = RestResource['mode']
+
+const MODES: { value: Mode; label: string }[] = [
+  { value: 'replace', label: 'replace: copy it all' },
+  { value: 'append', label: 'append: add rows' },
+  { value: 'merge', label: 'merge: upsert changes' },
+]
+
+const PAGINATORS: { value: Paginator['type']; label: string }[] = [
+  { value: 'auto', label: 'Detect it' },
+  { value: 'single_page', label: 'One page only' },
+  { value: 'json_link', label: 'Next page URL in the body' },
+  { value: 'header_link', label: 'Next page in the Link header' },
+  { value: 'offset', label: 'Offset and limit' },
+  { value: 'page_number', label: 'Page number' },
+  { value: 'cursor', label: 'Cursor in the body' },
+]
+
+/** A SQL identifier, as tables and primary key columns are named. */
+const IDENTIFIER_PATTERN = '[A-Za-z_][A-Za-z0-9_]*'
+/** Where a value is in a JSON body, as dots: data, meta.next. */
+const JSON_PATH_PATTERN = '[A-Za-z0-9_$\\-]+(\\.[A-Za-z0-9_$\\-]+)*'
+
+/**
+ * The resources of a REST API to copy, one card each: an endpoint, how it pages, and how
+ * its rows land. Owners can try each one against the API before saving.
+ */
+export function ResourceEditor({
+  projectSlug,
+  connection,
+  value,
+  onChange,
+}: {
+  projectSlug: string
+  connection: string
+  value: RestResource[]
+  onChange: (resources: RestResource[]) => void
+}) {
+  // Keys that follow the cards when one is removed, as their names may be blank or repeated.
+  const [keys, setKeys] = useState(() => value.map(() => crypto.randomUUID()))
+
+  return (
+    <>
+      {value.map((resource, index) => (
+        <ResourceCard
+          key={keys[index]}
+          projectSlug={projectSlug}
+          connection={connection}
+          resource={resource}
+          all={value}
+          onChange={(changed) => onChange(value.map((r, i) => (i === index ? changed : r)))}
+          onRemove={() => {
+            setKeys(keys.filter((_, i) => i !== index))
+            onChange(value.filter((_, i) => i !== index))
+          }}
+        />
+      ))}
+      <button
+        type="button"
+        className="button-quiet"
+        onClick={() => {
+          setKeys([...keys, crypto.randomUUID()])
+          onChange([...value, newResource()])
+        }}
+      >
+        Add resource
+      </button>
+    </>
+  )
+}
+
+function ResourceCard({
+  projectSlug,
+  connection,
+  resource,
+  all,
+  onChange,
+  onRemove,
+}: {
+  projectSlug: string
+  connection: string
+  resource: RestResource
+  all: RestResource[]
+  onChange: (resource: RestResource) => void
+  onRemove: () => void
+}) {
+  const set = (change: Partial<RestResource>) => onChange({ ...resource, ...change })
+  const [primaryKey, setPrimaryKey] = useState(resource.primary_key.join(', '))
+  const parent = parentOf(resource)
+  const problem = resource.name ? resourceProblem(resource, all) : null
+  const incremental = resource.mode !== 'replace' && parent === null
+
+  return (
+    <fieldset className="card">
+      <legend>{resource.name || 'New resource'}</legend>
+      <label>
+        Name
+        <input
+          required
+          pattern={IDENTIFIER_PATTERN}
+          maxLength={63}
+          placeholder="orders"
+          value={resource.name}
+          onChange={(event) => set({ name: event.target.value })}
+        />
+        <small className="muted">The table it is copied into.</small>
+      </label>
+      <label>
+        Path
+        <input
+          required
+          maxLength={500}
+          placeholder="orders"
+          value={resource.path}
+          onChange={(event) => {
+            const path = event.target.value
+            // A child reads its parent's rows, not its own: no cursor.
+            const child = parentOf({ ...resource, path }) !== null
+            set(child ? { path, cursor: null } : { path })
+          }}
+        />
+        <small className="muted">
+          Under the base URL. A child resource reads one request per row of its parent, with the
+          parent's field in the path: <code>orders/{'{orders.id}'}/items</code>.
+          {parent && (
+            <>
+              {' '}
+              Child of <code>{parent}</code>.
+            </>
+          )}
+        </small>
+      </label>
+      <label>
+        Data selector
+        <input
+          pattern={JSON_PATH_PATTERN}
+          maxLength={200}
+          placeholder="data"
+          value={resource.data_selector ?? ''}
+          onChange={(event) => set({ data_selector: event.target.value || null })}
+        />
+        <small className="muted">
+          Where the rows are in the answer, such as <code>data</code> or <code>result.items</code>.
+          Empty: found from the answer.
+        </small>
+      </label>
+      <label>
+        Mode
+        <select
+          value={resource.mode}
+          onChange={(event) => {
+            const mode = event.target.value as Mode
+            set(mode === 'replace' ? { mode, cursor: null } : { mode })
+          }}
+        >
+          {MODES.map((mode) => (
+            <option key={mode.value} value={mode.value}>
+              {mode.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Primary key
+        <input
+          required={resource.mode === 'merge'}
+          pattern={`${IDENTIFIER_PATTERN}(\\s*,\\s*${IDENTIFIER_PATTERN})*`}
+          placeholder="id"
+          value={primaryKey}
+          onChange={(event) => {
+            setPrimaryKey(event.target.value)
+            const columns = event.target.value.split(',').map((column) => column.trim())
+            set({ primary_key: columns.filter((column) => column !== '') })
+          }}
+        />
+        <small className="muted">Columns, by commas. Merge needs it.</small>
+      </label>
+      {incremental && <IncrementalFields resource={resource} onChange={set} />}
+      <PaginatorFields
+        paginator={resource.paginator ?? { type: 'auto' }}
+        onChange={(paginator) => set({ paginator })}
+      />
+      <details>
+        <summary>Advanced</summary>
+        <KeyValueFields
+          legend="Query parameters"
+          value={resource.params}
+          onChange={(params) => set({ params })}
+          hint="Sent with every request, such as status=paid."
+        />
+        <label>
+          Nesting
+          <select
+            value={resource.max_nesting}
+            onChange={(event) => set({ max_nesting: Number(event.target.value) })}
+          >
+            <option value={0}>0: nested lists stay as JSON text</option>
+            <option value={1}>1: one level of child tables</option>
+            <option value={2}>2 levels</option>
+            <option value={3}>3 levels</option>
+          </select>
+          <small className="muted">
+            A list in each row, such as <code>lines</code>, becomes the child table{' '}
+            <code>{resource.name || 'resource'}__lines</code>.
+          </small>
+        </label>
+      </details>
+      {problem && <p className="error">{problem}</p>}
+      <TryResource
+        projectSlug={projectSlug}
+        connection={connection}
+        resource={resource}
+        parent={all.find((other) => other.name === parent) ?? null}
+        onSelector={(data_selector) => set({ data_selector })}
+      />
+      <button type="button" className="button-quiet" onClick={onRemove}>
+        Remove resource
+      </button>
+    </fieldset>
+  )
+}
+
+function IncrementalFields({
+  resource,
+  onChange,
+}: {
+  resource: RestResource
+  onChange: (change: Partial<RestResource>) => void
+}) {
+  const cursor = resource.cursor
+
+  return (
+    <fieldset>
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={cursor != null}
+          onChange={(event) =>
+            onChange({
+              cursor: event.target.checked
+                ? { field: 'updated_at', param: 'updated_since', initial_value: '' }
+                : null,
+            })
+          }
+        />
+        Ask only for rows changed since the last run
+      </label>
+      {cursor && (
+        <>
+          <label>
+            Field
+            <input
+              required
+              pattern={JSON_PATH_PATTERN}
+              maxLength={200}
+              value={cursor.field}
+              onChange={(event) => onChange({ cursor: { ...cursor, field: event.target.value } })}
+            />
+            <small className="muted">Of each row, growing when it changes.</small>
+          </label>
+          <label>
+            Query parameter
+            <input
+              required
+              maxLength={100}
+              value={cursor.param}
+              onChange={(event) => onChange({ cursor: { ...cursor, param: event.target.value } })}
+            />
+            <small className="muted">The last run's highest value goes in it.</small>
+          </label>
+          <label>
+            First value
+            <input
+              required
+              maxLength={100}
+              placeholder="2026-01-01T00:00:00Z"
+              value={cursor.initial_value}
+              onChange={(event) =>
+                onChange({ cursor: { ...cursor, initial_value: event.target.value } })
+              }
+            />
+            <small className="muted">Sent on the first run.</small>
+          </label>
+        </>
+      )}
+    </fieldset>
+  )
+}
+
+function PaginatorFields({
+  paginator,
+  onChange,
+}: {
+  paginator: Paginator
+  onChange: (paginator: Paginator) => void
+}) {
+  const set = (change: Partial<Paginator>) => onChange({ ...paginator, ...change } as Paginator)
+
+  return (
+    <fieldset>
+      <label>
+        Pages
+        <select
+          value={paginator.type}
+          onChange={(event) => onChange(newPaginator(event.target.value as Paginator['type']))}
+        >
+          {PAGINATORS.map((type) => (
+            <option key={type.value} value={type.value}>
+              {type.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {paginator.type === 'json_link' && (
+        <PathField
+          label="Next URL at"
+          value={paginator.next_url_path}
+          onChange={(next_url_path) => set({ next_url_path })}
+        />
+      )}
+      {paginator.type === 'offset' && (
+        <>
+          <NumberField
+            label="Rows per page"
+            min={1}
+            max={10000}
+            value={paginator.limit}
+            onChange={(limit) => set({ limit })}
+          />
+          <ParamField
+            label="Offset parameter"
+            value={paginator.offset_param}
+            onChange={(offset_param) => set({ offset_param })}
+          />
+          <ParamField
+            label="Limit parameter"
+            value={paginator.limit_param}
+            onChange={(limit_param) => set({ limit_param })}
+          />
+          <TotalField value={paginator.total_path} onChange={(total_path) => set({ total_path })} />
+        </>
+      )}
+      {paginator.type === 'page_number' && (
+        <>
+          <ParamField
+            label="Page parameter"
+            value={paginator.page_param}
+            onChange={(page_param) => set({ page_param })}
+          />
+          <NumberField
+            label="First page"
+            min={0}
+            max={1}
+            value={paginator.base_page}
+            onChange={(base_page) => set({ base_page })}
+          />
+          <TotalField value={paginator.total_path} onChange={(total_path) => set({ total_path })} />
+        </>
+      )}
+      {paginator.type === 'cursor' && (
+        <>
+          <PathField
+            label="Next cursor at"
+            value={paginator.cursor_path}
+            onChange={(cursor_path) => set({ cursor_path })}
+          />
+          <ParamField
+            label="Cursor parameter"
+            value={paginator.cursor_param}
+            onChange={(cursor_param) => set({ cursor_param })}
+          />
+        </>
+      )}
+    </fieldset>
+  )
+}
+
+function PathField(props: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <label>
+      {props.label}
+      <input
+        required
+        pattern={JSON_PATH_PATTERN}
+        maxLength={200}
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value)}
+      />
+    </label>
+  )
+}
+
+function ParamField(props: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <label>
+      {props.label}
+      <input
+        required
+        maxLength={100}
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value)}
+      />
+    </label>
+  )
+}
+
+function NumberField(props: {
+  label: string
+  min: number
+  max: number
+  value: number
+  onChange: (value: number) => void
+}) {
+  return (
+    <label>
+      {props.label}
+      <input
+        required
+        type="number"
+        min={props.min}
+        max={props.max}
+        value={props.value}
+        onChange={(event) => props.onChange(Number(event.target.value))}
+      />
+    </label>
+  )
+}
+
+function TotalField(props: {
+  value: string | null | undefined
+  onChange: (value: string | null) => void
+}) {
+  return (
+    <label>
+      Total at
+      <input
+        pattern={JSON_PATH_PATTERN}
+        maxLength={200}
+        placeholder="total"
+        value={props.value ?? ''}
+        onChange={(event) => props.onChange(event.target.value || null)}
+      />
+      <small className="muted">
+        Where the answer says how many there are. Empty: stop at the first empty page.
+      </small>
+    </label>
+  )
+}
+
+/** Calls the API for the resource's first page and shows what came back. Saves nothing. */
+function TryResource({
+  projectSlug,
+  connection,
+  resource,
+  parent,
+  onSelector,
+}: {
+  projectSlug: string
+  connection: string
+  resource: RestResource
+  parent: RestResource | null
+  onSelector: (selector: string) => void
+}) {
+  const sample = useSampleResource(projectSlug, connection)
+  const ready = resource.name !== '' && resource.path !== ''
+  const found = sample.data?.data_selector
+
+  return (
+    <div>
+      <div className="actions">
+        <button
+          type="button"
+          className="button-quiet"
+          disabled={!ready || sample.isPending}
+          onClick={() => sample.mutate({ resource, parent })}
+        >
+          {sample.isPending ? 'Calling…' : 'Try'}
+        </button>
+        <ErrorMessage error={sample.error} />
+      </div>
+      {sample.data && (
+        <SampleRows
+          sample={sample.data}
+          onSelector={found && !resource.data_selector ? () => onSelector(found) : null}
+        />
+      )}
+    </div>
+  )
+}
+
+const SHOWN_ROWS = 5
+const SHOWN_COLUMNS = 8
+
+function SampleRows({ sample, onSelector }: { sample: Sample; onSelector: (() => void) | null }) {
+  const rows = sample.rows.slice(0, SHOWN_ROWS)
+  const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))].slice(0, SHOWN_COLUMNS)
+
+  return (
+    <div className="result">
+      <p className="result-summary muted">
+        <code className="wrap">{sample.url}</code>: {sample.row_count} rows on the first page
+        {sample.data_selector && (
+          <>
+            , at <code>{sample.data_selector}</code>
+            {onSelector && (
+              <>
+                {' '}
+                <button type="button" className="button-link" onClick={onSelector}>
+                  Use as data selector
+                </button>
+              </>
+            )}
+          </>
+        )}
+        .
+      </p>
+      {rows.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <th key={column}>{column}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, index) => (
+              <tr key={index}>
+                {columns.map((column) => (
+                  <td key={column} className="wrap">
+                    {shown(row[column])}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  )
+}
+
+function shown(value: unknown): string {
+  if (value === undefined) {
+    return ''
+  }
+  const text = typeof value === 'string' ? value : JSON.stringify(value)
+  return text.length > 80 ? `${text.slice(0, 79)}…` : text
+}

@@ -20,7 +20,7 @@ from control_plane.projects.models import SLUG_PATTERN
 
 
 class Pipeline(Base):
-    """Which tables of a connection's database to copy, how, and into which namespace."""
+    """What to copy from a connection's source, how, and into which namespace."""
 
     __tablename__ = "pipelines"
     __table_args__ = (
@@ -37,15 +37,15 @@ class Pipeline(Base):
     connection_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("connections.id", ondelete="RESTRICT"), index=True
     )
-    source_schema: Mapped[str] = mapped_column(String(63))
+    # What to read, as PipelineSource says for the connection's kind: a PostgreSQL schema
+    # and its tables, or a REST API's resources.
+    source: Mapped[dict[str, Any]] = mapped_column(JSONB)
     # CASCADE: a catalog can only be deleted once it is empty, and then nothing is left
     # for its pipelines to keep.
     catalog_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("catalogs.id", ondelete="CASCADE"), index=True
     )
     namespace: Mapped[str] = mapped_column(String(63))
-    # The tables to copy, as PipelineTable says: name, mode, primary_key, cursor.
-    tables: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -53,6 +53,12 @@ class Pipeline(Base):
 
     connection: Mapped[Connection] = relationship(lazy="joined")
     catalog: Mapped[Catalog] = relationship(lazy="joined")
+
+    @property
+    def table_names(self) -> list[str]:
+        """The tables it writes, one per source table or REST resource. Runs may pick some."""
+        items = self.source.get("tables") or self.source.get("resources") or []
+        return [item["name"] for item in items]
 
     @property
     def runner_name(self) -> str:

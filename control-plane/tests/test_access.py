@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Identity, Principal
 from control_plane.catalogs.schemas import CatalogCreate, CatalogUpdate
 from control_plane.catalogs.service import CatalogService
-from control_plane.connections.schemas import ConnectionCreate, ConnectionUpdate
+from control_plane.connections.schemas import ConnectionUpdate, PostgresConnectionCreate
 from control_plane.connections.service import ConnectionService
 from control_plane.endpoints.schemas import ConsumerAdd, EndpointCreate, EndpointUpdate
 from control_plane.endpoints.service import EndpointService
@@ -34,6 +34,7 @@ from tests.conftest import (
     FakeCatalogServer,
     FakeObjectStorage,
     FakeQueryEngine,
+    FakeSourceApi,
     FakeSourceDatabase,
 )
 
@@ -68,6 +69,7 @@ class Actors:
         self.object_storage = object_storage
         self.query_engine = FakeQueryEngine()
         self.source_database = FakeSourceDatabase()
+        self.source_api = FakeSourceApi()
         self.secret_box = SecretBox("a-test-key-that-is-long-enough-to-use")
         self.users: dict[str, Principal] = {}
 
@@ -95,7 +97,9 @@ class Actors:
         return QueryService(self.session, self.query_engine, principal)
 
     def connections(self, principal: Principal) -> ConnectionService:
-        return ConnectionService(self.session, self.source_database, self.secret_box, principal)
+        return ConnectionService(
+            self.session, self.source_database, self.source_api, self.secret_box, principal
+        )
 
     def pipelines(self, principal: Principal) -> PipelineService:
         return PipelineService(self.session, principal)
@@ -196,7 +200,7 @@ async def test_only_owners_manage_catalogs(actors: Actors) -> None:
 
 # --- Connections ------------------------------------------------------------------------
 
-SHOP = ConnectionCreate.model_validate(
+SHOP = PostgresConnectionCreate.model_validate(
     {
         "slug": "shop",
         "display_name": "Shop",
@@ -242,7 +246,7 @@ SHOP_PIPELINE = PipelineCreate.model_validate(
         "connection": "shop",
         "catalog": "prod",
         "namespace": "shop_raw",
-        "tables": [{"name": "orders", "mode": "replace"}],
+        "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "replace"}]},
     }
 )
 

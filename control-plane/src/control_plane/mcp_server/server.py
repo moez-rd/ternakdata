@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -31,7 +31,7 @@ from control_plane.endpoints.schemas import EndpointParameter, SharedEndpointRea
 from control_plane.endpoints.service import EndpointService
 from control_plane.errors import AppError
 from control_plane.pipelines.models import Pipeline
-from control_plane.pipelines.schemas import PipelineTable
+from control_plane.pipelines.schemas import PipelineSource
 from control_plane.pipelines.service import PipelineService
 from control_plane.ports import QueryResult
 from control_plane.projects.service import ProjectService
@@ -145,9 +145,9 @@ class EndpointSummary(BaseModel):
 class PipelineSummary(BaseModel):
     slug: str
     display_name: str
-    source: str = Field(description="connection.schema the tables are read from")
+    connection: str = Field(description="The connection it reads with")
+    source: PipelineSource = Field(description="What it reads: tables, or a REST API's resources")
     target: str = Field(description="catalog.namespace the tables are written to, in SQL")
-    tables: list[PipelineTable]
 
 
 class RunSummary(BaseModel):
@@ -458,9 +458,9 @@ def _pipeline(pipeline: Pipeline) -> PipelineSummary:
     return PipelineSummary(
         slug=pipeline.slug,
         display_name=pipeline.display_name,
-        source=f"{pipeline.connection.slug}.{pipeline.source_schema}",
+        connection=pipeline.connection.slug,
+        source=TypeAdapter(PipelineSource).validate_python(pipeline.source),
         target=f"{pipeline.catalog.slug}.{pipeline.namespace}",
-        tables=[PipelineTable.model_validate(table) for table in pipeline.tables],
     )
 
 

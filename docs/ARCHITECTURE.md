@@ -14,7 +14,7 @@ still unstable (see [CONTRIBUTING.md](../CONTRIBUTING.md)): any of this may chan
 | [Control plane](../control-plane) | Python, FastAPI, SQLAlchemy (async), Alembic | The REST API, the MCP server, OIDC login, and the built console. The source of truth for projects, access, pipelines, jobs and runs |
 | [Console](../console-web) | React 19, TanStack Router and Query, Vite, Bun | The web UI. In development, Vite serves it at `:5173` and forwards `/api` and `/auth` to the control plane |
 | [Orchestrator](../orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts runners, keeps logs, retries, cancels |
-| [Ingest runner](../runners/ingest) | dlt | One run of a pipeline: PostgreSQL tables into Iceberg |
+| [Ingest runner](../runners/ingest) | dlt | One run of a pipeline: PostgreSQL tables or REST API resources into Iceberg |
 | [dbt runner](../runners/dbt) | dbt-spark, over Spark Connect | One run of a transformation: a dbt project from Git |
 | PostgreSQL 17 | | Two databases: `ternakdata` (control plane and orchestrator) and `lakekeeper` |
 | Lakekeeper | | Iceberg REST catalog |
@@ -89,7 +89,7 @@ control-plane/     src/control_plane/<feature>/ (models, schemas, service, route
 console-web/       src/routes/ (pages), src/api/ (typed client), src/components/
 orchestrator/      the Rust orchestrator
 runners/           ingest/ and dbt/
-examples/          an IdP (Keycloak), a PostgreSQL source, a dbt project
+examples/          an IdP (Keycloak), a PostgreSQL and a REST API source, a dbt project
 scripts/           setup-env: creates the .env files
 docs/              this page
 ```
@@ -106,7 +106,7 @@ Commands are in the root [package.json](../package.json): `bun run setup-env`,
   authentication at all. Both are safe only while bound to `127.0.0.1`.
 - **No alerts** when a run fails.
 - **No Iceberg maintenance**: snapshots, small files and orphan files pile up.
-- **One source kind**: PostgreSQL.
+- **Two source kinds**: PostgreSQL, and REST APIs that answer JSON to GET.
 - **No CI**, and no README in `control-plane/`.
 
 ## Deliberately deferred

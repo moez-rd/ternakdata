@@ -12,7 +12,7 @@ import sys
 
 from pydantic import ValidationError
 
-from ingest_runner.spec import RunResult, RunSpec
+from ingest_runner.spec import PostgresSource, RunResult, RunSpec
 
 logger = logging.getLogger("ingest_runner")
 
@@ -63,7 +63,11 @@ def _safe_message(error: BaseException, spec: RunSpec) -> str:
 
 
 def _secrets(spec: RunSpec) -> list[str]:
-    values = [spec.source.password, spec.storage.secret_key]
+    values = [spec.storage.secret_key]
+    if isinstance(spec.source, PostgresSource):
+        values.append(spec.source.password)
+    elif spec.source.secret is not None:
+        values.append(spec.source.secret)
     if spec.target.auth is not None:
         values.append(spec.target.auth.client_secret)
     return [value.get_secret_value() for value in values if value.get_secret_value()]

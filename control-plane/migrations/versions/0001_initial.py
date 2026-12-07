@@ -112,6 +112,7 @@ def upgrade() -> None:
             "kind",
             sa.Enum(
                 "postgres",
+                "rest_api",
                 name="kind",
                 native_enum=False,
                 create_constraint=True,
@@ -280,10 +281,9 @@ def upgrade() -> None:
         sa.Column("slug", sa.String(length=40), nullable=False),
         sa.Column("display_name", sa.String(length=100), nullable=False),
         sa.Column("connection_id", sa.Uuid(), nullable=False),
-        sa.Column("source_schema", sa.String(length=63), nullable=False),
+        sa.Column("source", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("catalog_id", sa.Uuid(), nullable=False),
         sa.Column("namespace", sa.String(length=63), nullable=False),
-        sa.Column("tables", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
