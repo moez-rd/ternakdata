@@ -6,7 +6,7 @@ writes data, or reaches outside the project's catalogs must never get there.
 Parsed with sqlglot, in Spark's dialect.
 """
 
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
 
 import sqlglot
 from sqlglot import exp
@@ -54,6 +54,34 @@ def check_query(sql: str, catalogs: Collection[str]) -> None:
                 f"Name tables in full, as catalog.namespace.table, with a catalog of "
                 f"this project: {'.'.join(parts)}"
             )
+
+
+def query_parameters(sql: str) -> set[str]:
+    """The names of the named parameters (:name) in a query that check_query lets through.
+
+    Raises QueryNotAllowedError for a positional parameter (?), and for a parameter that
+    names something (IDENTIFIER(:name)): a caller's value may only ever be a value.
+    """
+    statement = sqlglot.parse_one(sql, read="spark")
+    names: set[str] = set()
+    for placeholder in statement.find_all(exp.Placeholder):
+        if not placeholder.name or placeholder.name == "?":
+            raise QueryNotAllowedError("Name each parameter, as in :customer_id; ? is not allowed")
+        if any(
+            isinstance(node, exp.Anonymous) and node.name.lower() == "identifier"
+            for node in _ancestors(placeholder)
+        ):
+            raise QueryNotAllowedError(
+                f"A parameter cannot name a table or a column: IDENTIFIER(:{placeholder.name})"
+            )
+        names.add(placeholder.name)
+    return names
+
+
+def _ancestors(node: exp.Expr) -> Iterator[exp.Expr]:
+    while node.parent is not None:
+        node = node.parent
+        yield node
 
 
 def _first_line(error: ParseError) -> str:

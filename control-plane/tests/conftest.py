@@ -1,4 +1,4 @@
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -30,6 +30,7 @@ from control_plane.ports import (
     Namespace,
     ObjectStorageError,
     PostgresLogin,
+    QueryArg,
     QueryCatalog,
     QueryResult,
     ResultColumn,
@@ -171,11 +172,20 @@ class FakeQueryEngine:
 
     def __init__(self) -> None:
         self.runs: list[tuple[list[QueryCatalog], str, int]] = []
+        # The arguments of each run, in the same order.
+        self.args: list[dict[str, QueryArg]] = []
         self.result = QueryResult(columns=[ResultColumn("one", "int")], rows=[[1]], truncated=False)
         self.error: Exception | None = None
 
-    async def run(self, catalogs: Sequence[QueryCatalog], sql: str, max_rows: int) -> QueryResult:
+    async def run(
+        self,
+        catalogs: Sequence[QueryCatalog],
+        sql: str,
+        max_rows: int,
+        args: Mapping[str, QueryArg] | None = None,
+    ) -> QueryResult:
         self.runs.append((list(catalogs), sql, max_rows))
+        self.args.append(dict(args or {}))
         if self.error is not None:
             raise self.error
         return self.result

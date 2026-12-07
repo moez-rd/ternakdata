@@ -61,6 +61,9 @@ function ProjectLayout() {
         <Link to="/p/$project/query" params={{ project: slug }}>
           Query
         </Link>
+        <Link to="/p/$project/endpoints" params={{ project: slug }}>
+          Endpoints
+        </Link>
         <Link to="/p/$project/members" params={{ project: slug }}>
           Members
         </Link>

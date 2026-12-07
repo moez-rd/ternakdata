@@ -1,13 +1,14 @@
 """Output ports: the outside systems the services drive, described from their side.
 
 Adapters: lakekeeper/client.py implements CatalogServer, s3/client.py ObjectStorage,
-spark/engine.py QueryEngine, sources/postgres.py SourceDatabase and runs/process.py
-JobRunner. deps.py picks the adapters; tests use in-memory fakes.
+spark/engine.py QueryEngine and sources/postgres.py SourceDatabase. deps.py picks the
+adapters; tests use in-memory fakes.
 """
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
@@ -169,11 +170,22 @@ class QueryResult:
     truncated: bool
 
 
+# A value for a named parameter (:name) of a query.
+QueryArg = str | int | Decimal | bool | date
+
+
 class QueryEngine(Protocol):
     """Runs SQL (Spark). Each run gets its own engine session, with only `catalogs` in it."""
 
-    async def run(self, catalogs: Sequence[QueryCatalog], sql: str, max_rows: int) -> QueryResult:
-        """Run one query and return its first `max_rows` rows.
+    async def run(
+        self,
+        catalogs: Sequence[QueryCatalog],
+        sql: str,
+        max_rows: int,
+        args: Mapping[str, QueryArg] | None = None,
+    ) -> QueryResult:
+        """Run one query and return its first `max_rows` rows. `args` gives the values of
+        its named parameters: the engine binds them, they never become SQL text.
 
         Raises QueryFailedError when the engine rejects the query or it takes too long,
         and QueryEngineError when the engine cannot be reached.

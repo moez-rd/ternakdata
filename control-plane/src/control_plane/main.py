@@ -15,6 +15,7 @@ from control_plane.connections import router as connections
 from control_plane.console import mount_console
 from control_plane.db import SessionLocal, engine
 from control_plane.deps import services_opener
+from control_plane.endpoints import router as endpoints
 from control_plane.errors import register_error_handlers
 from control_plane.jobs import router as jobs
 from control_plane.mcp_server.server import create_mcp_server, mount_mcp
@@ -115,6 +116,8 @@ def create_app(authenticator: Authenticator | None = None) -> FastAPI:
     app.include_router(pipelines.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(transformations.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(jobs.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(endpoints.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(endpoints.shared_router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(orchestrators.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(members.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(users.router, prefix="/api/v1", dependencies=signed_in)

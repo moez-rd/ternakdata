@@ -156,13 +156,17 @@ tbody tr:last-child td {
   border: 1px solid var(--border);
 }
 
+/* On a narrow window the tabs scroll sideways, rather than widen the page. */
 .tabs {
   display: flex;
   gap: 1.25rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
   border-bottom: 1px solid var(--border);
 }
 
 .tabs a {
+  flex: none;
   padding: 0.5rem 0;
   color: var(--muted);
   text-decoration: none;

@@ -1,10 +1,10 @@
 """MCP server: lets AI agents explore projects, catalogs, namespaces and tables, query
-the data, and refresh it by running pipelines.
+the data, call data endpoints, and refresh data by running pipelines.
 
 Served at /mcp on the control plane's port (Streamable HTTP). The tools call the same
 services as the REST API, as their caller: an agent sees only the projects its identity
-is a member of. Only run_pipeline changes anything. With an IdP configured, every request needs a
-bearer token from it (see `CallerGuard`).
+is a member of, and the endpoints shared with it. Only run_pipeline changes anything.
+With an IdP configured, every request needs a bearer token from it (see `CallerGuard`).
 """
 
 from collections.abc import Callable, Generator
@@ -26,6 +26,9 @@ from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
 from control_plane.catalogs.schemas import TableDescription
 from control_plane.catalogs.service import CatalogService
+from control_plane.endpoints.models import Endpoint
+from control_plane.endpoints.schemas import EndpointParameter, SharedEndpointRead
+from control_plane.endpoints.service import EndpointService
 from control_plane.errors import AppError
 from control_plane.pipelines.models import Pipeline
 from control_plane.pipelines.schemas import PipelineTable
@@ -51,10 +54,16 @@ Start with list_projects, then list_catalogs, list_namespaces and list_tables to
 data, and describe_table for a table's columns, partitioning and latest snapshot.
 run_query runs one Spark SQL query on a project's catalogs.
 
+A data endpoint is a fixed query a project publishes, with named parameters, for its
+members and for the people and agents it is shared with. list_shared_endpoints shows the
+endpoints shared with you, list_endpoints those of a project you are a member of, and
+call_endpoint runs one with values for its parameters. To read data of a project you are
+not a member of, endpoints are the only way.
+
 A pipeline copies tables from a source database into a namespace of a catalog.
 list_pipelines shows them; run_pipeline queues a run, which the orchestrator starts:
 follow it with list_runs until its status is succeeded, failed or cancelled. No tool changes
-settings, pipelines or connections.
+settings, pipelines, endpoints or connections.
 """
 
 # Tools that only read, and only from this platform.
@@ -71,6 +80,7 @@ class Services:
     catalogs: CatalogService
     queries: QueryService
     pipelines: PipelineService
+    endpoints: EndpointService
 
 
 # Opens the services for one tool call, acting as the caller, with their own database session.
@@ -81,6 +91,9 @@ Caller = Callable[[Context], Principal]
 ProjectSlug = Annotated[str, Field(description="Project slug, from list_projects")]
 CatalogSlug = Annotated[str, Field(description="Catalog slug, from list_catalogs")]
 PipelineSlug = Annotated[str, Field(description="Pipeline slug, from list_pipelines")]
+EndpointSlug = Annotated[
+    str, Field(description="Endpoint slug, from list_endpoints or list_shared_endpoints")
+]
 NamespacePath = Annotated[
     list[str],
     Field(
@@ -116,6 +129,17 @@ class QueryOutput(BaseModel):
         "binary values base64."
     )
     truncated: bool = Field(description="True when there were more rows than max_rows")
+
+
+class EndpointSummary(BaseModel):
+    project: str = Field(description="Slug of the project that publishes it")
+    slug: str
+    display_name: str
+    description: str
+    parameters: list[EndpointParameter] = Field(
+        description="What to give call_endpoint. A parameter without a default is required"
+    )
+    max_rows: int = Field(description="The most rows one call returns")
 
 
 class PipelineSummary(BaseModel):
@@ -228,6 +252,48 @@ def create_mcp_server(
         with _app_errors():
             async with open_services(caller(ctx)) as services:
                 result = await services.queries.run(project, sql, max_rows)
+        return _output(result)
+
+    @server.tool(annotations=READ_ONLY)
+    async def list_shared_endpoints(ctx: Context) -> list[EndpointSummary]:
+        """List the data endpoints shared with you, in projects you may not be a member of."""
+        with _app_errors():
+            async with open_services(caller(ctx)) as services:
+                shared = await services.endpoints.shared()
+        return [_shared_endpoint(e) for e in shared]
+
+    @server.tool(annotations=READ_ONLY)
+    async def list_endpoints(project: ProjectSlug, ctx: Context) -> list[EndpointSummary]:
+        """List the data endpoints of a project you are a member of."""
+        with _app_errors():
+            async with open_services(caller(ctx)) as services:
+                endpoints = await services.endpoints.list(project)
+        return [_endpoint(project, e) for e in endpoints]
+
+    @server.tool(annotations=READ_ONLY)
+    async def call_endpoint(
+        project: ProjectSlug,
+        endpoint: EndpointSlug,
+        parameters: Annotated[
+            dict[str, str | int | float | bool] | None,
+            Field(
+                description="A value for each parameter, by name: a string, number or "
+                "boolean, and a date as YYYY-MM-DD. Omit those with a default to use it"
+            ),
+        ] = None,
+        max_rows: Annotated[
+            int | None,
+            Field(ge=1, le=MAX_ROWS, description="Rows to return, at most the endpoint's max"),
+        ] = None,
+        *,
+        ctx: Context,
+    ) -> QueryOutput:
+        """Call a data endpoint: run its query with your values for its parameters, and
+        return its first rows."""
+        values = [(name, _text(value)) for name, value in (parameters or {}).items()]
+        with _app_errors():
+            async with open_services(caller(ctx)) as services:
+                result = await services.endpoints.call(project, endpoint, values, max_rows)
         return _output(result)
 
     @server.tool(annotations=READ_ONLY)
@@ -361,6 +427,28 @@ def _output(result: QueryResult) -> QueryOutput:
         columns=[ResultColumn(name=c.name, type=c.type) for c in result.columns],
         rows=[list(row) for row in result.rows],
         truncated=result.truncated,
+    )
+
+
+def _text(value: str | int | float | bool) -> str:
+    """A parameter's value as the text a query string would give."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def _shared_endpoint(endpoint: SharedEndpointRead) -> EndpointSummary:
+    return EndpointSummary.model_validate(endpoint.model_dump())
+
+
+def _endpoint(project: str, endpoint: Endpoint) -> EndpointSummary:
+    return EndpointSummary(
+        project=project,
+        slug=endpoint.slug,
+        display_name=endpoint.display_name,
+        description=endpoint.description,
+        parameters=[EndpointParameter.model_validate(p) for p in endpoint.parameters],
+        max_rows=endpoint.max_rows,
     )
 
 

@@ -39,6 +39,14 @@ export type JobTrigger = components['schemas']['TriggerRead']
 export type ScheduleTrigger = components['schemas']['ScheduleTrigger']
 export type AfterTrigger = components['schemas']['AfterTrigger']
 export type Orchestrator = components['schemas']['OrchestratorRead']
+export type Endpoint = components['schemas']['EndpointRead']
+export type EndpointCreate = components['schemas']['EndpointCreate']
+export type EndpointUpdate = components['schemas']['EndpointUpdate']
+export type EndpointParameter = components['schemas']['EndpointParameter']
+export type ParameterType = components['schemas']['ParameterType']
+export type SharedEndpoint = components['schemas']['SharedEndpointRead']
+export type Consumer = components['schemas']['ConsumerRead']
+export type ConsumerAdd = components['schemas']['ConsumerAdd']
 export type Transformation = components['schemas']['TransformationRead']
 export type TransformationCreate = components['schemas']['TransformationCreate']
 export type TransformationUpdate = components['schemas']['TransformationUpdate']
@@ -84,7 +92,8 @@ export async function unwrap<T>(request: Promise<FetchResult<T>>): Promise<T> {
   return data as T
 }
 
-function errorMessage(error: unknown, response: Response): string {
+/** The API's message from an error answer, or its status. */
+export function errorMessage(error: unknown, response: Response): string {
   const detail = (error as { detail?: unknown } | undefined)?.detail
   // Our own errors: {"detail": "Slug 'sales' is already taken"}.
   if (typeof detail === 'string') {

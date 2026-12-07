@@ -1,6 +1,8 @@
 import uuid
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from datetime import date
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -13,6 +15,8 @@ from control_plane.catalogs.schemas import CatalogCreate
 from control_plane.catalogs.service import CatalogService
 from control_plane.connections.schemas import ConnectionCreate
 from control_plane.connections.service import ConnectionService
+from control_plane.endpoints.schemas import EndpointCreate
+from control_plane.endpoints.service import EndpointService
 from control_plane.mcp_server.server import Services, create_mcp_server
 from control_plane.pipelines.schemas import PipelineCreate
 from control_plane.pipelines.service import PipelineService
@@ -44,6 +48,7 @@ def services(
         catalogs=CatalogService(session, catalog_server, object_storage, LOCAL_PRINCIPAL),
         queries=QueryService(session, query_engine, LOCAL_PRINCIPAL),
         pipelines=PipelineService(session, LOCAL_PRINCIPAL),
+        endpoints=EndpointService(session, query_engine, LOCAL_PRINCIPAL, None),
     )
 
 
@@ -88,6 +93,9 @@ async def test_only_run_pipeline_changes_anything(client: Client) -> None:
         "list_tables",
         "describe_table",
         "run_query",
+        "list_shared_endpoints",
+        "list_endpoints",
+        "call_endpoint",
         "list_pipelines",
         "run_pipeline",
         "list_runs",
@@ -162,6 +170,87 @@ async def test_run_query(client: Client, query_engine: FakeQueryEngine) -> None:
     }
     ((catalogs, _, max_rows),) = query_engine.runs
     assert ([c.name for c in catalogs], max_rows) == (["prod"], 100)
+
+
+@pytest.fixture
+async def orders(services: Services) -> None:
+    """Endpoint orders: a customer's orders since a day, by default 2026-01-01."""
+    await services.endpoints.create(
+        "sales",
+        EndpointCreate.model_validate(
+            {
+                "slug": "orders",
+                "display_name": "Orders",
+                "description": "A customer's orders",
+                "sql": "SELECT * FROM prod.bronze.orders WHERE customer_id = :customer "
+                "AND day >= :since AND paid = :paid AND total >= :min_total",
+                "parameters": [
+                    {"name": "customer", "type": "integer"},
+                    {"name": "since", "type": "date", "default": "2026-01-01"},
+                    {"name": "paid", "type": "boolean", "default": "true"},
+                    {"name": "min_total", "type": "number", "default": "0"},
+                ],
+                "max_rows": 50,
+            }
+        ),
+    )
+
+
+@pytest.mark.usefixtures("orders")
+async def test_list_endpoints(client: Client) -> None:
+    (endpoint,) = await call(client, "list_endpoints", project="sales")
+
+    assert endpoint["project"] == "sales"
+    assert (endpoint["slug"], endpoint["max_rows"]) == ("orders", 50)
+    assert endpoint["parameters"][0] == {
+        "name": "customer",
+        "type": "integer",
+        "default": None,
+        "description": "",
+    }
+    # Only what it takes, not its query.
+    assert "sql" not in endpoint
+
+
+@pytest.mark.usefixtures("orders")
+async def test_nothing_is_shared_with_the_local_user(client: Client) -> None:
+    assert await call(client, "list_shared_endpoints") == []
+
+
+@pytest.mark.usefixtures("orders")
+async def test_call_endpoint(client: Client, query_engine: FakeQueryEngine) -> None:
+    result = await call(
+        client,
+        "call_endpoint",
+        project="sales",
+        endpoint="orders",
+        parameters={"customer": 7, "paid": False, "min_total": 12.5},
+        max_rows=10,
+    )
+
+    assert result["rows"] == [[1]]
+    ((_, _, max_rows),) = query_engine.runs
+    assert max_rows == 10
+    # JSON values become the parameters' types; defaults fill in the rest.
+    assert query_engine.args == [
+        {"customer": 7, "since": date(2026, 1, 1), "paid": False, "min_total": Decimal("12.5")}
+    ]
+
+
+@pytest.mark.usefixtures("orders")
+async def test_call_endpoint_never_returns_more_than_its_max(
+    client: Client, query_engine: FakeQueryEngine
+) -> None:
+    await call(
+        client,
+        "call_endpoint",
+        project="sales",
+        endpoint="orders",
+        parameters={"customer": "7"},
+        max_rows=1000,
+    )
+
+    assert query_engine.runs[0][2] == 50
 
 
 @pytest.fixture
@@ -253,8 +342,29 @@ async def test_run_pipeline_and_follow_it(client: Client, session: AsyncSession)
             {"project": "sales", "pipeline": "nope"},
             "Pipeline 'nope' not found",
         ),
+        (
+            "call_endpoint",
+            {"project": "sales", "endpoint": "orders"},
+            "Give a value for the parameter customer",
+        ),
+        (
+            "call_endpoint",
+            {"project": "sales", "endpoint": "orders", "parameters": {"customer": 1.5}},
+            "The parameter customer: expected a whole number",
+        ),
+        (
+            "call_endpoint",
+            {"project": "sales", "endpoint": "orders", "parameters": {"region": "eu"}},
+            "no parameter region",
+        ),
+        (
+            "call_endpoint",
+            {"project": "sales", "endpoint": "nope"},
+            "Endpoint 'nope' not found",
+        ),
     ],
 )
+@pytest.mark.usefixtures("orders")
 async def test_errors_reach_the_agent(
     client: Client, tool: str, arguments: dict[str, Any], message: str
 ) -> None:

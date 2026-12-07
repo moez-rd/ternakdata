@@ -34,6 +34,7 @@ function UserMenu() {
   }
   return (
     <div className="user-menu">
+      <Link to="/shared">Shared with me</Link>
       {me.is_platform_admin && <Link to="/users">Users</Link>}
       <span title={me.email ?? undefined}>{me.display_name}</span>
       {/* A form post, not fetch: the control plane answers with a redirect to the IdP. */}

@@ -609,6 +609,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_slug}/endpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Endpoints */
+        get: operations["list_endpoints_api_v1_projects__project_slug__endpoints_get"];
+        put?: never;
+        /** Create Endpoint */
+        post: operations["create_endpoint_api_v1_projects__project_slug__endpoints_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/endpoints/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Endpoint */
+        get: operations["get_endpoint_api_v1_projects__project_slug__endpoints__slug__get"];
+        put?: never;
+        post?: never;
+        /** Delete Endpoint */
+        delete: operations["delete_endpoint_api_v1_projects__project_slug__endpoints__slug__delete"];
+        options?: never;
+        head?: never;
+        /** Update Endpoint */
+        patch: operations["update_endpoint_api_v1_projects__project_slug__endpoints__slug__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/endpoints/{slug}/consumers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Consumers
+         * @description Who may call the endpoint besides the project's members.
+         */
+        get: operations["list_consumers_api_v1_projects__project_slug__endpoints__slug__consumers_get"];
+        put?: never;
+        /**
+         * Add Consumer
+         * @description Lets a person (by email) or a service account (by subject) call the endpoint. Owners
+         *     only. Someone not registered yet is registered by this.
+         */
+        post: operations["add_consumer_api_v1_projects__project_slug__endpoints__slug__consumers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/endpoints/{slug}/consumers/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Consumer */
+        delete: operations["remove_consumer_api_v1_projects__project_slug__endpoints__slug__consumers__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/endpoints/{slug}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Call Endpoint
+         * @description Runs the endpoint's query and returns its rows. Give each of its parameters in the
+         *     query string, by name: ?customer_id=42&since=2026-01-01. A CSV answer has a header
+         *     row, and says in X-Result-Truncated whether rows were left out.
+         */
+        get: operations["call_endpoint_api_v1_projects__project_slug__endpoints__slug__data_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/endpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Shared Endpoints
+         * @description The endpoints shared with you, as a consumer: call them with GET
+         *     /api/v1/projects/{project}/endpoints/{slug}/data.
+         */
+        get: operations["list_shared_endpoints_api_v1_endpoints_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orchestrators": {
         parameters: {
             query?: never;
@@ -845,6 +967,134 @@ export interface components {
             /** Password */
             password?: string | null;
         };
+        /** ConsumerAdd */
+        ConsumerAdd: {
+            /** Email */
+            email?: string | null;
+            /** Subject */
+            subject?: string | null;
+        };
+        /** ConsumerRead */
+        ConsumerRead: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Email */
+            email: string | null;
+            /** Subject */
+            subject: string | null;
+            /** Display Name */
+            display_name: string | null;
+            /**
+             * Pending
+             * @description Registered, but has not logged in yet
+             */
+            pending: boolean;
+            /**
+             * Added At
+             * Format: date-time
+             */
+            added_at: string;
+        };
+        /** EndpointCreate */
+        EndpointCreate: {
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Sql
+             * @description One query that reads the project's catalogs, naming tables in full (catalog.namespace.table), with a named parameter (:name) for each value the caller gives
+             */
+            sql: string;
+            /**
+             * Parameters
+             * @default []
+             */
+            parameters: components["schemas"]["EndpointParameter"][];
+            /**
+             * Max Rows
+             * @description The most rows one call returns
+             * @default 1000
+             */
+            max_rows: number;
+        };
+        /**
+         * EndpointParameter
+         * @description A named parameter of the endpoint's query (:name). The caller gives its value in
+         *     the query string; without a default, it must.
+         */
+        EndpointParameter: {
+            /**
+             * Name
+             * @description As in the query, without the colon
+             */
+            name: string;
+            type: components["schemas"]["ParameterType"];
+            /**
+             * Default
+             * @description Its value when the caller gives none, as in a query string. Unset: the caller must give one
+             */
+            default?: string | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+        };
+        /** EndpointRead */
+        EndpointRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /** Description */
+            description: string;
+            /** Sql */
+            sql: string;
+            /** Parameters */
+            parameters: components["schemas"]["EndpointParameter"][];
+            /** Max Rows */
+            max_rows: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * EndpointUpdate
+         * @description Only what is given changes. The query and its parameters are checked together.
+         */
+        EndpointUpdate: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Sql */
+            sql?: string | null;
+            /** Parameters */
+            parameters?: components["schemas"]["EndpointParameter"][] | null;
+            /** Max Rows */
+            max_rows?: number | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1069,6 +1319,11 @@ export interface components {
              */
             seen_at: string;
         };
+        /**
+         * ParameterType
+         * @enum {string}
+         */
+        ParameterType: "string" | "integer" | "number" | "boolean" | "date";
         /** PipelineCreate */
         PipelineCreate: {
             /** Slug */
@@ -1418,6 +1673,27 @@ export interface components {
              * @default UTC
              */
             timezone: string;
+        };
+        /**
+         * SharedEndpointRead
+         * @description An endpoint as its consumers see it: how to call it, not its query.
+         */
+        SharedEndpointRead: {
+            /**
+             * Project
+             * @description Slug of the project it belongs to
+             */
+            project: string;
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /** Description */
+            description: string;
+            /** Parameters */
+            parameters: components["schemas"]["EndpointParameter"][];
+            /** Max Rows */
+            max_rows: number;
         };
         /** SnapshotInfo */
         SnapshotInfo: {
@@ -3416,6 +3692,326 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_endpoints_api_v1_projects__project_slug__endpoints_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndpointRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_endpoint_api_v1_projects__project_slug__endpoints_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndpointCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndpointRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_endpoint_api_v1_projects__project_slug__endpoints__slug__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndpointRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_endpoint_api_v1_projects__project_slug__endpoints__slug__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_endpoint_api_v1_projects__project_slug__endpoints__slug__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndpointUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndpointRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_consumers_api_v1_projects__project_slug__endpoints__slug__consumers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsumerRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_consumer_api_v1_projects__project_slug__endpoints__slug__consumers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsumerAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsumerRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_consumer_api_v1_projects__project_slug__endpoints__slug__consumers__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    call_endpoint_api_v1_projects__project_slug__endpoints__slug__data_get: {
+        parameters: {
+            query?: {
+                format?: "json" | "csv";
+                /** @description At most this many rows */
+                limit?: number | null;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueryResultRead"];
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_shared_endpoints_api_v1_endpoints_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedEndpointRead"][];
                 };
             };
         };

@@ -95,11 +95,12 @@ page. There are three roles:
 | Role | Can |
 |---|---|
 | Platform admin | Register users, create and delete projects, everything in every project |
-| Project owner | Manage the project's members, catalogs and settings |
-| Project member | Work with the data in every catalog of the project |
+| Project owner | Manage the project's members, catalogs and settings, and share its data endpoints |
+| Project member | Work with the data in every catalog of the project, and define data endpoints |
+| Endpoint consumer | Call the data endpoints shared with them, and nothing else of the project |
 
 A project someone is not a member of does not exist for them, in the console, the API
-and the MCP server alike.
+and the MCP server alike, except for the endpoints it shares with them.
 
 ## Use the MCP server or the API as an agent
 
@@ -132,6 +133,46 @@ and sends the `access_token` as `Authorization: Bearer <token>` to `/api/v1/...`
 
 Tokens last 5 minutes in this realm. Without a token, `/mcp` answers 401 and points to
 `/.well-known/oauth-protected-resource/mcp`, which names the IdP (RFC 9728).
+
+### Call a data endpoint shared with the agent
+
+An app or agent that only needs some answers, not the whole project, can be a consumer
+of a data endpoint instead of a member. This follows on from
+[the PostgreSQL source example](../source-postgres/README.md#share-it-through-a-data-endpoint),
+which publishes `customer-orders` in project `sales`.
+
+As an owner of `sales`, open the endpoint, and under **Consumers** choose "An agent" and
+enter `a9e47000-0000-4000-8000-000000000001`. The agent is now registered, and may call
+that endpoint and no other. Its project list stays empty.
+
+With a token as above, in `TOKEN`:
+
+```sh
+# The endpoints shared with it, and the parameters each takes
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/api/v1/endpoints
+
+# Call one: JSON, or CSV with format=csv
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "http://127.0.0.1:8000/api/v1/projects/sales/endpoints/customer-orders/data?customer=7&limit=10"
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "http://127.0.0.1:8000/api/v1/projects/sales/endpoints/customer-orders/data?customer=7&format=csv"
+```
+
+Over MCP, the same is `list_shared_endpoints` and `call_endpoint`, which takes the
+values as JSON:
+
+```json
+{
+  "project": "sales",
+  "endpoint": "customer-orders",
+  "parameters": { "customer": 7, "since": "2026-11-01" },
+  "max_rows": 10
+}
+```
+
+Anything else of `sales`, such as the endpoint's query, its tables or `run_query`,
+answers "Project 'sales' not found", as for any project the agent is not in. Removing
+the agent from the endpoint's consumers takes its access away at once.
 
 ## How the pieces trust each other
 

@@ -8,6 +8,8 @@ from control_plane.catalogs.schemas import CatalogCreate, CatalogUpdate
 from control_plane.catalogs.service import CatalogService
 from control_plane.connections.schemas import ConnectionCreate, ConnectionUpdate
 from control_plane.connections.service import ConnectionService
+from control_plane.endpoints.schemas import ConsumerAdd, EndpointCreate, EndpointUpdate
+from control_plane.endpoints.service import EndpointService
 from control_plane.errors import ConflictError, ForbiddenError, NotFoundError
 from control_plane.jobs.schemas import JobCreate, JobUpdate
 from control_plane.jobs.service import JobService
@@ -106,6 +108,9 @@ class Actors:
 
     def members(self, principal: Principal) -> MemberService:
         return MemberService(self.session, principal, ISSUER)
+
+    def endpoints(self, principal: Principal) -> EndpointService:
+        return EndpointService(self.session, self.query_engine, principal, ISSUER)
 
 
 @pytest.fixture
@@ -342,6 +347,75 @@ async def test_members_run_jobs(actors: Actors) -> None:
     assert [r.id for r in await max_.list_runs("sales", "nightly", 5)] == [run.id]
     with pytest.raises(NotFoundError):
         await actors.jobs(actors.users["nina"]).start_run("sales", "nightly")
+
+
+# --- Endpoints --------------------------------------------------------------------------
+
+ORDERS = EndpointCreate(
+    slug="orders", display_name="Orders", sql="SELECT * FROM prod.bronze.orders"
+)
+
+
+async def test_members_define_endpoints(actors: Actors) -> None:
+    max_ = actors.endpoints(actors.users["max"])
+
+    await max_.create("sales", ORDERS)
+    await max_.update("sales", "orders", EndpointUpdate(display_name="All orders"))
+    await max_.call("sales", "orders", [])
+
+    assert [e.slug for e in await max_.list("sales")] == ["orders"]
+    await max_.delete("sales", "orders")
+    with pytest.raises(NotFoundError):
+        await actors.endpoints(actors.users["nina"]).create("sales", ORDERS)
+
+
+async def test_only_owners_share_endpoints(actors: Actors) -> None:
+    await actors.endpoints(actors.users["max"]).create("sales", ORDERS)
+    nina = ConsumerAdd(email="nina@example.com")
+
+    with pytest.raises(ForbiddenError):
+        await actors.endpoints(actors.users["max"]).add_consumer("sales", "orders", nina)
+    added = await actors.endpoints(actors.users["olivia"]).add_consumer("sales", "orders", nina)
+
+    # Members see who else may call it.
+    consumers = await actors.endpoints(actors.users["max"]).list_consumers("sales", "orders")
+    assert [c.email for c in consumers] == ["nina@example.com"]
+    with pytest.raises(ForbiddenError):
+        await actors.endpoints(actors.users["max"]).remove_consumer(
+            "sales", "orders", added.user_id
+        )
+
+
+async def test_consumers_call_what_is_shared_with_them_and_see_nothing_else(
+    actors: Actors,
+) -> None:
+    olivia = actors.endpoints(actors.users["olivia"])
+    await olivia.create("sales", ORDERS)
+    await olivia.create("sales", ORDERS.model_copy(update={"slug": "secret"}))
+    nina = actors.endpoints(actors.users["nina"])
+
+    with pytest.raises(NotFoundError, match="Project 'sales' not found"):
+        await nina.call("sales", "orders", [])
+    assert await nina.shared() == []
+
+    added = await olivia.add_consumer("sales", "orders", ConsumerAdd(email="nina@example.com"))
+
+    await nina.call("sales", "orders", [])
+    assert [(e.project, e.slug) for e in await nina.shared()] == [("sales", "orders")]
+    for other in ("secret", "missing"):
+        with pytest.raises(NotFoundError, match="Project 'sales' not found"):
+            await nina.call("sales", other, [])
+    with pytest.raises(NotFoundError):
+        await nina.get("sales", "orders")
+    with pytest.raises(NotFoundError):
+        await nina.list_consumers("sales", "orders")
+    with pytest.raises(NotFoundError):
+        await nina.update("sales", "orders", EndpointUpdate(display_name="Mine"))
+
+    await olivia.remove_consumer("sales", "orders", added.user_id)
+    with pytest.raises(NotFoundError):
+        await nina.call("sales", "orders", [])
+    assert len(actors.query_engine.runs) == 1
 
 
 # --- Members ----------------------------------------------------------------------------

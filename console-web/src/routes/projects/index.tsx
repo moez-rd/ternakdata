@@ -28,7 +28,8 @@ function ProjectsPage() {
         <p className="muted">
           {me.is_platform_admin
             ? 'No projects yet. Create the first one below.'
-            : 'You are not in any project yet. Ask a project owner or a platform admin to add you.'}
+            : 'You are not in any project yet. Ask a project owner or a platform admin to add you. ' +
+              'Endpoints shared with you are under Shared with me.'}
         </p>
       ) : (
         <table>

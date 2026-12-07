@@ -85,6 +85,62 @@ The host is `127.0.0.1` because the runner runs on the host and reaches the serv
 its published port. A runner inside the compose network would use
 `source-postgres:5432` instead.
 
+## Share it through a data endpoint
+
+A data endpoint is a fixed query with named parameters that a project publishes. Its
+members call it, and so does anyone the project's owners share it with, without
+becoming a member and without seeing the query or anything else of the project. Every
+call runs the query on Spark, so it always reads the latest data.
+
+1. **Endpoints** → new endpoint, named `Customer orders` (slug `customer-orders`), with
+   this query:
+
+   ```sql
+   SELECT o.id, o.status, CAST(o.ordered_at AS DATE) AS day,
+          SUM(i.quantity * i.unit_price) AS total
+   FROM lab.shop_raw.orders o JOIN lab.shop_raw.order_items i ON i.order_id = o.id
+   WHERE o.customer_id = :customer AND CAST(o.ordered_at AS DATE) >= :since
+   GROUP BY o.id, o.status, CAST(o.ordered_at AS DATE)
+   ORDER BY o.id
+   ```
+
+   **Add :customer, :since from the query** adds a row for each parameter. Give them a
+   type, and a default for those that may be left out:
+
+   | Parameter | Type | Default |
+   |---|---|---|
+   | `customer` | Whole number | |
+   | `since` | Date | `2000-01-01` |
+
+   The types are text, whole number, number, true or false, and date. A caller's value
+   is always bound as a value of that type, never pasted into the query, so it cannot
+   change what the query does. A parameter cannot stand for a table or a column name.
+
+2. On the endpoint's page, **Call it** with `customer` 7. The same card shows the URL
+   to call it from elsewhere, and **Open as CSV**.
+
+3. To share it, an owner adds people by email, or agents by their subject at the
+   identity provider, under **Consumers**. They find it under **Shared with me** in the
+   console, and through the API or the MCP server: see
+   [the Keycloak example](../idp-keycloak/README.md#call-a-data-endpoint-shared-with-the-agent).
+
+Through the API, a call is a GET, with a value for each parameter in the query string:
+
+```text
+GET /api/v1/projects/sales/endpoints/customer-orders/data?customer=7&since=2026-11-01
+```
+
+| In the query string | Means |
+|---|---|
+| `<parameter>=<value>` | As text: `42`, `12.5`, `true`, `2026-12-31` |
+| `limit=<n>` | Return at most n rows, but never more than the endpoint's most rows |
+| `format=csv` | CSV with a header row, instead of JSON |
+
+JSON comes as `{"columns": [{"name", "type"}], "rows": [[...]], "truncated": false}`,
+with decimals and dates as strings. `truncated` (or the `X-Result-Truncated` header for
+CSV) says there were more rows than were returned. A missing or wrong value gets 400,
+with a message that says which parameter and what it expects.
+
 ## Make something happen
 
 `changes.sql` adds 10 orders, moves 20 orders one status further, and moves one customer

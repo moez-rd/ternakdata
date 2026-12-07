@@ -9,7 +9,7 @@ import base64
 import datetime as dt
 import math
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
@@ -20,6 +20,7 @@ from pyspark.sql.connect.session import SparkSession
 
 from control_plane.ports import (
     JsonValue,
+    QueryArg,
     QueryCatalog,
     QueryEngineError,
     QueryFailedError,
@@ -47,7 +48,13 @@ class SparkConnectEngine:
         self._timeout = timeout
         self._catalog_token = catalog_token
 
-    async def run(self, catalogs: Sequence[QueryCatalog], sql: str, max_rows: int) -> QueryResult:
+    async def run(
+        self,
+        catalogs: Sequence[QueryCatalog],
+        sql: str,
+        max_rows: int,
+        args: Mapping[str, QueryArg] | None = None,
+    ) -> QueryResult:
         # The token must outlast the query: Spark sends it with every catalog call,
         # and Lakekeeper checks it again for each file read (remote signing).
         token = await self._catalog_token(self._timeout + 30) if self._catalog_token else None
@@ -56,7 +63,7 @@ class SparkConnectEngine:
         try:
             with anyio.fail_after(self._timeout):
                 return await to_thread.run_sync(
-                    _fetch, spark, sql, max_rows, abandon_on_cancel=True
+                    _fetch, spark, sql, max_rows, args, abandon_on_cancel=True
                 )
         except TimeoutError:
             await to_thread.run_sync(spark.interruptAll)
@@ -96,9 +103,12 @@ class SparkConnectEngine:
         return conf
 
 
-def _fetch(spark: SparkSession, sql: str, max_rows: int) -> QueryResult:
+def _fetch(
+    spark: SparkSession, sql: str, max_rows: int, args: Mapping[str, QueryArg] | None
+) -> QueryResult:
     try:
-        frame = spark.sql(sql)
+        # Spark binds the named parameters (:name) itself.
+        frame = spark.sql(sql, args=dict(args)) if args else spark.sql(sql)
         schema = frame.schema
         # One row more than asked for, to know whether there are more.
         table = frame.limit(max_rows + 1).toArrow()

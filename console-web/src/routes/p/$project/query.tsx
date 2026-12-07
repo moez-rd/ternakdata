@@ -2,9 +2,9 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { catalogsQuery } from '../../../api/catalogs'
-import type { QueryResult } from '../../../api/client'
 import { useRunQuery } from '../../../api/queries'
 import { ErrorMessage } from '../../../components/ErrorMessage'
+import { ResultTable } from '../../../components/ResultTable'
 import { loadSql, saveSql } from '../../../lib/savedSql'
 
 export const Route = createFileRoute('/p/$project/query')({
@@ -86,59 +86,11 @@ function QueryPage() {
         </div>
         <ErrorMessage error={run.error} />
       </form>
-      {run.data && !run.isPending && <ResultTable result={run.data} />}
+      {run.data && !run.isPending && (
+        <ResultTable result={run.data} whenTruncated="Raise the row limit, or narrow the query." />
+      )}
     </>
   )
-}
-
-function ResultTable({ result }: { result: QueryResult }) {
-  const count = result.rows.length
-
-  return (
-    <section className="card">
-      <p className="muted result-summary">
-        {result.truncated
-          ? `The first ${count.toLocaleString()} rows; the query returned more. ` +
-            'Raise the row limit, or narrow the query.'
-          : `${count.toLocaleString()} ${count === 1 ? 'row' : 'rows'}`}
-      </p>
-      <div className="result">
-        <table>
-          <thead>
-            <tr>
-              {result.columns.map((column, index) => (
-                <th key={index}>
-                  {column.name} <small className="type">{column.type}</small>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {result.rows.map((row, rowIndex) => (
-              <tr key={rowIndex}>
-                {row.map((value, index) => (
-                  <td key={index}>
-                    <Value value={value} />
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  )
-}
-
-/** A value as the API gives it: arrays, maps and structs come as JSON. */
-function Value({ value }: { value: unknown }) {
-  if (value === null || value === undefined) {
-    return <span className="muted">NULL</span>
-  }
-  if (typeof value === 'object') {
-    return <code>{JSON.stringify(value)}</code>
-  }
-  return <>{String(value)}</>
 }
 
 /** The SQL being written, kept per project in this browser tab (see lib/savedSql). */

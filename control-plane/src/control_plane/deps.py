@@ -15,6 +15,7 @@ from control_plane.auth.principal import Principal
 from control_plane.catalogs.service import CatalogService
 from control_plane.connections.service import ConnectionService
 from control_plane.db import SessionDep
+from control_plane.endpoints.service import EndpointService
 from control_plane.jobs.service import JobService
 from control_plane.lakekeeper.client import LakekeeperClient, S3Storage
 from control_plane.mcp_server.server import OpenServices, Services
@@ -189,6 +190,15 @@ def get_user_service(
 UserServiceDep = Annotated[UserService, Depends(get_user_service)]
 
 
+def get_endpoint_service(
+    session: SessionDep, engine: QueryEngineDep, principal: PrincipalDep, issuer: IssuerDep
+) -> EndpointService:
+    return EndpointService(session, engine, principal, issuer)
+
+
+EndpointServiceDep = Annotated[EndpointService, Depends(get_endpoint_service)]
+
+
 def services_opener(app: FastAPI) -> OpenServices:
     """Opens the services outside a request, for MCP tools, acting as the tool's caller."""
 
@@ -197,11 +207,15 @@ def services_opener(app: FastAPI) -> OpenServices:
         async with app.state.open_db() as session:
             catalog_server = get_catalog_server(app.state.lakekeeper_http)
             object_storage = S3ObjectStorage(app.state.s3)
+            engine = app.state.query_engine
             yield Services(
                 projects=ProjectService(session, catalog_server, principal),
                 catalogs=CatalogService(session, catalog_server, object_storage, principal),
-                queries=QueryService(session, app.state.query_engine, principal),
+                queries=QueryService(session, engine, principal),
                 pipelines=PipelineService(session, principal),
+                endpoints=EndpointService(
+                    session, engine, principal, get_issuer(app.state.authenticator)
+                ),
             )
 
     return open_services
