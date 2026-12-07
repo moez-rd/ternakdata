@@ -18,6 +18,7 @@ import { DisplayNameForm } from '../../../../components/DisplayNameForm'
 import { EndpointCall } from '../../../../components/EndpointCall'
 import { EndpointForm } from '../../../../components/EndpointForm'
 import { ErrorMessage } from '../../../../components/ErrorMessage'
+import { WhoCells } from '../../../../components/WhoCells'
 import { useWhoFields } from '../../../../components/WhoFields'
 import { typeLabel } from '../../../../lib/endpoints'
 import { formatDateTime } from '../../../../lib/format'
@@ -148,7 +149,7 @@ function ConsumersCard({ projectSlug, slug }: { projectSlug: string; slug: strin
           <thead>
             <tr>
               <th>Name</th>
-              <th>Email or subject</th>
+              <th>Email</th>
               <th>Since</th>
               {canManage && <th aria-label="Actions" />}
             </tr>
@@ -156,11 +157,7 @@ function ConsumersCard({ projectSlug, slug }: { projectSlug: string; slug: strin
           <tbody>
             {consumers.map((consumer) => (
               <tr key={consumer.user_id}>
-                <td>
-                  {consumer.display_name ?? <span className="muted">Not logged in yet</span>}{' '}
-                  {consumer.pending && <span className="badge badge-provisioning">invited</span>}
-                </td>
-                <td>{consumer.email ?? <code>{consumer.subject}</code>}</td>
+                <WhoCells who={consumer} />
                 <td>{formatDateTime(consumer.added_at)}</td>
                 {canManage && (
                   <td>

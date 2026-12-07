@@ -4,7 +4,7 @@ import { ErrorMessage } from './ErrorMessage'
 
 /**
  * Deletes something once its slug is typed in. The API requires this for projects and
- * catalogs; connections and pipelines ask for the same care here.
+ * catalogs; the others ask for the same care here (a service account: its name).
  */
 export function DeleteForm({
   noun,
@@ -13,7 +13,15 @@ export function DeleteForm({
   onDeleted,
   children,
 }: {
-  noun: 'project' | 'catalog' | 'connection' | 'pipeline' | 'transformation' | 'job' | 'endpoint'
+  noun:
+    | 'project'
+    | 'catalog'
+    | 'connection'
+    | 'pipeline'
+    | 'transformation'
+    | 'job'
+    | 'endpoint'
+    | 'service account'
   slug: string
   remove: UseMutationResult<unknown, Error, string>
   onDeleted: () => void

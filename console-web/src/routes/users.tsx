@@ -4,7 +4,6 @@ import { useState, type FormEvent } from 'react'
 import { meQuery } from '../api/me'
 import { usersQuery, useRegisterUser, useRemoveUser, useSetPlatformAdmin } from '../api/users'
 import { ErrorMessage } from '../components/ErrorMessage'
-import { useWhoFields } from '../components/WhoFields'
 import { formatDateTime } from '../lib/format'
 
 export const Route = createFileRoute('/users')({
@@ -40,14 +39,15 @@ function UserList({ myId }: { myId: string | null }) {
     <>
       <h1>Users</h1>
       <p className="muted">
-        Only registered users get in. Platform admins register users and create projects; who
-        may work in a project is set on its Members page, where owners can invite people too.
+        Only registered people get in. Platform admins register them and create projects; who may
+        work in a project is set on its Members page, where owners can invite people too. Apps, jobs
+        and AI agents get in as service accounts.
       </p>
       <table>
         <thead>
           <tr>
             <th>Name</th>
-            <th>Email or subject</th>
+            <th>Email</th>
             <th>Platform admin</th>
             <th>Registered</th>
             <th aria-label="Actions" />
@@ -62,7 +62,7 @@ function UserList({ myId }: { myId: string | null }) {
                   {user.display_name ?? <span className="muted">Not logged in yet</span>}{' '}
                   {user.pending && <span className="badge badge-provisioning">invited</span>}
                 </td>
-                <td>{user.email ?? <code>{user.subject}</code>}</td>
+                <td>{user.email}</td>
                 <td>
                   <input
                     type="checkbox"
@@ -101,16 +101,16 @@ function UserList({ myId }: { myId: string | null }) {
 
 function RegisterUserForm() {
   const register = useRegisterUser()
-  const { who, fields, reset } = useWhoFields()
+  const [email, setEmail] = useState('')
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     register.mutate(
-      { ...who, is_platform_admin: isPlatformAdmin },
+      { email, is_platform_admin: isPlatformAdmin },
       {
         onSuccess: () => {
-          reset()
+          setEmail('')
           setIsPlatformAdmin(false)
         },
       },
@@ -120,7 +120,19 @@ function RegisterUserForm() {
   return (
     <form className="card" onSubmit={onSubmit}>
       <h2>Register a user</h2>
-      {fields}
+      <label>
+        Email
+        <input
+          required
+          type="email"
+          autoComplete="off"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+        <small className="muted">
+          They get in at their first login, once the identity provider has verified it.
+        </small>
+      </label>
       <label className="checkbox">
         <input
           type="checkbox"

@@ -27,6 +27,7 @@ from control_plane.queries import router as queries
 from control_plane.runs import internal
 from control_plane.runs.environment import RunEnvironment
 from control_plane.s3.client import create_s3_client
+from control_plane.service_accounts import router as service_accounts
 from control_plane.settings import Settings, get_settings
 from control_plane.spark.engine import SparkConnectEngine
 from control_plane.transformations import router as transformations
@@ -121,6 +122,7 @@ def create_app(authenticator: Authenticator | None = None) -> FastAPI:
     app.include_router(orchestrators.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(members.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(users.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(service_accounts.router, prefix="/api/v1", dependencies=signed_in)
     if app.state.authenticator.enabled:
         app.include_router(auth.router)
 

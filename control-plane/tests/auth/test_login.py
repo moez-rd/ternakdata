@@ -299,6 +299,25 @@ async def test_unregistered_bearer_token_is_refused(
     assert response.status_code == 403
 
 
+async def test_service_account_token_works_with_an_idp(
+    client: httpx.AsyncClient, idp: FakeIdp
+) -> None:
+    alice = {"Authorization": f"Bearer {idp.token()}"}
+    account = (
+        await client.post("/api/v1/service-accounts", json={"name": "nightly"}, headers=alice)
+    ).json()
+    created = await client.post(
+        f"/api/v1/service-accounts/{account['id']}/tokens", json={"name": "ci"}, headers=alice
+    )
+    token = {"Authorization": f"Bearer {created.json()['token']}"}
+
+    me = (await client.get("/api/v1/me", headers=token)).json()
+
+    assert (me["user_id"], me["username"]) == (account["id"], "nightly")
+    bad = {"Authorization": "Bearer tdk_revoked-or-made-up"}
+    assert (await client.get("/api/v1/me", headers=bad)).status_code == 401
+
+
 async def test_removed_user_is_logged_out(client: httpx.AsyncClient, idp: FakeIdp) -> None:
     bob = await register(client, idp, email="bob@example.com")
     await log_in(client, idp, who=BOB)
@@ -352,7 +371,6 @@ async def test_mcp_tools_act_as_the_caller(
         await mcp_client.post(
             "/api/v1/projects", json={"slug": slug, "display_name": slug}, headers=alice
         )
-    await register(mcp_client, idp, subject="service-account-agent")
     await mcp_client.post(
         "/api/v1/projects/sales/members", json={"subject": "service-account-agent"}, headers=alice
     )
@@ -370,6 +388,46 @@ async def test_mcp_tools_act_as_the_caller(
             },
             # With a port: the MCP server checks the Host header against 127.0.0.1:*.
             headers={**MCP_HEADERS, "Host": "127.0.0.1:8000", "Authorization": f"Bearer {agent}"},
+        )
+
+    assert response.status_code == 200, response.text
+    projects = response.json()["result"]["structuredContent"]["result"]
+    assert [p["slug"] for p in projects] == ["sales"]
+    # Added by subject, it got a made-up name; its first call renamed it after the IdP's.
+    (member,) = (await mcp_client.get("/api/v1/projects/sales/members", headers=alice)).json()
+    assert member["name"] == "agent"
+
+
+async def test_mcp_with_a_service_account_token(
+    app: FastAPI, mcp_client: httpx.AsyncClient, idp: FakeIdp
+) -> None:
+    app.state.lakekeeper_http = app.state.s3 = None
+    alice = {"Authorization": f"Bearer {idp.token()}"}
+    await mcp_client.post(
+        "/api/v1/projects", json={"slug": "sales", "display_name": "Sales"}, headers=alice
+    )
+    account = (
+        await mcp_client.post("/api/v1/service-accounts", json={"name": "bot"}, headers=alice)
+    ).json()
+    await mcp_client.post("/api/v1/projects/sales/members", json={"name": "bot"}, headers=alice)
+    created = await mcp_client.post(
+        f"/api/v1/service-accounts/{account['id']}/tokens", json={"name": "x"}, headers=alice
+    )
+
+    async with app.state.mcp_server.session_manager.run():
+        response = await mcp_client.post(
+            "/mcp",
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "list_projects", "arguments": {}},
+            },
+            headers={
+                **MCP_HEADERS,
+                "Host": "127.0.0.1:8000",
+                "Authorization": f"Bearer {created.json()['token']}",
+            },
         )
 
     assert response.status_code == 200, response.text

@@ -13,6 +13,7 @@ apps and AI agents.
 - **Data endpoints** publish a query with parameters for others to call (JSON or CSV).
 - **MCP server** lets AI agents explore, query and call endpoints.
 - **Logins** come from your own OIDC identity provider. Only registered users get in.
+- **Service accounts** let apps and jobs call the API and MCP server with their own tokens.
 
 Status: unstable, with breaking changes at any time. See [CONTRIBUTING.md](CONTRIBUTING.md).
 

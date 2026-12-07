@@ -1,6 +1,7 @@
 /**
- * The control plane's SLUG_PATTERN, for projects, connections and pipelines (catalogs have
- * their own, with underscores). Hyphen escaped for the `v` flag of the pattern attribute.
+ * The control plane's SLUG_PATTERN, for projects, connections, pipelines and service
+ * account names (catalogs have their own, with underscores). Hyphen escaped for the `v`
+ * flag of the pattern attribute.
  */
 export const SLUG_PATTERN = '[a-z][a-z0-9\\-]{1,38}[a-z0-9]'
 

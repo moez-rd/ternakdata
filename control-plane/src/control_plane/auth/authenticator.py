@@ -18,6 +18,7 @@ from control_plane.auth.principal import (
     identity_from_claims,
 )
 from control_plane.auth.sessions import find_session
+from control_plane.service_accounts.tokens import is_token, token_user
 from control_plane.users.admission import admit, principal_of
 
 logger = logging.getLogger(__name__)
@@ -29,9 +30,14 @@ NOT_REGISTERED = "This identity is not registered in Ternakdata"
 
 
 class Authenticator:
-    """Who is calling: a bearer token (scripts, service accounts) or a session cookie (console).
+    """Who is calling: a bearer token or a session cookie (console).
 
-    Without an OIDC client authentication is off: every caller is LOCAL_PRINCIPAL.
+    A bearer token is the IdP's (people's scripts, service accounts with client
+    credentials) or one Ternakdata issued a service account.
+
+    Without an OIDC client authentication is off: every caller is LOCAL_PRINCIPAL, except
+    one that sends a token Ternakdata issued. That token is still checked, so service
+    accounts can be tried out without an IdP.
     """
 
     def __init__(
@@ -55,13 +61,12 @@ class Authenticator:
 
     async def authenticate(self, request: Request, db: AsyncSession) -> Principal:
         """The caller, or HTTPException 401 (not logged in) or 403 (not let in)."""
-        if self.oidc is None:
-            return LOCAL_PRINCIPAL
-
         # A bearer token wins over a cookie: a rejected token is not retried as a cookie.
         authorization = request.headers.get("authorization")
-        if authorization is not None:
+        if authorization is not None and (self.enabled or self.carries_own_token(authorization)):
             return await self.from_bearer(db, authorization)
+        if self.oidc is None:
+            return LOCAL_PRINCIPAL
 
         cookie = request.cookies.get(SESSION_COOKIE)
         found = await find_session(db, cookie) if cookie else None
@@ -81,6 +86,12 @@ class Authenticator:
         HTTPException 401 if the token is not valid, 403 if it is but its identity is
         not a registered user.
         """
+        token = _bearer_token(authorization)
+        if token is not None and is_token(token):
+            user = await token_user(db, token)
+            if user is None:
+                raise _unauthorized("Invalid, expired or revoked token")
+            return principal_of(user, ())
         if self.oidc is None:
             return LOCAL_PRINCIPAL
         identity = await self.bearer_identity(authorization)
@@ -93,17 +104,21 @@ class Authenticator:
 
     async def bearer_identity(self, authorization: str) -> Identity | None:
         """Who the IdP says a bearer token's holder is, or None if the token is not valid."""
-        if self.oidc is None:
-            return None
-        scheme, _, token = authorization.partition(" ")
-        if scheme.lower() != "bearer" or not token:
+        token = _bearer_token(authorization)
+        if self.oidc is None or token is None:
             return None
         try:
-            claims = await self.oidc.verify_access_token(token.strip())
+            claims = await self.oidc.verify_access_token(token)
         except InvalidTokenError as exc:
             logger.info("bearer token rejected: %s", exc)
             return None
         return identity_from_claims(claims, self.oidc.config.groups_claim)
+
+    @staticmethod
+    def carries_own_token(authorization: str) -> bool:
+        """Whether a header carries a token Ternakdata issued, rather than the IdP's."""
+        token = _bearer_token(authorization)
+        return token is not None and is_token(token)
 
 
 class ServiceTokenAuth(httpx.Auth):
@@ -146,6 +161,13 @@ class ServiceTokenAuth(httpx.Auth):
         async with self._lock:
             self._token = await self._oidc.service_token(self._scope)
             return self._token.value
+
+
+def _bearer_token(authorization: str) -> str | None:
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return None
+    return token.strip()
 
 
 def _unauthorized(detail: str) -> HTTPException:

@@ -14,6 +14,9 @@ import { Route as UsersRouteImport } from './routes/users'
 import { Route as PProjectRouteRouteImport } from './routes/p/$project/route'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as ProjectsNewRouteImport } from './routes/projects/new'
+import { Route as ServiceAccountsIndexRouteImport } from './routes/service-accounts/index'
+import { Route as ServiceAccountsAccountRouteImport } from './routes/service-accounts/$account'
+import { Route as ServiceAccountsNewRouteImport } from './routes/service-accounts/new'
 import { Route as SharedIndexRouteImport } from './routes/shared/index'
 import { Route as PProjectIndexRouteImport } from './routes/p/$project/index'
 import { Route as PProjectMembersRouteImport } from './routes/p/$project/members'
@@ -63,6 +66,21 @@ const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
 const ProjectsNewRoute = ProjectsNewRouteImport.update({
   id: '/projects/new',
   path: '/projects/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ServiceAccountsIndexRoute = ServiceAccountsIndexRouteImport.update({
+  id: '/service-accounts/',
+  path: '/service-accounts/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ServiceAccountsAccountRoute = ServiceAccountsAccountRouteImport.update({
+  id: '/service-accounts/$account',
+  path: '/service-accounts/$account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ServiceAccountsNewRoute = ServiceAccountsNewRouteImport.update({
+  id: '/service-accounts/new',
+  path: '/service-accounts/new',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SharedIndexRoute = SharedIndexRouteImport.update({
@@ -205,7 +223,10 @@ export interface FileRoutesByFullPath {
   '/users': typeof UsersRoute
   '/p/$project': typeof PProjectRouteRouteWithChildren
   '/projects/new': typeof ProjectsNewRoute
+  '/service-accounts/$account': typeof ServiceAccountsAccountRoute
+  '/service-accounts/new': typeof ServiceAccountsNewRoute
   '/projects/': typeof ProjectsIndexRoute
+  '/service-accounts/': typeof ServiceAccountsIndexRoute
   '/shared/': typeof SharedIndexRoute
   '/p/$project/members': typeof PProjectMembersRoute
   '/p/$project/query': typeof PProjectQueryRoute
@@ -236,7 +257,10 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/users': typeof UsersRoute
   '/projects/new': typeof ProjectsNewRoute
+  '/service-accounts/$account': typeof ServiceAccountsAccountRoute
+  '/service-accounts/new': typeof ServiceAccountsNewRoute
   '/projects': typeof ProjectsIndexRoute
+  '/service-accounts': typeof ServiceAccountsIndexRoute
   '/shared': typeof SharedIndexRoute
   '/p/$project/members': typeof PProjectMembersRoute
   '/p/$project/query': typeof PProjectQueryRoute
@@ -269,7 +293,10 @@ export interface FileRoutesById {
   '/users': typeof UsersRoute
   '/p/$project': typeof PProjectRouteRouteWithChildren
   '/projects/new': typeof ProjectsNewRoute
+  '/service-accounts/$account': typeof ServiceAccountsAccountRoute
+  '/service-accounts/new': typeof ServiceAccountsNewRoute
   '/projects/': typeof ProjectsIndexRoute
+  '/service-accounts/': typeof ServiceAccountsIndexRoute
   '/shared/': typeof SharedIndexRoute
   '/p/$project/members': typeof PProjectMembersRoute
   '/p/$project/query': typeof PProjectQueryRoute
@@ -303,7 +330,10 @@ export interface FileRouteTypes {
     | '/users'
     | '/p/$project'
     | '/projects/new'
+    | '/service-accounts/$account'
+    | '/service-accounts/new'
     | '/projects/'
+    | '/service-accounts/'
     | '/shared/'
     | '/p/$project/members'
     | '/p/$project/query'
@@ -334,7 +364,10 @@ export interface FileRouteTypes {
     | '/'
     | '/users'
     | '/projects/new'
+    | '/service-accounts/$account'
+    | '/service-accounts/new'
     | '/projects'
+    | '/service-accounts'
     | '/shared'
     | '/p/$project/members'
     | '/p/$project/query'
@@ -366,7 +399,10 @@ export interface FileRouteTypes {
     | '/users'
     | '/p/$project'
     | '/projects/new'
+    | '/service-accounts/$account'
+    | '/service-accounts/new'
     | '/projects/'
+    | '/service-accounts/'
     | '/shared/'
     | '/p/$project/members'
     | '/p/$project/query'
@@ -399,7 +435,10 @@ export interface RootRouteChildren {
   UsersRoute: typeof UsersRoute
   PProjectRouteRoute: typeof PProjectRouteRouteWithChildren
   ProjectsNewRoute: typeof ProjectsNewRoute
+  ServiceAccountsAccountRoute: typeof ServiceAccountsAccountRoute
+  ServiceAccountsNewRoute: typeof ServiceAccountsNewRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
+  ServiceAccountsIndexRoute: typeof ServiceAccountsIndexRoute
   SharedIndexRoute: typeof SharedIndexRoute
   SharedProjectEndpointRoute: typeof SharedProjectEndpointRoute
 }
@@ -439,6 +478,27 @@ declare module '@tanstack/react-router' {
       path: '/projects/new'
       fullPath: '/projects/new'
       preLoaderRoute: typeof ProjectsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/service-accounts/': {
+      id: '/service-accounts/'
+      path: '/service-accounts'
+      fullPath: '/service-accounts/'
+      preLoaderRoute: typeof ServiceAccountsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/service-accounts/$account': {
+      id: '/service-accounts/$account'
+      path: '/service-accounts/$account'
+      fullPath: '/service-accounts/$account'
+      preLoaderRoute: typeof ServiceAccountsAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/service-accounts/new': {
+      id: '/service-accounts/new'
+      path: '/service-accounts/new'
+      fullPath: '/service-accounts/new'
+      preLoaderRoute: typeof ServiceAccountsNewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/shared/': {
@@ -682,7 +742,10 @@ const rootRouteChildren: RootRouteChildren = {
   UsersRoute: UsersRoute,
   PProjectRouteRoute: PProjectRouteRouteWithChildren,
   ProjectsNewRoute: ProjectsNewRoute,
+  ServiceAccountsAccountRoute: ServiceAccountsAccountRoute,
+  ServiceAccountsNewRoute: ServiceAccountsNewRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
+  ServiceAccountsIndexRoute: ServiceAccountsIndexRoute,
   SharedIndexRoute: SharedIndexRoute,
   SharedProjectEndpointRoute: SharedProjectEndpointRoute,
 }

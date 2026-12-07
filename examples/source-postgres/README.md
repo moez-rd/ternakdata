@@ -119,10 +119,9 @@ call runs the query on Spark, so it always reads the latest data.
 2. On the endpoint's page, **Call it** with `customer` 7. The same card shows the URL
    to call it from elsewhere, and **Open as CSV**.
 
-3. To share it, an owner adds people by email, or service accounts by their subject at the
-   identity provider, under **Consumers**. They find it under **Shared with me** in the
-   console, and through the API or the MCP server: see
-   [the Keycloak example](../idp-keycloak/README.md#call-a-data-endpoint-shared-with-a-service-account).
+3. To share it, an owner adds people by email, or service accounts by name, under
+   **Consumers**. People find it under **Shared with me** in the console. An app calls it
+   with a token: see [below](#call-it-with-a-ternakdata-token).
 
 Through the API, a call is a GET, with a value for each parameter in the query string:
 
@@ -140,6 +139,28 @@ JSON comes as `{"columns": [{"name", "type"}], "rows": [[...]], "truncated": fal
 with decimals and dates as strings. `truncated` (or the `X-Result-Truncated` header for
 CSV) says there were more rows than were returned. A missing or wrong value gets 400,
 with a message that says which parameter and what it expects.
+
+### Call it with a Ternakdata token
+
+For an app, a job or an AI agent. It works without an IdP too.
+
+1. **Service accounts** → **New service account**, named `finance-dashboard`. Only
+   platform admins see this page.
+2. On its page, **Create token**. Copy the token: it is shown only once.
+3. On the endpoint's page, an owner adds the service account `finance-dashboard` under
+   **Consumers**. To give it the whole project instead, add it under **Members**.
+4. Call the endpoint with the token:
+
+   ```sh
+   TOKEN=tdk_...
+   curl -H "Authorization: Bearer $TOKEN"      'http://127.0.0.1:8000/api/v1/projects/sales/endpoints/customer-orders/data?customer=7'
+   ```
+
+   `GET /api/v1/endpoints` lists what is shared with it. The MCP server at `/mcp` takes
+   the same token.
+
+Revoking the token on the service account's page stops it at once. Each app should get its
+own token, so you can revoke one without the others.
 
 ## Make something happen
 

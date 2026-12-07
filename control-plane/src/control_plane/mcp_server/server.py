@@ -375,7 +375,9 @@ class CallerGuard:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         request = Request(scope)
         authorization = request.headers.get("authorization")
-        if not self.authenticator.enabled:
+        if not self.authenticator.enabled and not (
+            authorization is not None and self.authenticator.carries_own_token(authorization)
+        ):
             principal = LOCAL_PRINCIPAL
         elif authorization is None:
             await self._unauthorized(request, invalid=False)(scope, receive, send)

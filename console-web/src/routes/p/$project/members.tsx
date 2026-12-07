@@ -12,6 +12,7 @@ import {
 } from '../../../api/members'
 import { ErrorMessage } from '../../../components/ErrorMessage'
 import { PageHeader } from '../../../components/PageHeader'
+import { WhoCells } from '../../../components/WhoCells'
 import { useWhoFields } from '../../../components/WhoFields'
 
 export const Route = createFileRoute('/p/$project/members')({
@@ -57,7 +58,7 @@ function MembersPage() {
           <thead>
             <tr>
               <th>Name</th>
-              <th>Email or subject</th>
+              <th>Email</th>
               <th>Role</th>
               {canManage && <th aria-label="Actions" />}
             </tr>
@@ -65,11 +66,7 @@ function MembersPage() {
           <tbody>
             {members.map((member) => (
               <tr key={member.user_id}>
-                <td>
-                  {member.display_name ?? <span className="muted">Not logged in yet</span>}{' '}
-                  {member.pending && <span className="badge badge-provisioning">invited</span>}
-                </td>
-                <td>{member.email ?? <code>{member.subject}</code>}</td>
+                <WhoCells who={member} />
                 <td>
                   {canManage ? (
                     <select

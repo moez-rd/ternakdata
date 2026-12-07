@@ -17,6 +17,7 @@ import control_plane.orchestrators.models  # noqa: F401
 import control_plane.pipelines.models  # noqa: F401
 import control_plane.projects.models  # noqa: F401
 import control_plane.runs.models  # noqa: F401
+import control_plane.service_accounts.models  # noqa: F401
 import control_plane.transformations.models  # noqa: F401
 import control_plane.users.models  # noqa: F401
 from control_plane.db import Base

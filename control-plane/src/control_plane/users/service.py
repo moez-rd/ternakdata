@@ -8,15 +8,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.access import require_platform_admin
 from control_plane.auth.principal import Principal
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
-from control_plane.users.models import User
+from control_plane.users.models import User, default_name
 from control_plane.users.schemas import UserCreate, UserRef, UserUpdate
 
 
 async def find_or_register(session: AsyncSession, ref: UserRef, issuer: str | None) -> User:
     """The user `ref` names, registered now if they are not yet. Not committed.
 
-    `issuer` is the IdP's: a subject only means something together with it.
+    `issuer` is the IdP's: a subject only means something together with it. A service
+    account registered by subject gets a name made from it, until its first call brings
+    its IdP username (users.admission).
     """
+    if ref.name is not None:
+        user = await session.scalar(select(User).where(User.name == ref.name))
+        if user is None:
+            raise NotFoundError(f"No service account named '{ref.name}'")
+        return user
     if ref.email is not None:
         user = await session.scalar(select(User).where(User.email == ref.email))
         if user is None:
@@ -29,13 +36,14 @@ async def find_or_register(session: AsyncSession, ref: UserRef, issuer: str | No
         select(User).where(User.issuer == issuer, User.subject == ref.subject)
     )
     if user is None:
-        user = User(issuer=issuer, subject=ref.subject)
+        assert ref.subject is not None  # one of email, name or subject
+        user = User(issuer=issuer, subject=ref.subject, name=default_name(ref.subject))
         session.add(user)
     return user
 
 
 class UserService:
-    """Registered users. Platform admins only."""
+    """Registered people. Platform admins only. Service accounts are in service_accounts."""
 
     def __init__(self, session: AsyncSession, principal: Principal, issuer: str | None) -> None:
         self.session = session
@@ -44,11 +52,15 @@ class UserService:
 
     async def list(self) -> Sequence[User]:
         require_platform_admin(self.principal, "manage users")
-        return (await self.session.scalars(select(User).order_by(User.created_at, User.id))).all()
+        return (
+            await self.session.scalars(
+                select(User).where(User.email.is_not(None)).order_by(User.created_at, User.id)
+            )
+        ).all()
 
     async def create(self, data: UserCreate) -> User:
         require_platform_admin(self.principal, "manage users")
-        user = await find_or_register(self.session, data, self.issuer)
+        user = await find_or_register(self.session, UserRef(email=data.email), self.issuer)
         if user not in self.session.new:
             raise ConflictError("This user is already registered")
         user.is_platform_admin = data.is_platform_admin
@@ -75,7 +87,7 @@ class UserService:
     async def _get(self, user_id: uuid.UUID) -> User:
         require_platform_admin(self.principal, "manage users")
         user = await self.session.get(User, user_id)
-        if user is None:
+        if user is None or user.is_service_account:
             raise NotFoundError(f"User '{user_id}' not found")
         return user
 

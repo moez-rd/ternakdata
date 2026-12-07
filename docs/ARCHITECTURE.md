@@ -59,14 +59,22 @@ the other parts through ports in `control_plane/ports.py` (`CatalogServer`,
 
 - Logins come from any OIDC identity provider. Keycloak is only an example
   ([examples/idp-keycloak](../examples/idp-keycloak)).
-- Only **registered** users get in. A person is registered by email and a service
-  account (an app, a job or an AI agent) by its IdP subject. Access checks live in the service layer (`control_plane/access.py`), so
-  the API, the MCP server and the console all follow the same rules.
+- Only **registered** users get in. A **person** is registered by email and logs in at
+  the IdP.
+- A **service account** is a user for an app, a job or an AI agent, with a unique name. It
+  calls the API and the MCP server with a **Ternakdata token** (`tdk_…`), with an IdP token
+  from its client credentials (then it also has the IdP subject), or both. A token acts as
+  its account, with all the account's access.
+- Ternakdata keeps only a token's SHA-256 hash and checks it in the database at every
+  request, so revoking works at once. Tokens work without an IdP too: a request with no
+  token is then the local admin, and one with a `tdk_` token is its service account.
+- Access checks live in the service layer (`control_plane/access.py`), so the API, the
+  MCP server and the console all follow the same rules.
 
 | Who | May |
 |---|---|
-| Platform admin | Register users, create and delete projects, everything in every project |
-| Project owner | Manage members, catalogs and settings; share endpoints |
+| Platform admin | Register people, manage service accounts and their tokens, create and delete projects, everything in every project |
+| Project owner | Manage members (people and service accounts), catalogs and settings; share endpoints |
 | Project member | Work with all data of the project; define endpoints |
 | Endpoint consumer | Call the endpoints shared with them, nothing else |
 

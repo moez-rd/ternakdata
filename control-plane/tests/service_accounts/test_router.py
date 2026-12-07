@@ -1,0 +1,269 @@
+"""Service accounts and their Ternakdata tokens, with authentication off (no IdP).
+
+A request without a token is the local admin then; one with a token is still checked,
+and acts as its service account.
+"""
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from control_plane.service_accounts.models import ServiceAccountToken
+from tests.conftest import FakeQueryEngine
+
+pytestmark = pytest.mark.anyio
+
+ACCOUNTS = "/api/v1/service-accounts"
+
+
+async def create_account(client: httpx.AsyncClient, name: str = "finance-dashboard") -> str:
+    response = await client.post(ACCOUNTS, json={"name": name})
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+async def create_token(client: httpx.AsyncClient, account_id: str, **body: Any) -> dict[str, Any]:
+    response = await client.post(f"{ACCOUNTS}/{account_id}/tokens", json={"name": "prod"} | body)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def bearer(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+# --- Managing them ---------------------------------------------------------------------
+
+
+async def test_create_list_rename_and_delete(client: httpx.AsyncClient) -> None:
+    account_id = await create_account(client)
+
+    listed = (await client.get(ACCOUNTS)).json()
+    assert [(a["name"], a["subject"]) for a in listed] == [("finance-dashboard", None)]
+    renamed = await client.patch(f"{ACCOUNTS}/{account_id}", json={"name": "finance-bi"})
+    assert renamed.json()["name"] == "finance-bi"
+    assert (await client.delete(f"{ACCOUNTS}/{account_id}")).status_code == 204
+    assert (await client.get(ACCOUNTS)).json() == []
+    assert (await client.get(f"{ACCOUNTS}/{account_id}")).status_code == 404
+
+
+async def test_names_are_unique(client: httpx.AsyncClient) -> None:
+    await create_account(client)
+    other = await create_account(client, "other")
+
+    assert (await client.post(ACCOUNTS, json={"name": "finance-dashboard"})).status_code == 409
+    renamed = await client.patch(f"{ACCOUNTS}/{other}", json={"name": "finance-dashboard"})
+    assert renamed.status_code == 409
+
+
+@pytest.mark.parametrize("name", ["ab", "Finance", "finance_bi", "-finance", "finance-"])
+async def test_invalid_name_is_rejected(client: httpx.AsyncClient, name: str) -> None:
+    assert (await client.post(ACCOUNTS, json={"name": name})).status_code == 422
+
+
+async def test_subject_needs_an_idp(client: httpx.AsyncClient) -> None:
+    response = await client.post(ACCOUNTS, json={"name": "agent", "subject": "abc"})
+
+    assert response.status_code == 400
+
+
+async def test_people_are_not_service_accounts(client: httpx.AsyncClient) -> None:
+    person = (await client.post("/api/v1/users", json={"email": "pat@example.com"})).json()
+    account_id = await create_account(client)
+
+    assert (await client.get(f"{ACCOUNTS}/{person['id']}")).status_code == 404
+    assert [u["email"] for u in (await client.get("/api/v1/users")).json()] == ["pat@example.com"]
+    assert (await client.delete(f"/api/v1/users/{account_id}")).status_code == 404
+
+
+async def test_detail_shows_what_it_may_reach(client: httpx.AsyncClient) -> None:
+    account_id = await create_account(client)
+    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    added = await client.post("/api/v1/projects/sales/members", json={"name": "finance-dashboard"})
+    assert added.status_code == 201, added.text
+    assert added.json()["name"] == "finance-dashboard"
+
+    detail = (await client.get(f"{ACCOUNTS}/{account_id}")).json()
+
+    assert detail["projects"] == [{"project": "sales", "role": "member"}]
+    assert detail["endpoints"] == []
+
+
+async def test_unknown_name_cannot_be_added(client: httpx.AsyncClient) -> None:
+    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+
+    response = await client.post("/api/v1/projects/sales/members", json={"name": "nobody"})
+
+    assert response.status_code == 404
+
+
+# --- Tokens ----------------------------------------------------------------------------
+
+
+async def test_token_is_shown_once(client: httpx.AsyncClient) -> None:
+    account_id = await create_account(client)
+
+    created = await create_token(client, account_id)
+
+    assert created["token"].startswith("tdk_")
+    assert created["prefix"] == created["token"][:12]
+    expires_at = datetime.fromisoformat(created["expires_at"])
+    assert timedelta(days=89) < expires_at - datetime.now(UTC) <= timedelta(days=90)
+    (listed,) = (await client.get(f"{ACCOUNTS}/{account_id}/tokens")).json()
+    assert "token" not in listed
+    assert listed["prefix"] == created["prefix"]
+
+
+async def test_token_without_expiry(client: httpx.AsyncClient) -> None:
+    account_id = await create_account(client)
+
+    created = await create_token(client, account_id, expires_in_days=None)
+
+    assert created["expires_at"] is None
+
+
+@pytest.mark.parametrize("days", [0, 7, 1000])
+async def test_other_lifetimes_are_rejected(client: httpx.AsyncClient, days: int) -> None:
+    account_id = await create_account(client)
+
+    response = await client.post(
+        f"{ACCOUNTS}/{account_id}/tokens", json={"name": "x", "expires_in_days": days}
+    )
+
+    assert response.status_code == 422
+
+
+async def test_token_acts_as_its_account(client: httpx.AsyncClient) -> None:
+    account_id = await create_account(client)
+    token = (await create_token(client, account_id))["token"]
+    for slug in ("sales", "finance"):
+        await client.post("/api/v1/projects", json={"slug": slug, "display_name": slug})
+    await client.post("/api/v1/projects/sales/members", json={"name": "finance-dashboard"})
+
+    me = (await client.get("/api/v1/me", headers=bearer(token))).json()
+    projects = (await client.get("/api/v1/projects", headers=bearer(token))).json()
+
+    assert (me["username"], me["is_platform_admin"]) == ("finance-dashboard", False)
+    assert [p["slug"] for p in projects] == ["sales"]
+    # Not an admin: it cannot manage service accounts, not even its own.
+    assert (await client.get(ACCOUNTS, headers=bearer(token))).status_code == 403
+
+
+async def test_token_calls_an_endpoint_shared_with_it(
+    client: httpx.AsyncClient, query_engine: FakeQueryEngine
+) -> None:
+    account_id = await create_account(client)
+    token = (await create_token(client, account_id))["token"]
+    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    await client.post(
+        "/api/v1/projects/sales/catalogs", json={"slug": "lab", "display_name": "Lab"}
+    )
+    endpoint = {"slug": "orders", "display_name": "Orders", "sql": "SELECT 1 FROM lab.s.t"}
+    await client.post("/api/v1/projects/sales/endpoints", json=endpoint)
+    consumers = "/api/v1/projects/sales/endpoints/orders/consumers"
+    added = await client.post(consumers, json={"name": "finance-dashboard"})
+    assert added.json()["name"] == "finance-dashboard"
+
+    shared = (await client.get("/api/v1/endpoints", headers=bearer(token))).json()
+    data = await client.get("/api/v1/projects/sales/endpoints/orders/data", headers=bearer(token))
+    query = await client.get("/api/v1/projects/sales/endpoints/orders", headers=bearer(token))
+
+    assert [(e["project"], e["slug"]) for e in shared] == [("sales", "orders")]
+    assert data.status_code == 200, data.text
+    # A consumer, not a member: the endpoint's query stays hidden.
+    assert query.status_code == 404
+    detail = (await client.get(f"{ACCOUNTS}/{account_id}")).json()
+    assert detail["endpoints"] == [{"project": "sales", "endpoint": "orders"}]
+
+
+async def test_revoked_token_is_refused_at_once(client: httpx.AsyncClient) -> None:
+    account_id = await create_account(client)
+    created = await create_token(client, account_id)
+    assert (await client.get("/api/v1/me", headers=bearer(created["token"]))).status_code == 200
+
+    revoked = await client.delete(f"{ACCOUNTS}/{account_id}/tokens/{created['id']}")
+
+    assert revoked.status_code == 204
+    response = await client.get("/api/v1/me", headers=bearer(created["token"]))
+    assert response.status_code == 401
+    (listed,) = (await client.get(f"{ACCOUNTS}/{account_id}/tokens")).json()
+    assert listed["revoked_at"] is not None
+
+
+async def test_expired_token_is_refused(client: httpx.AsyncClient, session: AsyncSession) -> None:
+    account_id = await create_account(client)
+    created = await create_token(client, account_id)
+    await session.execute(
+        update(ServiceAccountToken).values(expires_at=datetime.now(UTC) - timedelta(seconds=1))
+    )
+
+    response = await client.get("/api/v1/me", headers=bearer(created["token"]))
+
+    assert response.status_code == 401
+
+
+async def test_unknown_token_is_refused(client: httpx.AsyncClient) -> None:
+    response = await client.get("/api/v1/me", headers=bearer("tdk_not-a-real-token"))
+
+    assert response.status_code == 401
+
+
+async def test_deleting_the_account_kills_its_tokens(client: httpx.AsyncClient) -> None:
+    account_id = await create_account(client)
+    token = (await create_token(client, account_id))["token"]
+
+    await client.delete(f"{ACCOUNTS}/{account_id}")
+
+    assert (await client.get("/api/v1/me", headers=bearer(token))).status_code == 401
+
+
+async def test_last_use_is_recorded(client: httpx.AsyncClient) -> None:
+    account_id = await create_account(client)
+    created = await create_token(client, account_id)
+    assert created["last_used_at"] is None
+
+    await client.get("/api/v1/me", headers=bearer(created["token"]))
+
+    (listed,) = (await client.get(f"{ACCOUNTS}/{account_id}/tokens")).json()
+    assert listed["last_used_at"] is not None
+
+
+async def test_other_bearer_tokens_are_ignored_without_an_idp(client: httpx.AsyncClient) -> None:
+    # Not one of ours, and there is no IdP to check it: the local user, as without a token.
+    me = (await client.get("/api/v1/me", headers=bearer("eyJhbGciOi.x.y"))).json()
+
+    assert me["is_platform_admin"] is True
+
+
+async def test_mcp_with_a_token_acts_as_its_account(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    app.state.lakekeeper_http = app.state.s3 = None
+    account_id = await create_account(client)
+    token = (await create_token(client, account_id))["token"]
+    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    client.base_url = httpx.URL("http://127.0.0.1")  # the MCP server only answers locally
+    headers = {
+        "Accept": "application/json, text/event-stream",
+        "Host": "127.0.0.1:8000",
+        "Authorization": f"Bearer {token}",
+    }
+    call = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": "list_projects", "arguments": {}},
+    }
+
+    async with app.state.mcp_server.session_manager.run():
+        response = await client.post("/mcp", json=call, headers=headers)
+        refused = await client.post("/mcp", json=call, headers=headers | bearer("tdk_x"))
+
+    # Not a member of sales: unlike the local admin, it sees no project.
+    assert response.json()["result"]["structuredContent"]["result"] == []
+    assert refused.status_code == 401

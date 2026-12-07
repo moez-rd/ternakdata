@@ -27,6 +27,7 @@ from control_plane.queries.service import QueryService
 from control_plane.runs.environment import RunEnvironment
 from control_plane.s3.client import S3ObjectStorage
 from control_plane.sealing import SecretBox
+from control_plane.service_accounts.service import ServiceAccountService
 from control_plane.settings import get_settings
 from control_plane.sources.postgres import PostgresSources
 from control_plane.transformations.service import TransformationService
@@ -188,6 +189,15 @@ def get_user_service(
 
 
 UserServiceDep = Annotated[UserService, Depends(get_user_service)]
+
+
+def get_service_account_service(
+    session: SessionDep, principal: PrincipalDep, issuer: IssuerDep
+) -> ServiceAccountService:
+    return ServiceAccountService(session, principal, issuer)
+
+
+ServiceAccountServiceDep = Annotated[ServiceAccountService, Depends(get_service_account_service)]
 
 
 def get_endpoint_service(

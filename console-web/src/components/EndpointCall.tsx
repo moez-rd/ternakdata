@@ -82,8 +82,8 @@ export function EndpointCall({
         </div>
         <h3>From elsewhere</h3>
         <p className="muted">
-          With a token from the identity provider: a person's, or a service account's from its
-          client credentials. Add <code>format=csv</code> for CSV.
+          With a service account's token from Ternakdata, or a token from the identity provider. Add{' '}
+          <code>format=csv</code> for CSV.
         </p>
         <pre className="log">{curlCommand(url)}</pre>
       </form>

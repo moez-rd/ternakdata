@@ -49,6 +49,8 @@ export function Sidebar() {
           <Link to="/projects">Projects</Link>
           {me?.auth_enabled && <Link to="/shared">Shared with me</Link>}
           {me?.auth_enabled && me.is_platform_admin && <Link to="/users">Users</Link>}
+          {/* Also without an IdP: their tokens work then too. */}
+          {me?.is_platform_admin && <Link to="/service-accounts">Service accounts</Link>}
         </nav>
         {/* Only once the project has loaded: not for one that does not exist. */}
         {project?.status === 'success' && <ProjectNav slug={project.params.project} />}

@@ -89,13 +89,13 @@ do.
 3. When `bob` logs in, his verified email matches, and his IdP account is bound to that
    user for good. Before step 2, he gets a "No access" page.
 
-Platform admins also register users, without adding them to a project, on the **Users**
-page. There are three roles:
+Platform admins also register people, without adding them to a project, on the **Users**
+page. The roles:
 
 | Role | Can |
 |---|---|
-| Platform admin | Register users, create and delete projects, everything in every project |
-| Project owner | Manage the project's members, catalogs and settings, and share its data endpoints |
+| Platform admin | Register people, manage service accounts and their tokens, create and delete projects, everything in every project |
+| Project owner | Manage the project's members (people and service accounts), catalogs and settings, and share its data endpoints |
 | Project member | Work with the data in every catalog of the project, and define data endpoints |
 | Endpoint consumer | Call the data endpoints shared with them, and nothing else of the project |
 
@@ -104,9 +104,18 @@ and the MCP server alike, except for the endpoints it shares with them.
 
 ## Use the MCP server or the API as a service account
 
-A service account is a user too, registered by its subject, since it has no email. Add
-the agent to a project on its **Members** page: choose "A service account", and enter
-`a9e47000-0000-4000-8000-000000000001`. Without that, its requests get 403.
+A service account is a user for an app, a job or an AI agent. It calls with one of two
+kinds of token, or both:
+
+| Token | From | Use it when |
+|---|---|---|
+| Ternakdata token (`tdk_…`) | Its page under **Service accounts**, made by a platform admin | The app should not depend on the IdP, or the IdP is not yours to configure. See [the PostgreSQL source example](../source-postgres/README.md#call-it-with-a-ternakdata-token) |
+| IdP token | The IdP, with the app's client credentials | The IdP already manages your apps, or tokens must expire within minutes |
+
+This section uses the IdP token. Add the agent to a project on its **Members** page:
+choose "A service account, by its subject at the identity provider", and enter
+`a9e47000-0000-4000-8000-000000000001`. Without that, its requests get 403. It is
+registered then, and takes its name from its IdP username at its first call.
 
 It gets its own token with client credentials:
 
@@ -142,7 +151,8 @@ of a data endpoint instead of a member. This follows on from
 which publishes `customer-orders` in project `sales`.
 
 As an owner of `sales`, open the endpoint, and under **Consumers** choose "A service
-account" and enter `a9e47000-0000-4000-8000-000000000001`. The agent is now registered,
+account, by its subject at the identity provider" and enter
+`a9e47000-0000-4000-8000-000000000001`. The agent is now registered,
 and may call that endpoint and no other. Its project list stays empty.
 
 With a token as above, in `TOKEN`:

@@ -149,6 +149,7 @@ def upgrade() -> None:
         "users",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("email", sa.String(length=320), nullable=True),
+        sa.Column("name", sa.String(length=40), nullable=True),
         sa.Column("issuer", sa.String(length=255), nullable=True),
         sa.Column("subject", sa.String(length=255), nullable=True),
         sa.Column("username", sa.String(length=255), nullable=True),
@@ -161,7 +162,10 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.CheckConstraint(
-            "email IS NOT NULL OR subject IS NOT NULL", name=op.f("ck_users_email_or_subject")
+            "(email IS NULL) = (name IS NOT NULL)", name=op.f("ck_users_email_or_name")
+        ),
+        sa.CheckConstraint(
+            "name ~ '^[a-z][a-z0-9-]{1,38}[a-z0-9]$'", name=op.f("ck_users_name_format")
         ),
         sa.CheckConstraint(
             "(issuer IS NULL) = (subject IS NULL)", name=op.f("ck_users_issuer_with_subject")
@@ -170,6 +174,45 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_users")),
         sa.UniqueConstraint("email", name=op.f("uq_users_email")),
         sa.UniqueConstraint("issuer", "subject", name=op.f("uq_users_issuer_subject")),
+        sa.UniqueConstraint("name", name=op.f("uq_users_name")),
+    )
+    op.create_table(
+        "service_account_tokens",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.Column("name", sa.String(length=100), nullable=False),
+        sa.Column("prefix", sa.String(length=12), nullable=False),
+        sa.Column("token_hash", sa.LargeBinary(length=32), nullable=False),
+        sa.Column("created_by", sa.Uuid(), nullable=True),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("last_used_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["created_by"],
+            ["users.id"],
+            name=op.f("fk_service_account_tokens_created_by_users"),
+            ondelete="SET NULL",
+        ),
+        sa.ForeignKeyConstraint(
+            ["user_id"],
+            ["users.id"],
+            name=op.f("fk_service_account_tokens_user_id_users"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_service_account_tokens")),
+        sa.UniqueConstraint("token_hash", name=op.f("uq_service_account_tokens_token_hash")),
+    )
+    op.create_index(
+        op.f("ix_service_account_tokens_user_id"),
+        "service_account_tokens",
+        ["user_id"],
+        unique=False,
     )
     op.create_table(
         "project_members",
@@ -689,6 +732,8 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_user_sessions_user_id"), table_name="user_sessions")
     op.drop_index(op.f("ix_user_sessions_expires_at"), table_name="user_sessions")
     op.drop_table("user_sessions")
+    op.drop_index(op.f("ix_service_account_tokens_user_id"), table_name="service_account_tokens")
+    op.drop_table("service_account_tokens")
     op.drop_index(op.f("ix_project_members_user_id"), table_name="project_members")
     op.drop_table("project_members")
     op.drop_table("users")
