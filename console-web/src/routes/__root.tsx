@@ -16,7 +16,7 @@ function RootLayout() {
     <>
       <header className="topbar">
         <Link to="/projects" className="brand">
-          Ternak Data
+          Ternakdata
         </Link>
         <UserMenu />
       </header>

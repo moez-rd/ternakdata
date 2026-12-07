@@ -6,7 +6,7 @@
 #
 # Paths below are relative to the repo root (the first file's folder), not to this file.
 # It is a separate server from the platform's own PostgreSQL on purpose: a source belongs
-# to someone else, and Ternak Data only ever reads from it.
+# to someone else, and Ternakdata only ever reads from it.
 #
 # Example only: the passwords are public. init.sql runs only while the data is empty,
 # so after `docker compose down -v` the shop starts again from the same data.

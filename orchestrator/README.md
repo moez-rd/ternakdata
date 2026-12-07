@@ -1,6 +1,6 @@
 # Orchestrator
 
-Runs the runs of Ternak Data. The control plane queues a run (Run now, in the console or
+Runs the runs of Ternakdata. The control plane queues a run (Run now, in the console or
 with MCP); the orchestrator claims it, starts its runner (one of [`runners/`](../runners))
 with the run's spec, and records how it went on the run. It also queues the runs that
 jobs ask for: on their schedules, after other runs, and to retry failed ones. It is

@@ -1,4 +1,4 @@
-//! Ternak Data's orchestrator: runs the runs the control plane queues, with the runners
+//! Ternakdata's orchestrator: runs the runs the control plane queues, with the runners
 //! in runners/, and the runs jobs ask for: on their schedules, after other runs, and to
 //! retry. Headless: the control plane and the console own jobs, runs and their history.
 

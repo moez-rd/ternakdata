@@ -244,7 +244,7 @@ def _login_failed(message: str) -> HTMLResponse:
 
 
 async def _no_access(request: Request, oidc: OidcClient, who: str, id_token: str) -> HTMLResponse:
-    """The IdP knows this person, but Ternak Data does not: no session is made.
+    """The IdP knows this person, but Ternakdata does not: no session is made.
 
     They stay logged in at the IdP, so a new login would come straight back here. The
     link logs them out there first, so they can log in with another account.
@@ -256,7 +256,7 @@ async def _no_access(request: Request, oidc: OidcClient, who: str, id_token: str
         switch = after
     body = (
         "<!doctype html><title>No access</title>"
-        f"<h1>No access</h1><p>{html.escape(who)} is not registered in Ternak Data. "
+        f"<h1>No access</h1><p>{html.escape(who)} is not registered in Ternakdata. "
         "Ask a platform administrator to add you.</p>"
         f'<p><a href="{html.escape(switch)}">Log in with another account</a></p>'
     )

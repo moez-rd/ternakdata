@@ -1,0 +1,109 @@
+# Architecture
+
+Ternakdata is a self-hosted lakehouse. It copies tables from source databases into
+Iceberg, transforms them with dbt, runs both on schedules, and serves the data to people,
+apps and AI agents. This page describes the repository as it is now. The project is
+still unstable (see [CONTRIBUTING.md](../CONTRIBUTING.md)): any of this may change.
+
+## Components
+
+![Components and how they connect](images/system.svg)
+
+| Component | Built with | What it does |
+|---|---|---|
+| [Control plane](../control-plane) | Python, FastAPI, SQLAlchemy (async), Alembic | The REST API, the MCP server, OIDC login, and the built console. The source of truth for projects, access, pipelines, jobs and runs |
+| [Console](../console-web) | React 19, TanStack Router and Query, Vite, Bun | The web UI. In development, Vite serves it at `:5173` and forwards `/api` and `/auth` to the control plane |
+| [Orchestrator](../orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts runners, keeps logs, retries, cancels |
+| [Ingest runner](../runners/ingest) | dlt | One run of a pipeline: PostgreSQL tables into Iceberg |
+| [dbt runner](../runners/dbt) | dbt-spark, over Spark Connect | One run of a transformation: a dbt project from Git |
+| PostgreSQL 17 | | Two databases: `ternakdata` (control plane and orchestrator) and `lakekeeper` |
+| Lakekeeper | | Iceberg REST catalog |
+| RustFS | | S3-compatible storage for table files |
+| Spark Connect 4.1 | Iceberg extensions | The only engine: queries, endpoint calls and dbt |
+
+The services run from [compose.yaml](../compose.yaml), bound to `127.0.0.1`. The control
+plane, orchestrator and runners run on the host from source. The control plane reaches
+the other parts through ports in `control_plane/ports.py` (`CatalogServer`,
+`ObjectStorage`, `QueryEngine`, `SourceDatabase`), implemented in `lakekeeper/`, `s3/`,
+`spark/` and `sources/`.
+
+## Data hierarchy
+
+![Project, catalog, namespace, table](images/hierarchy.svg)
+
+- A **project** is a Lakekeeper project with the same id. Everything else belongs to one.
+- A **catalog** is a Lakekeeper warehouse with the same id. It has its own bucket in RustFS
+  and is called by its slug in Spark SQL.
+- A **namespace** is an Iceberg namespace, which Spark SQL and dbt call a schema. A table
+  is addressed in full as `catalog.namespace.table`.
+- A **data endpoint** is a fixed query with typed `:parameters`. Its project's members
+  call it, and so do the consumers it is shared with. Consumers do not need to be members.
+
+## Runs
+
+![How a run goes](images/runs.svg)
+
+- A run belongs to a **target**: a pipeline or a transformation. Each target has at most
+  one active run.
+- A **job** runs a target with set parameters, on a cron **schedule**, or **after** another
+  target succeeds, and **retries** failed runs. The orchestrator queues these runs itself.
+- Runners keep nothing between runs. The spec (with secrets) goes in through stdin, the
+  log comes out through stderr, and the result is the last line of stdout.
+- Runs can be cancelled, and they fail after `RUN_TIMEOUT_SECONDS`. Runs of an
+  orchestrator that dies fail once their lease runs out.
+- Details: [orchestrator/README.md](../orchestrator/README.md).
+
+## Identity and access
+
+![Who trusts whom](images/identity.svg)
+
+- Logins come from any OIDC identity provider. Keycloak is only an example
+  ([examples/idp-keycloak](../examples/idp-keycloak)).
+- Only **registered** users get in. A person is registered by email and an agent by its
+  IdP subject. Access checks live in the service layer (`control_plane/access.py`), so
+  the API, the MCP server and the console all follow the same rules.
+
+| Who | May |
+|---|---|
+| Platform admin | Register users, create and delete projects, everything in every project |
+| Project owner | Manage members, catalogs and settings; share endpoints |
+| Project member | Work with all data of the project; define endpoints |
+| Endpoint consumer | Call the endpoints shared with them, nothing else |
+
+To anyone who is not a member, a project does not exist (404).
+
+## Repository
+
+```text
+compose.yaml       PostgreSQL, Lakekeeper, RustFS, Spark Connect
+deploy/compose/    database init scripts, the Spark image
+control-plane/     src/control_plane/<feature>/ (models, schemas, service, router), migrations/, tests/
+console-web/       src/routes/ (pages), src/api/ (typed client), src/components/
+orchestrator/      the Rust orchestrator
+runners/           ingest/ and dbt/
+examples/          an IdP (Keycloak), a PostgreSQL source, a dbt project
+scripts/           setup-env: creates the .env files
+docs/              this page
+```
+
+Commands are in the root [package.json](../package.json): `bun run setup-env`,
+`docker compose up -d`, `bun run control-plane:migrate`, then `control-plane:dev`,
+`orchestrator:dev` and `console:dev`.
+
+## Known gaps
+
+- **No installable release.** Only Spark has an image. Everything else runs from source.
+- **Lakekeeper allows everything** to any valid IdP token. Someone who reaches it can
+  read and write every table, whatever their projects. Spark Connect has no
+  authentication at all. Both are safe only while bound to `127.0.0.1`.
+- **No alerts** when a run fails.
+- **No Iceberg maintenance**: snapshots, small files and orphan files pile up.
+- **One source kind**: PostgreSQL.
+- **No CI**, and no README in `control-plane/`.
+
+## Deliberately deferred
+
+- Grants per catalog, a viewer role, mapping IdP groups to roles, invitation emails.
+- OpenFGA, so that Lakekeeper enforces Ternakdata's access.
+- A BI protocol (Flight SQL) and caching for endpoints.
+- Other engines: Spark is the only one.

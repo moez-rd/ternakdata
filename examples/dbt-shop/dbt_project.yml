@@ -1,7 +1,7 @@
 # The shop's analytics: staging views over the raw tables that the source-postgres
 # example loads (shop_raw), and marts built from them (shop_mart).
 #
-# Ternak Data writes its own profile for each run and passes --profile and --target,
+# Ternakdata writes its own profile for each run and passes --profile and --target,
 # so the profile named here is only for running dbt by hand.
 
 name: shop

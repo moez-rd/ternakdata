@@ -37,7 +37,7 @@ async def admit(
     if user is None:
         return None
 
-    # PLATFORM_ADMINS only ever promotes: taking the role away is done in Ternak Data.
+    # PLATFORM_ADMINS only ever promotes: taking the role away is done in Ternakdata.
     if email in platform_admins:
         user.is_platform_admin = True
     user.username = identity.username

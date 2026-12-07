@@ -1,11 +1,11 @@
 # Example: Keycloak as the identity provider
 
-Ternak Data does not manage logins itself. It trusts an **identity provider** (IdP) over
+Ternakdata does not manage logins itself. It trusts an **identity provider** (IdP) over
 OpenID Connect (OIDC), the same way it would trust a university's or a company's own IdP.
 This example runs [Keycloak](https://www.keycloak.org) next to the platform to show the
 integration end to end.
 
-Keycloak here is only an example. Nothing in Ternak Data is specific to it: any IdP
+Keycloak here is only an example. Nothing in Ternakdata is specific to it: any IdP
 that supports the standards listed under [Using another IdP](#using-another-idp) works.
 
 ## What it sets up
@@ -68,7 +68,7 @@ its own public client `lakekeeper-ui`. Two things to know:
 
 - Lakekeeper runs without its authorization backend here (`allowall`), so **anyone who
   can log in at the IdP gets full access to everything in the Lakekeeper UI**, outside
-  Ternak Data's own access rules. Treat it as an administrator's tool for development.
+  Ternakdata's own access rules. Treat it as an administrator's tool for development.
 - Lakekeeper writes the IdP address into its UI bundle but keeps the file name, and
   browsers cache that file for an hour. After changing the UI's IdP settings, clear the
   browser cache for `localhost:8181` (or use a private window).
@@ -78,8 +78,8 @@ and start the stack without the overlay, again from scratch (`docker compose dow
 
 ## Who gets in
 
-Logging in at the IdP is not enough: Ternak Data lets in only **registered users**. The
-IdP says who someone is; Ternak Data decides whether they may come in and what they may
+Logging in at the IdP is not enough: Ternakdata lets in only **registered users**. The
+IdP says who someone is; Ternakdata decides whether they may come in and what they may
 do.
 
 1. `alice` logs in first. Her email is in `PLATFORM_ADMINS`, so she is registered then,
@@ -186,11 +186,11 @@ the agent from the endpoint's consumers takes its access away at once.
   plane requires (`OIDC_AUDIENCE`). Neither works where the other is meant to be used.
 - **Groups.** Keycloak adds a `groups` claim with the user's group names
   (`OIDC_GROUPS_CLAIM`). The IdP only says who someone is and what groups they are in;
-  what they may do is decided by Ternak Data.
+  what they may do is decided by Ternakdata.
 
 ## Using another IdP
 
-Ternak Data only needs what any OIDC IdP offers. Set it up with:
+Ternakdata only needs what any OIDC IdP offers. Set it up with:
 
 1. **Discovery** at `<issuer>/.well-known/openid-configuration`.
 2. **A confidential client** for the control plane, with:

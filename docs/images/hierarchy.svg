@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 490" width="1000" height="490" role="img" aria-label="Data hierarchy: project, catalog, namespace, table">
+  <style>
+    text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .t { font-size: 15px; font-weight: 600; }
+    .h { font-size: 12px; font-weight: 600; fill: #57606a; letter-spacing: 0.5px; }
+    .s { font-size: 12px; fill: #57606a; }
+    .b { font-size: 12px; fill: #1f2328; }
+    .m { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; fill: #1f2328; }
+    .own { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+    .svc { fill: #dafbe1; stroke: #1a7f37; stroke-width: 1.5; }
+    .chip { fill: #ffffff; stroke: #0969da; stroke-width: 1; }
+    .tree { stroke: #0969da; stroke-width: 1.5; fill: none; }
+    .sep { stroke: #d0d7de; stroke-width: 1; }
+  </style>
+  <rect width="1000" height="490" fill="#ffffff"/>
+
+  <text class="h" x="40" y="40">TERNAK DATA</text>
+  <text class="h" x="350" y="40">WHAT BELONGS TO IT</text>
+  <text class="h" x="680" y="40">ITS NAME ELSEWHERE</text>
+
+  <line class="sep" x1="30" y1="150" x2="970" y2="150"/>
+  <line class="sep" x1="30" y1="250" x2="970" y2="250"/>
+  <line class="sep" x1="30" y1="350" x2="970" y2="350"/>
+
+  <!-- The tree -->
+  <path class="tree" d="M55,140 V200 H70"/>
+  <path class="tree" d="M85,240 V300 H100"/>
+  <path class="tree" d="M115,340 V400 H130"/>
+
+  <rect class="own" x="40" y="60" width="270" height="80" rx="10"/>
+  <text class="t" x="56" y="92">Project</text>
+  <text class="m" x="56" y="116">sales</text>
+
+  <rect class="own" x="70" y="160" width="240" height="80" rx="10"/>
+  <text class="t" x="86" y="192">Catalog</text>
+  <text class="m" x="86" y="216">lab</text>
+
+  <rect class="own" x="100" y="260" width="210" height="80" rx="10"/>
+  <text class="t" x="116" y="292">Namespace</text>
+  <text class="m" x="116" y="316">shop_raw</text>
+
+  <rect class="own" x="130" y="360" width="180" height="80" rx="10"/>
+  <text class="t" x="146" y="392">Table</text>
+  <text class="m" x="146" y="416">orders</text>
+
+  <!-- What belongs to each level -->
+  <rect class="chip" x="350" y="70" width="98" height="26" rx="6"/>
+  <text class="b" x="399" y="88" text-anchor="middle">members</text>
+  <rect class="chip" x="452" y="70" width="98" height="26" rx="6"/>
+  <text class="b" x="501" y="88" text-anchor="middle">connections</text>
+  <rect class="chip" x="554" y="70" width="98" height="26" rx="6"/>
+  <text class="b" x="603" y="88" text-anchor="middle">pipelines</text>
+  <rect class="chip" x="350" y="104" width="98" height="26" rx="6"/>
+  <text class="b" x="399" y="122" text-anchor="middle">transformations</text>
+  <rect class="chip" x="452" y="104" width="98" height="26" rx="6"/>
+  <text class="b" x="501" y="122" text-anchor="middle">jobs</text>
+  <rect class="chip" x="554" y="104" width="98" height="26" rx="6"/>
+  <text class="b" x="603" y="122" text-anchor="middle">endpoints</text>
+
+  <text class="b" x="350" y="194">its own bucket in RustFS</text>
+  <text class="m" x="350" y="214">ternakdata-&lt;catalog id&gt;</text>
+
+  <text class="b" x="350" y="294">pipelines write into one;</text>
+  <text class="b" x="350" y="314">dbt models land in one</text>
+
+  <text class="b" x="350" y="394">columns, partitions, snapshots</text>
+  <text class="b" x="350" y="414">read by queries and endpoints</text>
+
+  <!-- Names elsewhere -->
+  <rect class="svc" x="680" y="70" width="280" height="60" rx="8"/>
+  <text class="b" x="696" y="96">Lakekeeper project</text>
+  <text class="s" x="696" y="116">same id</text>
+
+  <rect class="svc" x="680" y="170" width="280" height="60" rx="8"/>
+  <text class="b" x="696" y="196">Lakekeeper warehouse, same id</text>
+  <text class="s" x="696" y="216">and catalog <tspan class="m">lab</tspan> in Spark SQL</text>
+
+  <rect class="svc" x="680" y="270" width="280" height="60" rx="8"/>
+  <text class="b" x="696" y="296">Iceberg namespace</text>
+  <text class="s" x="696" y="316">a schema in Spark SQL and dbt; may be nested</text>
+
+  <rect class="svc" x="680" y="370" width="280" height="60" rx="8"/>
+  <text class="b" x="696" y="396">Iceberg table</text>
+  <text class="s" x="696" y="416">in SQL: <tspan class="m">lab.shop_raw.orders</tspan></text>
+
+  <text class="s" x="40" y="472">Members see everything in their project. Anyone else reaches only the endpoints shared with them.</text>
+</svg>

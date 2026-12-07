@@ -1,26 +1,6 @@
-# Ternak Data: guide for agents
+# Ternakdata: guide for agents
 
-## Language: English only
-
-Everything in this repository must be written in English: code, identifiers, comments, docs, config files, log and CLI messages, and commit messages.
-
-## Project status: unstable
-
-This project is **unstable**. The owner is still its only user, so there is no data or installation belonging to anyone else to protect.
-
-As a result:
-
-- **The architecture can change at any time, and breaking changes are normal.** Redesigning the architecture, replacing a technology, moving or renaming parts of the code, and changing APIs are routine work here, not exceptions. Make such a change completely: update or remove everything that depends on the old design, including code, tests, configuration, compose files and docs. Do not keep the old design next to the new one, and do not add compatibility layers, deprecation paths or fallbacks for it.
-- **Database schema changes go into a single migration file.** Edit the existing initial migration. Do not add a new migration file for each change.
-- **After a breaking change, wipe all data and rebuild from scratch.** A breaking change is anything that makes existing data stale: an edited migration, a changed storage layout, or a renamed or removed field. Do not preserve, migrate or back up the old data, and do not ask first. Wipe every store together, so PostgreSQL, Lakekeeper and RustFS never disagree:
-
-  ```sh
-  docker compose down -v   # removes only this project's volumes
-  docker compose up -d
-  bun run control-plane:migrate
-  ```
-
-- **Credential changes are not a concern.** Passwords, encryption keys and `.env` contents can be regenerated at any time. No rotation plan, credential migration, or warning about old data becoming unreadable is needed.
-- **No backward compatibility is required** for anything: database schema, configuration, APIs, file layout or data.
-
-These rules apply until the project status is changed in this file.
+- Before any change, follow [CONTRIBUTING.md](CONTRIBUTING.md): English only,
+  breaking changes, the single migration, and wiping data.
+- To find where something lives or how the parts connect, read
+  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

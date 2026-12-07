@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 SESSION_COOKIE = "ternakdata_session"
 # Methods that change something: a cookie alone is not enough for them (see `authenticate`).
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
-NOT_REGISTERED = "This identity is not registered in Ternak Data"
+NOT_REGISTERED = "This identity is not registered in Ternakdata"
 
 
 class Authenticator:

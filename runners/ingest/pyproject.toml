@@ -1,7 +1,7 @@
 [project]
 name = "ingest-runner"
 version = "0.1.0"
-description = "Ternak Data ingestion: copies PostgreSQL tables into Iceberg tables with dlt, one run per process, described by a JSON spec on stdin"
+description = "Ternakdata ingestion: copies PostgreSQL tables into Iceberg tables with dlt, one run per process, described by a JSON spec on stdin"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.15"

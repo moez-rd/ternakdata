@@ -1,6 +1,6 @@
 # Ingest runner
 
-Runs a pipeline of Ternak Data: copies PostgreSQL tables into Iceberg tables of a
+Runs a pipeline of Ternakdata: copies PostgreSQL tables into Iceberg tables of a
 catalog, with [dlt](https://dlthub.com/docs), through the Iceberg REST catalog
 (Lakekeeper). Transformations have a runner of their own: [`runners/dbt`](../dbt).
 

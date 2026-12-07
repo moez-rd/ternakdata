@@ -1,6 +1,6 @@
 # dbt runner
 
-Runs a transformation of Ternak Data: a [dbt](https://docs.getdbt.com) project, taken
+Runs a transformation of Ternakdata: a [dbt](https://docs.getdbt.com) project, taken
 from a Git repository, on Spark through Spark Connect, writing Iceberg tables and views
 to the catalogs of the project.
 

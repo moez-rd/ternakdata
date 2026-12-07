@@ -97,7 +97,7 @@ def create_authenticator(settings: Settings) -> Authenticator:
 
 def create_app(authenticator: Authenticator | None = None) -> FastAPI:
     """The control plane. Tests pass their own authenticator (a fake IdP, or none)."""
-    app = FastAPI(title="Ternak Data Control Plane", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Ternakdata Control Plane", version="0.1.0", lifespan=lifespan)
     app.state.authenticator = authenticator or create_authenticator(get_settings())
     # Database sessions for code outside FastAPI's dependencies (the MCP server).
     # Tests replace it, as they override get_session.

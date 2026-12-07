@@ -392,7 +392,7 @@ async def test_mcp_resource_metadata(mcp_client: httpx.AsyncClient) -> None:
 
     assert response.json() == {
         "resource": "http://127.0.0.1/mcp",
-        "resource_name": "Ternak Data",
+        "resource_name": "Ternakdata",
         "authorization_servers": [ISSUER],
         "bearer_methods_supported": ["header"],
     }

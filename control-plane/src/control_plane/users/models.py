@@ -8,7 +8,7 @@ from control_plane.db import Base
 
 
 class User(Base):
-    """Someone allowed into Ternak Data: only registered users get in.
+    """Someone allowed into Ternakdata: only registered users get in.
 
     A person is registered by email, before their first login. At that login the IdP's
     stable id (issuer + subject) is bound to the row, and from then on only that id

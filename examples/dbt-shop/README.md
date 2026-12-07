@@ -2,7 +2,7 @@
 
 A transformation of the shop data that
 [`examples/source-postgres`](../source-postgres) loads: it cleans the raw tables up and
-builds tables to report from. Ternak Data runs it from this folder of the repository,
+builds tables to report from. Ternakdata runs it from this folder of the repository,
 with dbt on Spark.
 
 ## What it builds
@@ -20,7 +20,7 @@ The tests in `_staging.yml` and `_marts.yml` check keys, order statuses and the
 references between tables. `dbt build` runs them after the models they test: a failing test
 stops what depends on it.
 
-## How it fits Ternak Data
+## How it fits Ternakdata
 
 - **A model's schema is its namespace.** `macros/generate_schema_name.sql` makes
   `+schema: shop_mart` mean the namespace `shop_mart`. Without it, dbt would write to
@@ -67,7 +67,7 @@ SELECT order_date, orders, revenue FROM lab.shop_mart.fct_daily_sales ORDER BY o
 After `changes.sql` and another pipeline run, the next transformation run merges only
 the order lines that changed into `fct_order_lines`.
 
-## Run it without Ternak Data
+## Run it without Ternakdata
 
 The dbt runner can run it on its own, from a run spec: see
 [`runners/dbt`](../../runners/dbt).

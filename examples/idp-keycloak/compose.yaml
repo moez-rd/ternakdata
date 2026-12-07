@@ -1,4 +1,4 @@
-# Example: Keycloak as the identity provider (IdP) of Ternak Data.
+# Example: Keycloak as the identity provider (IdP) of Ternakdata.
 #
 # An overlay on the main compose.yaml. Run from the repo root:
 #

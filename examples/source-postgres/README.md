@@ -1,10 +1,10 @@
 # Example: a PostgreSQL source
 
-Ternak Data ingests from databases that belong to someone else: an online shop, a
+Ternakdata ingests from databases that belong to someone else: an online shop, a
 billing system, a university's student records. This example runs a stand-in for one,
 a small shop on PostgreSQL, so pipelines have something to read from.
 
-It is its own PostgreSQL server, apart from the platform's. Ternak Data only reads from
+It is its own PostgreSQL server, apart from the platform's. Ternakdata only reads from
 it, with a login that can change nothing.
 
 ## What it sets up
@@ -24,7 +24,7 @@ Two logins, both public:
 
 | Login | Password | For |
 |---|---|---|
-| `shop_reader` | `shop-reader-example` | Ternak Data. Reads every table, including tables added later; changes nothing |
+| `shop_reader` | `shop-reader-example` | Ternakdata. Reads every table, including tables added later; changes nothing |
 | `postgres` | `shop-admin-example` | You, to look around or change the data |
 
 ## Run it

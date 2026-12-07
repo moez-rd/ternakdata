@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 570" width="1000" height="570" role="img" aria-label="Ternakdata components and how they connect">
+  <style>
+    text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .t { font-size: 15px; font-weight: 600; }
+    .s { font-size: 12px; fill: #57606a; }
+    .m { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10.5px; fill: #1f2328; }
+    .l { font-size: 11px; fill: #57606a; paint-order: stroke; stroke: #ffffff; stroke-width: 4px; }
+    .own { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+    .svc { fill: #dafbe1; stroke: #1a7f37; stroke-width: 1.5; }
+    .ext { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .chip { fill: #ffffff; stroke-width: 1; }
+    .ln { stroke: #57606a; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#57606a"/>
+    </marker>
+  </defs>
+  <rect width="1000" height="570" fill="#ffffff"/>
+
+  <!-- Callers and the IdP -->
+  <rect class="ext" x="40" y="30" width="200" height="70" rx="10"/>
+  <text class="t" x="140" y="60" text-anchor="middle">People</text>
+  <text class="s" x="140" y="80" text-anchor="middle">the console, in a browser</text>
+
+  <rect class="ext" x="270" y="30" width="200" height="70" rx="10"/>
+  <text class="t" x="370" y="60" text-anchor="middle">Agents and apps</text>
+  <text class="s" x="370" y="80" text-anchor="middle">REST API · MCP</text>
+
+  <rect class="ext" x="770" y="30" width="190" height="70" rx="10"/>
+  <text class="t" x="865" y="55" text-anchor="middle">Identity provider</text>
+  <text class="s" x="865" y="73" text-anchor="middle">any OIDC IdP</text>
+  <text class="s" x="865" y="89" text-anchor="middle">Keycloak in examples/</text>
+
+  <!-- Control plane -->
+  <rect class="own" x="40" y="170" width="360" height="120" rx="10"/>
+  <text class="t" x="220" y="196" text-anchor="middle">Control plane</text>
+  <text class="s" x="220" y="215" text-anchor="middle">Python · FastAPI · :8000</text>
+  <rect class="chip" stroke="#0969da" x="52" y="228" width="62" height="24" rx="5"/>
+  <text class="m" x="83" y="244" text-anchor="middle">/console</text>
+  <rect class="chip" stroke="#0969da" x="120" y="228" width="62" height="24" rx="5"/>
+  <text class="m" x="151" y="244" text-anchor="middle">/api/v1</text>
+  <rect class="chip" stroke="#0969da" x="188" y="228" width="62" height="24" rx="5"/>
+  <text class="m" x="219" y="244" text-anchor="middle">/mcp</text>
+  <rect class="chip" stroke="#0969da" x="256" y="228" width="62" height="24" rx="5"/>
+  <text class="m" x="287" y="244" text-anchor="middle">/auth</text>
+  <rect class="chip" stroke="#0969da" x="324" y="228" width="62" height="24" rx="5"/>
+  <text class="m" x="355" y="244" text-anchor="middle">/internal</text>
+  <text class="s" x="220" y="276" text-anchor="middle">source of truth: projects, access, jobs, runs</text>
+
+  <!-- PostgreSQL -->
+  <rect class="svc" x="440" y="170" width="160" height="120" rx="10"/>
+  <text class="t" x="520" y="196" text-anchor="middle">PostgreSQL</text>
+  <text class="s" x="520" y="215" text-anchor="middle">:5432</text>
+  <rect class="chip" stroke="#1a7f37" x="455" y="230" width="130" height="22" rx="5"/>
+  <text class="m" x="520" y="245" text-anchor="middle">ternakdata</text>
+  <rect class="chip" stroke="#1a7f37" x="455" y="258" width="130" height="22" rx="5"/>
+  <text class="m" x="520" y="273" text-anchor="middle">lakekeeper</text>
+
+  <!-- Orchestrator and runners -->
+  <rect class="own" x="640" y="170" width="320" height="80" rx="10"/>
+  <text class="t" x="800" y="196" text-anchor="middle">Orchestrator</text>
+  <text class="s" x="800" y="215" text-anchor="middle">Rust · schedules, queue, retries, logs</text>
+  <text class="s" x="800" y="234" text-anchor="middle">claims runs in PostgreSQL</text>
+
+  <rect class="own" x="640" y="330" width="320" height="90" rx="10"/>
+  <text class="t" x="800" y="354" text-anchor="middle">Runners · one process per run</text>
+  <rect class="chip" stroke="#0969da" x="660" y="368" width="135" height="36" rx="6"/>
+  <text class="s" x="727" y="391" text-anchor="middle" style="fill:#1f2328">ingest · dlt</text>
+  <rect class="chip" stroke="#0969da" x="805" y="368" width="135" height="36" rx="6"/>
+  <text class="s" x="872" y="391" text-anchor="middle" style="fill:#1f2328">dbt · dbt-spark</text>
+
+  <!-- Lakehouse services -->
+  <rect x="30" y="340" width="550" height="130" rx="12" fill="#f6fff8" stroke="#1a7f37" stroke-width="1"/>
+  <text class="s" x="45" y="360" style="font-weight:600;fill:#1a7f37">Lakehouse services</text>
+  <rect class="svc" x="45" y="372" width="160" height="66" rx="8"/>
+  <text class="t" x="125" y="395" text-anchor="middle">RustFS</text>
+  <text class="s" x="125" y="413" text-anchor="middle">:9000 · S3 storage</text>
+  <text class="s" x="125" y="429" text-anchor="middle">a bucket per catalog</text>
+  <rect class="svc" x="215" y="372" width="160" height="66" rx="8"/>
+  <text class="t" x="295" y="395" text-anchor="middle">Spark Connect</text>
+  <text class="s" x="295" y="413" text-anchor="middle">:15002</text>
+  <text class="s" x="295" y="429" text-anchor="middle">the only SQL engine</text>
+  <rect class="svc" x="385" y="372" width="180" height="66" rx="8"/>
+  <text class="t" x="475" y="395" text-anchor="middle">Lakekeeper</text>
+  <text class="s" x="475" y="413" text-anchor="middle">:8181</text>
+  <text class="s" x="475" y="429" text-anchor="middle">Iceberg REST catalog</text>
+  <text class="s" x="305" y="459" text-anchor="middle" style="font-size:11px">tables are reached through Lakekeeper; their files live in RustFS</text>
+
+  <!-- Source databases -->
+  <rect class="ext" x="680" y="490" width="240" height="60" rx="10"/>
+  <text class="t" x="800" y="515" text-anchor="middle">Source databases</text>
+  <text class="s" x="800" y="535" text-anchor="middle">PostgreSQL · read-only login</text>
+
+  <!-- Legend -->
+  <rect class="own" x="40" y="495" width="16" height="12" rx="3"/>
+  <text class="s" x="64" y="505">Ternakdata code</text>
+  <rect class="svc" x="40" y="517" width="16" height="12" rx="3"/>
+  <text class="s" x="64" y="527">services in compose.yaml</text>
+  <rect class="ext" x="40" y="539" width="16" height="12" rx="3"/>
+  <text class="s" x="64" y="549">outside: yours, or in examples/</text>
+
+  <!-- Connections -->
+  <path class="ln" d="M140,100 V168"/>
+  <text class="l" x="148" y="126">session cookie</text>
+  <path class="ln" d="M330,100 V168"/>
+  <text class="l" x="338" y="126">bearer token</text>
+  <path class="ln" d="M700,170 V150 H390 V168"/>
+  <text class="l" x="560" y="144" text-anchor="middle">run spec (internal API)</text>
+  <path class="ln" d="M400,230 H438"/>
+  <path class="ln" d="M640,210 H602"/>
+  <path class="ln" d="M220,290 V338"/>
+  <text class="l" x="228" y="318">buckets · catalogs · SQL</text>
+  <path class="ln" d="M520,372 V292"/>
+  <path class="ln" d="M800,250 V328"/>
+  <text class="l" x="808" y="293">starts</text>
+  <path class="ln" d="M640,390 H582"/>
+  <text class="l" x="611" y="383" text-anchor="middle">writes</text>
+  <path class="ln" d="M800,420 V488"/>
+  <text class="l" x="808" y="458">ingest reads</text>
+</svg>

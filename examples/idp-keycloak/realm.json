@@ -1,6 +1,6 @@
 {
   "realm": "ternakdata",
-  "displayName": "Ternak Data (example)",
+  "displayName": "Ternakdata (example)",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": false,
@@ -18,7 +18,7 @@
   "clients": [
     {
       "clientId": "ternakdata",
-      "name": "Ternak Data control plane",
+      "name": "Ternakdata control plane",
       "description": "Console login (authorization code + PKCE) and the control plane's own token to Lakekeeper (client credentials).",
       "enabled": true,
       "protocol": "openid-connect",
@@ -70,7 +70,7 @@
     {
       "clientId": "ternakdata-agent",
       "name": "Example AI agent",
-      "description": "A machine identity for an MCP client or script: client credentials only, with tokens for the Ternak Data API.",
+      "description": "A machine identity for an MCP client or script: client credentials only, with tokens for the Ternakdata API.",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,

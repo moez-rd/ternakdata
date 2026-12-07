@@ -45,7 +45,7 @@ MCP_PATH = "/mcp"
 RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource" + MCP_PATH
 
 INSTRUCTIONS = """\
-Ternak Data is a lakehouse. Data is organised as Project > Catalog > Namespace > Table.
+Ternakdata is a lakehouse. Data is organised as Project > Catalog > Namespace > Table.
 A project groups catalogs. A catalog is what Spark SQL calls a catalog: a table is
 addressed as catalog.namespace.table, and namespaces can be nested (catalog.a.b.table).
 Projects and catalogs are identified by their slug.
@@ -171,7 +171,7 @@ def caller_from_request(ctx: Context) -> Principal:
 def create_mcp_server(
     open_services: OpenServices, caller: Caller = caller_from_request
 ) -> MCPServer:
-    server = MCPServer(name="ternakdata", title="Ternak Data", instructions=INSTRUCTIONS)
+    server = MCPServer(name="ternakdata", title="Ternakdata", instructions=INSTRUCTIONS)
 
     @server.tool(annotations=READ_ONLY)
     async def list_projects(ctx: Context) -> list[ProjectSummary]:
@@ -354,7 +354,7 @@ def mount_mcp(app: FastAPI, server: MCPServer, authenticator: Authenticator) -> 
     async def resource_metadata(request: Request) -> dict[str, object]:
         return {
             "resource": _base_url(request) + MCP_PATH,
-            "resource_name": "Ternak Data",
+            "resource_name": "Ternakdata",
             "authorization_servers": [oidc.config.issuer],
             "bearer_methods_supported": ["header"],
         }

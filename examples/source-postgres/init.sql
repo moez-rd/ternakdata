@@ -86,7 +86,7 @@ FROM orders o
 CROSS JOIN LATERAL generate_series(1, 1 + o.id % 3) AS line(no)
 JOIN products p ON p.id = 1 + (o.id * 5 + line.no * 7) % 12;
 
--- The login Ternak Data uses: it can read every table, now and later, and change nothing.
+-- The login Ternakdata uses: it can read every table, now and later, and change nothing.
 CREATE ROLE shop_reader LOGIN PASSWORD 'shop-reader-example';
 GRANT CONNECT ON DATABASE shop TO shop_reader;
 GRANT USAGE ON SCHEMA public TO shop_reader;

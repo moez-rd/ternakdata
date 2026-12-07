@@ -1,7 +1,7 @@
 """An OpenID Connect provider in memory, for testing the control plane against the standards.
 
 It speaks only what any IdP speaks (discovery, JWKS, the token endpoint), so passing
-tests mean Ternak Data follows OIDC, not that it fits one product.
+tests mean Ternakdata follows OIDC, not that it fits one product.
 """
 
 import base64
