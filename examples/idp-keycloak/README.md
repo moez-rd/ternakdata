@@ -84,7 +84,7 @@ do.
 
 1. `alice` logs in first. Her email is in `PLATFORM_ADMINS`, so she is registered then,
    as a platform admin.
-2. She creates a project and adds `bob@example.com` in its **Members** tab, as owner or
+2. She creates a project and adds `bob@example.com` on its **Members** page, as owner or
    member. That registers Bob.
 3. When `bob` logs in, his verified email matches, and his IdP account is bound to that
    user for good. Before step 2, he gets a "No access" page.
@@ -105,7 +105,7 @@ and the MCP server alike, except for the endpoints it shares with them.
 ## Use the MCP server or the API as an agent
 
 An agent is a user too, registered by its subject, since it has no email. Add it to a
-project in the **Members** tab: choose "An agent", and enter
+project on its **Members** page: choose "An agent", and enter
 `a9e47000-0000-4000-8000-000000000001`. Without that, its requests get 403.
 
 It gets its own token with client credentials:

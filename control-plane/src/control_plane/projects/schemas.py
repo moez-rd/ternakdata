@@ -2,11 +2,21 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 
 from control_plane.projects.models import SLUG_PATTERN, ProjectStatus
 
-Slug = Annotated[str, StringConstraints(pattern=SLUG_PATTERN)]
+# The console shows the form for a new resource at <list>/new.
+RESERVED_SLUGS = frozenset({"new"})
+
+
+def _not_reserved(slug: str) -> str:
+    if slug in RESERVED_SLUGS:
+        raise ValueError(f"'{slug}' is reserved")
+    return slug
+
+
+Slug = Annotated[str, StringConstraints(pattern=SLUG_PATTERN), AfterValidator(_not_reserved)]
 DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 

@@ -4,7 +4,7 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from '@tanstack/react-query'
-import { api, unwrap, type MemberAdd, type ProjectRole } from './client'
+import { api, unwrap, type Me, type Member, type MemberAdd, type ProjectRole } from './client'
 import { meQuery } from './me'
 
 export const membersQuery = (project: string) =>
@@ -22,13 +22,17 @@ export const membersQuery = (project: string) =>
  * Whether the logged-in user manages this project: an owner, or a platform admin.
  * Only hides what the API would refuse anyway; the API decides.
  */
-export function useCanManageProject(project: string): boolean {
-  const { data: me } = useSuspenseQuery(meQuery())
-  const { data: members } = useSuspenseQuery(membersQuery(project))
+export function canManageProject(me: Me, members: Member[]): boolean {
   if (me.is_platform_admin) {
     return true
   }
   return members.some((member) => member.user_id === me.user_id && member.role === 'owner')
+}
+
+export function useCanManageProject(project: string): boolean {
+  const { data: me } = useSuspenseQuery(meQuery())
+  const { data: members } = useSuspenseQuery(membersQuery(project))
+  return canManageProject(me, members)
 }
 
 function useRefreshMembers(project: string) {

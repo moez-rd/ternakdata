@@ -38,7 +38,7 @@ async def test_list(client: httpx.AsyncClient) -> None:
     assert [c["slug"] for c in response.json()] == ["prod", "sandbox"]
 
 
-@pytest.mark.parametrize("slug", ["p", "Prod", "prod-eu", "1prod", "spark_catalog"])
+@pytest.mark.parametrize("slug", ["p", "Prod", "prod-eu", "1prod", "spark_catalog", "new"])
 async def test_invalid_slug_is_rejected(client: httpx.AsyncClient, slug: str) -> None:
     assert (await create(client, slug)).status_code == 422
 

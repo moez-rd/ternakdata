@@ -1,12 +1,10 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useState, type FormEvent } from 'react'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { meQuery } from '../../api/me'
-import { projectsQuery, useCreateProject } from '../../api/projects'
-import { ErrorMessage } from '../../components/ErrorMessage'
+import { projectsQuery } from '../../api/projects'
+import { PageHeader } from '../../components/PageHeader'
 import { StatusBadge } from '../../components/StatusBadge'
 import { formatDateTime } from '../../lib/format'
-import { SLUG_PATTERN, slugify } from '../../lib/slug'
 
 export const Route = createFileRoute('/projects/')({
   loader: ({ context }) =>
@@ -23,11 +21,20 @@ function ProjectsPage() {
 
   return (
     <>
-      <h1>Projects</h1>
+      <PageHeader
+        title="Projects"
+        action={
+          me.is_platform_admin && (
+            <Link to="/projects/new" className="button">
+              New project
+            </Link>
+          )
+        }
+      />
       {projects.length === 0 ? (
         <p className="muted">
           {me.is_platform_admin
-            ? 'No projects yet. Create the first one below.'
+            ? 'No projects yet.'
             : 'You are not in any project yet. Ask a project owner or a platform admin to add you. ' +
               'Endpoints shared with you are under Shared with me.'}
         </p>
@@ -61,56 +68,6 @@ function ProjectsPage() {
           </tbody>
         </table>
       )}
-      {me.is_platform_admin && <CreateProjectForm />}
     </>
-  )
-}
-
-function CreateProjectForm() {
-  const navigate = useNavigate()
-  const createProject = useCreateProject()
-  const [displayName, setDisplayName] = useState('')
-  // null until the user edits the slug; until then it follows the display name.
-  const [editedSlug, setEditedSlug] = useState<string | null>(null)
-  const slug = editedSlug ?? slugify(displayName)
-
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    createProject.mutate(
-      { slug, display_name: displayName },
-      { onSuccess: (project) => navigate({ to: '/p/$project', params: { project: project.slug } }) },
-    )
-  }
-
-  return (
-    <form className="card" onSubmit={onSubmit}>
-      <h2>New project</h2>
-      <label>
-        Display name
-        <input
-          required
-          maxLength={100}
-          value={displayName}
-          onChange={(event) => setDisplayName(event.target.value)}
-        />
-      </label>
-      <label>
-        Slug
-        <input
-          required
-          pattern={SLUG_PATTERN}
-          value={slug}
-          onChange={(event) => setEditedSlug(event.target.value)}
-        />
-        <small className="muted">
-          3 to 40 lowercase letters, digits or hyphens, starting with a letter. It cannot be
-          changed later.
-        </small>
-      </label>
-      <ErrorMessage error={createProject.error} />
-      <button type="submit" disabled={createProject.isPending}>
-        {createProject.isPending ? 'Creating…' : 'Create project'}
-      </button>
-    </form>
   )
 }

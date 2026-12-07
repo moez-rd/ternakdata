@@ -41,7 +41,7 @@ function UserList({ myId }: { myId: string | null }) {
       <h1>Users</h1>
       <p className="muted">
         Only registered users get in. Platform admins register users and create projects; who
-        may work in a project is set in its Members tab, where owners can invite people too.
+        may work in a project is set on its Members page, where owners can invite people too.
       </p>
       <table>
         <thead>

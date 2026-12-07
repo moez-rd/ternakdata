@@ -1,0 +1,58 @@
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { catalogsQuery } from '../../../../api/catalogs'
+import { useCreateEndpoint } from '../../../../api/endpoints'
+import { EndpointForm } from '../../../../components/EndpointForm'
+import { PageHeader } from '../../../../components/PageHeader'
+
+export const Route = createFileRoute('/p/$project/endpoints/new')({
+  // The catalogs its query may read.
+  loader: ({ context, params }) =>
+    context.queryClient.ensureQueryData(catalogsQuery(params.project)),
+  component: NewEndpointPage,
+})
+
+function NewEndpointPage() {
+  const { project: projectSlug } = Route.useParams()
+
+  return (
+    <>
+      <PageHeader
+        back={
+          <Link to="/p/$project/endpoints" params={{ project: projectSlug }}>
+            Endpoints
+          </Link>
+        }
+        title="New endpoint"
+      />
+      <CreateEndpointForm projectSlug={projectSlug} />
+    </>
+  )
+}
+
+function CreateEndpointForm({ projectSlug }: { projectSlug: string }) {
+  const navigate = useNavigate()
+  const create = useCreateEndpoint(projectSlug)
+  const { data: catalogs } = useSuspenseQuery(catalogsQuery(projectSlug))
+
+  return (
+    <section className="card">
+      <EndpointForm
+        catalogs={catalogs.filter((c) => c.status === 'active').map((c) => c.slug)}
+        pending={create.isPending}
+        error={create.error}
+        submitLabel="Create endpoint"
+        onCancel={() => navigate({ to: '/p/$project/endpoints', params: { project: projectSlug } })}
+        onSubmit={(values) =>
+          create.mutate(values, {
+            onSuccess: (endpoint) =>
+              navigate({
+                to: '/p/$project/endpoints/$endpoint',
+                params: { project: projectSlug, endpoint: endpoint.slug },
+              }),
+          })
+        }
+      />
+    </section>
+  )
+}

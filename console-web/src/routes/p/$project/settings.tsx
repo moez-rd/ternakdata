@@ -5,6 +5,7 @@ import { useCanManageProject } from '../../../api/members'
 import { projectQuery, useDeleteProject, useRenameProject } from '../../../api/projects'
 import { DeleteForm } from '../../../components/DeleteForm'
 import { DisplayNameForm } from '../../../components/DisplayNameForm'
+import { PageHeader } from '../../../components/PageHeader'
 
 export const Route = createFileRoute('/p/$project/settings')({
   component: ProjectSettings,
@@ -20,10 +21,16 @@ function ProjectSettings() {
   const canManage = useCanManageProject(slug)
 
   if (!canManage) {
-    return <p className="muted">Only the project's owners change its settings.</p>
+    return (
+      <>
+        <PageHeader title="Settings" />
+        <p className="muted">Only the project's owners change its settings.</p>
+      </>
+    )
   }
   return (
     <>
+      <PageHeader title="Settings" />
       <DisplayNameForm displayName={project.display_name} rename={rename} />
       {me.is_platform_admin && (
         <DeleteForm

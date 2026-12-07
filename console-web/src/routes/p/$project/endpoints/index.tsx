@@ -1,16 +1,11 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { catalogsQuery } from '../../../../api/catalogs'
-import { endpointsQuery, useCreateEndpoint } from '../../../../api/endpoints'
-import { EndpointForm } from '../../../../components/EndpointForm'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { endpointsQuery } from '../../../../api/endpoints'
+import { PageHeader } from '../../../../components/PageHeader'
 
 export const Route = createFileRoute('/p/$project/endpoints/')({
   loader: ({ context, params }) =>
-    Promise.all([
-      context.queryClient.ensureQueryData(endpointsQuery(params.project)),
-      // For the new endpoint form: the catalogs its query may read.
-      context.queryClient.ensureQueryData(catalogsQuery(params.project)),
-    ]),
+    context.queryClient.ensureQueryData(endpointsQuery(params.project)),
   component: EndpointsPage,
 })
 
@@ -20,6 +15,14 @@ function EndpointsPage() {
 
   return (
     <>
+      <PageHeader
+        title="Endpoints"
+        action={
+          <Link to="/p/$project/endpoints/new" params={{ project: projectSlug }} className="button">
+            New endpoint
+          </Link>
+        }
+      />
       <p className="muted">
         An endpoint publishes a query over HTTP: callers give values for its parameters and get its
         rows as JSON or CSV. Members create endpoints and call them; the owners say who else may
@@ -27,7 +30,7 @@ function EndpointsPage() {
         with them.
       </p>
       {endpoints.length === 0 ? (
-        <p className="muted">No endpoints yet; create the first one below.</p>
+        <p className="muted">No endpoints yet.</p>
       ) : (
         <table>
           <thead>
@@ -67,34 +70,6 @@ function EndpointsPage() {
           </tbody>
         </table>
       )}
-      <CreateEndpointForm projectSlug={projectSlug} />
     </>
-  )
-}
-
-function CreateEndpointForm({ projectSlug }: { projectSlug: string }) {
-  const navigate = useNavigate()
-  const create = useCreateEndpoint(projectSlug)
-  const { data: catalogs } = useSuspenseQuery(catalogsQuery(projectSlug))
-
-  return (
-    <section className="card">
-      <h2>New endpoint</h2>
-      <EndpointForm
-        catalogs={catalogs.filter((c) => c.status === 'active').map((c) => c.slug)}
-        pending={create.isPending}
-        error={create.error}
-        submitLabel="Create endpoint"
-        onSubmit={(values) =>
-          create.mutate(values, {
-            onSuccess: (endpoint) =>
-              navigate({
-                to: '/p/$project/endpoints/$endpoint',
-                params: { project: projectSlug, endpoint: endpoint.slug },
-              }),
-          })
-        }
-      />
-    </section>
   )
 }

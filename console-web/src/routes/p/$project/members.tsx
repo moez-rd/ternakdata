@@ -11,6 +11,7 @@ import {
   useRemoveMember,
 } from '../../../api/members'
 import { ErrorMessage } from '../../../components/ErrorMessage'
+import { PageHeader } from '../../../components/PageHeader'
 import { useWhoFields } from '../../../components/WhoFields'
 
 export const Route = createFileRoute('/p/$project/members')({
@@ -44,6 +45,7 @@ function MembersPage() {
 
   return (
     <>
+      <PageHeader title="Members" />
       <p className="muted">
         Owners manage the project: its members, catalogs and settings. Members work with the
         data in every catalog.

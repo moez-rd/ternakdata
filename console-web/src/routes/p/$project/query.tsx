@@ -4,6 +4,7 @@ import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { catalogsQuery } from '../../../api/catalogs'
 import { useRunQuery } from '../../../api/queries'
 import { ErrorMessage } from '../../../components/ErrorMessage'
+import { PageHeader } from '../../../components/PageHeader'
 import { ResultTable } from '../../../components/ResultTable'
 import { loadSql, saveSql } from '../../../lib/savedSql'
 
@@ -39,8 +40,8 @@ function QueryPage() {
 
   return (
     <>
+      <PageHeader title="Query" />
       <form className="card" onSubmit={submit}>
-        <h2>Query</h2>
         {active.length === 0 ? (
           <p className="muted">This project has no active catalog to query yet.</p>
         ) : (
