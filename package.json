@@ -30,15 +30,15 @@
     "orchestrator:test": "cd orchestrator && cargo test",
     "orchestrator:check": "cd orchestrator && cargo fmt --check && cargo clippy --all-targets -- -D warnings",
 
-    "console:dev": "bun run --cwd console-web dev",
-    "console:build": "bun run --cwd console-web build",
-    "console:lint": "bun run --cwd console-web lint",
-    "console:api-types": "bun run --cwd console-web api:types",
+    "console:dev": "bun run --cwd console dev",
+    "console:build": "bun run --cwd console build",
+    "console:lint": "bun run --cwd console lint",
+    "console:api-types": "bun run --cwd console api:types",
 
     "check": "bun run control-plane:check && bun run ingest-runner:check && bun run dbt-runner:check && bun run orchestrator:check && bun run console:lint && bun run console:build"
   },
   "workspaces": [
-    "console-web"
+    "console"
   ],
   "devDependencies": {
     "@types/bun": "^1.4.5"

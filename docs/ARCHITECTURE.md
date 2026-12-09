@@ -12,7 +12,7 @@ still unstable (see [CONTRIBUTING.md](../CONTRIBUTING.md)): any of this may chan
 | Component | Built with | What it does |
 |---|---|---|
 | [Control plane](../control-plane) | Python, FastAPI, SQLAlchemy (async), Alembic | The REST API, the MCP server, OIDC login, and the built console. The source of truth for projects, access, pipelines, jobs and runs |
-| [Console](../console-web) | React 19, TanStack Router and Query, Vite, Bun | The web UI. In development, Vite serves it at `:5173` and forwards `/api` and `/auth` to the control plane |
+| [Console](../console) | React 19, TanStack Router and Query, Vite, Bun | The web UI. In development, Vite serves it at `:5173` and forwards `/api` and `/auth` to the control plane |
 | [Orchestrator](../orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts runners, keeps logs, retries, cancels |
 | [Ingest runner](../runners/ingest) | dlt | One run of a pipeline: PostgreSQL tables or REST API resources into Iceberg |
 | [dbt runner](../runners/dbt) | dbt-spark, over Spark Connect | One run of a transformation: a dbt project from Git |
@@ -87,7 +87,7 @@ To anyone who is not a member, a project does not exist (404).
 compose.yaml       PostgreSQL, Lakekeeper, RustFS, Spark Connect, orchestrator
 deploy/compose/    database init scripts, the Spark image
 control-plane/     src/control_plane/<feature>/ (models, schemas, service, router), migrations/, tests/
-console-web/       src/routes/ (pages), src/api/ (typed client), src/components/
+console/           src/routes/ (pages), src/api/ (typed client), src/components/
 orchestrator/      the Rust orchestrator and its Dockerfile (bundles the runners)
 runners/           ingest/ and dbt/
 examples/          an IdP (Keycloak), a PostgreSQL and a REST API source, a dbt project

@@ -8,8 +8,8 @@
         "@types/bun": "^1.4.5",
       },
     },
-    "console-web": {
-      "name": "console-web",
+    "console": {
+      "name": "console",
       "version": "0.0.0",
       "dependencies": {
         "@tanstack/react-query": "^5.108.5",
@@ -296,7 +296,7 @@
 
     "confbox": ["confbox@0.3.2", "", {}, "sha512-ZUAKhKlkCOrIGKc8cj7zek9s9z1mveHif/25nUshI2BzCRzF7KH7KHa+Lnh2ubq+e1tIlaFuP763mzW4qVoehg=="],
 
-    "console-web": ["console-web@workspace:console-web"],
+    "console": ["console@workspace:console"],
 
     "convert-source-map": ["convert-source-map@2.0.0", "", {}, "sha512-Kvp459HrV2FEJ1CAsi1Ku+MY3kasH19TFykTz2xWmMeq6bk2NU3XXvfJ+Q61m0xktWwt+1HSYf3JZsTms3aRJg=="],
 

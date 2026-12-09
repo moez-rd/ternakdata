@@ -15,7 +15,7 @@ __pycache__/
 .coverage
 htmlcov/
 
-# JavaScript / Bun (console-web)
+# JavaScript / Bun (console)
 node_modules/
 dist/
 dist-ssr/

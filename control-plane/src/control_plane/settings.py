@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     # only: any project owner could read internal services, such as the catalog server.
     allow_private_sources: bool = False
 
-    # The built console (console-web/dist) to serve under /console, on the API's port.
+    # The built console (console/dist) to serve under /console, on the API's port.
     # Unset: the API runs alone, as in development, where Vite serves the console.
     console_dir: Path | None = None
 

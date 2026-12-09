@@ -1,4 +1,4 @@
-"""Serves the built console (console-web/dist) under /console, next to the API.
+"""Serves the built console (console/dist) under /console, next to the API.
 
 Console and API then share one origin, so the console needs no CORS and can later use
 same-origin cookies. In development the console runs on Vite's dev server instead.
