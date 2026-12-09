@@ -37,18 +37,18 @@ uv --directory runners/ingest run ingest-runner < spec.json
   },
   "select": null,
   "target": {
-    "catalog_uri": "http://127.0.0.1:8181/catalog",
+    "catalog_uri": "http://lakekeeper:8181/catalog",
     "warehouse": "<project id>/<catalog slug>",
     "namespace": "shop_raw",
     "bucket": "ternakdata-<catalog id>",
     "auth": {
-      "token_url": "http://127.0.0.1:8180/realms/ternakdata/protocol/openid-connect/token",
+      "token_url": "http://keycloak:8080/realms/ternakdata/protocol/openid-connect/token",
       "client_id": "ternakdata",
       "client_secret": "…",
       "scope": "openid"
     }
   },
-  "storage": {"endpoint": "http://127.0.0.1:9000", "access_key": "…", "secret_key": "…"},
+  "storage": {"endpoint": "http://rustfs:9000", "access_key": "…", "secret_key": "…"},
   "full_refresh": false
 }
 ```
@@ -123,9 +123,11 @@ stdout carries exactly one line, the result; logs go to stderr.
 
 ## Notes
 
-- The catalog server hands out the object storage's address as the compose network
-  knows it (`http://rustfs:9000`). A runner on the host reaches it only if that name
-  resolves there, for example with `127.0.0.1 rustfs` in the hosts file.
+- The runner normally runs inside the orchestrator container on the compose network,
+  where `http://lakekeeper:8181` and `http://rustfs:9000` resolve directly. A runner
+  started on the host reaches RustFS only if `rustfs` resolves there too (for example
+  `127.0.0.1 rustfs` in the hosts file), because Lakekeeper signs file URLs with that
+  host.
 - dlt also writes its own state files (`_dlt_loads`, `_dlt_pipeline_state`,
   `_dlt_version`) into the bucket, beside the tables, with the `storage` credentials.
   Table data itself goes through the catalog server (remote signing).

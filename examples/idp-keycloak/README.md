@@ -53,12 +53,12 @@ OIDC_CLIENT_ID=ternakdata
 OIDC_CLIENT_SECRET=ternakdata-example-secret
 OIDC_AUDIENCE=ternakdata-api
 PLATFORM_ADMINS=alice@example.com
-# Spark (for transformations) reaches Keycloak by its service name inside compose.
+# Spark and the runners reach Keycloak by its service name inside compose.
 OIDC_TOKEN_URL_INTERNAL=http://keycloak:8080/realms/ternakdata/protocol/openid-connect/token
 ```
 
-Start the control plane, the orchestrator and the console as usual
-(`bun run control-plane:dev`, `bun run orchestrator:dev`, `bun run console:dev`), open <http://localhost:5173/console/>, and log in as `alice`.
+Start the control plane and the console as usual (`bun run control-plane:dev`,
+`bun run console:dev`), open <http://localhost:5173/console/>, and log in as `alice`.
 The console at <http://localhost:8000/console/> (with `CONSOLE_DIR` set) works too.
 
 The Keycloak admin console is at <http://127.0.0.1:8180> (`admin` / `admin`).

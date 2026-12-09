@@ -96,7 +96,7 @@
   <rect class="own" x="40" y="495" width="16" height="12" rx="3"/>
   <text class="s" x="64" y="505">Ternakdata code</text>
   <rect class="svc" x="40" y="517" width="16" height="12" rx="3"/>
-  <text class="s" x="64" y="527">services in compose.yaml</text>
+  <text class="s" x="64" y="527">backing services</text>
   <rect class="ext" x="40" y="539" width="16" height="12" rx="3"/>
   <text class="s" x="64" y="549">outside: yours, or in examples/</text>
 

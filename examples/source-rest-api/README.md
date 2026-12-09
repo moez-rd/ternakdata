@@ -43,7 +43,7 @@ In the console, in a project with an active catalog:
 
    | Field | Value |
    |---|---|
-   | Base URL | `http://127.0.0.1:8090/v1` |
+   | Base URL | `http://source-rest-api:8000/v1` (inside compose; `http://127.0.0.1:8090/v1` from the host) |
    | Sign in with | Bearer token |
    | Check path | `me` |
    | Token | `shop-api-example` |

@@ -8,11 +8,13 @@ headless: jobs, runs, their history and their logs are the control plane's, in i
 database, and the console shows them.
 
 ```sh
-bun run orchestrator:dev     # cargo run, in this folder
+docker compose up -d             # starts it with the rest of compose.yaml
+docker compose up -d --build     # rebuilds after changing orchestrator/ or runners/
 ```
 
-It needs `bun run setup-env` first, for `orchestrator/.env`, and what the runners need:
-[`uv`](https://docs.astral.sh/uv/), and `git` for transformations.
+The image ([`Dockerfile`](Dockerfile)) bundles the compiled orchestrator, both runners in
+their own Python virtual environments, and `git`. It reaches PostgreSQL inside compose and
+the control plane at `CONTROL_PLANE_URL` (`http://host.docker.internal:8000` by default).
 
 ## How a run goes
 
@@ -80,12 +82,25 @@ runs only wait. Rows not seen for a day are removed when an orchestrator starts.
 
 ## Configuration
 
-See [`.env.example`](.env.example). `DATABASE_URL` and `INTERNAL_TOKEN` are derived from
-the root `.env` by `setup-env`; the rest have defaults. `RUST_LOG` sets the log level.
+In compose, configuration comes from the root `.env` (see [`.env.example`](../.env.example)):
+`CONTROL_PLANE_DB_PASSWORD`, `INTERNAL_TOKEN`, `CONTROL_PLANE_URL`, `MAX_CONCURRENT_RUNS`,
+`RUN_TIMEOUT_SECONDS` and `ORCHESTRATOR_LOG`.
+
+For running on the host (`cargo run`), see [`.env.example`](.env.example), created as
+`orchestrator/.env` by `bun run setup-env`.
 
 ## Development
 
+To work on the orchestrator directly on the host (needs Rust, [`uv`](https://docs.astral.sh/uv/)
+and `git`):
+
 ```sh
+docker compose stop orchestrator
+bun run orchestrator:dev     # cargo run, in this folder
 bun run orchestrator:test    # cargo test: needs bun, which the process tests run
 bun run orchestrator:check   # cargo fmt --check and clippy
 ```
+
+Note that `control-plane/.env` points run specs at compose service names
+(`LAKEKEEPER_URL_INTERNAL`, `S3_ENDPOINT_INTERNAL`, `SPARK_CONNECT_URL_INTERNAL`); point
+them at `127.0.0.1` while running runners on the host.

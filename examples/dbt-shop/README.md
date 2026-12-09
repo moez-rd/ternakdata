@@ -39,23 +39,23 @@ You need:
 
 1. The shop loaded into a catalog, as [`examples/source-postgres`](../source-postgres)
    shows: a pipeline that writes `shop_raw` in a catalog such as `lab`.
-2. This folder in a Git repository the orchestrator can clone, **committed**: a run
-   checks out the branch, not your working copy.
-3. The orchestrator running (`bun run orchestrator:dev`): it starts the runs.
+2. This folder in a Git repository the orchestrator container can clone, **committed**:
+   a run checks out the branch, not your working copy.
 
 In the console, in the same project: **Transformations** → new transformation:
 
 | Field | Value |
 |---|---|
-| Repository URL | The repository's URL, such as `https://github.com/<you>/ternakdata.git`, or `file:///C:/path/to/TernakData` for your own clone |
+| Repository URL | The repository's URL, such as `https://github.com/<you>/ternakdata.git` |
 | Branch or tag | `main` |
 | Folder | `examples/dbt-shop` |
 | Into catalog | `lab`, where `shop_raw` is |
 | Default namespace | `analytics` (no model here uses it) |
 
 A `file://` URL works only when `control-plane/.env` has `ALLOW_LOCAL_REPOSITORIES=true`,
-which is meant for development; the dbt runner clones it from the disk of the machine
-the orchestrator runs on. A private repository needs an access token.
+which is meant for development; the dbt runner clones it from the filesystem where the
+orchestrator runs (inside the container, unless running `bun run orchestrator:dev` on the
+host). A private repository needs an access token.
 
 **Run now.** The run shows the commit it built and each model and test, with what it
 wrote. Then query the results:

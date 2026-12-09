@@ -60,8 +60,7 @@ async def _pipeline(
         raise RunCannotStart(
             f"The secret of connection '{connection.slug}' cannot be decrypted: enter it again"
         ) from None
-    # The ingest runner runs beside the orchestrator: the IdP's own token endpoint.
-    auth = await _catalog_auth(environment, None)
+    auth = await _catalog_auth(environment)
     spec = pipeline_spec(pipeline, login, environment, auth)
     request = PipelineRunRequest.model_validate(run.parameters)
     spec["full_refresh"] = request.full_refresh
@@ -101,18 +100,15 @@ async def _transformation(
         )
         .order_by(Catalog.slug)
     )
-    # Spark reaches the IdP from where it runs.
-    auth = await _catalog_auth(environment, environment.spark_token_url)
+    auth = await _catalog_auth(environment)
     spec = transformation_spec(transformation, catalogs.all(), token, environment, auth)
     # The dbt command and selection: the runner's spec has the same fields.
     return spec | TransformationRunRequest.model_validate(run.parameters).model_dump()
 
 
-async def _catalog_auth(
-    environment: RunEnvironment, token_url: str | None
-) -> dict[str, Any] | None:
+async def _catalog_auth(environment: RunEnvironment) -> dict[str, Any] | None:
     """The control plane's client credentials, for the runner (or Spark) to get its own
-    tokens for the catalog server with. `token_url` overrides the IdP's own."""
+    tokens for the catalog server with. `environment.token_url` overrides the IdP's own."""
     oidc = environment.oidc
     if oidc is None:
         return None
@@ -121,7 +117,7 @@ async def _catalog_auth(
     except AppError as exc:
         raise RunCannotStart(str(exc)) from None
     return {
-        "token_url": token_url or metadata.token_endpoint,
+        "token_url": environment.token_url or metadata.token_endpoint,
         "client_id": oidc.config.client_id,
         "client_secret": oidc.config.client_secret,
         # Without a scope, Iceberg clients ask for their own ("catalog"), which IdPs such

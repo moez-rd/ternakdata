@@ -132,39 +132,42 @@ async def test_undecryptable_secrets_stop_the_run(
     assert response.json()["detail"] == error
 
 
-@pytest.mark.parametrize(("token_scope", "scope"), [(None, "openid"), ("lk", "lk")])
+@pytest.mark.parametrize(
+    ("token_url_override", "token_url"),
+    [(None, "http://idp.test/token"), ("http://idp:8080/token", "http://idp:8080/token")],
+)
 async def test_ingest_runner_signs_in_as_the_control_plane(
     client: httpx.AsyncClient,
     app: FastAPI,
     orchestrator: FakeOrchestrator,
-    token_scope: str | None,
-    scope: str,
+    token_url_override: str | None,
+    token_url: str,
 ) -> None:
-    sign_in_as_control_plane(app, token_scope=token_scope)
+    sign_in_as_control_plane(app, token_scope="lk", token_url=token_url_override)
     run_id = await queue(client, "pipelines")
 
     spec = (await orchestrator.claimed_spec(run_id))["spec"]
 
     assert spec["target"]["auth"] == {
-        "token_url": "http://idp.test/token",
+        "token_url": token_url,
         "client_id": "cp",
         "client_secret": "cp-secret",
-        "scope": scope,
+        "scope": "lk",
     }
 
 
 @pytest.mark.parametrize(
-    ("spark_token_url", "token_url"),
+    ("token_url_override", "token_url"),
     [(None, "http://idp.test/token"), ("http://idp:8080/token", "http://idp:8080/token")],
 )
 async def test_spark_signs_in_as_the_control_plane(
     client: httpx.AsyncClient,
     app: FastAPI,
     orchestrator: FakeOrchestrator,
-    spark_token_url: str | None,
+    token_url_override: str | None,
     token_url: str,
 ) -> None:
-    sign_in_as_control_plane(app, spark_token_url=spark_token_url)
+    sign_in_as_control_plane(app, token_url=token_url_override)
     run_id = await queue(client, "transformations")
 
     spec = (await orchestrator.claimed_spec(run_id))["spec"]

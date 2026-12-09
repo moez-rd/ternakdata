@@ -55,7 +55,7 @@ It needs `git` on the `PATH`.
     "token": "…"
   },
   "spark": {
-    "remote": "sc://127.0.0.1:15002",
+    "remote": "sc://spark-connect:15002",
     "catalogs": [
       {
         "name": "lab",

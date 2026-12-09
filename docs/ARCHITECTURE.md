@@ -21,8 +21,9 @@ still unstable (see [CONTRIBUTING.md](../CONTRIBUTING.md)): any of this may chan
 | RustFS | | S3-compatible storage for table files |
 | Spark Connect 4.1 | Iceberg extensions | The only engine: queries, endpoint calls and dbt |
 
-The services run from [compose.yaml](../compose.yaml), bound to `127.0.0.1`. The control
-plane, orchestrator and runners run on the host from source. The control plane reaches
+The backing services and the orchestrator (with the ingest and dbt runners bundled into
+its image) run from [compose.yaml](../compose.yaml); published ports bind to `127.0.0.1`.
+The control plane and console run on the host from source. The control plane reaches
 the other parts through ports in `control_plane/ports.py` (`CatalogServer`,
 `ObjectStorage`, `QueryEngine`, `SourceDatabase`), implemented in `lakekeeper/`, `s3/`,
 `spark/` and `sources/`.
@@ -83,11 +84,11 @@ To anyone who is not a member, a project does not exist (404).
 ## Repository
 
 ```text
-compose.yaml       PostgreSQL, Lakekeeper, RustFS, Spark Connect
+compose.yaml       PostgreSQL, Lakekeeper, RustFS, Spark Connect, orchestrator
 deploy/compose/    database init scripts, the Spark image
 control-plane/     src/control_plane/<feature>/ (models, schemas, service, router), migrations/, tests/
 console-web/       src/routes/ (pages), src/api/ (typed client), src/components/
-orchestrator/      the Rust orchestrator
+orchestrator/      the Rust orchestrator and its Dockerfile (bundles the runners)
 runners/           ingest/ and dbt/
 examples/          an IdP (Keycloak), a PostgreSQL and a REST API source, a dbt project
 scripts/           setup-env: creates the .env files
@@ -95,12 +96,13 @@ docs/              this page
 ```
 
 Commands are in the root [package.json](../package.json): `bun run setup-env`,
-`docker compose up -d`, `bun run control-plane:migrate`, then `control-plane:dev`,
-`orchestrator:dev` and `console:dev`.
+`docker compose up -d`, `bun run control-plane:migrate`, then `control-plane:dev` and
+`console:dev`.
 
 ## Known gaps
 
-- **No installable release.** Only Spark has an image. Everything else runs from source.
+- **No installable release.** Only Spark and the orchestrator have images. The control
+  plane and console run from source.
 - **Lakekeeper allows everything** to any valid IdP token. Someone who reaches it can
   read and write every table, whatever their projects. Spark Connect has no
   authentication at all. Both are safe only while bound to `127.0.0.1`.

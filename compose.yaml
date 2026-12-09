@@ -1,9 +1,8 @@
 name: ternakdata
 
-# Current stage: Projects, Catalogs, then queries.
-# PostgreSQL (console database + Lakekeeper database), Lakekeeper (catalog server),
-# RustFS (object storage) and Spark Connect (SQL engine). Other services are added
-# when their features are built.
+# PostgreSQL (control plane + Lakekeeper databases), Lakekeeper (catalog server),
+# RustFS (object storage), Spark Connect (SQL engine) and the orchestrator (with the
+# ingest and dbt runners).
 #
 # Run `bun run setup-env` before `docker compose up` to create .env.
 #
@@ -150,6 +149,26 @@ services:
       start_period: 15s
     depends_on:
       lakekeeper:
+        condition: service_healthy
+
+  # Claims queued runs, fires schedules, and runs the bundled ingest and dbt runners.
+  orchestrator:
+    build:
+      context: .
+      dockerfile: orchestrator/Dockerfile
+    image: ternakdata/orchestrator:0.1.0
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      DATABASE_URL: postgres://ternakdata:${CONTROL_PLANE_DB_PASSWORD:?run bun run setup-env}@postgres:5432/ternakdata
+      CONTROL_PLANE_URL: ${CONTROL_PLANE_URL:-http://host.docker.internal:8000}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?run bun run setup-env}
+      MAX_CONCURRENT_RUNS: ${MAX_CONCURRENT_RUNS:-4}
+      RUN_TIMEOUT_SECONDS: ${RUN_TIMEOUT_SECONDS:-3600}
+      RUST_LOG: ${ORCHESTRATOR_LOG:-info}
+    depends_on:
+      postgres:
         condition: service_healthy
 
 volumes:

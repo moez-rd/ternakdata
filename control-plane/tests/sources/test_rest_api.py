@@ -61,6 +61,15 @@ async def test_check_calls_the_check_path() -> None:
     assert request.headers["accept"] == "application/json"
 
 
+async def test_a_query_in_the_check_path_is_kept() -> None:
+    api = Api(answer({}))
+    auth = {"type": "api_key", "name": "key", "location": "query"}
+
+    await api.sources().check(login(auth, "s3cret", check_path="forecast?adm4=31.71"))
+
+    assert dict(api.requests[0].url.params) == {"adm4": "31.71", "key": "s3cret"}
+
+
 async def test_check_fails_on_an_error_status() -> None:
     api = Api(answer({"error": "bad token"}, 401))
 

@@ -19,15 +19,14 @@ Status: unstable, with breaking changes at any time. See [CONTRIBUTING.md](CONTR
 
 ## Run it
 
-Needs Docker, [Bun](https://bun.sh), [uv](https://docs.astral.sh/uv/), Rust and Git.
+Needs Docker, [Bun](https://bun.sh) and [uv](https://docs.astral.sh/uv/).
 
 ```sh
 bun install
 bun run setup-env              # creates the .env files and their secrets
-docker compose up -d           # PostgreSQL, Lakekeeper, RustFS, Spark Connect
+docker compose up -d           # PostgreSQL, Lakekeeper, RustFS, Spark Connect, orchestrator
 bun run control-plane:migrate
 bun run control-plane:dev      # API at http://localhost:8000
-bun run orchestrator:dev       # runs pipelines and transformations
 bun run console:dev            # console at http://localhost:5173/console/
 ```
 

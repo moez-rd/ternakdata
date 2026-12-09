@@ -81,9 +81,10 @@ In the console, in a project with an active catalog:
    SELECT status, count(*) AS orders FROM lab.shop_raw.orders GROUP BY status ORDER BY status
    ```
 
-The host is `127.0.0.1` because the runner runs on the host and reaches the server at
-its published port. A runner inside the compose network would use
-`source-postgres:5432` instead.
+The orchestrator runs inside compose, where the server is `source-postgres:5432`, while
+the control plane on the host reaches `127.0.0.1:5433` for **Test connection** and **Show
+tables**. Use `source-postgres` (`5432`) once the control plane runs in compose too (or
+add `127.0.0.1 source-postgres` to the host's hosts file and publish port `5432`).
 
 ## Share it through a data endpoint
 

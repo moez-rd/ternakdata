@@ -214,7 +214,7 @@ async def test_spec_of_a_claimed_run(
     # Every active catalog of the project, so models can read from them.
     assert [c["name"] for c in spark["catalogs"]] == ["lab", "raw"]
     for catalog in spark["catalogs"]:
-        assert catalog["uri"] == "http://lakekeeper.internal.test/catalog"
+        assert catalog["uri"] == "http://lakekeeper.test/catalog"
         assert catalog["warehouse"].endswith(f"/{catalog['name']}")
         assert catalog["auth"] is None
 

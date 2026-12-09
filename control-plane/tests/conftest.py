@@ -307,7 +307,6 @@ RUN_ENVIRONMENT = RunEnvironment(
     storage_access_key="storage-user",
     storage_secret_key="storage-secret",
     spark_remote="sc://spark.test:15002",
-    spark_catalog_uri="http://lakekeeper.internal.test/catalog",
 )
 
 

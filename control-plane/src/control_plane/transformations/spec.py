@@ -30,7 +30,7 @@ def transformation_spec(
             "catalogs": [
                 {
                     "name": catalog.slug,
-                    "uri": environment.spark_catalog_uri,
+                    "uri": environment.catalog_uri,
                     # Lakekeeper finds a warehouse by its project and name.
                     "warehouse": f"{catalog.project_id}/{catalog.slug}",
                     "auth": catalog_auth,

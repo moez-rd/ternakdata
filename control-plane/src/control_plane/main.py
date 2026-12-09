@@ -53,8 +53,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         if authenticator.oidc is not None
         else None
     )
-    # Lakekeeper as Spark reaches it, inside compose.
-    spark_catalog_uri = settings.lakekeeper_url_internal.rstrip("/") + "/catalog"
+    # Lakekeeper as Spark and the runners reach it, inside compose.
+    internal_catalog_uri = settings.lakekeeper_url_internal.rstrip("/") + "/catalog"
     if not authenticator.enabled:
         logger.warning("No IdP configured (OIDC_ISSUER): authentication is off")
 
@@ -68,21 +68,20 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             app.state.lakekeeper_http = http
             app.state.query_engine = SparkConnectEngine(
                 settings.spark_connect_url,
-                catalog_uri=spark_catalog_uri,
+                catalog_uri=internal_catalog_uri,
                 timeout=settings.query_timeout.total_seconds(),
                 catalog_token=lakekeeper_auth.token if lakekeeper_auth is not None else None,
             )
             app.state.run_environment = RunEnvironment(
-                catalog_uri=settings.lakekeeper_url.rstrip("/") + "/catalog",
-                storage_endpoint=settings.s3_endpoint,
+                catalog_uri=internal_catalog_uri,
+                storage_endpoint=settings.s3_endpoint_internal,
                 storage_region=settings.s3_region,
                 storage_access_key=settings.s3_access_key,
                 storage_secret_key=settings.s3_secret_key.get_secret_value(),
-                spark_remote=settings.spark_connect_url,
-                spark_catalog_uri=spark_catalog_uri,
+                spark_remote=settings.spark_connect_url_internal,
                 oidc=authenticator.oidc,
                 token_scope=settings.lakekeeper_token_scope,
-                spark_token_url=settings.oidc_token_url_internal,
+                token_url=settings.oidc_token_url_internal,
                 allow_private_sources=settings.allow_private_sources,
             )
             yield

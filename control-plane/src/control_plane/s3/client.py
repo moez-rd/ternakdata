@@ -9,6 +9,8 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from control_plane.ports import ObjectStorageError
 
+# TODO: install boto3-stubs
+
 if TYPE_CHECKING:
     # Types only, from the types-boto3[s3] dev dependency.
     from types_boto3_s3 import S3Client

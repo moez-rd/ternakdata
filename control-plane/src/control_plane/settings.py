@@ -19,8 +19,7 @@ class Settings(BaseSettings):
 
     # Object storage (RustFS). The control plane creates and deletes buckets here.
     s3_endpoint: str
-    # The same storage as the catalog server and query engines reach it. Differs from
-    # s3_endpoint when they run inside compose and the control plane on the host.
+    # The same storage as Lakekeeper, query engines and runners reach it inside compose.
     s3_endpoint_internal: str
     s3_region: str = "us-east-1"
     s3_access_key: str
@@ -28,7 +27,9 @@ class Settings(BaseSettings):
 
     # The query engine: a Spark Connect server (sc://host:port).
     spark_connect_url: str
-    # Lakekeeper as the query engine reaches it: by its service name inside compose.
+    # Spark Connect as the dbt runner reaches it: by its service name inside compose.
+    spark_connect_url_internal: str
+    # Lakekeeper as Spark and the runners reach it: by its service name inside compose.
     lakekeeper_url_internal: str
     # How long one query may run before it is stopped.
     query_timeout: timedelta = timedelta(minutes=2)
@@ -40,11 +41,9 @@ class Settings(BaseSettings):
     # The secret the orchestrator signs in to the internal API with, to get the specs of
     # the runs it starts. A long random string, the same as the orchestrator's. Unset:
     # nothing can start runs.
-    # Runs reach what the control plane gives them in their spec: the ingest runner, for
-    # pipelines, the catalog server at LAKEKEEPER_URL and the object storage at
-    # S3_ENDPOINT; the dbt runner, for transformations, the Spark Connect server at
-    # SPARK_CONNECT_URL, which reaches the catalog server at LAKEKEEPER_URL_INTERNAL and
-    # the IdP at OIDC_TOKEN_URL_INTERNAL.
+    # Runs and Spark run inside compose, so specs use the internal addresses:
+    # LAKEKEEPER_URL_INTERNAL, S3_ENDPOINT_INTERNAL, SPARK_CONNECT_URL_INTERNAL and
+    # OIDC_TOKEN_URL_INTERNAL.
     internal_token: SecretStr | None = None
     # Whether transformations may clone file:// repositories, from the runner's own disk.
     # For development only: any project owner could read local repositories.
@@ -71,9 +70,9 @@ class Settings(BaseSettings):
     # Scope for the control plane's own token to Lakekeeper, when the IdP needs one
     # (Entra ID does: api://<lakekeeper app>/.default). Keycloak needs none.
     lakekeeper_token_scope: str | None = None
-    # The IdP's token endpoint as Spark reaches it, for transformations: Spark gets its own
-    # tokens for the catalog server. Unset: the endpoint the IdP announces, which Spark
-    # cannot reach when that is a localhost URL and Spark runs inside compose.
+    # The IdP's token endpoint as Spark and the runners reach it inside compose: they get
+    # their own tokens for the catalog server. Unset: the endpoint the IdP announces, which
+    # containers cannot reach when that is a localhost URL.
     oidc_token_url_internal: str | None = None
     # How long a console login lasts, independent of the IdP's own session.
     session_lifetime: timedelta = timedelta(hours=8)

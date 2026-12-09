@@ -21,7 +21,7 @@ FORBIDDEN_FUNCTIONS = frozenset({"reflect", "java_method", "try_reflect"})
 class QueryNotAllowedError(InvalidRequestError):
     pass
 
-
+# FIXME: It's throw "Name tables in full ..." if table not exists
 def check_query(sql: str, catalogs: Collection[str]) -> None:
     """Raises QueryNotAllowedError unless `sql` is one query that reads only `catalogs`."""
     try:

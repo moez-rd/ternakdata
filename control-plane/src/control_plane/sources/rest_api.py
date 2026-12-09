@@ -136,8 +136,10 @@ class RestApiSources:
         *,
         any_status: bool = False,
     ) -> httpx.Response:
+        # Merged into the URL's own query, as in "me?verbose=1": httpx's params= replaces it.
+        target = httpx.URL(url).copy_merge_params(params)
         try:
-            response = await client.get(url, headers=headers, params=params)
+            response = await client.get(target, headers=headers)
         except SourceError:
             raise
         except httpx.HTTPError as exc:
