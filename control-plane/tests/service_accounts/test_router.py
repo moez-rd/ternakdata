@@ -243,7 +243,6 @@ async def test_other_bearer_tokens_are_ignored_without_an_idp(client: httpx.Asyn
 async def test_mcp_with_a_token_acts_as_its_account(
     app: FastAPI, client: httpx.AsyncClient
 ) -> None:
-    app.state.lakekeeper_http = app.state.s3 = None
     account_id = await create_account(client)
     token = (await create_token(client, account_id))["token"]
     await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})

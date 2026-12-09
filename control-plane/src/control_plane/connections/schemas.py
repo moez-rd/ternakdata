@@ -5,16 +5,45 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
 from control_plane.connections.models import ConnectionKind
-from control_plane.pipelines.schemas import RestResource, UrlPath
 from control_plane.projects.schemas import DisplayName, Slug
+from control_plane.sources.types import (
+    ApiKeyAuth,
+    BasicAuth,
+    BearerAuth,
+    HeaderName,
+    HeaderValue,
+    HttpUrl,
+    NoAuth,
+    OAuth2ClientCredentials,
+    RestAuth,
+    RestResource,
+    UrlPath,
+)
+
+__all__ = [
+    "ApiKeyAuth",
+    "BasicAuth",
+    "BearerAuth",
+    "ConnectionCreate",
+    "ConnectionRead",
+    "ConnectionUpdate",
+    "NoAuth",
+    "OAuth2ClientCredentials",
+    "PostgresConnectionCreate",
+    "PostgresSettings",
+    "RestApiConnectionCreate",
+    "RestApiSettings",
+    "RestAuth",
+    "SampleRead",
+    "SampleRequest",
+    "SourceColumnRead",
+    "SourceTableRead",
+]
 
 SslMode = Literal["disable", "allow", "prefer", "require", "verify-ca", "verify-full"]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=63)]
 # A PostgreSQL schema name, as the runner accepts it.
 SchemaName = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$", max_length=63)]
-HttpUrl = Annotated[str, Field(pattern=r"^https?://[^\s/?#]+[^\s]*$", max_length=500)]
-HeaderName = Annotated[str, Field(pattern=r"^[A-Za-z0-9!#$%&'*+.^_`|~-]+$", max_length=100)]
-HeaderValue = Annotated[str, Field(max_length=1000)]
 Secret = Annotated[SecretStr, Field(max_length=5000)]
 
 
@@ -29,57 +58,6 @@ class PostgresSettings(BaseModel):
         default="prefer",
         description="As libpq's sslmode. verify-full checks the server's certificate and name",
     )
-
-
-class NoAuth(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    type: Literal["none"] = "none"
-
-
-class BearerAuth(BaseModel):
-    """Authorization: Bearer <secret>."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    type: Literal["bearer"] = "bearer"
-
-
-class ApiKeyAuth(BaseModel):
-    """The secret as a header or a query parameter of every request."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    type: Literal["api_key"] = "api_key"
-    name: HeaderName = "X-API-Key"
-    location: Literal["header", "query"] = "header"
-
-
-class BasicAuth(BaseModel):
-    """HTTP basic: this user, and the secret as the password."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    type: Literal["basic"] = "basic"
-    username: Annotated[str, Field(min_length=1, max_length=200)]
-
-
-class OAuth2ClientCredentials(BaseModel):
-    """A token from `token_url` with this client and the secret as the client secret,
-    renewed when it runs out."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    type: Literal["oauth2_client_credentials"] = "oauth2_client_credentials"
-    token_url: HttpUrl
-    client_id: Annotated[str, Field(min_length=1, max_length=200)]
-    scope: Annotated[str, Field(max_length=500)] | None = None
-
-
-RestAuth = Annotated[
-    NoAuth | BearerAuth | ApiKeyAuth | BasicAuth | OAuth2ClientCredentials,
-    Field(discriminator="type"),
-]
 
 
 class RestApiSettings(BaseModel):

@@ -52,7 +52,7 @@ def _source(
     return {
         "kind": "rest_api",
         "base_url": login.base_url,
-        "auth": dict(login.auth),
+        "auth": login.auth.model_dump(),
         "secret": login.secret,
         "headers": dict(login.headers),
         "allow_private": environment.allow_private_sources,

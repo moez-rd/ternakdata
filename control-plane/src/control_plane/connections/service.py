@@ -226,7 +226,7 @@ def api_login_of(connection: Connection, secret_box: SecretBox) -> RestApiLogin:
     secrets = _open_secrets(connection, secret_box)
     return RestApiLogin(
         base_url=settings.base_url,
-        auth=settings.auth.model_dump(),
+        auth=settings.auth,
         headers=settings.headers,
         check_path=settings.check_path,
         secret=secrets["secret"] or None,

@@ -11,7 +11,7 @@
     "infra:ps": "docker compose ps",
     "infra:logs": "docker compose logs -f",
 
-    "control-plane:dev": "uv --directory control-plane run uvicorn control_plane.main:app --reload",
+    "control-plane:dev": "uv --directory control-plane run uvicorn --factory control_plane.main:create_app --reload",
     "control-plane:lint": "uv --directory control-plane run ruff check",
     "control-plane:format": "uv --directory control-plane run ruff format",
     "control-plane:typecheck": "uv --directory control-plane run ty check",

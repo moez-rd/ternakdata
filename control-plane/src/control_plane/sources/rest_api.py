@@ -7,15 +7,21 @@ run: the same auth, the first page's parameters, and the same rules for finding 
 import base64
 import ipaddress
 import json
-from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
 import anyio
 import httpx
 
-from control_plane.pipelines.schemas import PLACEHOLDER, RestResource
 from control_plane.ports import RestApiLogin, Sample, SourceError
+from control_plane.sources.types import (
+    PLACEHOLDER,
+    ApiKeyAuth,
+    BasicAuth,
+    BearerAuth,
+    OAuth2ClientCredentials,
+    RestResource,
+)
 
 TIMEOUT = 15
 SAMPLE_ROWS = 20
@@ -91,33 +97,34 @@ class RestApiSources:
         auth's."""
         headers = dict(login.headers)
         params: dict[str, str] = {}
-        auth = login.auth
         secret = login.secret or ""
-        match auth["type"]:
-            case "bearer":
+        match login.auth:
+            case BearerAuth():
                 headers["Authorization"] = f"Bearer {secret}"
-            case "api_key" if auth["location"] == "query":
-                params[auth["name"]] = secret
-            case "api_key":
-                headers[auth["name"]] = secret
-            case "basic":
-                pair = base64.b64encode(f"{auth['username']}:{secret}".encode()).decode()
+            case ApiKeyAuth(name=name, location="query"):
+                params[name] = secret
+            case ApiKeyAuth(name=name):
+                headers[name] = secret
+            case BasicAuth(username=username):
+                pair = base64.b64encode(f"{username}:{secret}".encode()).decode()
                 headers["Authorization"] = f"Basic {pair}"
-            case "oauth2_client_credentials":
-                headers["Authorization"] = f"Bearer {await self._token(client, auth, secret)}"
+            case OAuth2ClientCredentials() as oauth:
+                headers["Authorization"] = f"Bearer {await self._token(client, oauth, secret)}"
         return headers, params
 
-    async def _token(self, client: httpx.AsyncClient, auth: Mapping[str, Any], secret: str) -> str:
+    async def _token(
+        self, client: httpx.AsyncClient, auth: OAuth2ClientCredentials, secret: str
+    ) -> str:
         # As dlt's OAuth2ClientCredentials asks: the client in the form body.
         data = {
-            "client_id": auth["client_id"],
+            "client_id": auth.client_id,
             "client_secret": secret,
             "grant_type": "client_credentials",
         }
-        if auth.get("scope"):
-            data["scope"] = auth["scope"]
+        if auth.scope:
+            data["scope"] = auth.scope
         try:
-            response = await client.post(auth["token_url"], data=data)
+            response = await client.post(auth.token_url, data=data)
         except httpx.HTTPError as exc:
             raise SourceError(f"Could not reach the token URL: {_reason(exc)}") from None
         if not response.is_success:
@@ -225,8 +232,8 @@ def _pick(value: Any, path: str) -> Any:
 
 def _shown(url: httpx.URL, login: RestApiLogin) -> str:
     """The URL as users may see it: an API key in the query is hidden."""
-    if login.auth["type"] == "api_key" and login.auth["location"] == "query":
-        url = url.copy_set_param(login.auth["name"], "***")
+    if isinstance(login.auth, ApiKeyAuth) and login.auth.location == "query":
+        url = url.copy_set_param(login.auth.name, "***")
     return str(url)
 
 

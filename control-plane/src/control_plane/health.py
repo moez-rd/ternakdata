@@ -31,7 +31,9 @@ async def check_database(session: AsyncSession) -> str:
     return "ok"
 
 
-async def check_lakekeeper(client: httpx.AsyncClient) -> str:
+async def check_lakekeeper(client: httpx.AsyncClient | None) -> str:
+    if client is None:
+        return "ok"
     try:
         (await client.get("/health")).raise_for_status()
     except httpx.HTTPError as exc:

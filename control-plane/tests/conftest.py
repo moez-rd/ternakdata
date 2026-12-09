@@ -15,14 +15,7 @@ from sqlalchemy.pool import NullPool
 
 from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
-from control_plane.db import Base, get_session
-from control_plane.deps import (
-    get_catalog_server,
-    get_object_storage,
-    get_secret_box,
-    get_source_api,
-    get_source_database,
-)
+from control_plane.db import Base
 from control_plane.main import create_app
 from control_plane.ports import (
     CatalogNotEmptyError,
@@ -46,6 +39,7 @@ from control_plane.ports import (
 )
 from control_plane.runs.environment import RunEnvironment
 from control_plane.runs.models import Run, RunLog, RunStatus
+from control_plane.runtime import Runtime
 from control_plane.sealing import SecretBox
 from control_plane.settings import get_settings
 
@@ -434,20 +428,20 @@ def app(
     monkeypatch: pytest.MonkeyPatch,
 ) -> FastAPI:
     app = create_app(authenticator)
-    app.dependency_overrides[get_session] = lambda: session
-    app.dependency_overrides[get_catalog_server] = lambda: catalog_server
-    app.dependency_overrides[get_object_storage] = lambda: object_storage
-    app.dependency_overrides[get_source_database] = lambda: source_database
-    app.dependency_overrides[get_source_api] = lambda: source_api
-    app.dependency_overrides[get_secret_box] = lambda: secret_box
-    # Read from app.state, as the MCP server does too; set there by the lifespan.
-    app.state.query_engine = query_engine
-    app.state.run_environment = RUN_ENVIRONMENT
+    app.state.runtime = Runtime(
+        open_db=lambda: nullcontext(session),
+        authenticator=authenticator,
+        secret_box=secret_box,
+        catalog_server=catalog_server,
+        object_storage=object_storage,
+        query_engine=query_engine,
+        source_database=source_database,
+        source_api=source_api,
+        run_environment=RUN_ENVIRONMENT,
+    )
     monkeypatch.setattr(get_settings(), "internal_token", SecretStr(INTERNAL_TOKEN))
     # As in production, whatever the developer's .env says.
     monkeypatch.setattr(get_settings(), "allow_local_repositories", False)
-    # The MCP server opens its own database sessions: the test's one, kept open.
-    app.state.open_db = lambda: nullcontext(session)
     return app
 
 

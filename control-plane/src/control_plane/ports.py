@@ -9,13 +9,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError, UpstreamError
-
-if TYPE_CHECKING:
-    from control_plane.pipelines.schemas import RestResource
+from control_plane.sources.types import RestAuth, RestResource
 
 
 class CatalogServerError(UpstreamError):
@@ -243,8 +241,7 @@ class RestApiLogin:
     """How to call a user's REST API: RestApiSettings, with the secret."""
 
     base_url: str
-    # RestApiSettings.auth, as a dict: {"type": "bearer"}, {"type": "api_key", ...}, ...
-    auth: Mapping[str, Any]
+    auth: RestAuth
     headers: Mapping[str, str]
     check_path: str | None
     secret: str | None = field(repr=False)

@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.connections.models import Connection
 from control_plane.deps import get_secret_box
 from control_plane.sealing import SecretBox
+from control_plane.sources.types import BasicAuth
 from tests.conftest import FakeSourceApi
 
 pytestmark = pytest.mark.anyio
@@ -128,7 +129,7 @@ async def test_changing_the_auth_needs_its_secret(
     assert refused.status_code == 400
     assert done.status_code == 200
     assert (source_api.logins[-1].auth, source_api.logins[-1].secret) == (
-        {"type": "basic", "username": "me"},
+        BasicAuth(username="me"),
         "pa55",
     )
 

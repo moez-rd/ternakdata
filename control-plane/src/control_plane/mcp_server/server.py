@@ -384,7 +384,7 @@ class CallerGuard:
             return
         else:
             try:
-                async with request.app.state.open_db() as db:
+                async with request.app.state.runtime.open_db() as db:
                     principal = await self.authenticator.from_bearer(db, authorization)
             except HTTPException as exc:
                 if exc.status_code == 401:

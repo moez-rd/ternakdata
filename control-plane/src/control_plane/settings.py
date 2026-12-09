@@ -8,11 +8,13 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from control_plane.auth.oidc import OidcConfig
 
+_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+
 
 class Settings(BaseSettings):
-    """Control plane configuration, read from environment variables and `.env`."""
+    """Control plane configuration, read from environment variables and `control-plane/.env`."""
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=_ENV_FILE, extra="ignore")
 
     database_url: str
     lakekeeper_url: str

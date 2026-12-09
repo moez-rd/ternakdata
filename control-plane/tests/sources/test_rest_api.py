@@ -6,20 +6,22 @@ from typing import Any
 
 import httpx
 import pytest
+from pydantic import TypeAdapter
 
-from control_plane.pipelines.schemas import RestResource
 from control_plane.ports import RestApiLogin, SourceError
 from control_plane.sources.rest_api import RestApiSources, check_public
+from control_plane.sources.types import RestAuth, RestResource
 
 pytestmark = pytest.mark.anyio
 
 BASE = "https://api.example.com/v1"
+_REST_AUTH: TypeAdapter[RestAuth] = TypeAdapter(RestAuth)
 
 
 def login(auth: dict[str, Any] | None = None, secret: str | None = None, **kw: Any) -> RestApiLogin:
     return RestApiLogin(
         base_url=kw.get("base_url", BASE),
-        auth=auth or {"type": "none"},
+        auth=_REST_AUTH.validate_python(auth or {"type": "none"}),
         headers={"Accept": "application/json"},
         check_path=kw.get("check_path"),
         secret=secret,

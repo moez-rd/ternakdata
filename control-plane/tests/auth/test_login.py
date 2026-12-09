@@ -364,8 +364,6 @@ async def test_mcp_with_invalid_token(mcp_client: httpx.AsyncClient) -> None:
 async def test_mcp_tools_act_as_the_caller(
     app: FastAPI, mcp_client: httpx.AsyncClient, idp: FakeIdp
 ) -> None:
-    # list_projects reads only the database; nothing else of the app is needed.
-    app.state.lakekeeper_http = app.state.s3 = None
     alice = {"Authorization": f"Bearer {idp.token()}"}
     for slug in ("sales", "finance"):
         await mcp_client.post(
@@ -401,7 +399,6 @@ async def test_mcp_tools_act_as_the_caller(
 async def test_mcp_with_a_service_account_token(
     app: FastAPI, mcp_client: httpx.AsyncClient, idp: FakeIdp
 ) -> None:
-    app.state.lakekeeper_http = app.state.s3 = None
     alice = {"Authorization": f"Bearer {idp.token()}"}
     await mcp_client.post(
         "/api/v1/projects", json={"slug": "sales", "display_name": "Sales"}, headers=alice

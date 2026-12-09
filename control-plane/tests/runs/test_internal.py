@@ -1,5 +1,8 @@
+import importlib.util
+import sys
 from dataclasses import replace
-from types import SimpleNamespace
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
 from typing import Any, cast
 
 import httpx
@@ -15,6 +18,19 @@ from tests.conftest import RUN_ENVIRONMENT, FakeOrchestrator
 pytestmark = pytest.mark.anyio
 
 PROJECT = "/api/v1/projects/sales"
+RUNNERS_DIR = Path(__file__).resolve().parents[3] / "runners"
+
+
+def _load_runner_spec(module_name: str, relative_path: str) -> ModuleType:
+    if module_name in sys.modules:
+        return sys.modules[module_name]
+    path = RUNNERS_DIR / relative_path
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 @pytest.fixture(autouse=True)
@@ -69,7 +85,8 @@ def sign_in_as_control_plane(app: FastAPI, **change: Any) -> None:
     oidc = SimpleNamespace(
         metadata=metadata, config=SimpleNamespace(client_id="cp", client_secret="cp-secret")
     )
-    app.state.run_environment = replace(RUN_ENVIRONMENT, oidc=cast(OidcClient, oidc), **change)
+    env = replace(RUN_ENVIRONMENT, oidc=cast(OidcClient, oidc), **change)
+    app.state.runtime = replace(app.state.runtime, run_environment=env)
 
 
 @pytest.mark.parametrize("token", [None, "wrong"])
@@ -179,3 +196,122 @@ async def test_spark_signs_in_as_the_control_plane(
         "client_secret": "cp-secret",
         "scope": "openid",
     }
+
+
+async def test_postgres_pipeline_spec_matches_ingest_runner_contract(
+    client: httpx.AsyncClient, app: FastAPI, orchestrator: FakeOrchestrator
+) -> None:
+    ingest_spec = _load_runner_spec("_contract_ingest_spec", "ingest/src/ingest_runner/spec.py")
+    sign_in_as_control_plane(app, token_url="http://keycloak:8080/token")
+    queued = await client.post(
+        f"{PROJECT}/pipelines/shop/runs",
+        json={"tables": ["orders"], "full_refresh": True},
+    )
+
+    body = await orchestrator.claimed_spec(queued.json()["id"])
+    parsed = ingest_spec.RunSpec.model_validate(body["spec"])
+
+    assert body["runner"] == "ingest"
+    assert (parsed.select, parsed.full_refresh) == (["orders"], True)
+    assert parsed.source.kind == "postgres"
+
+
+async def test_rest_api_pipeline_spec_matches_ingest_runner_contract(
+    client: httpx.AsyncClient, app: FastAPI, orchestrator: FakeOrchestrator
+) -> None:
+    ingest_spec = _load_runner_spec("_contract_ingest_spec", "ingest/src/ingest_runner/spec.py")
+    sign_in_as_control_plane(app, allow_private_sources=True)
+    await client.post(
+        f"{PROJECT}/connections",
+        json={
+            "slug": "shop-api",
+            "display_name": "Shop API",
+            "kind": "rest_api",
+            "settings": {
+                "base_url": "https://api.example.com/v1",
+                "auth": {
+                    "type": "oauth2_client_credentials",
+                    "token_url": "https://auth.example.com/oauth/token",
+                    "client_id": "shop-client",
+                    "scope": "read:orders",
+                },
+                "headers": {"Accept": "application/json"},
+            },
+            "secret": "oauth-s3cret",
+        },
+    )
+    await client.post(
+        f"{PROJECT}/pipelines",
+        json={
+            "slug": "shop-api",
+            "display_name": "Shop API",
+            "connection": "shop-api",
+            "catalog": "lab",
+            "namespace": "shop_api_raw",
+            "source": {
+                "kind": "rest_api",
+                "resources": [
+                    {
+                        "name": "orders",
+                        "path": "orders",
+                        "data_selector": "data",
+                        "paginator": {"type": "json_link", "next_url_path": "next"},
+                        "mode": "merge",
+                        "primary_key": ["id"],
+                        "cursor": {
+                            "field": "updated_at",
+                            "param": "updated_since",
+                            "initial_value": "2026-01-01",
+                        },
+                    },
+                    {
+                        "name": "order_items",
+                        "path": "orders/{orders.id}/items",
+                        "paginator": {"type": "single_page"},
+                        "mode": "merge",
+                        "primary_key": ["_orders_id", "line_no"],
+                    },
+                ],
+            },
+        },
+    )
+    queued = await client.post(f"{PROJECT}/pipelines/shop-api/runs")
+
+    body = await orchestrator.claimed_spec(queued.json()["id"])
+    parsed = ingest_spec.RunSpec.model_validate(body["spec"])
+
+    assert body["runner"] == "ingest"
+    assert parsed.source.kind == "rest_api"
+    assert parsed.source.allow_private is True
+    assert parsed.names == ["orders", "order_items"]
+
+
+async def test_transformation_spec_matches_dbt_runner_contract(
+    client: httpx.AsyncClient, app: FastAPI, orchestrator: FakeOrchestrator
+) -> None:
+    dbt_spec = _load_runner_spec("_contract_dbt_spec", "dbt/src/dbt_runner/spec.py")
+    sign_in_as_control_plane(app, token_url="http://keycloak:8080/token")
+    await client.post(f"{PROJECT}/catalogs", json={"slug": "raw", "display_name": "Raw"})
+    queued = await client.post(
+        f"{PROJECT}/transformations/shop/runs",
+        json={
+            "command": "run",
+            "select": ["+fct_daily_sales"],
+            "exclude": ["tag:deprecated"],
+            "full_refresh": True,
+        },
+    )
+
+    body = await orchestrator.claimed_spec(queued.json()["id"])
+    parsed = dbt_spec.RunSpec.model_validate(body["spec"])
+
+    assert body["runner"] == "dbt"
+    assert parsed.dbt_args() == [
+        "run",
+        "--select",
+        "+fct_daily_sales",
+        "--exclude",
+        "tag:deprecated",
+        "--full-refresh",
+    ]
+    assert [c.name for c in parsed.spark.catalogs] == ["lab", "raw"]

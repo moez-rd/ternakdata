@@ -117,7 +117,9 @@ async def test_spec_of_a_run(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator, app: Any
 ) -> None:
     await create(client)
-    app.state.run_environment = replace(RUN_ENVIRONMENT, allow_private_sources=True)
+    app.state.runtime = replace(
+        app.state.runtime, run_environment=replace(RUN_ENVIRONMENT, allow_private_sources=True)
+    )
     queued = await client.post(f"{PIPELINES}/shop/runs", json={"tables": ["orders"]})
 
     spec = (await orchestrator.claimed_spec(queued.json()["id"]))["spec"]
