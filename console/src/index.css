@@ -1,10 +1,13 @@
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f7f7f8, #141416);
-  --surface: light-dark(#ffffff, #1d1d20);
-  --text: light-dark(#1b1b1f, #ececef);
-  --muted: light-dark(#63636b, #a0a0a8);
-  --border: light-dark(#e2e2e6, #2e2e33);
+  /* Grays tinted toward the accent's hue. */
+  --bg: light-dark(#f4f7f9, #0e1418);
+  --surface: light-dark(#ffffff, #1b252d);
+  --text: light-dark(#16202a, #e4ecf1);
+  --muted: light-dark(#56636f, #93a3b0);
+  --border: light-dark(#dbe2e8, #2b3842);
+  /* The edge of a form field: at least 3:1 against the surface and the page. */
+  --border-field: light-dark(#7d8b97, #617281);
   --accent: light-dark(#0076a4, #4cbbe6);
   --accent-hover: light-dark(#00648b, #63c3e9);
   --accent-text: light-dark(#ffffff, #04222e);
@@ -345,7 +348,7 @@ textarea {
   font: inherit;
   color: var(--text);
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-field);
   border-radius: 6px;
 }
 
