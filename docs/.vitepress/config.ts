@@ -1,0 +1,57 @@
+import { defineConfig } from "vitepress";
+
+export default defineConfig({
+  title: "Ternakdata",
+  description: "Self-hosted lakehouse on Apache Iceberg, Spark Connect and dbt.",
+  base: "/ternakdata/",
+  cleanUrls: true,
+  head: [["link", { rel: "icon", type: "image/svg+xml", href: "/ternakdata/favicon.svg" }]],
+  themeConfig: {
+    nav: [
+      { text: "Guide", link: "/quickstart" },
+      { text: "Admin", link: "/authentication" },
+      { text: "Reference", link: "/rest-api" },
+    ],
+    sidebar: [
+      {
+        text: "Start",
+        items: [
+          { text: "Overview", link: "/" },
+          { text: "Quickstart", link: "/quickstart" },
+        ],
+      },
+      {
+        text: "Guide",
+        items: [
+          { text: "Projects & Catalogs", link: "/projects-and-catalogs" },
+          { text: "Connections & Pipelines", link: "/connections-and-pipelines" },
+          { text: "Transformations", link: "/transformations" },
+          { text: "Jobs & Runs", link: "/jobs-and-runs" },
+          { text: "Queries & Data Endpoints", link: "/queries-and-endpoints" },
+          { text: "AI Agents & MCP", link: "/agents-and-mcp" },
+        ],
+      },
+      {
+        text: "Administration",
+        items: [
+          { text: "Authentication & Users", link: "/authentication" },
+          { text: "Configuration", link: "/configuration" },
+        ],
+      },
+      {
+        text: "Reference",
+        items: [
+          { text: "REST API", link: "/rest-api" },
+          { text: "Architecture", link: "/ARCHITECTURE" },
+        ],
+      },
+    ],
+    search: {
+      provider: "local",
+    },
+    outline: {
+      level: [2, 3],
+    },
+    socialLinks: [{ icon: "github", link: "https://github.com/moez-rd/ternakdata" }],
+  },
+});

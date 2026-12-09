@@ -1,73 +1,49 @@
 # Example: a dbt project for the shop
 
-A transformation of the shop data that
-[`examples/source-postgres`](../source-postgres) loads: it cleans the raw tables up and
-builds tables to report from. Ternakdata runs it from this folder of the repository,
-with dbt on Spark.
+Transforms the `shop_raw` tables loaded by
+[`examples/source-postgres`](../source-postgres) into staging views, incremental Iceberg
+marts and data quality tests on Spark Connect. For dbt project conventions in Ternakdata
+(`generate_schema_name`, Iceberg models and cross-catalog sources), see
+[Transformations](../../docs/transformations.md).
 
 ## What it builds
 
-From `shop_raw`, the namespace the pipeline loads:
-
-| Namespace | Model | What it is | Built as |
+| Namespace | Model | Description | Materialization |
 |---|---|---|---|
-| `shop_staging` | `stg_customers`, `stg_products`, `stg_orders`, `stg_order_items` | The raw tables, renamed and typed; order lines get `amount` | Views |
-| `shop_mart` | `fct_order_lines` | One row per order line, with its order's date, status and customer | Incremental table: each run merges the lines that changed |
-| `shop_mart` | `fct_daily_sales` | Orders, items and revenue per day, cancelled orders left out | Table |
-| `shop_mart` | `dim_customers` | Customers, with their first and last order and what they spent | Table |
+| `shop_staging` | `stg_customers`, `stg_products`, `stg_orders`, `stg_order_items` | Cleaned types and column names; adds line `amount` | Views |
+| `shop_mart` | `fct_order_lines` | One row per order line with order date, status and customer | Incremental Iceberg table (`merge`) |
+| `shop_mart` | `fct_daily_sales` | Daily orders, items and revenue (excluding cancelled orders) | Iceberg table |
+| `shop_mart` | `dim_customers` | Customer first/last order dates and lifetime spend | Iceberg table |
 
-The tests in `_staging.yml` and `_marts.yml` check keys, order statuses and the
-references between tables. `dbt build` runs them after the models they test: a failing test
-stops what depends on it.
-
-## How it fits Ternakdata
-
-- **A model's schema is its namespace.** `macros/generate_schema_name.sql` makes
-  `+schema: shop_mart` mean the namespace `shop_mart`. Without it, dbt would write to
-  `<default namespace>_shop_mart`.
-- **Models land in the transformation's catalog**, the one it is set to write to.
-- **Sources may be in any catalog of the project.** `shop_raw` has no catalog in its
-  name, so it is read from the transformation's catalog. A source in another catalog
-  names it: `schema: raw.shop_raw` reads from catalog `raw`.
-- **Tables are Iceberg** (`+file_format: iceberg`), so the incremental model can merge.
-- **No `profiles.yml`**: the dbt runner writes its own, with no secrets in the
-  repository.
+Tests in `_staging.yml` and `_marts.yml` check primary keys, order statuses and foreign-key
+relationships during `dbt build`.
 
 ## Run it
 
-You need:
+1. Load `shop_raw` into catalog `lab` using [`examples/source-postgres`](../source-postgres).
+2. Push this repository (or folder) to a Git URL reachable from the orchestrator container.
+3. In **Transformations** → **New transformation**:
 
-1. The shop loaded into a catalog, as [`examples/source-postgres`](../source-postgres)
-   shows: a pipeline that writes `shop_raw` in a catalog such as `lab`.
-2. This folder in a Git repository the orchestrator container can clone, **committed**:
-   a run checks out the branch, not your working copy.
+   | Field | Value |
+   |---|---|
+   | Repository URL | `https://github.com/<you>/ternakdata.git` |
+   | Branch or tag | `main` |
+   | Folder | `examples/dbt-shop` |
+   | Into catalog | `lab` |
+   | Default namespace | `analytics` |
 
-In the console, in the same project: **Transformations** → new transformation:
+   *(Local `file://` URLs require `ALLOW_LOCAL_REPOSITORIES=true` in `control-plane/.env`
+   and resolve inside the filesystem where the orchestrator runs.)*
 
-| Field | Value |
-|---|---|
-| Repository URL | The repository's URL, such as `https://github.com/<you>/ternakdata.git` |
-| Branch or tag | `main` |
-| Folder | `examples/dbt-shop` |
-| Into catalog | `lab`, where `shop_raw` is |
-| Default namespace | `analytics` (no model here uses it) |
+4. Click **Run now**, then query:
 
-A `file://` URL works only when `control-plane/.env` has `ALLOW_LOCAL_REPOSITORIES=true`,
-which is meant for development; the dbt runner clones it from the filesystem where the
-orchestrator runs (inside the container, unless running `bun run orchestrator:dev` on the
-host). A private repository needs an access token.
+   ```sql
+   SELECT order_date, orders, revenue
+   FROM lab.shop_mart.fct_daily_sales
+   ORDER BY order_date DESC
+   ```
 
-**Run now.** The run shows the commit it built and each model and test, with what it
-wrote. Then query the results:
+After running `changes.sql` and refreshing the `shop_raw` pipeline, the next transformation
+run merges only changed order lines into `fct_order_lines`.
 
-```sql
-SELECT order_date, orders, revenue FROM lab.shop_mart.fct_daily_sales ORDER BY order_date DESC
-```
-
-After `changes.sql` and another pipeline run, the next transformation run merges only
-the order lines that changed into `fct_order_lines`.
-
-## Run it without Ternakdata
-
-The dbt runner can run it on its own, from a run spec: see
-[`runners/dbt`](../../runners/dbt).
+To run the dbt runner standalone without the control plane, see [`runners/dbt`](../../runners/dbt).

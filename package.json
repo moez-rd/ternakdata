@@ -35,10 +35,15 @@
     "console:lint": "bun run --cwd console lint",
     "console:api-types": "bun run --cwd console api:types",
 
-    "check": "bun run control-plane:check && bun run ingest-runner:check && bun run dbt-runner:check && bun run orchestrator:check && bun run console:lint && bun run console:build"
+    "docs:dev": "bun run --cwd docs dev",
+    "docs:build": "bun run --cwd docs build",
+    "docs:preview": "bun run --cwd docs preview",
+
+    "check": "bun run control-plane:check && bun run ingest-runner:check && bun run dbt-runner:check && bun run orchestrator:check && bun run console:lint && bun run console:build && bun run docs:build"
   },
   "workspaces": [
-    "console"
+    "console",
+    "docs"
   ],
   "devDependencies": {
     "@types/bun": "^1.4.5"

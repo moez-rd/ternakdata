@@ -3,7 +3,7 @@
 Ternakdata is a self-hosted lakehouse. It copies tables from source databases into
 Iceberg, transforms them with dbt, runs both on schedules, and serves the data to people,
 apps and AI agents. This page describes the repository as it is now. The project is
-still unstable (see [CONTRIBUTING.md](../CONTRIBUTING.md)): any of this may change.
+still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob/main/CONTRIBUTING.md)): any of this may change.
 
 ## Components
 
@@ -11,18 +11,18 @@ still unstable (see [CONTRIBUTING.md](../CONTRIBUTING.md)): any of this may chan
 
 | Component | Built with | What it does |
 |---|---|---|
-| [Control plane](../control-plane) | Python, FastAPI, SQLAlchemy (async), Alembic | The REST API, the MCP server, OIDC login, and the built console. The source of truth for projects, access, pipelines, jobs and runs |
-| [Console](../console) | React 19, TanStack Router and Query, Vite, Bun | The web UI. In development, Vite serves it at `:5173` and forwards `/api` and `/auth` to the control plane |
-| [Orchestrator](../orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts runners, keeps logs, retries, cancels |
-| [Ingest runner](../runners/ingest) | dlt | One run of a pipeline: PostgreSQL tables or REST API resources into Iceberg |
-| [dbt runner](../runners/dbt) | dbt-spark, over Spark Connect | One run of a transformation: a dbt project from Git |
+| [Control plane](https://github.com/moez-rd/ternakdata/tree/main/control-plane) | Python, FastAPI, SQLAlchemy (async), Alembic | The REST API, the MCP server, OIDC login, and the built console. The source of truth for projects, access, pipelines, jobs and runs |
+| [Console](https://github.com/moez-rd/ternakdata/tree/main/console) | React 19, TanStack Router and Query, Vite, Bun | The web UI. In development, Vite serves it at `:5173` and forwards `/api` and `/auth` to the control plane |
+| [Orchestrator](https://github.com/moez-rd/ternakdata/tree/main/orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts runners, keeps logs, retries, cancels |
+| [Ingest runner](https://github.com/moez-rd/ternakdata/tree/main/runners/ingest) | dlt | One run of a pipeline: PostgreSQL tables or REST API resources into Iceberg |
+| [dbt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt) | dbt-spark, over Spark Connect | One run of a transformation: a dbt project from Git |
 | PostgreSQL 17 | | Two databases: `ternakdata` (control plane and orchestrator) and `lakekeeper` |
 | Lakekeeper | | Iceberg REST catalog |
 | RustFS | | S3-compatible storage for table files |
 | Spark Connect 4.1 | Iceberg extensions | The only engine: queries, endpoint calls and dbt |
 
 The backing services and the orchestrator (with the ingest and dbt runners bundled into
-its image) run from [compose.yaml](../compose.yaml); published ports bind to `127.0.0.1`.
+its image) run from [compose.yaml](https://github.com/moez-rd/ternakdata/blob/main/compose.yaml); published ports bind to `127.0.0.1`.
 The control plane and console run on the host from source. The control plane reaches
 the other parts through ports in `control_plane/ports.py` (`CatalogServer`,
 `ObjectStorage`, `QueryEngine`, `SourceDatabase`), implemented in `lakekeeper/`, `s3/`,
@@ -52,14 +52,14 @@ the other parts through ports in `control_plane/ports.py` (`CatalogServer`,
   log comes out through stderr, and the result is the last line of stdout.
 - Runs can be cancelled, and they fail after `RUN_TIMEOUT_SECONDS`. Runs of an
   orchestrator that dies fail once their lease runs out.
-- Details: [orchestrator/README.md](../orchestrator/README.md).
+- Details: [orchestrator/README.md](https://github.com/moez-rd/ternakdata/blob/main/orchestrator/README.md).
 
 ## Identity and access
 
 ![Who trusts whom](images/identity.svg)
 
 - Logins come from any OIDC identity provider. Keycloak is only an example
-  ([examples/idp-keycloak](../examples/idp-keycloak)).
+  ([examples/idp-keycloak](https://github.com/moez-rd/ternakdata/tree/main/examples/idp-keycloak)).
 - Only **registered** users get in. A **person** is registered by email and logs in at
   the IdP.
 - A **service account** is a user for an app, a job or an AI agent, with a unique name. It
@@ -95,7 +95,7 @@ scripts/           setup-env: creates the .env files
 docs/              this page
 ```
 
-Commands are in the root [package.json](../package.json): `bun run setup-env`,
+Commands are in the root [package.json](https://github.com/moez-rd/ternakdata/blob/main/package.json): `bun run setup-env`,
 `docker compose up -d`, `bun run control-plane:migrate`, then `control-plane:dev` and
 `console:dev`.
 

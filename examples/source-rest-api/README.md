@@ -2,7 +2,8 @@
 
 A stand-in for a system that offers its data over a REST API: a small shop, in
 [server.py](server.py) (Python standard library only). Pipelines read it with Ternakdata's
-REST API connection.
+REST API connection; see [Connections & Pipelines](../../docs/connections-and-pipelines.md)
+for all authentication, pagination and nesting options.
 
 ## What it serves
 

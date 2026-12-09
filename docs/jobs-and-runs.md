@@ -1,0 +1,78 @@
+# Jobs & Runs
+
+A **run** is one execution of a **target** (a pipeline or a transformation). A **job**
+automates a target with preset run parameters, firing on cron schedules, after upstream
+targets succeed, and retrying failed runs.
+
+![How a run goes](./images/runs.svg)
+
+## Concurrency and queueing rules
+
+- **One active run per target**: A pipeline or transformation never runs twice at the same
+  time, even across multiple orchestrator replicas.
+- **At most one waiting run per target**: If a target is already `running` and one run is
+  already `queued`, additional requests coalesce into that waiting run rather than piling
+  up a backlog.
+- **Platform concurrency**: Each orchestrator replica runs up to `MAX_CONCURRENT_RUNS`
+  (default `4`) targets simultaneously.
+
+## Run lifecycle
+
+| Status | Meaning |
+|---|---|
+| `queued` | Waiting for an orchestrator slot and for its target to be free (and past `not_before` on a retry) |
+| `running` | Claimed by an orchestrator with a 60-second lease, renewed every 20 seconds. Live `stderr` streams into the run log (up to 5 MB) |
+| `succeeded` | Completed with exit code `0`. Records row counts per table (pipelines) or commit SHA and node results (transformations) |
+| `failed` | Exited non-zero, could not start (for example an undecryptable secret), hit `RUN_TIMEOUT_SECONDS`, or lost its orchestrator lease |
+| `cancelled` | Stopped by a user before or during execution |
+
+### Cancelling and timeouts
+
+- **Queued runs** cancel immediately in the control plane.
+- **Running runs** notify the holding orchestrator (`runs_cancel`), which terminates the
+  runner's entire process group (`SIGTERM`, then `SIGKILL` after 10 seconds).
+- **Timeouts**: Any run exceeding `RUN_TIMEOUT_SECONDS` (default `3600`, 1 hour) is
+  terminated and marked `failed`.
+- **Orchestrator shutdown or crash**: A graceful stop (`SIGTERM`) interrupts active runs
+  immediately; if an orchestrator crashes hard, its active runs are reaped as lost once
+  their 60-second lease expires.
+
+## Jobs
+
+A job binds to either one pipeline or one transformation (fixed at creation) and defines:
+
+| Field | Description |
+|---|---|
+| `pipeline` / `transformation` | Target slug to execute |
+| `parameters` | Run parameters passed to every run of this job (`tables` / `full_refresh` for pipelines; `command` / `select` / `exclude` / `full_refresh` for transformations) |
+| `triggers` | Up to 20 `schedule` and/or `after` triggers |
+| `retries` | Number of automatic retry attempts after a `failed` run (`0`–`10`, default `0`). Cancelled runs are never retried |
+| `retry_delay_seconds` | Delay before a retry run may start (`0`–`86400`, default `60`) |
+| `enabled` | Turning `enabled` off pauses schedules and `after` triggers and cancels any currently waiting runs of the job |
+
+### Schedule triggers
+
+Runs the job on a 5-field cron expression evaluated in an IANA time zone:
+
+- **Cron**: `minute hour day-of-month month day-of-week` (for example `30 2 * * MON-FRI`
+  or `0 */6 * * *`), or `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly`.
+- **Time zone**: Any IANA zone name (default `UTC`, for example `Asia/Jakarta`).
+- **Missed runs**: If no orchestrator was running and a scheduled time passed more than
+  **5 minutes** ago, that occurrence is skipped and the schedule advances to the next
+  future slot.
+
+### `after` triggers
+
+Chains pipelines and transformations into a DAG within a project:
+
+- Watches another pipeline or transformation in the same project.
+- Whenever **any** run of that upstream target finishes `succeeded` (whether started
+  manually with **Run now** or by another job), every enabled job with an `after` trigger
+  on it queues a run (`cause = after`).
+- Self-dependencies and dependency cycles across jobs are rejected when saving a job.
+
+## Checking orchestrator health
+
+The console displays a warning banner whenever no active orchestrator has reported a
+heartbeat within the last 30 seconds (`GET /api/v1/orchestrators`). While no orchestrator
+is running, queued runs wait and schedules do not fire.
