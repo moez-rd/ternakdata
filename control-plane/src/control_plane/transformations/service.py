@@ -197,3 +197,18 @@ class TransformationService:
 
     async def _project(self, slug: str, *, owner: bool = False) -> Project:
         return await find_project(self.session, self.principal, slug, owner=owner)
+
+
+def git_token_of(transformation: Transformation, secret_box: SecretBox) -> str | None:
+    """The decrypted Git access token, or None when none is saved.
+
+    Raises UnreadableSecretError when a saved token cannot be decrypted.
+    """
+    if transformation.sealed_git_token is None:
+        return None
+    secrets = secret_box.open_for(
+        transformation.sealed_git_token,
+        transformation.id.bytes,
+        f"The access token of transformation '{transformation.slug}'",
+    )
+    return secrets["token"]

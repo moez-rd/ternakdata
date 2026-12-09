@@ -135,7 +135,7 @@ class ConnectionService:
                 f"Signing in with {new.auth.type} needs its secret: give it with the change"
             )
         else:
-            secret = self.secret_box.open(connection.sealed_secrets, connection.id.bytes)["secret"]
+            secret = _open_secrets(connection, self.secret_box)["secret"]
         _check_secret(new, secret or None)
         connection.settings = new.model_dump()
         secrets = {"secret": secret or ""}
@@ -192,13 +192,21 @@ def _check_secret(settings: RestApiSettings, secret: str | None) -> None:
         raise InvalidRequestError(f"Signing in with {settings.auth.type} needs a secret")
 
 
+def _open_secrets(connection: Connection, secret_box: SecretBox) -> dict[str, str]:
+    return secret_box.open_for(
+        connection.sealed_secrets,
+        connection.id.bytes,
+        f"The secret of connection '{connection.slug}'",
+    )
+
+
 def login_of(connection: Connection, secret_box: SecretBox) -> PostgresLogin:
     """Everything needed to connect, the password included. Never return it to users.
 
-    Raises ValueError when the password cannot be decrypted (SECRETS_ENCRYPTION_KEY changed).
+    Raises UnreadableSecretError when the password cannot be decrypted.
     """
     settings = PostgresSettings.model_validate(connection.settings)
-    secrets = secret_box.open(connection.sealed_secrets, connection.id.bytes)
+    secrets = _open_secrets(connection, secret_box)
     return PostgresLogin(
         host=settings.host,
         port=settings.port,
@@ -212,10 +220,10 @@ def login_of(connection: Connection, secret_box: SecretBox) -> PostgresLogin:
 def api_login_of(connection: Connection, secret_box: SecretBox) -> RestApiLogin:
     """Everything needed to call a REST API, the secret included. Never return it to users.
 
-    Raises ValueError when the secret cannot be decrypted (SECRETS_ENCRYPTION_KEY changed).
+    Raises UnreadableSecretError when the secret cannot be decrypted.
     """
     settings = RestApiSettings.model_validate(connection.settings)
-    secrets = secret_box.open(connection.sealed_secrets, connection.id.bytes)
+    secrets = _open_secrets(connection, secret_box)
     return RestApiLogin(
         base_url=settings.base_url,
         auth=settings.auth.model_dump(),

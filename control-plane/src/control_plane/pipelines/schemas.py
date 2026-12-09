@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from control_plane.pipelines.models import Pipeline
 from control_plane.projects.schemas import DisplayName, Slug
@@ -290,6 +290,9 @@ class PipelineUpdate(BaseModel):
     namespace: Identifier | None = None
 
 
+_PIPELINE_SOURCE: TypeAdapter[PipelineSource] = TypeAdapter(PipelineSource)
+
+
 class PipelineRead(BaseModel):
     id: UUID
     slug: str
@@ -303,16 +306,14 @@ class PipelineRead(BaseModel):
 
     @classmethod
     def of(cls, pipeline: Pipeline) -> Self:
-        return cls.model_validate(
-            {
-                "id": pipeline.id,
-                "slug": pipeline.slug,
-                "display_name": pipeline.display_name,
-                "connection": pipeline.connection.slug,
-                "source": pipeline.source,
-                "catalog": pipeline.catalog.slug,
-                "namespace": pipeline.namespace,
-                "created_at": pipeline.created_at,
-                "updated_at": pipeline.updated_at,
-            }
+        return cls(
+            id=pipeline.id,
+            slug=pipeline.slug,
+            display_name=pipeline.display_name,
+            connection=pipeline.connection.slug,
+            source=_PIPELINE_SOURCE.validate_python(pipeline.source),
+            catalog=pipeline.catalog.slug,
+            namespace=pipeline.namespace,
+            created_at=pipeline.created_at,
+            updated_at=pipeline.updated_at,
         )

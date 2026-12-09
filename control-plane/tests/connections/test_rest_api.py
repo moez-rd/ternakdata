@@ -4,10 +4,12 @@ from typing import Any
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.connections.models import Connection
+from control_plane.deps import get_secret_box
 from control_plane.sealing import SecretBox
 from tests.conftest import FakeSourceApi
 
@@ -208,3 +210,29 @@ async def test_postgres_connections_have_no_sample(client: httpx.AsyncClient) ->
     response = await client.post(f"{CONNECTIONS}/pg-db/sample", json={"resource": ORDERS})
 
     assert response.status_code == 400
+
+
+async def test_undecryptable_secret_returns_conflict_until_replaced(
+    client: httpx.AsyncClient, app: FastAPI, source_api: FakeSourceApi
+) -> None:
+    await create(client)
+    other_key = SecretBox("another-test-key-that-is-long-enough")
+    app.dependency_overrides[get_secret_box] = lambda: other_key
+
+    tested = await client.post(f"{CONNECTIONS}/shop-api/test")
+    sampled = await client.post(f"{CONNECTIONS}/shop-api/sample", json={"resource": ORDERS})
+    renamed = await client.patch(f"{CONNECTIONS}/shop-api", json={"display_name": "Renamed"})
+
+    expected = {"detail": "The secret of connection 'shop-api' cannot be decrypted: enter it again"}
+    assert (tested.status_code, tested.json()) == (409, expected)
+    assert (sampled.status_code, sampled.json()) == (409, expected)
+    assert (renamed.status_code, renamed.json()) == (409, expected)
+
+    replaced = await client.patch(
+        f"{CONNECTIONS}/shop-api", json={"display_name": "Renamed", "secret": "fresh-t0ken"}
+    )
+    retested = await client.post(f"{CONNECTIONS}/shop-api/test")
+
+    assert replaced.status_code == 200
+    assert retested.status_code == 204
+    assert source_api.logins[-1].secret == "fresh-t0ken"

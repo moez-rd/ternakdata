@@ -1,7 +1,7 @@
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -80,12 +80,17 @@ class MemberService:
         """Refuses to take away the project's last owner: nobody could manage it then."""
         if leaving.role != ProjectRole.OWNER:
             return
-        owners = await self.session.scalar(
-            select(func.count()).where(
-                ProjectMember.project_id == project.id, ProjectMember.role == ProjectRole.OWNER
+        owners = (
+            await self.session.scalars(
+                select(ProjectMember.user_id)
+                .where(
+                    ProjectMember.project_id == project.id,
+                    ProjectMember.role == ProjectRole.OWNER,
+                )
+                .with_for_update()
             )
-        )
-        if owners == 1:
+        ).all()
+        if len(owners) <= 1:
             raise ConflictError("A project needs an owner. Make someone else owner first.")
 
 

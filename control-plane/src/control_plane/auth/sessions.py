@@ -39,9 +39,7 @@ async def create_session(
 ) -> str:
     """Stores a new session and returns the value for the session cookie."""
     now = datetime.now(UTC)
-    # Logins are rare, so this is a cheap moment to forget sessions that ran out.
-    # TODO: extract this code to individual function
-    await db.execute(delete(UserSession).where(UserSession.expires_at < now))
+    await delete_expired_sessions(db, now)
     token = secrets.token_urlsafe(32)
     db.add(
         UserSession(
@@ -54,6 +52,11 @@ async def create_session(
     )
     await db.commit()
     return token
+
+
+async def delete_expired_sessions(db: AsyncSession, before: datetime) -> None:
+    """Removes sessions whose expiration has passed."""
+    await db.execute(delete(UserSession).where(UserSession.expires_at < before))
 
 
 async def find_session(db: AsyncSession, token: str) -> tuple[UserSession, User] | None:

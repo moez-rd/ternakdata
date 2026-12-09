@@ -4,6 +4,8 @@ Services raise these without knowing about HTTP; only `register_error_handlers`
 decides which status code each category becomes.
 """
 
+from typing import ClassVar
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
@@ -11,40 +13,43 @@ from fastapi.responses import JSONResponse
 class AppError(Exception):
     """Base class. The message is shown to API clients, so keep secrets out of it."""
 
+    status_code: ClassVar[int] = 500
+
 
 class NotFoundError(AppError):
-    pass
+    status_code = 404
 
 
 class ForbiddenError(AppError):
     """The caller may see this, but not do this: e.g. a member trying what only owners may."""
 
+    status_code = 403
+
 
 class ConflictError(AppError):
     """The request clashes with the current state, e.g. a slug that is already taken."""
+
+    status_code = 409
+
+
+class UnreadableSecretError(ConflictError):
+    """A saved secret cannot be decrypted because SECRETS_ENCRYPTION_KEY changed."""
 
 
 class InvalidRequestError(AppError):
     """The request is well-formed but not allowed, e.g. a wrong delete confirmation."""
 
+    status_code = 400
+
 
 class UpstreamError(AppError):
     """A system we depend on (catalog server, storage, ...) failed or is unreachable."""
 
-
-STATUS_CODES: dict[type[AppError], int] = {
-    NotFoundError: 404,
-    ForbiddenError: 403,
-    ConflictError: 409,
-    InvalidRequestError: 400,
-    UpstreamError: 502,
-}
+    status_code = 502
 
 
 async def handle_app_error(request: Request, exc: Exception) -> JSONResponse:
-    status_code = next(
-        (code for error, code in STATUS_CODES.items() if isinstance(exc, error)), 500
-    )
+    status_code = exc.status_code if isinstance(exc, AppError) else 500
     # Same shape as FastAPI's own errors: {"detail": ...}.
     return JSONResponse({"detail": str(exc)}, status_code=status_code)
 

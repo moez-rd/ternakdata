@@ -5,8 +5,10 @@
   --text: light-dark(#1b1b1f, #ececef);
   --muted: light-dark(#63636b, #a0a0a8);
   --border: light-dark(#e2e2e6, #2e2e33);
-  --accent: light-dark(#2f6f4f, #6fbf95);
-  --accent-text: light-dark(#ffffff, #0f1f17);
+  --accent: light-dark(#0076a4, #4cbbe6);
+  --accent-hover: light-dark(#00648b, #63c3e9);
+  --accent-text: light-dark(#ffffff, #04222e);
+  --ok: light-dark(#2f6f4f, #6fbf95);
   --danger: light-dark(#b42318, #f97066);
   --ok-bg: light-dark(#e7f5ec, #173324);
   --warn-bg: light-dark(#fff4e0, #3a2a10);
@@ -372,6 +374,11 @@ button,
   cursor: pointer;
 }
 
+button:hover:not(:disabled, .button-quiet, .button-danger, .button-link, .tree-toggle),
+.button:hover:not(.button-quiet, .button-danger) {
+  background: var(--accent-hover);
+}
+
 button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -423,7 +430,7 @@ tr.selected td {
 }
 
 .ok {
-  color: var(--accent);
+  color: var(--ok);
 }
 
 .notice {

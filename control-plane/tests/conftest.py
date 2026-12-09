@@ -1,4 +1,5 @@
-from collections.abc import AsyncGenerator, Mapping, Sequence
+import asyncio
+from collections.abc import AsyncGenerator, Generator, Mapping, Sequence
 from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -8,13 +9,13 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from pydantic import SecretStr
-from sqlalchemy import func, update
+from sqlalchemy import func, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
-from control_plane.db import get_session
+from control_plane.db import Base, get_session
 from control_plane.deps import (
     get_catalog_server,
     get_object_storage,
@@ -287,9 +288,9 @@ class FakeOrchestrator:
         assert response.status_code == 200, response.text
         return response.json()
 
-    async def log(self, run_id: str | UUID, *texts: str) -> None:
-        for seq, text in enumerate(texts, start=1):
-            self.session.add(RunLog(run_id=UUID(str(run_id)), seq=seq, text=text))
+    async def log(self, run_id: str | UUID, *chunks: str) -> None:
+        for seq, chunk in enumerate(chunks, start=1):
+            self.session.add(RunLog(run_id=UUID(str(run_id)), seq=seq, text=chunk))
         await self.session.commit()
 
     async def finish(self, run_id: str | UUID, status: RunStatus, **fields: Any) -> None:
@@ -345,16 +346,54 @@ def secret_box() -> SecretBox:
     return SecretBox("a-test-key-that-is-long-enough-to-use")
 
 
+TEST_SCHEMA = "pytest"
+
+
+@pytest.fixture(scope="session")
+def test_database() -> Generator[str]:
+    """An isolated PostgreSQL schema created fresh for the test run and dropped after.
+
+    Keeps tests independent of whatever data exists in the developer's `public` schema,
+    without needing superuser privileges to create a separate database.
+    """
+    url = get_settings().database_url
+
+    async def setup() -> None:
+        engine = create_async_engine(url, poolclass=NullPool)
+        async with engine.begin() as connection:
+            await connection.execute(text(f"DROP SCHEMA IF EXISTS {TEST_SCHEMA} CASCADE"))
+            await connection.execute(text(f"CREATE SCHEMA {TEST_SCHEMA}"))
+            await connection.execute(text(f"SET search_path TO {TEST_SCHEMA}"))
+            await connection.run_sync(Base.metadata.create_all)
+        await engine.dispose()
+
+    async def teardown() -> None:
+        engine = create_async_engine(url, poolclass=NullPool)
+        async with engine.begin() as connection:
+            await connection.execute(text(f"DROP SCHEMA IF EXISTS {TEST_SCHEMA} CASCADE"))
+        await engine.dispose()
+
+    asyncio.run(setup())
+    try:
+        yield url
+    finally:
+        asyncio.run(teardown())
+
+
 @pytest.fixture
-async def session() -> AsyncGenerator[AsyncSession]:
-    """A session on the real database whose changes are rolled back after each test.
+async def session(test_database: str) -> AsyncGenerator[AsyncSession]:
+    """A session on the isolated test schema whose changes are rolled back after each test.
 
     Everything runs inside one outer transaction. join_transaction_mode turns the
     service's commit()/rollback() into savepoints, so the code under test behaves as
-    usual while nothing is left behind. Needs the migration applied (control-plane:migrate).
+    usual while nothing is left behind.
     """
     # NullPool: no connection outlives the test's event loop.
-    engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
+    engine = create_async_engine(
+        test_database,
+        poolclass=NullPool,
+        connect_args={"server_settings": {"search_path": TEST_SCHEMA}},
+    )
     async with engine.connect() as connection:
         transaction = await connection.begin()
         session = AsyncSession(

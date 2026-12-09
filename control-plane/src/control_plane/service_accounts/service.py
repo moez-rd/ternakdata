@@ -21,7 +21,6 @@ from control_plane.service_accounts.schemas import (
     ServiceAccountUpdate,
     TokenCreate,
     TokenCreated,
-    TokenRead,
 )
 from control_plane.service_accounts.tokens import new_token, token_hash
 from control_plane.users.models import User
@@ -130,7 +129,16 @@ class ServiceAccountService:
         )
         self.session.add(row)
         await self.session.commit()
-        return TokenCreated(**TokenRead.model_validate(row).model_dump(), token=token)
+        return TokenCreated(
+            id=row.id,
+            name=row.name,
+            prefix=row.prefix,
+            created_at=row.created_at,
+            expires_at=row.expires_at,
+            last_used_at=row.last_used_at,
+            revoked_at=row.revoked_at,
+            token=token,
+        )
 
     async def revoke_token(self, account_id: uuid.UUID, token_id: uuid.UUID) -> None:
         """Revokes it at once. It stays in the list, as revoked."""

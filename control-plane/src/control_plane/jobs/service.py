@@ -1,5 +1,5 @@
-import builtins
 import uuid
+from collections import deque
 from collections.abc import Iterable, Sequence
 from typing import Any
 
@@ -23,6 +23,7 @@ from control_plane.transformations.models import Transformation
 Target = Pipeline | Transformation
 # A target in the graph of after triggers: its kind and id.
 Node = tuple[str, uuid.UUID]
+type _TriggerList = list[JobTrigger]
 
 
 class JobService:
@@ -150,7 +151,7 @@ class JobService:
         target: Target,
         current: Sequence[JobTrigger],
         wanted: Sequence[Trigger],
-    ) -> builtins.list[JobTrigger]:
+    ) -> _TriggerList:
         """The job's triggers as `wanted` says. A trigger equal to a current one is that
         one, so that a schedule keeps its next time."""
         unused = list(current)
@@ -330,9 +331,9 @@ def _path(starts: dict[Node, set[Node]], source: Node, goal: Node) -> list[Node]
     """The targets from `source` to `goal`, both in, following who starts whom; None when
     `source` does not lead to `goal`."""
     previous: dict[Node, Node | None] = {source: None}
-    waiting = [source]
+    waiting = deque([source])
     while waiting:
-        node = waiting.pop(0)
+        node = waiting.popleft()
         if node == goal:
             path = [node]
             while (before := previous[path[-1]]) is not None:

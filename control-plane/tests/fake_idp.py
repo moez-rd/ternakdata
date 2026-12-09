@@ -53,6 +53,7 @@ class FakeIdp:
         self.key = new_key("key-1")
         # Authorization codes handed out by `login`: code → what the login asked for.
         self.codes: dict[str, dict[str, Any]] = {}
+        self.discovery_fetches = 0
         self.jwks_fetches = 0
         self.service_tokens_issued = 0
         self.down = False
@@ -90,6 +91,7 @@ class FakeIdp:
             raise httpx.ConnectError("IdP is down", request=request)
         path = request.url.path.removeprefix(urlsplit(ISSUER).path)
         if path == "/.well-known/openid-configuration":
+            self.discovery_fetches += 1
             return httpx.Response(
                 200,
                 json={

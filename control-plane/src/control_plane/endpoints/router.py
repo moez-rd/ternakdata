@@ -30,7 +30,7 @@ TRUNCATED_HEADER = "X-Result-Truncated"
 async def list_shared_endpoints(service: EndpointServiceDep) -> list[SharedEndpointRead]:
     """The endpoints shared with you, as a consumer: call them with GET
     /api/v1/projects/{project}/endpoints/{slug}/data."""
-    return await service.shared()
+    return list(await service.shared())
 
 
 @router.get("")
@@ -67,7 +67,7 @@ async def list_consumers(
     project_slug: str, slug: str, service: EndpointServiceDep
 ) -> list[ConsumerRead]:
     """Who may call the endpoint besides the project's members."""
-    return await service.list_consumers(project_slug, slug)
+    return list(await service.list_consumers(project_slug, slug))
 
 
 @router.post("/{slug}/consumers", status_code=status.HTTP_201_CREATED)

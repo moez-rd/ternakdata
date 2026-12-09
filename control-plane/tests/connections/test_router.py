@@ -1,9 +1,11 @@
 import httpx
 import pytest
+from fastapi import FastAPI
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.connections.models import Connection
+from control_plane.deps import get_secret_box
 from control_plane.sealing import SecretBox
 from tests.conftest import FakeSourceDatabase
 
@@ -190,3 +192,25 @@ async def test_deleting_the_project_deletes_its_connections(
 
     assert response.status_code == 204
     assert await session.scalar(select(Connection)) is None
+
+
+async def test_undecryptable_password_returns_conflict_until_replaced(
+    client: httpx.AsyncClient, app: FastAPI, source_database: FakeSourceDatabase
+) -> None:
+    await client.post(CONNECTIONS, json=SHOP)
+    other_key = SecretBox("another-test-key-that-is-long-enough")
+    app.dependency_overrides[get_secret_box] = lambda: other_key
+
+    tested = await client.post(f"{CONNECTIONS}/shop/test")
+    listed = await client.get(f"{CONNECTIONS}/shop/tables")
+
+    expected = {"detail": "The secret of connection 'shop' cannot be decrypted: enter it again"}
+    assert (tested.status_code, tested.json()) == (409, expected)
+    assert (listed.status_code, listed.json()) == (409, expected)
+
+    replaced = await client.patch(f"{CONNECTIONS}/shop", json={"password": "fresh"})
+    retested = await client.post(f"{CONNECTIONS}/shop/test")
+
+    assert replaced.status_code == 200
+    assert retested.status_code == 204
+    assert source_database.logins[-1].password == "fresh"

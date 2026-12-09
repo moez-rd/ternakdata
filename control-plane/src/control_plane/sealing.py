@@ -12,6 +12,8 @@ import os
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from control_plane.errors import UnreadableSecretError
+
 NONCE_BYTES = 12
 
 
@@ -35,3 +37,11 @@ class SecretBox:
         except InvalidTag:
             raise ValueError("Cannot decrypt: wrong key, or not sealed for this row") from None
         return json.loads(plain)
+
+    def open_for(self, sealed: bytes, context: bytes, what: str) -> dict[str, str]:
+        """Like `open`, raising `UnreadableSecretError` (409) naming `what` when decryption
+        fails."""
+        try:
+            return self.open(sealed, context)
+        except ValueError:
+            raise UnreadableSecretError(f"{what} cannot be decrypted: enter it again") from None

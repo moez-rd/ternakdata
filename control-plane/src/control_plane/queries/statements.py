@@ -21,7 +21,8 @@ FORBIDDEN_FUNCTIONS = frozenset({"reflect", "java_method", "try_reflect"})
 class QueryNotAllowedError(InvalidRequestError):
     pass
 
-# FIXME: It's throw "Name tables in full ..." if table not exists
+
+# Unqualified table names also fail here before reaching Spark's table-existence check.
 def check_query(sql: str, catalogs: Collection[str]) -> None:
     """Raises QueryNotAllowedError unless `sql` is one query that reads only `catalogs`."""
     try:

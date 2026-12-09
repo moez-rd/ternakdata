@@ -1,6 +1,7 @@
 import time
 from dataclasses import replace
 
+import anyio
 import httpx
 import pytest
 from joserfc import jwt
@@ -127,3 +128,13 @@ async def test_service_token_is_reused_and_renewed(idp: FakeIdp, oidc: OidcClien
         replace(CONFIG, audience="lakekeeper"), httpx.AsyncClient(transport=idp.transport)
     ).verify_access_token(seen[2].removeprefix("Bearer "))
     assert claims["sub"] == "service-account-ternakdata"
+
+
+async def test_concurrent_metadata_calls_fetch_discovery_once(
+    idp: FakeIdp, oidc: OidcClient
+) -> None:
+    async with anyio.create_task_group() as tg:
+        for _ in range(8):
+            tg.start_soon(oidc.metadata)
+
+    assert idp.discovery_fetches == 1

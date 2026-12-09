@@ -1,4 +1,3 @@
-import builtins
 import uuid
 from collections import Counter
 from collections.abc import Iterable, Sequence
@@ -107,7 +106,7 @@ class EndpointService:
         await self.session.delete(await self._find(project, slug))
         await self.session.commit()
 
-    async def list_consumers(self, project_slug: str, slug: str) -> builtins.list[ConsumerRead]:
+    async def list_consumers(self, project_slug: str, slug: str) -> Sequence[ConsumerRead]:
         project = await find_project(self.session, self.principal, project_slug)
         endpoint = await self._find(project, slug)
         rows = await self.session.execute(
@@ -145,7 +144,7 @@ class EndpointService:
         await self.session.delete(consumer)
         await self.session.commit()
 
-    async def shared(self) -> builtins.list[SharedEndpointRead]:
+    async def shared(self) -> Sequence[SharedEndpointRead]:
         """The endpoints shared with the caller, as a consumer."""
         if self.principal.user_id is None:
             return []
@@ -222,7 +221,7 @@ class EndpointService:
             raise NotFoundError(f"Endpoint '{slug}' not found in project '{project.slug}'")
         return endpoint
 
-    async def _catalogs(self, project: Project) -> builtins.list[QueryCatalog]:
+    async def _catalogs(self, project: Project) -> Sequence[QueryCatalog]:
         catalogs = await self.session.scalars(
             select(Catalog)
             .where(Catalog.project_id == project.id, Catalog.status == CatalogStatus.ACTIVE)
@@ -272,11 +271,11 @@ def _args(endpoint: Endpoint, values: Sequence[tuple[str, str]]) -> dict[str, Qu
     return args
 
 
-def _parameters(endpoint: Endpoint) -> builtins.list[EndpointParameter]:
+def _parameters(endpoint: Endpoint) -> list[EndpointParameter]:
     return [EndpointParameter.model_validate(p) for p in endpoint.parameters]
 
 
-def _stored(parameters: Sequence[EndpointParameter]) -> builtins.list[dict[str, Any]]:
+def _stored(parameters: Sequence[EndpointParameter]) -> list[dict[str, Any]]:
     return [p.model_dump(mode="json") for p in parameters]
 
 

@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.connections.models import ConnectionKind
 from control_plane.connections.service import api_login_of, login_of
-from control_plane.errors import AppError
+from control_plane.errors import AppError, UnreadableSecretError
 from control_plane.pipelines.models import Pipeline
 from control_plane.pipelines.spec import pipeline_spec
 from control_plane.runs.environment import RunEnvironment
@@ -20,6 +20,7 @@ from control_plane.runs.models import Run
 from control_plane.runs.schemas import PipelineRunRequest, TransformationRunRequest
 from control_plane.sealing import SecretBox
 from control_plane.transformations.models import Transformation
+from control_plane.transformations.service import git_token_of
 from control_plane.transformations.spec import transformation_spec
 
 # Which runner a spec is for: the orchestrator picks the command by it.
@@ -37,12 +38,17 @@ async def build_spec(
 
     Raises RunCannotStart when the target cannot be run, saying why.
     """
-    if run.pipeline_id is not None:
-        pipeline = await session.get_one(Pipeline, run.pipeline_id)
-        return "ingest", await _pipeline(pipeline, run, secret_box, environment)
-    if run.transformation_id is not None:
-        transformation = await session.get_one(Transformation, run.transformation_id)
-        return "dbt", await _transformation(session, transformation, run, secret_box, environment)
+    try:
+        if run.pipeline_id is not None:
+            pipeline = await session.get_one(Pipeline, run.pipeline_id)
+            return "ingest", await _pipeline(pipeline, run, secret_box, environment)
+        if run.transformation_id is not None:
+            transformation = await session.get_one(Transformation, run.transformation_id)
+            return "dbt", await _transformation(
+                session, transformation, run, secret_box, environment
+            )
+    except UnreadableSecretError as exc:
+        raise RunCannotStart(str(exc)) from None
     raise RunCannotStart("The run belongs to no pipeline or transformation")
 
 
@@ -51,15 +57,10 @@ async def _pipeline(
 ) -> dict[str, Any]:
     _check_active(pipeline.catalog)
     connection = pipeline.connection
-    try:
-        if connection.kind == ConnectionKind.POSTGRES:
-            login = login_of(connection, secret_box)
-        else:
-            login = api_login_of(connection, secret_box)
-    except ValueError:
-        raise RunCannotStart(
-            f"The secret of connection '{connection.slug}' cannot be decrypted: enter it again"
-        ) from None
+    if connection.kind == ConnectionKind.POSTGRES:
+        login = login_of(connection, secret_box)
+    else:
+        login = api_login_of(connection, secret_box)
     auth = await _catalog_auth(environment)
     spec = pipeline_spec(pipeline, login, environment, auth)
     request = PipelineRunRequest.model_validate(run.parameters)
@@ -81,16 +82,7 @@ async def _transformation(
     environment: RunEnvironment,
 ) -> dict[str, Any]:
     _check_active(transformation.catalog)
-    token = None
-    if transformation.sealed_git_token is not None:
-        try:
-            secrets = secret_box.open(transformation.sealed_git_token, transformation.id.bytes)
-        except ValueError:
-            raise RunCannotStart(
-                f"The access token of transformation '{transformation.slug}' cannot be "
-                "decrypted: enter it again"
-            ) from None
-        token = secrets["token"]
+    token = git_token_of(transformation, secret_box)
     # Every active catalog of the project: models may read sources from any of them.
     catalogs = await session.scalars(
         select(Catalog)

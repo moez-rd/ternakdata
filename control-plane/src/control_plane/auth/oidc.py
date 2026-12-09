@@ -71,6 +71,7 @@ class OidcClient:
         self.config = config
         self._http = http
         self._metadata: ProviderMetadata | None = None
+        self._metadata_lock = anyio.Lock()
         self._keys: KeySet | None = None
         self._keys_refreshed_at = float("-inf")
         self._lock = anyio.Lock()
@@ -80,25 +81,28 @@ class OidcClient:
 
     async def metadata(self) -> ProviderMetadata:
         """The IdP's endpoints, read once from its discovery document."""
-        if self._metadata is None:
-            url = self.config.issuer.rstrip("/") + "/.well-known/openid-configuration"
-            document = await self._get_json(url)
-            # Required by OIDC Discovery: guards against a document for another issuer.
-            if document.get("issuer") != self.config.issuer:
-                raise IdpError(
-                    f"The IdP's discovery document names issuer {document.get('issuer')!r}, "
-                    f"not {self.config.issuer!r}: check OIDC_ISSUER"
-                )
-            try:
-                self._metadata = ProviderMetadata(
-                    authorization_endpoint=document["authorization_endpoint"],
-                    token_endpoint=document["token_endpoint"],
-                    jwks_uri=document["jwks_uri"],
-                    end_session_endpoint=document.get("end_session_endpoint"),
-                )
-            except KeyError as exc:
-                raise IdpError(f"The IdP's discovery document has no {exc.args[0]}") from None
-        return self._metadata
+        if self._metadata is not None:
+            return self._metadata
+        async with self._metadata_lock:
+            if self._metadata is None:
+                url = self.config.issuer.rstrip("/") + "/.well-known/openid-configuration"
+                document = await self._get_json(url)
+                # Required by OIDC Discovery: guards against a document for another issuer.
+                if document.get("issuer") != self.config.issuer:
+                    raise IdpError(
+                        f"The IdP's discovery document names issuer {document.get('issuer')!r}, "
+                        f"not {self.config.issuer!r}: check OIDC_ISSUER"
+                    )
+                try:
+                    self._metadata = ProviderMetadata(
+                        authorization_endpoint=document["authorization_endpoint"],
+                        token_endpoint=document["token_endpoint"],
+                        jwks_uri=document["jwks_uri"],
+                        end_session_endpoint=document.get("end_session_endpoint"),
+                    )
+                except KeyError as exc:
+                    raise IdpError(f"The IdP's discovery document has no {exc.args[0]}") from None
+            return self._metadata
 
     async def authorization_url(
         self, *, redirect_uri: str, state: str, nonce: str, code_challenge: str
