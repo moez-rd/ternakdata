@@ -2,7 +2,11 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { meQuery } from '../../../api/me'
 import { projectQuery, useRetryProject } from '../../../api/projects'
+import { Button } from '../../../components/Button'
+import { Card } from '../../../components/Card'
+import { Details } from '../../../components/Details'
 import { ErrorMessage } from '../../../components/ErrorMessage'
+import { Notice } from '../../../components/Notice'
 import { PageHeader } from '../../../components/PageHeader'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { formatDateTime } from '../../../lib/format'
@@ -27,24 +31,24 @@ function ProjectOverview() {
           </>
         }
       />
-      <section className="card">
+      <Card>
         {project.status !== 'active' && (
-          <div className="notice">
+          <Notice icon="warning">
             <p>
               This project is not ready on the catalog server.
               {project.status_message && <> Last error: {project.status_message}</>}
             </p>
             {me.is_platform_admin && (
               <>
-                <button type="button" disabled={retry.isPending} onClick={() => retry.mutate()}>
+                <Button type="button" disabled={retry.isPending} onClick={() => retry.mutate()}>
                   {retry.isPending ? 'Retrying…' : 'Retry provisioning'}
-                </button>
+                </Button>
                 <ErrorMessage error={retry.error} />
               </>
             )}
-          </div>
+          </Notice>
         )}
-        <dl className="details">
+        <Details>
           <dt>ID</dt>
           <dd>
             <code>{project.id}</code>
@@ -53,8 +57,8 @@ function ProjectOverview() {
           <dd>{formatDateTime(project.created_at)}</dd>
           <dt>Updated</dt>
           <dd>{formatDateTime(project.updated_at)}</dd>
-        </dl>
-      </section>
+        </Details>
+      </Card>
     </>
   )
 }

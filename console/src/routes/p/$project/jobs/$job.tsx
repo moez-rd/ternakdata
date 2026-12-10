@@ -15,7 +15,10 @@ import { useCanManageProject } from '../../../../api/members'
 import { pipelinesQuery } from '../../../../api/pipelines'
 import { isQueued } from '../../../../api/runs'
 import { transformationsQuery } from '../../../../api/transformations'
+import { Button } from '../../../../components/Button'
+import { Card } from '../../../../components/Card'
 import { DeleteForm } from '../../../../components/DeleteForm'
+import { Details } from '../../../../components/Details'
 import { DisplayNameForm } from '../../../../components/DisplayNameForm'
 import { ErrorMessage } from '../../../../components/ErrorMessage'
 import { Icon } from '../../../../components/Icon'
@@ -27,6 +30,7 @@ import { RunStatusCell } from '../../../../components/RunStatusCell'
 import { formatDateTime, formatDuration } from '../../../../lib/format'
 import { describeRetries, describeTrigger, toJobUpdate } from '../../../../lib/jobs'
 import { describeParameters, nodeSummary } from '../../../../lib/runs'
+import { badgeStyles } from '../../../../lib/styles'
 
 export const Route = createFileRoute('/p/$project/jobs/$job')({
   loader: async ({ context, params }) => {
@@ -94,12 +98,12 @@ function JobDetails({
   const does = describeParameters(job.parameters)
 
   return (
-    <section className="card">
+    <Card>
       <h2>
         {job.display_name}{' '}
-        {!job.enabled && <span className="badge badge-cancelled">disabled</span>}
+        {!job.enabled && <span className={badgeStyles('neutral')}>disabled</span>}
       </h2>
-      <dl className="details">
+      <Details>
         <dt>Runs</dt>
         <dd>
           {job.target.kind === 'pipeline' ? (
@@ -128,7 +132,7 @@ function JobDetails({
         <dt>When</dt>
         <dd>
           {job.triggers.length === 0 ? (
-            <span className="muted">only when someone starts it</span>
+            <span className="text-muted">only when someone starts it</span>
           ) : (
             job.triggers.map((trigger, index) => (
               <div key={index}>
@@ -136,9 +140,9 @@ function JobDetails({
                 {trigger.kind === 'schedule' &&
                   job.enabled &&
                   (trigger.next_run_at ? (
-                    <span className="muted">, next {formatDateTime(trigger.next_run_at)}</span>
+                    <span className="text-muted">, next {formatDateTime(trigger.next_run_at)}</span>
                   ) : (
-                    <span className="muted">, next time not worked out yet</span>
+                    <span className="text-muted">, next time not worked out yet</span>
                   ))}
               </div>
             ))
@@ -150,18 +154,18 @@ function JobDetails({
         <dd>{formatDateTime(job.created_at)}</dd>
         <dt>Updated</dt>
         <dd>{formatDateTime(job.updated_at)}</dd>
-      </dl>
+      </Details>
       {canManage && (
-        <div className="actions">
-          <button
+        <div className="mt-4 mb-2 flex items-center gap-4">
+          <Button
             type="button"
-            className="button-quiet"
+            variant="quiet"
             disabled={update.isPending}
             onClick={() => update.mutate({ enabled: !job.enabled })}
           >
             {job.enabled ? 'Disable' : 'Enable'}
-          </button>
-          <span className="muted">
+          </Button>
+          <span className="text-muted">
             {job.enabled
               ? 'Disabling stops its triggers and cancels its runs that wait.'
               : 'Enabling starts its schedules again from now.'}
@@ -169,7 +173,7 @@ function JobDetails({
           <ErrorMessage error={update.error} />
         </div>
       )}
-    </section>
+    </Card>
   )
 }
 
@@ -184,17 +188,17 @@ function RunsCard({ projectSlug, job }: { projectSlug: string; job: Job }) {
   const shown = runs.data?.find((run) => run.id === picked) ?? runs.data?.[0]
 
   return (
-    <section className="card">
+    <Card>
       <h2>Runs</h2>
-      <div className="actions">
-        <button
+      <div className="mb-2 flex items-center gap-4">
+        <Button
           type="button"
           disabled={start.isPending || waiting}
           onClick={() => start.mutate(undefined, { onSuccess: () => setPicked(null) })}
         >
           <Icon name="play" />
           {waiting ? 'Queued…' : 'Run now'}
-        </button>
+        </Button>
         <ErrorMessage error={start.error} />
         <ErrorMessage error={cancel.error} />
       </div>
@@ -202,7 +206,7 @@ function RunsCard({ projectSlug, job }: { projectSlug: string; job: Job }) {
       <ErrorMessage error={runs.error} />
       {runs.data &&
         (runs.data.length === 0 ? (
-          <p className="muted">Not run yet.</p>
+          <p className="text-muted">Not run yet.</p>
         ) : (
           <table>
             <thead>
@@ -215,7 +219,7 @@ function RunsCard({ projectSlug, job }: { projectSlug: string; job: Job }) {
             </thead>
             <tbody>
               {runs.data.map((run) => (
-                <tr key={run.id} className={run.id === shown?.id ? 'selected' : undefined}>
+                <tr key={run.id} className={run.id === shown?.id ? 'bg-bg' : undefined}>
                   <td>
                     <RunStatusCell
                       run={run}
@@ -224,13 +228,13 @@ function RunsCard({ projectSlug, job }: { projectSlug: string; job: Job }) {
                     />
                   </td>
                   <td>
-                    <button
+                    <Button
                       type="button"
-                      className="button-link"
+                      variant="link"
                       onClick={() => setPicked(run.id)}
                     >
                       {formatDateTime(run.started_at ?? run.created_at)}
-                    </button>
+                    </Button>
                     <RunOrigin project={projectSlug} run={run} />
                   </td>
                   <td>
@@ -241,7 +245,7 @@ function RunsCard({ projectSlug, job }: { projectSlug: string; job: Job }) {
                   <td>
                     {run.tables?.map((table) => `${table.name} ${table.rows}`).join(', ')}
                     {nodeSummary(run)}
-                    {run.error && <span className="error">{run.error}</span>}
+                    {run.error && <span className="text-danger">{run.error}</span>}
                   </td>
                 </tr>
               ))}
@@ -249,7 +253,7 @@ function RunsCard({ projectSlug, job }: { projectSlug: string; job: Job }) {
           </table>
         ))}
       {shown && <RunLog project={projectSlug} run={shown} />}
-    </section>
+    </Card>
   )
 }
 
@@ -259,21 +263,21 @@ function SettingsCard({ projectSlug, job }: { projectSlug: string; job: Job }) {
 
   if (!editing) {
     return (
-      <section className="card">
+      <Card>
         <h2>Settings</h2>
-        <p className="muted">
+        <p className="text-muted">
           Change what each run does, when the job runs, and how often a failed run is tried
           again. A schedule left as it is keeps its next time.
         </p>
-        <button type="button" onClick={() => setEditing(true)}>
+        <Button type="button" onClick={() => setEditing(true)}>
           Change settings
-        </button>
-      </section>
+        </Button>
+      </Card>
     )
   }
 
   return (
-    <section className="card">
+    <Card>
       <h2>Settings</h2>
       <JobForm
         projectSlug={projectSlug}
@@ -289,7 +293,7 @@ function SettingsCard({ projectSlug, job }: { projectSlug: string; job: Job }) {
           setEditing(false)
         }}
       />
-    </section>
+    </Card>
   )
 }
 
@@ -297,7 +301,7 @@ function JobNotFound() {
   const { project: projectSlug, job: slug } = Route.useParams()
 
   return (
-    <section className="card">
+    <Card>
       <h2>Job not found</h2>
       <p>
         There is no job with the slug <code>{slug}</code> in this project.
@@ -305,6 +309,6 @@ function JobNotFound() {
       <Link to="/p/$project/jobs" params={{ project: projectSlug }}>
         Back to jobs
       </Link>
-    </section>
+    </Card>
   )
 }

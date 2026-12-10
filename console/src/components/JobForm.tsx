@@ -20,7 +20,9 @@ import {
 } from '../lib/jobs'
 import { SLUG_PATTERN, slugify } from '../lib/slug'
 import { sourceNames } from '../lib/tables'
+import { Button } from './Button'
 import { ErrorMessage } from './ErrorMessage'
+import { Notice } from './Notice'
 
 type TriggerDraft =
   | { kind: 'schedule'; cron: string; timezone: string }
@@ -99,9 +101,9 @@ export function JobForm({
 
   if (!target || !picked) {
     return (
-      <p className="notice">
+      <Notice>
         A job runs a pipeline or a transformation. Create one of those first.
-      </p>
+      </Notice>
     )
   }
 
@@ -171,7 +173,7 @@ export function JobForm({
               value={slug}
               onChange={(event) => setEditedSlug(event.target.value)}
             />
-            <small className="muted">
+            <small className="text-muted">
               3 to 40 lowercase letters, digits or hyphens, starting with a letter. It cannot
               be changed later.
             </small>
@@ -188,7 +190,7 @@ export function JobForm({
                 </option>
               ))}
             </select>
-            <small className="muted">It cannot be changed later.</small>
+            <small className="text-muted">It cannot be changed later.</small>
           </label>
         </>
       )}
@@ -197,7 +199,7 @@ export function JobForm({
       {picked.kind === 'pipeline' ? (
         <>
           <fieldset>
-            <label className="checkbox">
+            <label className="flex-row items-center gap-2">
               <input
                 type="checkbox"
                 checked={tables === null}
@@ -207,7 +209,7 @@ export function JobForm({
             </label>
             {tables !== null &&
               allTables.map((name) => (
-                <label key={name} className="checkbox">
+                <label key={name} className="flex-row items-center gap-2">
                   <input
                     type="checkbox"
                     checked={tables.includes(name)}
@@ -223,7 +225,7 @@ export function JobForm({
                 </label>
               ))}
           </fieldset>
-          <label className="checkbox">
+          <label className="flex-row items-center gap-2">
             <input
               type="checkbox"
               checked={fullRefresh}
@@ -252,7 +254,7 @@ export function JobForm({
               placeholder="all nodes"
               onChange={(event) => setSelect(event.target.value)}
             />
-            <small className="muted">
+            <small className="text-muted">
               dbt <code>--select</code>, separated by spaces: <code>fct_sales+</code>,{' '}
               <code>tag:daily</code>, <code>path:models/mart</code>
             </small>
@@ -265,7 +267,7 @@ export function JobForm({
               onChange={(event) => setExclude(event.target.value)}
             />
           </label>
-          <label className="checkbox">
+          <label className="flex-row items-center gap-2">
             <input
               type="checkbox"
               checked={command !== 'test' && fullRefresh}
@@ -279,7 +281,7 @@ export function JobForm({
 
       <h3>When it runs</h3>
       {triggers.length === 0 && (
-        <p className="muted">No triggers: the job runs only when someone starts it.</p>
+        <p className="text-muted">No triggers: the job runs only when someone starts it.</p>
       )}
       <datalist id={timezoneList}>
         {TIMEZONES.map((zone) => (
@@ -287,10 +289,10 @@ export function JobForm({
         ))}
       </datalist>
       {triggers.map((trigger, index) => (
-        <fieldset key={index} className="trigger">
+        <fieldset key={index} className="flex flex-wrap items-end gap-3 [&_label]:mb-0">
           {trigger.kind === 'schedule' ? (
             <>
-              <label className="inline">
+              <label className="m-0 flex-row items-center gap-2">
                 On the schedule
                 <input
                   required
@@ -301,7 +303,7 @@ export function JobForm({
                   }
                 />
               </label>
-              <label className="inline">
+              <label className="m-0 flex-row items-center gap-2">
                 in
                 <input
                   required
@@ -314,7 +316,7 @@ export function JobForm({
               </label>
             </>
           ) : (
-            <label className="inline">
+            <label className="m-0 flex-row items-center gap-2">
               After a successful run of
               <select
                 value={trigger.target}
@@ -330,26 +332,26 @@ export function JobForm({
               </select>
             </label>
           )}
-          <button
+          <Button
             type="button"
-            className="button-quiet"
+            variant="quiet"
             onClick={() => setTriggers(triggers.filter((_, i) => i !== index))}
           >
             Remove
-          </button>
+          </Button>
         </fieldset>
       ))}
-      <p className="muted">
+      <p className="text-muted">
         A schedule is minute, hour, day of month, month and day of week:{' '}
         <code>0 2 * * *</code> is 02:00 every day, <code>*/15 * * * *</code> every quarter
         hour, <code>30 6 * * MON-FRI</code> 06:30 on weekdays. Or <code>@hourly</code>,{' '}
         <code>@daily</code>, <code>@weekly</code>, <code>@monthly</code>. A time missed while
         the orchestrator was down is skipped.
       </p>
-      <div className="actions">
-        <button
+      <div className="mb-2 flex items-center gap-4">
+        <Button
           type="button"
-          className="button-quiet"
+          variant="quiet"
           onClick={() =>
             setTriggers([
               ...triggers,
@@ -358,10 +360,10 @@ export function JobForm({
           }
         >
           Add a schedule
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className="button-quiet"
+          variant="quiet"
           onClick={() =>
             setTriggers([
               ...triggers,
@@ -370,7 +372,7 @@ export function JobForm({
           }
         >
           Add a run after another
-        </button>
+        </Button>
       </div>
 
       <h3>When a run fails</h3>
@@ -383,7 +385,7 @@ export function JobForm({
           value={retries}
           onChange={(event) => setRetries(Number(event.target.value))}
         />
-        <small className="muted">Times, from 0 to 10. A cancelled run is not tried again.</small>
+        <small className="text-muted">Times, from 0 to 10. A cancelled run is not tried again.</small>
       </label>
       {retries > 0 && (
         <label>
@@ -395,10 +397,10 @@ export function JobForm({
             value={retryDelay}
             onChange={(event) => setRetryDelay(Number(event.target.value))}
           />
-          <small className="muted">Seconds after the run failed.</small>
+          <small className="text-muted">Seconds after the run failed.</small>
         </label>
       )}
-      <label className="checkbox">
+      <label className="flex-row items-center gap-2">
         <input
           type="checkbox"
           checked={enabled}
@@ -408,14 +410,14 @@ export function JobForm({
       </label>
 
       <ErrorMessage error={error} />
-      <div className="actions">
-        <button type="submit" disabled={pending || (tables !== null && tables.length === 0)}>
+      <div className="mb-2 flex items-center gap-4">
+        <Button type="submit" disabled={pending || (tables !== null && tables.length === 0)}>
           {pending ? 'Saving…' : submitLabel}
-        </button>
+        </Button>
         {onCancel && (
-          <button type="button" className="button-quiet" onClick={onCancel}>
+          <Button type="button" variant="quiet" onClick={onCancel}>
             Cancel
-          </button>
+          </Button>
         )}
       </div>
     </form>

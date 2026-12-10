@@ -3,8 +3,11 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { meQuery } from '../api/me'
 import { usersQuery, useRegisterUser, useRemoveUser, useSetPlatformAdmin } from '../api/users'
+import { Button } from '../components/Button'
+import { Card } from '../components/Card'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { formatDateTime } from '../lib/format'
+import { badgeStyles } from '../lib/styles'
 
 export const Route = createFileRoute('/users')({
   loader: async ({ context }) => {
@@ -20,11 +23,11 @@ function UsersPage() {
   const { data: me } = useSuspenseQuery(meQuery())
   if (!me.is_platform_admin) {
     return (
-      <section className="card">
+      <Card>
         <h2>Users</h2>
         <p>Only platform admins manage users.</p>
         <Link to="/projects">Back to projects</Link>
-      </section>
+      </Card>
     )
   }
   return <UserList myId={me.user_id ?? null} />
@@ -38,7 +41,7 @@ function UserList({ myId }: { myId: string | null }) {
   return (
     <>
       <h1>Users</h1>
-      <p className="muted">
+      <p className="text-muted">
         Only registered people get in. Platform admins register them and create projects; who may
         work in a project is set on its Members page, where owners can invite people too. Apps, jobs
         and AI agents get in as service accounts.
@@ -59,8 +62,8 @@ function UserList({ myId }: { myId: string | null }) {
             return (
               <tr key={user.id}>
                 <td>
-                  {user.display_name ?? <span className="muted">Not logged in yet</span>}{' '}
-                  {user.pending && <span className="badge badge-provisioning">invited</span>}
+                  {user.display_name ?? <span className="text-muted">Not logged in yet</span>}{' '}
+                  {user.pending && <span className={badgeStyles('warn')}>invited</span>}
                 </td>
                 <td>{user.email}</td>
                 <td>
@@ -78,14 +81,14 @@ function UserList({ myId }: { myId: string | null }) {
                 <td>{formatDateTime(user.created_at)}</td>
                 <td>
                   {!isMe && (
-                    <button
+                    <Button
                       type="button"
-                      className="button-quiet"
+                      variant="quiet"
                       disabled={remove.isPending}
                       onClick={() => remove.mutate(user.id)}
                     >
                       Remove
-                    </button>
+                    </Button>
                   )}
                 </td>
               </tr>
@@ -118,7 +121,7 @@ function RegisterUserForm() {
   }
 
   return (
-    <form className="card" onSubmit={onSubmit}>
+    <Card as="form" onSubmit={onSubmit}>
       <h2>Register a user</h2>
       <label>
         Email
@@ -129,11 +132,11 @@ function RegisterUserForm() {
           value={email}
           onChange={(event) => setEmail(event.target.value)}
         />
-        <small className="muted">
+        <small className="text-muted">
           They get in at their first login, once the identity provider has verified it.
         </small>
       </label>
-      <label className="checkbox">
+      <label className="flex-row items-center gap-2">
         <input
           type="checkbox"
           checked={isPlatformAdmin}
@@ -142,9 +145,9 @@ function RegisterUserForm() {
         Platform admin
       </label>
       <ErrorMessage error={register.error} />
-      <button type="submit" disabled={register.isPending}>
+      <Button type="submit" disabled={register.isPending}>
         {register.isPending ? 'Registering…' : 'Register user'}
-      </button>
-    </form>
+      </Button>
+    </Card>
   )
 }

@@ -1,6 +1,8 @@
 import { useQueryErrorResetBoundary } from '@tanstack/react-query'
 import { useRouter, type ErrorComponentProps } from '@tanstack/react-router'
 import { useEffect } from 'react'
+import { Button } from './Button'
+import { Card } from './Card'
 import { ErrorMessage } from './ErrorMessage'
 
 /** Shown in place of a route whose loader or component threw. */
@@ -14,12 +16,12 @@ export function RouteError({ error }: ErrorComponentProps) {
   }, [queryErrorResetBoundary])
 
   return (
-    <section className="card">
+    <Card>
       <h2>Something went wrong</h2>
       <ErrorMessage error={error} />
-      <button type="button" onClick={() => router.invalidate()}>
+      <Button type="button" onClick={() => router.invalidate()}>
         Try again
-      </button>
-    </section>
+      </Button>
+    </Card>
   )
 }

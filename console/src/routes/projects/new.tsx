@@ -3,9 +3,12 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { meQuery } from '../../api/me'
 import { useCreateProject } from '../../api/projects'
+import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { ErrorMessage } from '../../components/ErrorMessage'
 import { PageHeader } from '../../components/PageHeader'
 import { SLUG_PATTERN, slugify } from '../../lib/slug'
+import { buttonStyles } from '../../lib/styles'
 
 export const Route = createFileRoute('/projects/new')({
   loader: ({ context }) => context.queryClient.ensureQueryData(meQuery()),
@@ -21,7 +24,7 @@ function NewProjectPage() {
       {me.is_platform_admin ? (
         <CreateProjectForm />
       ) : (
-        <p className="muted">Only platform admins create projects.</p>
+        <p className="text-muted">Only platform admins create projects.</p>
       )}
     </>
   )
@@ -46,7 +49,7 @@ function CreateProjectForm() {
   }
 
   return (
-    <form className="card" onSubmit={onSubmit}>
+    <Card as="form" onSubmit={onSubmit}>
       <label>
         Display name
         <input
@@ -64,20 +67,20 @@ function CreateProjectForm() {
           value={slug}
           onChange={(event) => setEditedSlug(event.target.value)}
         />
-        <small className="muted">
+        <small className="text-muted">
           3 to 40 lowercase letters, digits or hyphens, starting with a letter. It cannot be changed
           later.
         </small>
       </label>
       <ErrorMessage error={createProject.error} />
-      <div className="actions">
-        <button type="submit" disabled={createProject.isPending}>
+      <div className="mb-2 flex items-center gap-4">
+        <Button type="submit" disabled={createProject.isPending}>
           {createProject.isPending ? 'Creating…' : 'Create project'}
-        </button>
-        <Link to="/projects" className="button button-quiet">
+        </Button>
+        <Link to="/projects" className={buttonStyles('quiet')}>
           Cancel
         </Link>
       </div>
-    </form>
+    </Card>
   )
 }

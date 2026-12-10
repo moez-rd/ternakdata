@@ -4,8 +4,12 @@ import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'rea
 import { meQuery } from '../api/me'
 import { canManageProject, membersQuery } from '../api/members'
 import { projectQuery } from '../api/projects'
+import { Button } from './Button'
 import { Icon } from './Icon'
 import { StatusBadge } from './StatusBadge'
+
+const NAV_GROUP_CLASS =
+  'flex flex-col gap-0.5 [&_a]:flex [&_a]:items-center [&_a]:gap-2 [&_a]:rounded-md [&_a]:px-2.5 [&_a]:py-1.5 [&_a]:text-text [&_a]:no-underline [&_a]:transition-colors [&_a]:hover:bg-bg [&_a]:hover:no-underline [&_a]:focus-visible:outline-2 [&_a]:focus-visible:-outline-offset-2 [&_a]:focus-visible:outline-accent max-md:[&_a]:min-h-11 [&_a[data-status=active]]:bg-bg [&_a[data-status=active]]:font-semibold [&_a[data-status=active]]:shadow-[inset_3px_0_0_var(--accent)] [&_a_svg]:text-muted [&_a[data-status=active]_svg]:text-accent'
 
 /**
  * The console's navigation: the pages for everyone, then the open project's pages, then
@@ -29,25 +33,36 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="sidebar" onKeyDown={onKeyDown}>
-      <div className="sidebar-head">
-        <Link to="/projects" className="brand">
+    <aside
+      className="sticky top-0 flex h-screen flex-col overflow-y-auto border-r border-border bg-surface max-md:z-10 max-md:h-auto max-md:max-h-screen max-md:border-r-0 max-md:border-b"
+      onKeyDown={onKeyDown}
+    >
+      <div className="flex items-center justify-between gap-4 px-5 py-4 max-md:px-4 max-md:py-2">
+        <Link
+          to="/projects"
+          className="font-bold text-text no-underline hover:no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+        >
           Ternakdata
         </Link>
-        <button
+        <Button
           ref={toggle}
           type="button"
-          className="menu-toggle button-quiet"
+          variant="quiet"
+          className="hidden max-md:inline-flex max-md:min-h-11"
           aria-expanded={open}
           aria-controls={bodyId}
           onClick={() => setOpenOn(open ? null : pathname)}
         >
           <Icon name={open ? 'close' : 'menu'} />
           Menu
-        </button>
+        </Button>
       </div>
-      <div id={bodyId} className="sidebar-body" data-open={open}>
-        <nav aria-label="Console" className="nav-group">
+      <div
+        id={bodyId}
+        className="flex flex-1 flex-col gap-5 px-3 pb-4 data-[open=false]:max-md:hidden"
+        data-open={open}
+      >
+        <nav aria-label="Console" className={NAV_GROUP_CLASS}>
           <Link to="/projects">
             <Icon name="projects" />
             Projects
@@ -75,14 +90,14 @@ export function Sidebar() {
         {/* Only once the project has loaded: not for one that does not exist. */}
         {project?.status === 'success' && <ProjectNav slug={project.params.project} />}
         {me?.auth_enabled && (
-          <div className="sidebar-foot">
+          <div className="mt-auto flex items-center justify-between gap-3 border-t border-border px-2.5 pt-4 text-muted wrap-anywhere">
             <span title={me.email ?? undefined}>{me.display_name}</span>
             {/* A form post, not fetch: the control plane answers with a redirect to the IdP. */}
             <form method="post" action="/auth/logout">
-              <button type="submit" className="button-quiet">
+              <Button type="submit" variant="quiet">
                 <Icon name="logout" />
                 Log out
-              </button>
+              </Button>
             </form>
           </div>
         )}
@@ -102,11 +117,11 @@ function ProjectNav({ slug }: { slug: string }) {
   const params = { project: slug }
 
   return (
-    <nav aria-label="Project" className="nav-project">
-      <p className="nav-project-head">
+    <nav aria-label="Project" className="flex flex-col gap-4">
+      <p className="m-0 flex items-center justify-between gap-2 border-t border-border px-2.5 pt-4 font-semibold wrap-anywhere">
         <span>{project.display_name}</span> <StatusBadge status={project.status} />
       </p>
-      <div className="nav-group">
+      <div className={NAV_GROUP_CLASS}>
         <Link to="/p/$project" params={params} activeOptions={{ exact: true }}>
           <Icon name="overview" />
           Overview
@@ -164,8 +179,8 @@ function NavGroup({ label, children }: { label: string; children: ReactNode }) {
   const id = useId()
 
   return (
-    <div className="nav-group" role="group" aria-labelledby={id}>
-      <p id={id} className="nav-label">
+    <div className={NAV_GROUP_CLASS} role="group" aria-labelledby={id}>
+      <p id={id} className="mb-1 px-2.5 text-xs font-semibold text-muted">
         {label}
       </p>
       {children}

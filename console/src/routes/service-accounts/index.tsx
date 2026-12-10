@@ -5,6 +5,7 @@ import { serviceAccountsQuery } from '../../api/serviceAccounts'
 import { Icon } from '../../components/Icon'
 import { PageHeader } from '../../components/PageHeader'
 import { formatDateTime } from '../../lib/format'
+import { buttonStyles } from '../../lib/styles'
 
 export const Route = createFileRoute('/service-accounts/')({
   loader: async ({ context }) => {
@@ -25,7 +26,7 @@ function ServiceAccountsPage() {
         title="Service accounts"
         action={
           me.is_platform_admin && (
-            <Link to="/service-accounts/new" className="button">
+            <Link to="/service-accounts/new" className={buttonStyles()}>
               <Icon name="plus" />
               New service account
             </Link>
@@ -35,7 +36,7 @@ function ServiceAccountsPage() {
       {me.is_platform_admin ? (
         <ServiceAccountList authEnabled={me.auth_enabled} />
       ) : (
-        <p className="muted">Only platform admins manage service accounts.</p>
+        <p className="text-muted">Only platform admins manage service accounts.</p>
       )}
     </>
   )
@@ -46,14 +47,14 @@ function ServiceAccountList({ authEnabled }: { authEnabled: boolean }) {
 
   return (
     <>
-      <p className="muted">
+      <p className="text-muted">
         For an app, a scheduled job or an AI agent. It calls the API and the MCP server with a token
         from its page
         {authEnabled && ', or with its client credentials at the identity provider'}. Project owners
         give it access by adding it to their project's members or to an endpoint's consumers.
       </p>
       {accounts.length === 0 ? (
-        <p className="muted">No service accounts yet.</p>
+        <p className="text-muted">No service accounts yet.</p>
       ) : (
         <table>
           <thead>
@@ -75,7 +76,7 @@ function ServiceAccountList({ authEnabled }: { authEnabled: boolean }) {
                   {account.subject ? (
                     <code>{account.subject}</code>
                   ) : (
-                    <span className="muted">None</span>
+                    <span className="text-muted">None</span>
                   )}
                 </td>
                 <td>{formatDateTime(account.created_at)}</td>

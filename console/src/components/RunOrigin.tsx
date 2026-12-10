@@ -18,7 +18,7 @@ export function RunOrigin({ project, run }: { project: string; run: Run }) {
       : null
 
   return (
-    <span className="run-origin muted">
+    <span className="block text-xs text-muted">
       {CAUSE_LABELS[run.cause]}
       {run.attempt > 1 && `, attempt ${run.attempt}`}
       {job && (

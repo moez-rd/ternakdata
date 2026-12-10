@@ -12,15 +12,15 @@ export function PageHeader({
   action?: ReactNode
 }) {
   return (
-    <header className="page-head">
+    <header className="mb-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
       <div>
         {back && (
-          <p className="crumbs">
+          <p className="mb-1 flex items-center gap-1.5 text-muted">
             <Icon name="back" />
             {back}
           </p>
         )}
-        <h1>{title}</h1>
+        <h1 className="m-0">{title}</h1>
       </div>
       {action}
     </header>

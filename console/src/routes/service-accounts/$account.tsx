@@ -11,12 +11,17 @@ import {
   useRenameServiceAccount,
   useRevokeToken,
 } from '../../api/serviceAccounts'
+import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { DeleteForm } from '../../components/DeleteForm'
+import { Details } from '../../components/Details'
 import { ErrorMessage } from '../../components/ErrorMessage'
 import { Icon } from '../../components/Icon'
+import { Notice } from '../../components/Notice'
 import { PageHeader } from '../../components/PageHeader'
 import { formatDateTime } from '../../lib/format'
 import { SLUG_PATTERN } from '../../lib/slug'
+import { badgeStyles } from '../../lib/styles'
 
 export const Route = createFileRoute('/service-accounts/$account')({
   loader: async ({ context, params }) => {
@@ -49,7 +54,7 @@ function ServiceAccountPage() {
     return (
       <>
         <PageHeader back={BACK} title="Service account" />
-        <p className="muted">Only platform admins manage service accounts.</p>
+        <p className="text-muted">Only platform admins manage service accounts.</p>
       </>
     )
   }
@@ -85,21 +90,21 @@ function ServiceAccount() {
 
 function AccessCard({ account }: { account: ServiceAccountDetail }) {
   return (
-    <section className="card">
+    <Card>
       <h2>What it may reach</h2>
-      <dl className="details">
+      <Details>
         <dt>Subject</dt>
         <dd>
           {account.subject ? (
             <code>{account.subject}</code>
           ) : (
-            <span className="muted">None: it uses only tokens from Ternakdata</span>
+            <span className="text-muted">None: it uses only tokens from Ternakdata</span>
           )}
         </dd>
         <dt>Projects</dt>
         <dd>
           {account.projects.length === 0 ? (
-            <span className="muted">None</span>
+            <span className="text-muted">None</span>
           ) : (
             account.projects.map((access, index) => (
               <span key={access.project}>
@@ -107,7 +112,7 @@ function AccessCard({ account }: { account: ServiceAccountDetail }) {
                 <Link to="/p/$project/members" params={{ project: access.project }}>
                   {access.project}
                 </Link>{' '}
-                <span className="muted">({access.role})</span>
+                <span className="text-muted">({access.role})</span>
               </span>
             ))
           )}
@@ -115,7 +120,7 @@ function AccessCard({ account }: { account: ServiceAccountDetail }) {
         <dt>Endpoints</dt>
         <dd>
           {account.endpoints.length === 0 ? (
-            <span className="muted">None</span>
+            <span className="text-muted">None</span>
           ) : (
             account.endpoints.map((access, index) => (
               <span key={`${access.project}/${access.endpoint}`}>
@@ -132,12 +137,12 @@ function AccessCard({ account }: { account: ServiceAccountDetail }) {
         </dd>
         <dt>Created</dt>
         <dd>{formatDateTime(account.created_at)}</dd>
-      </dl>
-      <p className="muted">
+      </Details>
+      <p className="mt-3 text-muted">
         Project owners give it access on their project's Members page, or on an endpoint's page as a
         consumer, by its name.
       </p>
-    </section>
+    </Card>
   )
 }
 
@@ -167,9 +172,9 @@ function TokensCard({ id }: { id: string }) {
   }
 
   return (
-    <section className="card">
+    <Card>
       <h2>Tokens</h2>
-      <p className="muted">
+      <p className="text-muted">
         A token acts as this service account, with all it may reach. Give each app or job its own,
         so you can revoke one without the others.
       </p>
@@ -199,7 +204,7 @@ function TokensCard({ id }: { id: string }) {
                   {token.last_used_at ? (
                     formatDateTime(token.last_used_at)
                   ) : (
-                    <span className="muted">Never</span>
+                    <span className="text-muted">Never</span>
                   )}
                 </td>
                 <td>
@@ -228,7 +233,7 @@ function TokensCard({ id }: { id: string }) {
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
-          <small className="muted">Where it is used, to tell it apart.</small>
+          <small className="text-muted">Where it is used, to tell it apart.</small>
         </label>
         <label>
           Expires after
@@ -241,11 +246,11 @@ function TokensCard({ id }: { id: string }) {
           </select>
         </label>
         <ErrorMessage error={create.error} />
-        <button type="submit" disabled={create.isPending}>
+        <Button type="submit" disabled={create.isPending}>
           {create.isPending ? 'Creating…' : 'Create token'}
-        </button>
+        </Button>
       </form>
-    </section>
+    </Card>
   )
 }
 
@@ -261,15 +266,15 @@ function TokenState({
   onRevoke: () => void
 }) {
   if (token.revoked_at) {
-    return <span className="badge badge-cancelled">revoked</span>
+    return <span className={badgeStyles('neutral')}>revoked</span>
   }
   if (token.expires_at && Date.parse(token.expires_at) <= now) {
-    return <span className="badge badge-cancelled">expired</span>
+    return <span className={badgeStyles('neutral')}>expired</span>
   }
   return (
-    <button type="button" className="button-quiet" disabled={revoking} onClick={onRevoke}>
+    <Button type="button" variant="quiet" disabled={revoking} onClick={onRevoke}>
       Revoke
-    </button>
+    </Button>
   )
 }
 
@@ -283,21 +288,23 @@ function NewToken({ token }: { token: string }) {
   }
 
   return (
-    <div className="new-token">
+    <Notice className="py-3">
       <p>
         <strong>Copy the token now.</strong> It is not shown again: if it is lost, create another
         and revoke this one.
       </p>
-      <div className="actions">
-        <code className="secret">{token}</code>
-        <button type="button" onClick={copy}>
+      <div className="mb-2 flex items-center gap-4">
+        <code className="wrap-anywhere">{token}</code>
+        <Button type="button" onClick={copy}>
           <Icon name={copied ? 'check' : 'copy'} />
           {copied ? 'Copied' : 'Copy'}
-        </button>
+        </Button>
       </div>
-      <p className="muted">Try it: this answers with who the token acts as.</p>
-      <pre className="log">{curl}</pre>
-    </div>
+      <p className="text-muted">Try it: this answers with who the token acts as.</p>
+      <pre className="mb-0 max-h-[50vh] overflow-auto rounded-md border border-border bg-bg p-3 text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">
+        {curl}
+      </pre>
+    </Notice>
   )
 }
 
@@ -311,7 +318,7 @@ function NameForm({ id, name }: { id: string; name: string }) {
   }
 
   return (
-    <form className="card" onSubmit={onSubmit}>
+    <Card as="form" onSubmit={onSubmit}>
       <h2>Name</h2>
       <label>
         Name
@@ -322,23 +329,23 @@ function NameForm({ id, name }: { id: string; name: string }) {
           value={value}
           onChange={(event) => setValue(event.target.value)}
         />
-        <small className="muted">
+        <small className="text-muted">
           Its tokens and access stay: they belong to the account, not to its name.
         </small>
       </label>
       <ErrorMessage error={rename.error} />
-      <button type="submit" disabled={rename.isPending || value === name}>
+      <Button type="submit" disabled={rename.isPending || value === name}>
         {rename.isPending ? 'Saving…' : 'Save'}
-      </button>
-    </form>
+      </Button>
+    </Card>
   )
 }
 
 function ServiceAccountNotFound() {
   return (
-    <section className="card">
+    <Card>
       <h2>Service account not found</h2>
       <Link to="/service-accounts">Back to service accounts</Link>
-    </section>
+    </Card>
   )
 }

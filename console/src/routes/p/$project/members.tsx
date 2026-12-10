@@ -10,6 +10,8 @@ import {
   useChangeRole,
   useRemoveMember,
 } from '../../../api/members'
+import { Button } from '../../../components/Button'
+import { Card } from '../../../components/Card'
 import { ErrorMessage } from '../../../components/ErrorMessage'
 import { PageHeader } from '../../../components/PageHeader'
 import { WhoCells } from '../../../components/WhoCells'
@@ -47,12 +49,12 @@ function MembersPage() {
   return (
     <>
       <PageHeader title="Members" />
-      <p className="muted">
+      <p className="text-muted">
         Owners manage the project: its members, catalogs and settings. Members work with the
         data in every catalog.
       </p>
       {members.length === 0 ? (
-        <p className="muted">No members yet.</p>
+        <p className="text-muted">No members yet.</p>
       ) : (
         <table>
           <thead>
@@ -92,14 +94,14 @@ function MembersPage() {
                 </td>
                 {canManage && (
                   <td>
-                    <button
+                    <Button
                       type="button"
-                      className="button-quiet"
+                      variant="quiet"
                       disabled={remove.isPending}
                       onClick={() => onRemove(member)}
                     >
                       {member.user_id === me.user_id ? 'Leave' : 'Remove'}
-                    </button>
+                    </Button>
                   </td>
                 )}
               </tr>
@@ -124,9 +126,9 @@ function AddMemberForm({ project }: { project: string }) {
   }
 
   return (
-    <form className="card" onSubmit={onSubmit}>
+    <Card as="form" onSubmit={onSubmit}>
       <h2>Add a member</h2>
-      <p className="muted">
+      <p className="text-muted">
         Someone who is not registered yet is registered now: this is how to invite them.
       </p>
       {fields}
@@ -141,9 +143,9 @@ function AddMemberForm({ project }: { project: string }) {
         </select>
       </label>
       <ErrorMessage error={add.error} />
-      <button type="submit" disabled={add.isPending}>
+      <Button type="submit" disabled={add.isPending}>
         {add.isPending ? 'Adding…' : 'Add member'}
-      </button>
-    </form>
+      </Button>
+    </Card>
   )
 }

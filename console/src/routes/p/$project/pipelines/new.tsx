@@ -6,12 +6,16 @@ import type { PipelineSource, PipelineTable, RestResource } from '../../../../ap
 import { connectionsQuery } from '../../../../api/connections'
 import { useCanManageProject } from '../../../../api/members'
 import { useCreatePipeline } from '../../../../api/pipelines'
+import { Button } from '../../../../components/Button'
+import { Card } from '../../../../components/Card'
 import { ErrorMessage } from '../../../../components/ErrorMessage'
+import { Notice } from '../../../../components/Notice'
 import { PageHeader } from '../../../../components/PageHeader'
 import { ResourceEditor } from '../../../../components/ResourceEditor'
 import { TablePicker } from '../../../../components/TablePicker'
 import { SLUG_PATTERN, slugify } from '../../../../lib/slug'
 import { newResource, resourceProblem } from '../../../../lib/resources'
+import { buttonStyles } from '../../../../lib/styles'
 import { tableProblem } from '../../../../lib/tables'
 
 export const Route = createFileRoute('/p/$project/pipelines/new')({
@@ -40,7 +44,7 @@ function NewPipelinePage() {
       {canManage ? (
         <CreatePipelineForm projectSlug={projectSlug} />
       ) : (
-        <p className="muted">Only the project owners create pipelines.</p>
+        <p className="text-muted">Only the project owners create pipelines.</p>
       )}
     </>
   )
@@ -76,8 +80,8 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
 
   if (connections.length === 0 || activeCatalogs.length === 0) {
     return (
-      <section className="card">
-        <p className="notice">
+      <Card>
+        <Notice className="mb-0">
           A pipeline needs a{' '}
           <Link to="/p/$project/connections" params={{ project: projectSlug }}>
             connection
@@ -87,8 +91,8 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
             catalog
           </Link>{' '}
           to write to. Create those first.
-        </p>
-      </section>
+        </Notice>
+      </Card>
     )
   }
 
@@ -114,7 +118,7 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
   }
 
   return (
-    <form className="card" onSubmit={onSubmit}>
+    <Card as="form" onSubmit={onSubmit}>
       <label>
         Display name
         <input
@@ -132,7 +136,7 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
           value={slug}
           onChange={(event) => setEditedSlug(event.target.value)}
         />
-        <small className="muted">
+        <small className="text-muted">
           3 to 40 lowercase letters, digits or hyphens, starting with a letter. It cannot be changed
           later.
         </small>
@@ -192,7 +196,7 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
           value={namespace}
           onChange={(event) => setNamespace(event.target.value)}
         />
-        <small className="muted">
+        <small className="text-muted">
           Created on the first run. Tables land as{' '}
           <code>
             {catalog}.{namespace || 'namespace'}.table
@@ -224,13 +228,13 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
         </fieldset>
       )}
       <ErrorMessage error={createPipeline.error} />
-      <div className="actions">
-        <button type="submit" disabled={createPipeline.isPending || incomplete}>
+      <div className="mb-2 flex items-center gap-4">
+        <Button type="submit" disabled={createPipeline.isPending || incomplete}>
           {createPipeline.isPending ? 'Saving…' : 'Create pipeline'}
-        </button>
+        </Button>
         <CancelLink projectSlug={projectSlug} />
       </div>
-    </form>
+    </Card>
   )
 }
 
@@ -239,7 +243,7 @@ function CancelLink({ projectSlug }: { projectSlug: string }) {
     <Link
       to="/p/$project/pipelines"
       params={{ project: projectSlug }}
-      className="button button-quiet"
+      className={buttonStyles('quiet')}
     >
       Cancel
     </Link>

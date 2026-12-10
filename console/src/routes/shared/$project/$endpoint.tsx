@@ -1,6 +1,8 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { sharedEndpointsQuery } from '../../../api/endpoints'
+import { Card } from '../../../components/Card'
+import { Details } from '../../../components/Details'
 import { EndpointCall } from '../../../components/EndpointCall'
 import { typeLabel } from '../../../lib/endpoints'
 
@@ -16,25 +18,25 @@ function SharedEndpointPage() {
 
   if (!endpoint) {
     return (
-      <section className="card">
+      <Card>
         <h2>Endpoint not found</h2>
         <p>
           No endpoint <code>{slug}</code> of project <code>{project}</code> is shared with you.
         </p>
         <Link to="/shared">Back to what is shared with you</Link>
-      </section>
+      </Card>
     )
   }
 
   return (
     <>
-      <p className="crumbs">
+      <p className="mb-1 flex items-center gap-1.5 text-muted">
         <Link to="/shared">Shared with me</Link> / <code>{project}</code> / <code>{slug}</code>
       </p>
-      <section className="card">
+      <Card>
         <h2>{endpoint.display_name}</h2>
         {endpoint.description && <p>{endpoint.description}</p>}
-        <dl className="details">
+        <Details>
           <dt>Parameters</dt>
           <dd>
             {endpoint.parameters.length === 0
@@ -46,15 +48,15 @@ function SharedEndpointPage() {
                       ? ', required'
                       : `, by default ${parameter.default}`}
                     {parameter.description && (
-                      <span className="muted">: {parameter.description}</span>
+                      <span className="text-muted">: {parameter.description}</span>
                     )}
                   </div>
                 ))}
           </dd>
           <dt>Most rows</dt>
           <dd>{endpoint.max_rows.toLocaleString()} per call</dd>
-        </dl>
-      </section>
+        </Details>
+      </Card>
       <EndpointCall
         project={project}
         slug={slug}

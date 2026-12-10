@@ -19,7 +19,10 @@ import {
   useUpdatePipeline,
 } from '../../../../api/pipelines'
 import { isQueued } from '../../../../api/runs'
+import { Button } from '../../../../components/Button'
+import { Card } from '../../../../components/Card'
 import { DeleteForm } from '../../../../components/DeleteForm'
+import { Details } from '../../../../components/Details'
 import { DisplayNameForm } from '../../../../components/DisplayNameForm'
 import { ErrorMessage } from '../../../../components/ErrorMessage'
 import { FullRefreshNotice } from '../../../../components/FullRefreshNotice'
@@ -67,9 +70,9 @@ function PipelinePage() {
 
   return (
     <>
-      <section className="card">
+      <Card>
         <h2>{pipeline.display_name}</h2>
-        <dl className="details">
+        <Details>
           <dt>From</dt>
           <dd>
             <Link
@@ -96,13 +99,13 @@ function PipelinePage() {
           <dd>{formatDateTime(pipeline.created_at)}</dd>
           <dt>Updated</dt>
           <dd>{formatDateTime(pipeline.updated_at)}</dd>
-        </dl>
+        </Details>
         {source.kind === 'postgres' ? (
           <TablesTable into={into} tables={source.tables} />
         ) : (
           <ResourcesTable into={into} resources={source.resources} />
         )}
-      </section>
+      </Card>
       <RunsCard projectSlug={projectSlug} pipeline={pipeline} />
       {canManage && (
         <>
@@ -177,7 +180,7 @@ function ResourcesTable({ into, resources }: { into: string; resources: RestReso
               </code>
             </td>
             <td>
-              <code className="wrap">{resource.path}</code>
+              <code className="wrap-anywhere">{resource.path}</code>
             </td>
             <td>{MODE_LABELS[resource.mode]}</td>
             <td>{resource.primary_key.length > 0 ? resource.primary_key.join(', ') : '—'}</td>
@@ -229,27 +232,27 @@ function RunsCard({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pi
   }
 
   return (
-    <section className="card">
+    <Card>
       <h2>Runs</h2>
-      <div className="actions">
-        <button
+      <div className="mb-2 flex items-center gap-4">
+        <Button
           type="button"
           disabled={start.isPending || waiting}
           onClick={() => start.mutate(undefined, { onSuccess: () => setPicked(null) })}
         >
           <Icon name="play" />
           {waiting ? 'Queued…' : 'Run now'}
-        </button>
+        </Button>
         {refreshing === null && (
-          <button
+          <Button
             type="button"
-            className="button-quiet"
+            variant="quiet"
             disabled={start.isPending || waiting}
             onClick={() => setRefreshing(allNames)}
           >
             <Icon name="refresh" />
             Full refresh…
-          </button>
+          </Button>
         )}
         <ErrorMessage error={start.error} />
         <ErrorMessage error={cancel.error} />
@@ -268,7 +271,7 @@ function RunsCard({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pi
           </p>
           <fieldset>
             {allNames.map((name) => (
-              <label key={name} className="checkbox">
+              <label key={name} className="flex-row items-center gap-2">
                 <input
                   type="checkbox"
                   checked={refreshing.includes(name)}
@@ -289,7 +292,7 @@ function RunsCard({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pi
       <ErrorMessage error={runs.error} />
       {runs.data &&
         (runs.data.length === 0 ? (
-          <p className="muted">Not run yet.</p>
+          <p className="text-muted">Not run yet.</p>
         ) : (
           <table>
             <thead>
@@ -302,7 +305,7 @@ function RunsCard({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pi
             </thead>
             <tbody>
               {runs.data.map((run) => (
-                <tr key={run.id} className={run.id === shown?.id ? 'selected' : undefined}>
+                <tr key={run.id} className={run.id === shown?.id ? 'bg-bg' : undefined}>
                   <td>
                     <RunStatusCell
                       run={run}
@@ -311,13 +314,13 @@ function RunsCard({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pi
                     />
                   </td>
                   <td>
-                    <button
+                    <Button
                       type="button"
-                      className="button-link"
+                      variant="link"
                       onClick={() => setPicked(run.id)}
                     >
                       {formatDateTime(run.started_at ?? run.created_at)}
-                    </button>
+                    </Button>
                     <RunOrigin project={projectSlug} run={run} />
                   </td>
                   <td>
@@ -327,7 +330,7 @@ function RunsCard({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pi
                   </td>
                   <td>
                     {run.tables?.map((table) => `${table.name} ${table.rows}`).join(', ')}
-                    {run.error && <span className="error">{run.error}</span>}
+                    {run.error && <span className="text-danger">{run.error}</span>}
                   </td>
                 </tr>
               ))}
@@ -335,7 +338,7 @@ function RunsCard({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pi
           </table>
         ))}
       {shown && <RunLog project={projectSlug} run={shown} />}
-    </section>
+    </Card>
   )
 }
 
@@ -358,7 +361,7 @@ function SourceForm({ projectSlug, pipeline }: { projectSlug: string; pipeline: 
   }
 
   return (
-    <form className="card" onSubmit={onSubmit}>
+    <Card as="form" onSubmit={onSubmit}>
       <h2>{source.kind === 'postgres' ? 'Tables to copy' : 'Resources to copy'}</h2>
       {editing ? (
         <>
@@ -379,34 +382,34 @@ function SourceForm({ projectSlug, pipeline }: { projectSlug: string; pipeline: 
             />
           )}
           <ErrorMessage error={update.error} />
-          <div className="actions">
-            <button type="submit" disabled={update.isPending || incomplete}>
+          <div className="mb-2 flex items-center gap-4">
+            <Button type="submit" disabled={update.isPending || incomplete}>
               {update.isPending ? 'Saving…' : `Save ${noun}`}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="button-quiet"
+              variant="quiet"
               onClick={() => {
                 setSource(pipeline.source)
                 setEditing(false)
               }}
             >
               Cancel
-            </button>
+            </Button>
           </div>
         </>
       ) : (
         <>
-          <p className="muted">
+          <p className="text-muted">
             Add or remove {noun}, or change how they are copied. A table that changes mode keeps
             what it holds; the next run writes to it in the new way.
           </p>
-          <button type="button" onClick={() => setEditing(true)}>
+          <Button type="button" onClick={() => setEditing(true)}>
             Change {noun}
-          </button>
+          </Button>
         </>
       )}
-    </form>
+    </Card>
   )
 }
 
@@ -415,7 +418,7 @@ function PipelineNotFound() {
   const { project: projectSlug, pipeline: slug } = Route.useParams()
 
   return (
-    <section className="card">
+    <Card>
       <h2>Pipeline not found</h2>
       <p>
         There is no pipeline with the slug <code>{slug}</code> in this project.
@@ -423,6 +426,6 @@ function PipelineNotFound() {
       <Link to="/p/$project/pipelines" params={{ project: projectSlug }}>
         Back to pipelines
       </Link>
-    </section>
+    </Card>
   )
 }

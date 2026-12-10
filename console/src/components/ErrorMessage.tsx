@@ -5,8 +5,8 @@ export function ErrorMessage({ error }: { error: unknown }) {
     return null
   }
   return (
-    <p className="error" role="alert">
-      <Icon name="error" />
+    <p className="flex items-start gap-2 text-danger" role="alert">
+      <Icon name="error" className="mt-0.5" />
       <span>{error instanceof Error ? error.message : String(error)}</span>
     </p>
   )

@@ -8,10 +8,14 @@ import {
 } from '../../../../../api/catalogs'
 import { ApiError } from '../../../../../api/client'
 import { useCanManageProject } from '../../../../../api/members'
+import { Button } from '../../../../../components/Button'
+import { Card } from '../../../../../components/Card'
+import { CatalogTree } from '../../../../../components/CatalogTree'
 import { DeleteForm } from '../../../../../components/DeleteForm'
+import { Details } from '../../../../../components/Details'
 import { DisplayNameForm } from '../../../../../components/DisplayNameForm'
 import { ErrorMessage } from '../../../../../components/ErrorMessage'
-import { CatalogTree } from '../../../../../components/CatalogTree'
+import { Notice } from '../../../../../components/Notice'
 import { StatusBadge } from '../../../../../components/StatusBadge'
 import { formatDateTime } from '../../../../../lib/format'
 
@@ -41,27 +45,27 @@ function CatalogPage() {
 
   return (
     <>
-      <section className="card">
+      <Card>
         <h2>
           {catalog.display_name} <StatusBadge status={catalog.status} />
         </h2>
         {catalog.status !== 'active' && (
-          <div className="notice">
+          <Notice icon="warning">
             <p>
               This catalog is not ready yet.
               {catalog.status_message && <> Last error: {catalog.status_message}</>}
             </p>
             {canManage && (
               <>
-                <button type="button" disabled={retry.isPending} onClick={() => retry.mutate()}>
+                <Button type="button" disabled={retry.isPending} onClick={() => retry.mutate()}>
                   {retry.isPending ? 'Retrying…' : 'Retry provisioning'}
-                </button>
+                </Button>
                 <ErrorMessage error={retry.error} />
               </>
             )}
-          </div>
+          </Notice>
         )}
-        <dl className="details">
+        <Details>
           <dt>In queries</dt>
           <dd>
             <code>{catalog.slug}.namespace.table</code>
@@ -78,13 +82,13 @@ function CatalogPage() {
           <dd>{formatDateTime(catalog.created_at)}</dd>
           <dt>Updated</dt>
           <dd>{formatDateTime(catalog.updated_at)}</dd>
-        </dl>
-      </section>
+        </Details>
+      </Card>
       {catalog.status === 'active' && (
-        <section className="card">
+        <Card>
           <h2>Tables</h2>
           <CatalogTree projectSlug={projectSlug} catalog={slug} />
-        </section>
+        </Card>
       )}
       {canManage && (
         <>
@@ -113,7 +117,7 @@ function CatalogNotFound() {
   const { project: projectSlug, catalog: slug } = Route.useParams()
 
   return (
-    <section className="card">
+    <Card>
       <h2>Catalog not found</h2>
       <p>
         There is no catalog with the slug <code>{slug}</code> in this project.
@@ -121,6 +125,6 @@ function CatalogNotFound() {
       <Link to="/p/$project/catalogs" params={{ project: projectSlug }}>
         Back to catalogs
       </Link>
-    </section>
+    </Card>
   )
 }

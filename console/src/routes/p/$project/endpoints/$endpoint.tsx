@@ -13,7 +13,10 @@ import {
   useUpdateEndpoint,
 } from '../../../../api/endpoints'
 import { useCanManageProject } from '../../../../api/members'
+import { Button } from '../../../../components/Button'
+import { Card } from '../../../../components/Card'
 import { DeleteForm } from '../../../../components/DeleteForm'
+import { Details } from '../../../../components/Details'
 import { DisplayNameForm } from '../../../../components/DisplayNameForm'
 import { EndpointCall } from '../../../../components/EndpointCall'
 import { EndpointForm } from '../../../../components/EndpointForm'
@@ -87,18 +90,20 @@ function EndpointPage() {
 
 function EndpointDetails({ endpoint }: { endpoint: Endpoint }) {
   return (
-    <section className="card">
+    <Card>
       <h2>{endpoint.display_name}</h2>
       {endpoint.description && <p>{endpoint.description}</p>}
-      <dl className="details">
+      <Details>
         <dt>Most rows</dt>
         <dd>{endpoint.max_rows.toLocaleString()} per call</dd>
         <dt>Created</dt>
         <dd>{formatDateTime(endpoint.created_at)}</dd>
         <dt>Updated</dt>
         <dd>{formatDateTime(endpoint.updated_at)}</dd>
-      </dl>
-      <pre className="log">{endpoint.sql}</pre>
+      </Details>
+      <pre className="mt-4 mb-4 max-h-[50vh] overflow-auto rounded-md border border-border bg-bg p-3 text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">
+        {endpoint.sql}
+      </pre>
       {endpoint.parameters.length > 0 && (
         <table>
           <thead>
@@ -118,7 +123,7 @@ function EndpointDetails({ endpoint }: { endpoint: Endpoint }) {
                 <td>{typeLabel(parameter.type)}</td>
                 <td>
                   {parameter.default === null || parameter.default === undefined ? (
-                    <span className="muted">required</span>
+                    <span className="text-muted">required</span>
                   ) : (
                     <code>{parameter.default}</code>
                   )}
@@ -129,7 +134,7 @@ function EndpointDetails({ endpoint }: { endpoint: Endpoint }) {
           </tbody>
         </table>
       )}
-    </section>
+    </Card>
   )
 }
 
@@ -139,16 +144,16 @@ function ConsumersCard({ projectSlug, slug }: { projectSlug: string; slug: strin
   const remove = useRemoveConsumer(projectSlug, slug)
 
   return (
-    <section className="card">
+    <Card>
       <h2>Consumers</h2>
-      <p className="muted">
+      <p className="text-muted">
         Who may call this endpoint besides the project's members: people, or apps with a service
         account. They see this endpoint and how to call it, not its query, and nothing else of the
         project.
         {!canManage && ' The project owners add them.'}
       </p>
       {consumers.length === 0 ? (
-        <p className="muted">Nobody outside the project yet.</p>
+        <p className="text-muted">Nobody outside the project yet.</p>
       ) : (
         <table>
           <thead>
@@ -166,14 +171,14 @@ function ConsumersCard({ projectSlug, slug }: { projectSlug: string; slug: strin
                 <td>{formatDateTime(consumer.added_at)}</td>
                 {canManage && (
                   <td>
-                    <button
+                    <Button
                       type="button"
-                      className="button-quiet"
+                      variant="quiet"
                       disabled={remove.isPending}
                       onClick={() => remove.mutate(consumer.user_id)}
                     >
                       Remove
-                    </button>
+                    </Button>
                   </td>
                 )}
               </tr>
@@ -183,7 +188,7 @@ function ConsumersCard({ projectSlug, slug }: { projectSlug: string; slug: strin
       )}
       <ErrorMessage error={remove.error} />
       {canManage && <AddConsumerForm projectSlug={projectSlug} slug={slug} />}
-    </section>
+    </Card>
   )
 }
 
@@ -201,9 +206,9 @@ function AddConsumerForm({ projectSlug, slug }: { projectSlug: string; slug: str
       <h3>Add a consumer</h3>
       {fields}
       <ErrorMessage error={add.error} />
-      <button type="submit" disabled={add.isPending}>
+      <Button type="submit" disabled={add.isPending}>
         {add.isPending ? 'Adding…' : 'Add consumer'}
-      </button>
+      </Button>
     </form>
   )
 }
@@ -215,21 +220,21 @@ function SettingsCard({ projectSlug, endpoint }: { projectSlug: string; endpoint
 
   if (!editing) {
     return (
-      <section className="card">
+      <Card>
         <h2>Settings</h2>
-        <p className="muted">
+        <p className="text-muted">
           Change the query, its parameters, the description or the most rows per call. Its consumers
           keep calling the same URL.
         </p>
-        <button type="button" onClick={() => setEditing(true)}>
+        <Button type="button" onClick={() => setEditing(true)}>
           Change settings
-        </button>
-      </section>
+        </Button>
+      </Card>
     )
   }
 
   return (
-    <section className="card">
+    <Card>
       <h2>Settings</h2>
       <EndpointForm
         endpoint={endpoint}
@@ -253,7 +258,7 @@ function SettingsCard({ projectSlug, endpoint }: { projectSlug: string; endpoint
           setEditing(false)
         }}
       />
-    </section>
+    </Card>
   )
 }
 
@@ -261,7 +266,7 @@ function EndpointNotFound() {
   const { project: projectSlug, endpoint: slug } = Route.useParams()
 
   return (
-    <section className="card">
+    <Card>
       <h2>Endpoint not found</h2>
       <p>
         There is no endpoint with the slug <code>{slug}</code> in this project.
@@ -269,6 +274,6 @@ function EndpointNotFound() {
       <Link to="/p/$project/endpoints" params={{ project: projectSlug }}>
         Back to endpoints
       </Link>
-    </section>
+    </Card>
   )
 }

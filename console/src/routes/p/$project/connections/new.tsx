@@ -8,11 +8,14 @@ import {
   useCreateConnection,
 } from '../../../../api/connections'
 import { useCanManageProject } from '../../../../api/members'
+import { Button } from '../../../../components/Button'
+import { Card } from '../../../../components/Card'
 import { ErrorMessage } from '../../../../components/ErrorMessage'
 import { PageHeader } from '../../../../components/PageHeader'
 import { PostgresFields } from '../../../../components/PostgresFields'
 import { RestApiFields } from '../../../../components/RestApiFields'
 import { SLUG_PATTERN, slugify } from '../../../../lib/slug'
+import { buttonStyles } from '../../../../lib/styles'
 
 export const Route = createFileRoute('/p/$project/connections/new')({
   component: NewConnectionPage,
@@ -35,7 +38,7 @@ function NewConnectionPage() {
       {canManage ? (
         <CreateConnectionForm projectSlug={projectSlug} />
       ) : (
-        <p className="muted">Only the project owners add connections.</p>
+        <p className="text-muted">Only the project owners add connections.</p>
       )}
     </>
   )
@@ -71,7 +74,7 @@ function CreateConnectionForm({ projectSlug }: { projectSlug: string }) {
   }
 
   return (
-    <form className="card" onSubmit={onSubmit}>
+    <Card as="form" onSubmit={onSubmit}>
       <label>
         Display name
         <input
@@ -89,14 +92,14 @@ function CreateConnectionForm({ projectSlug }: { projectSlug: string }) {
           value={slug}
           onChange={(event) => setEditedSlug(event.target.value)}
         />
-        <small className="muted">
+        <small className="text-muted">
           3 to 40 lowercase letters, digits or hyphens, starting with a letter. It cannot be changed
           later.
         </small>
       </label>
       <fieldset>
         <legend>Reads from</legend>
-        <label className="checkbox">
+        <label className="flex-row items-center gap-2">
           <input
             type="radio"
             name="kind"
@@ -105,7 +108,7 @@ function CreateConnectionForm({ projectSlug }: { projectSlug: string }) {
           />
           A PostgreSQL database
         </label>
-        <label className="checkbox">
+        <label className="flex-row items-center gap-2">
           <input
             type="radio"
             name="kind"
@@ -129,13 +132,13 @@ function CreateConnectionForm({ projectSlug }: { projectSlug: string }) {
         </>
       )}
       <ErrorMessage error={createConnection.error} />
-      <div className="actions">
-        <button type="submit" disabled={createConnection.isPending}>
+      <div className="mb-2 flex items-center gap-4">
+        <Button type="submit" disabled={createConnection.isPending}>
           {createConnection.isPending ? 'Saving…' : 'Save connection'}
-        </button>
+        </Button>
         <CancelLink projectSlug={projectSlug} />
       </div>
-    </form>
+    </Card>
   )
 }
 
@@ -151,7 +154,7 @@ function SecretField(props: { label: string; value: string; onChange: (value: st
         value={props.value}
         onChange={(event) => props.onChange(event.target.value)}
       />
-      <small className="muted">
+      <small className="text-muted">
         Stored encrypted. It is never shown again; you can replace it later.
       </small>
     </label>
@@ -163,7 +166,7 @@ function CancelLink({ projectSlug }: { projectSlug: string }) {
     <Link
       to="/p/$project/connections"
       params={{ project: projectSlug }}
-      className="button button-quiet"
+      className={buttonStyles('quiet')}
     >
       Cancel
     </Link>

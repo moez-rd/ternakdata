@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react'
 import type { EndpointParameter } from '../api/client'
 import { endpointDataUrl, useCallEndpoint } from '../api/endpoints'
 import { curlCommand, typeLabel } from '../lib/endpoints'
+import { Button } from './Button'
+import { Card } from './Card'
 import { ErrorMessage } from './ErrorMessage'
 import { Icon } from './Icon'
 import { ResultTable } from './ResultTable'
@@ -38,21 +40,21 @@ export function EndpointCall({
 
   return (
     <>
-      <form className="card" onSubmit={submit}>
+      <Card as="form" onSubmit={submit}>
         <h2>Call it</h2>
-        {parameters.length === 0 && <p className="muted">It takes no parameters.</p>}
+        {parameters.length === 0 && <p className="text-muted">It takes no parameters.</p>}
         {parameters.map((parameter) => (
           <label key={parameter.name}>
             <span>
               <code>{parameter.name}</code>{' '}
-              <small className="muted">{typeLabel(parameter.type)}</small>
+              <small className="text-muted">{typeLabel(parameter.type)}</small>
             </span>
             <ValueInput
               parameter={parameter}
               value={values[parameter.name] ?? ''}
               onChange={(value) => setValues({ ...values, [parameter.name]: value })}
             />
-            <small className="muted">
+            <small className="text-muted">
               {parameter.description}
               {parameter.description && ' '}
               {parameter.default === null || parameter.default === undefined
@@ -73,22 +75,24 @@ export function EndpointCall({
           />
         </label>
         <ErrorMessage error={call.error} />
-        <div className="actions">
-          <button type="submit" disabled={call.isPending}>
+        <div className="mb-2 flex items-center gap-4">
+          <Button type="submit" disabled={call.isPending}>
             <Icon name="play" />
             {call.isPending ? 'Calling…' : 'Call'}
-          </button>
+          </Button>
           <a href={csvUrl} target="_blank" rel="noreferrer">
             Open as CSV
           </a>
         </div>
         <h3>From elsewhere</h3>
-        <p className="muted">
+        <p className="text-muted">
           With a service account's token from Ternakdata, or a token from the identity provider. Add{' '}
           <code>format=csv</code> for CSV.
         </p>
-        <pre className="log">{curlCommand(url)}</pre>
-      </form>
+        <pre className="mb-4 max-h-[50vh] overflow-auto rounded-md border border-border bg-bg p-3 text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">
+          {curlCommand(url)}
+        </pre>
+      </Card>
       {call.data && !call.isPending && (
         <ResultTable
           result={call.data}

@@ -1,5 +1,6 @@
 import type { Run } from '../api/client'
 import { isActive } from '../api/runs'
+import { Button } from './Button'
 import { StatusBadge } from './StatusBadge'
 
 /** A run's status, and a way to cancel it while it is queued or running. */
@@ -13,22 +14,22 @@ export function RunStatusCell({
   cancelling: boolean
 }) {
   return (
-    <span className="nowrap">
+    <span className="whitespace-nowrap">
       <StatusBadge status={run.status} />
       {isActive(run) &&
         (run.cancel_requested_at ? (
-          <span className="muted"> stopping…</span>
+          <span className="text-muted"> stopping…</span>
         ) : (
           <>
             {' '}
-            <button
+            <Button
               type="button"
-              className="button-link"
+              variant="link"
               disabled={cancelling}
               onClick={() => onCancel(run.id)}
             >
               Cancel
-            </button>
+            </Button>
           </>
         ))}
     </span>

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { Button } from './Button'
 
 /**
  * Edits name and value pairs, such as HTTP headers or query parameters. Keeps its own rows,
@@ -29,8 +30,8 @@ export function KeyValueFields({
     <fieldset>
       <legend>{legend}</legend>
       {rows.map(([name, text], index) => (
-        <div className="actions" key={index}>
-          <label className="inline">
+        <div className="mb-2 flex items-center gap-4" key={index}>
+          <label className="m-0 flex-row items-center gap-2">
             Name
             <input
               required
@@ -42,7 +43,7 @@ export function KeyValueFields({
               }
             />
           </label>
-          <label className="inline">
+          <label className="m-0 flex-row items-center gap-2">
             Value
             <input
               maxLength={1000}
@@ -52,19 +53,19 @@ export function KeyValueFields({
               }
             />
           </label>
-          <button
+          <Button
             type="button"
-            className="button-quiet"
+            variant="quiet"
             onClick={() => update(rows.filter((_, i) => i !== index))}
           >
             Remove
-          </button>
+          </Button>
         </div>
       ))}
-      <button type="button" className="button-quiet" onClick={() => setRows([...rows, ['', '']])}>
+      <Button type="button" variant="quiet" onClick={() => setRows([...rows, ['', '']])}>
         Add
-      </button>
-      {hint && <small className="muted"> {hint}</small>}
+      </Button>
+      {hint && <small className="text-muted"> {hint}</small>}
     </fieldset>
   )
 }

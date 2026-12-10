@@ -3,6 +3,7 @@ import { useCreateJob } from '../../../../api/jobs'
 import { useCanManageProject } from '../../../../api/members'
 import { pipelinesQuery } from '../../../../api/pipelines'
 import { transformationsQuery } from '../../../../api/transformations'
+import { Card } from '../../../../components/Card'
 import { JobForm } from '../../../../components/JobForm'
 import { PageHeader } from '../../../../components/PageHeader'
 import { toJobCreate } from '../../../../lib/jobs'
@@ -34,7 +35,7 @@ function NewJobPage() {
       {canManage ? (
         <CreateJobForm projectSlug={projectSlug} />
       ) : (
-        <p className="muted">Only the project owners create jobs.</p>
+        <p className="text-muted">Only the project owners create jobs.</p>
       )}
     </>
   )
@@ -45,7 +46,7 @@ function CreateJobForm({ projectSlug }: { projectSlug: string }) {
   const create = useCreateJob(projectSlug)
 
   return (
-    <section className="card">
+    <Card>
       <JobForm
         projectSlug={projectSlug}
         pending={create.isPending}
@@ -62,6 +63,6 @@ function CreateJobForm({ projectSlug }: { projectSlug: string }) {
           })
         }
       />
-    </section>
+    </Card>
   )
 }

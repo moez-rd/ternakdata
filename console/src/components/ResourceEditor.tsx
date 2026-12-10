@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { Paginator, RestResource, Sample } from '../api/client'
 import { useSampleResource } from '../api/connections'
 import { newPaginator, newResource, parentOf, resourceProblem } from '../lib/resources'
+import { Button } from './Button'
+import { Card } from './Card'
 import { ErrorMessage } from './ErrorMessage'
 import { KeyValueFields } from './KeyValueFields'
 
@@ -62,16 +64,16 @@ export function ResourceEditor({
           }}
         />
       ))}
-      <button
+      <Button
         type="button"
-        className="button-quiet"
+        variant="quiet"
         onClick={() => {
           setKeys([...keys, crypto.randomUUID()])
           onChange([...value, newResource()])
         }}
       >
         Add resource
-      </button>
+      </Button>
     </>
   )
 }
@@ -98,7 +100,7 @@ function ResourceCard({
   const incremental = resource.mode !== 'replace' && parent === null
 
   return (
-    <fieldset className="card">
+    <Card as="fieldset">
       <legend>{resource.name || 'New resource'}</legend>
       <label>
         Name
@@ -110,7 +112,7 @@ function ResourceCard({
           value={resource.name}
           onChange={(event) => set({ name: event.target.value })}
         />
-        <small className="muted">The table it is copied into.</small>
+        <small className="text-muted">The table it is copied into.</small>
       </label>
       <label>
         Path
@@ -126,7 +128,7 @@ function ResourceCard({
             set(child ? { path, cursor: null } : { path })
           }}
         />
-        <small className="muted">
+        <small className="text-muted">
           Under the base URL. A child resource reads one request per row of its parent, with the
           parent's field in the path: <code>orders/{'{orders.id}'}/items</code>.
           {parent && (
@@ -146,7 +148,7 @@ function ResourceCard({
           value={resource.data_selector ?? ''}
           onChange={(event) => set({ data_selector: event.target.value || null })}
         />
-        <small className="muted">
+        <small className="text-muted">
           Where the rows are in the answer, such as <code>data</code> or <code>result.items</code>.
           Empty: found from the answer.
         </small>
@@ -180,7 +182,7 @@ function ResourceCard({
             set({ primary_key: columns.filter((column) => column !== '') })
           }}
         />
-        <small className="muted">Columns, by commas. Merge needs it.</small>
+        <small className="text-muted">Columns, by commas. Merge needs it.</small>
       </label>
       {incremental && <IncrementalFields resource={resource} onChange={set} />}
       <PaginatorFields
@@ -206,13 +208,13 @@ function ResourceCard({
             <option value={2}>2 levels</option>
             <option value={3}>3 levels</option>
           </select>
-          <small className="muted">
+          <small className="text-muted">
             A list in each row, such as <code>lines</code>, becomes the child table{' '}
             <code>{resource.name || 'resource'}__lines</code>.
           </small>
         </label>
       </details>
-      {problem && <p className="error">{problem}</p>}
+      {problem && <p className="text-danger">{problem}</p>}
       <TryResource
         projectSlug={projectSlug}
         connection={connection}
@@ -220,10 +222,10 @@ function ResourceCard({
         parent={all.find((other) => other.name === parent) ?? null}
         onSelector={(data_selector) => set({ data_selector })}
       />
-      <button type="button" className="button-quiet" onClick={onRemove}>
+      <Button type="button" variant="quiet" onClick={onRemove}>
         Remove resource
-      </button>
-    </fieldset>
+      </Button>
+    </Card>
   )
 }
 
@@ -238,7 +240,7 @@ function IncrementalFields({
 
   return (
     <fieldset>
-      <label className="checkbox">
+      <label className="flex-row items-center gap-2">
         <input
           type="checkbox"
           checked={cursor != null}
@@ -263,7 +265,7 @@ function IncrementalFields({
               value={cursor.field}
               onChange={(event) => onChange({ cursor: { ...cursor, field: event.target.value } })}
             />
-            <small className="muted">Of each row, growing when it changes.</small>
+            <small className="text-muted">Of each row, growing when it changes.</small>
           </label>
           <label>
             Query parameter
@@ -273,7 +275,7 @@ function IncrementalFields({
               value={cursor.param}
               onChange={(event) => onChange({ cursor: { ...cursor, param: event.target.value } })}
             />
-            <small className="muted">The last run's highest value goes in it.</small>
+            <small className="text-muted">The last run's highest value goes in it.</small>
           </label>
           <label>
             First value
@@ -286,7 +288,7 @@ function IncrementalFields({
                 onChange({ cursor: { ...cursor, initial_value: event.target.value } })
               }
             />
-            <small className="muted">Sent on the first run.</small>
+            <small className="text-muted">Sent on the first run.</small>
           </label>
         </>
       )}
@@ -447,7 +449,7 @@ function TotalField(props: {
         value={props.value ?? ''}
         onChange={(event) => props.onChange(event.target.value || null)}
       />
-      <small className="muted">
+      <small className="text-muted">
         Where the answer says how many there are. Empty: stop at the first empty page.
       </small>
     </label>
@@ -474,15 +476,15 @@ function TryResource({
 
   return (
     <div>
-      <div className="actions">
-        <button
+      <div className="mb-2 flex items-center gap-4">
+        <Button
           type="button"
-          className="button-quiet"
+          variant="quiet"
           disabled={!ready || sample.isPending}
           onClick={() => sample.mutate({ resource, parent })}
         >
           {sample.isPending ? 'Calling…' : 'Try'}
-        </button>
+        </Button>
         <ErrorMessage error={sample.error} />
       </div>
       {sample.data && (
@@ -503,18 +505,18 @@ function SampleRows({ sample, onSelector }: { sample: Sample; onSelector: (() =>
   const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))].slice(0, SHOWN_COLUMNS)
 
   return (
-    <div className="result">
-      <p className="result-summary muted">
-        <code className="wrap">{sample.url}</code>: {sample.row_count} rows on the first page
+    <div className="max-h-[60vh] overflow-auto rounded-md border border-border">
+      <p className="mt-0 px-3 pt-2 text-muted">
+        <code className="wrap-anywhere">{sample.url}</code>: {sample.row_count} rows on the first page
         {sample.data_selector && (
           <>
             , at <code>{sample.data_selector}</code>
             {onSelector && (
               <>
                 {' '}
-                <button type="button" className="button-link" onClick={onSelector}>
+                <Button type="button" variant="link" onClick={onSelector}>
                   Use as data selector
-                </button>
+                </Button>
               </>
             )}
           </>
@@ -522,11 +524,13 @@ function SampleRows({ sample, onSelector }: { sample: Sample; onSelector: (() =>
         .
       </p>
       {rows.length > 0 && (
-        <table>
+        <table className="m-0 rounded-none border-none">
           <thead>
             <tr>
               {columns.map((column) => (
-                <th key={column}>{column}</th>
+                <th key={column} className="sticky top-0 whitespace-nowrap bg-surface">
+                  {column}
+                </th>
               ))}
             </tr>
           </thead>
@@ -534,7 +538,7 @@ function SampleRows({ sample, onSelector }: { sample: Sample; onSelector: (() =>
             {rows.map((row, index) => (
               <tr key={index}>
                 {columns.map((column) => (
-                  <td key={column} className="wrap">
+                  <td key={column} className="wrap-anywhere tabular-nums">
                     {shown(row[column])}
                   </td>
                 ))}

@@ -3,6 +3,8 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { catalogsQuery } from '../../../api/catalogs'
 import { useRunQuery } from '../../../api/queries'
+import { Button } from '../../../components/Button'
+import { Card } from '../../../components/Card'
 import { ErrorMessage } from '../../../components/ErrorMessage'
 import { Icon } from '../../../components/Icon'
 import { PageHeader } from '../../../components/PageHeader'
@@ -42,11 +44,11 @@ function QueryPage() {
   return (
     <>
       <PageHeader title="Query" />
-      <form className="card" onSubmit={submit}>
+      <Card as="form" onSubmit={submit}>
         {active.length === 0 ? (
-          <p className="muted">This project has no active catalog to query yet.</p>
+          <p className="text-muted">This project has no active catalog to query yet.</p>
         ) : (
-          <p className="muted">
+          <p className="text-muted">
             One Spark SQL query that reads data. Name tables in full, as{' '}
             <code>catalog.namespace.table</code>, with{' '}
             {active.map((catalog, index) => (
@@ -58,10 +60,10 @@ function QueryPage() {
             as the catalog.
           </p>
         )}
-        <label className="wide">
+        <label className="max-w-none">
           SQL
           <textarea
-            className="sql"
+            className="resize-y font-mono text-[0.9rem]"
             rows={8}
             spellCheck={false}
             value={sql}
@@ -70,12 +72,12 @@ function QueryPage() {
             onKeyDown={onKeyDown}
           />
         </label>
-        <div className="actions">
-          <button type="submit" disabled={!sql.trim() || run.isPending}>
+        <div className="mb-2 flex items-center gap-4">
+          <Button type="submit" disabled={!sql.trim() || run.isPending}>
             <Icon name="play" />
             {run.isPending ? 'Running…' : 'Run'}
-          </button>
-          <label className="inline">
+          </Button>
+          <label className="m-0 flex-row items-center gap-2">
             Rows
             <select value={maxRows} onChange={(event) => setMaxRows(Number(event.target.value))}>
               {ROW_LIMITS.map((limit) => (
@@ -85,10 +87,10 @@ function QueryPage() {
               ))}
             </select>
           </label>
-          <small className="muted">Ctrl+Enter runs it too</small>
+          <small className="text-muted">Ctrl+Enter runs it too</small>
         </div>
         <ErrorMessage error={run.error} />
-      </form>
+      </Card>
       {run.data && !run.isPending && (
         <ResultTable result={run.data} whenTruncated="Raise the row limit, or narrow the query." />
       )}

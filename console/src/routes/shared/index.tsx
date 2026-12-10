@@ -13,12 +13,12 @@ function SharedPage() {
   return (
     <>
       <h1>Shared with me</h1>
-      <p className="muted">
+      <p className="text-muted">
         Endpoints the owners of a project have shared with you: call them here, or from a script or
         an app with your token.
       </p>
       {endpoints.length === 0 ? (
-        <p className="muted">Nothing is shared with you yet.</p>
+        <p className="text-muted">Nothing is shared with you yet.</p>
       ) : (
         <table>
           <thead>
@@ -41,14 +41,14 @@ function SharedPage() {
                   >
                     {endpoint.display_name}
                   </Link>
-                  {endpoint.description && <div className="muted">{endpoint.description}</div>}
+                  {endpoint.description && <div className="text-muted">{endpoint.description}</div>}
                 </td>
                 <td>
                   <code>{endpoint.project}</code>
                 </td>
                 <td>
                   {endpoint.parameters.length === 0 ? (
-                    <span className="muted">none</span>
+                    <span className="text-muted">none</span>
                   ) : (
                     endpoint.parameters.map((parameter, index) => (
                       <span key={parameter.name}>

@@ -4,10 +4,14 @@ import { useState, type FormEvent } from 'react'
 import { catalogsQuery } from '../../../../api/catalogs'
 import { useCanManageProject } from '../../../../api/members'
 import { useCreateTransformation } from '../../../../api/transformations'
+import { Button } from '../../../../components/Button'
+import { Card } from '../../../../components/Card'
 import { ErrorMessage } from '../../../../components/ErrorMessage'
+import { Notice } from '../../../../components/Notice'
 import { PageHeader } from '../../../../components/PageHeader'
 import { RepositoryFields, type Repository } from '../../../../components/RepositoryFields'
 import { SLUG_PATTERN, slugify } from '../../../../lib/slug'
+import { buttonStyles } from '../../../../lib/styles'
 
 export const Route = createFileRoute('/p/$project/transformations/new')({
   loader: ({ context, params }) =>
@@ -32,7 +36,7 @@ function NewTransformationPage() {
       {canManage ? (
         <CreateTransformationForm projectSlug={projectSlug} />
       ) : (
-        <p className="muted">Only the project owners create transformations.</p>
+        <p className="text-muted">Only the project owners create transformations.</p>
       )}
     </>
   )
@@ -61,15 +65,15 @@ function CreateTransformationForm({ projectSlug }: { projectSlug: string }) {
 
   if (activeCatalogs.length === 0) {
     return (
-      <section className="card">
-        <p className="notice">
+      <Card>
+        <Notice className="mb-0">
           A transformation needs an active{' '}
           <Link to="/p/$project/catalogs" params={{ project: projectSlug }}>
             catalog
           </Link>{' '}
           to write to. Create one first.
-        </p>
-      </section>
+        </Notice>
+      </Card>
     )
   }
 
@@ -98,7 +102,7 @@ function CreateTransformationForm({ projectSlug }: { projectSlug: string }) {
   }
 
   return (
-    <form className="card" onSubmit={onSubmit}>
+    <Card as="form" onSubmit={onSubmit}>
       <label>
         Display name
         <input
@@ -116,7 +120,7 @@ function CreateTransformationForm({ projectSlug }: { projectSlug: string }) {
           value={slug}
           onChange={(event) => setEditedSlug(event.target.value)}
         />
-        <small className="muted">
+        <small className="text-muted">
           3 to 40 lowercase letters, digits or hyphens, starting with a letter. It cannot be changed
           later.
         </small>
@@ -141,7 +145,7 @@ function CreateTransformationForm({ projectSlug }: { projectSlug: string }) {
           value={namespace}
           onChange={(event) => setNamespace(event.target.value)}
         />
-        <small className="muted">
+        <small className="text-muted">
           Models without a schema of their own land as{' '}
           <code>
             {catalog}.{namespace || 'namespace'}.model
@@ -150,13 +154,13 @@ function CreateTransformationForm({ projectSlug }: { projectSlug: string }) {
         </small>
       </label>
       <ErrorMessage error={createTransformation.error} />
-      <div className="actions">
-        <button type="submit" disabled={createTransformation.isPending}>
+      <div className="mb-2 flex items-center gap-4">
+        <Button type="submit" disabled={createTransformation.isPending}>
           {createTransformation.isPending ? 'Saving…' : 'Create transformation'}
-        </button>
+        </Button>
         <CancelLink projectSlug={projectSlug} />
       </div>
-    </form>
+    </Card>
   )
 }
 
@@ -165,7 +169,7 @@ function CancelLink({ projectSlug }: { projectSlug: string }) {
     <Link
       to="/p/$project/transformations"
       params={{ project: projectSlug }}
-      className="button button-quiet"
+      className={buttonStyles('quiet')}
     >
       Cancel
     </Link>

@@ -31,6 +31,7 @@ import {
   X,
   type IconProps,
 } from '@keyline-icons/react/sharp'
+import { cn } from '../lib/cn'
 
 const ICONS = {
   back: ArrowLeft,
@@ -85,7 +86,7 @@ export function Icon({
       size={size}
       strokeWidth={strokeWidth}
       aria-hidden="true"
-      className={className ? `icon ${className}` : 'icon'}
+      className={cn('shrink-0 align-middle', className)}
       {...props}
     />
   )

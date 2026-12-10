@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
+import { Button } from './Button'
 import { Icon } from './Icon'
+import { Notice } from './Notice'
 
 /** Asks before a full refresh: it starts over what earlier runs built. */
 export function FullRefreshNotice({
@@ -14,20 +16,17 @@ export function FullRefreshNotice({
   onCancel: () => void
 }) {
   return (
-    <div className="notice">
-      <Icon name="warning" />
-      <div className="notice-content">
-        {children}
-        <div className="actions">
-          <button type="button" disabled={disabled} onClick={onStart}>
-            <Icon name="refresh" />
-            Start full refresh
-          </button>
-          <button type="button" className="button-quiet" onClick={onCancel}>
-            Cancel
-          </button>
-        </div>
+    <Notice icon="warning">
+      {children}
+      <div className="mt-2 flex items-center gap-4">
+        <Button type="button" disabled={disabled} onClick={onStart}>
+          <Icon name="refresh" />
+          Start full refresh
+        </Button>
+        <Button type="button" variant="quiet" onClick={onCancel}>
+          Cancel
+        </Button>
       </div>
-    </div>
+    </Notice>
   )
 }

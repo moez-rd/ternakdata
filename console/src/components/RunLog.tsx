@@ -39,10 +39,14 @@ export function RunLog({ project, run }: { project: string; run: Run }) {
 
   return (
     <>
-      <h3 className="wrap">Log of the run of {formatDateTime(run.started_at ?? run.created_at)}</h3>
+      <h3 className="wrap-anywhere">Log of the run of {formatDateTime(run.started_at ?? run.created_at)}</h3>
       <ErrorMessage error={log.error} />
-      <pre className="log" ref={box} onScroll={onScroll}>
-        {log.isPending ? 'Loading…' : text || <span className="muted">{empty}</span>}
+      <pre
+        className="mb-4 max-h-[50vh] overflow-auto rounded-md border border-border bg-bg p-3 text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere"
+        ref={box}
+        onScroll={onScroll}
+      >
+        {log.isPending ? 'Loading…' : text || <span className="text-muted">{empty}</span>}
       </pre>
     </>
   )

@@ -1,5 +1,7 @@
 import type { UseMutationResult } from '@tanstack/react-query'
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { Button } from './Button'
+import { Card } from './Card'
 import { ErrorMessage } from './ErrorMessage'
 import { Icon } from './Icon'
 
@@ -37,7 +39,7 @@ export function DeleteForm({
   }
 
   return (
-    <form className="card danger" onSubmit={onSubmit}>
+    <Card as="form" tone="danger" onSubmit={onSubmit}>
       <h2>Delete {noun}</h2>
       {children}
       <label>
@@ -51,14 +53,14 @@ export function DeleteForm({
         />
       </label>
       <ErrorMessage error={remove.error} />
-      <button
+      <Button
         type="submit"
-        className="button-danger"
+        variant="danger"
         disabled={confirmSlug !== slug || remove.isPending}
       >
         <Icon name="delete" />
         {remove.isPending ? 'Deleting…' : `Delete ${noun}`}
-      </button>
-    </form>
+      </Button>
+    </Card>
   )
 }

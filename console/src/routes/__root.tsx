@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { createRootRouteWithContext, Link, Outlet } from '@tanstack/react-router'
+import { Card } from '../components/Card'
 import { Sidebar } from '../components/Sidebar'
 
 export interface RouterContext {
@@ -13,9 +14,9 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 
 function RootLayout() {
   return (
-    <div className="shell">
+    <div className="grid min-h-screen grid-cols-[15rem_minmax(0,1fr)] max-md:block">
       <Sidebar />
-      <main className="page">
+      <main className="mx-auto w-full max-w-[960px] px-6 py-8">
         <Outlet />
       </main>
     </div>
@@ -24,9 +25,9 @@ function RootLayout() {
 
 function NotFound() {
   return (
-    <section className="card">
+    <Card>
       <h2>Page not found</h2>
       <Link to="/projects">Back to projects</Link>
-    </section>
+    </Card>
   )
 }

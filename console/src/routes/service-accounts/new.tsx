@@ -3,9 +3,12 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { meQuery } from '../../api/me'
 import { useCreateServiceAccount } from '../../api/serviceAccounts'
+import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { ErrorMessage } from '../../components/ErrorMessage'
 import { PageHeader } from '../../components/PageHeader'
 import { SLUG_PATTERN } from '../../lib/slug'
+import { buttonStyles } from '../../lib/styles'
 
 export const Route = createFileRoute('/service-accounts/new')({
   loader: ({ context }) => context.queryClient.ensureQueryData(meQuery()),
@@ -24,7 +27,7 @@ function NewServiceAccountPage() {
       {me.is_platform_admin ? (
         <CreateServiceAccountForm authEnabled={me.auth_enabled} />
       ) : (
-        <p className="muted">Only platform admins create service accounts.</p>
+        <p className="text-muted">Only platform admins create service accounts.</p>
       )}
     </>
   )
@@ -48,7 +51,7 @@ function CreateServiceAccountForm({ authEnabled }: { authEnabled: boolean }) {
   }
 
   return (
-    <form className="card" onSubmit={onSubmit}>
+    <Card as="form" onSubmit={onSubmit}>
       <label>
         Name
         <input
@@ -58,7 +61,7 @@ function CreateServiceAccountForm({ authEnabled }: { authEnabled: boolean }) {
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <small className="muted">
+        <small className="text-muted">
           3 to 40 lowercase letters, digits or hyphens, starting with a letter, such as{' '}
           <code>finance-dashboard</code>. Project owners add it by this name.
         </small>
@@ -71,21 +74,21 @@ function CreateServiceAccountForm({ authEnabled }: { authEnabled: boolean }) {
             value={subject}
             onChange={(event) => setSubject(event.target.value)}
           />
-          <small className="muted">
+          <small className="text-muted">
             Only if it also gets tokens there with its client credentials: the sub claim of those
             tokens. Leave it empty to use only tokens from Ternakdata.
           </small>
         </label>
       )}
       <ErrorMessage error={create.error} />
-      <div className="actions">
-        <button type="submit" disabled={create.isPending}>
+      <div className="mb-2 flex items-center gap-4">
+        <Button type="submit" disabled={create.isPending}>
           {create.isPending ? 'Creating…' : 'Create service account'}
-        </button>
-        <Link to="/service-accounts" className="button button-quiet">
+        </Button>
+        <Link to="/service-accounts" className={buttonStyles('quiet')}>
           Cancel
         </Link>
       </div>
-    </form>
+    </Card>
   )
 }

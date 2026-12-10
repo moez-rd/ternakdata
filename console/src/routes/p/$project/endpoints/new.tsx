@@ -3,6 +3,7 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { catalogsQuery } from '../../../../api/catalogs'
 import { useCreateEndpoint } from '../../../../api/endpoints'
 import { useCanManageProject } from '../../../../api/members'
+import { Card } from '../../../../components/Card'
 import { EndpointForm } from '../../../../components/EndpointForm'
 import { PageHeader } from '../../../../components/PageHeader'
 
@@ -30,7 +31,7 @@ function NewEndpointPage() {
       {canManage ? (
         <CreateEndpointForm projectSlug={projectSlug} />
       ) : (
-        <p className="muted">Only the project owners create endpoints.</p>
+        <p className="text-muted">Only the project owners create endpoints.</p>
       )}
     </>
   )
@@ -42,7 +43,7 @@ function CreateEndpointForm({ projectSlug }: { projectSlug: string }) {
   const { data: catalogs } = useSuspenseQuery(catalogsQuery(projectSlug))
 
   return (
-    <section className="card">
+    <Card>
       <EndpointForm
         catalogs={catalogs.filter((c) => c.status === 'active').map((c) => c.slug)}
         pending={create.isPending}
@@ -59,6 +60,6 @@ function CreateEndpointForm({ projectSlug }: { projectSlug: string }) {
           })
         }
       />
-    </section>
+    </Card>
   )
 }

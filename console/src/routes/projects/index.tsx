@@ -6,6 +6,7 @@ import { Icon } from '../../components/Icon'
 import { PageHeader } from '../../components/PageHeader'
 import { StatusBadge } from '../../components/StatusBadge'
 import { formatDateTime } from '../../lib/format'
+import { buttonStyles } from '../../lib/styles'
 
 export const Route = createFileRoute('/projects/')({
   loader: ({ context }) =>
@@ -26,7 +27,7 @@ function ProjectsPage() {
         title="Projects"
         action={
           me.is_platform_admin && (
-            <Link to="/projects/new" className="button">
+            <Link to="/projects/new" className={buttonStyles()}>
               <Icon name="plus" />
               New project
             </Link>
@@ -34,7 +35,7 @@ function ProjectsPage() {
         }
       />
       {projects.length === 0 ? (
-        <p className="muted">
+        <p className="text-muted">
           {me.is_platform_admin
             ? 'No projects yet.'
             : 'You are not in any project yet. Ask a project owner or a platform admin to add you. ' +

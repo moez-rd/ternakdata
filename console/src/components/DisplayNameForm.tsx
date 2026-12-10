@@ -1,5 +1,7 @@
 import type { UseMutationResult } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
+import { Button } from './Button'
+import { Card } from './Card'
 import { ErrorMessage } from './ErrorMessage'
 
 /**
@@ -22,7 +24,7 @@ export function DisplayNameForm({
   }
 
   return (
-    <form className="card" onSubmit={onSubmit}>
+    <Card as="form" onSubmit={onSubmit}>
       <h2>Display name</h2>
       <label>
         Display name
@@ -34,9 +36,9 @@ export function DisplayNameForm({
         />
       </label>
       <ErrorMessage error={rename.error} />
-      <button type="submit" disabled={rename.isPending || value.trim() === displayName}>
+      <Button type="submit" disabled={rename.isPending || value.trim() === displayName}>
         {rename.isPending ? 'Saving…' : 'Save'}
-      </button>
-    </form>
+      </Button>
+    </Card>
   )
 }

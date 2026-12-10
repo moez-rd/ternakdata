@@ -1,3 +1,4 @@
+import tailwindcss from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
@@ -12,7 +13,7 @@ export default defineConfig({
     apply: 'serve',
   },
   // The router plugin must come before react(): it generates src/routeTree.gen.ts.
-  plugins: [tanstackRouter({ target: 'react', autoCodeSplitting: true }), react()],
+  plugins: [tanstackRouter({ target: 'react', autoCodeSplitting: true }), tailwindcss(), react()],
   server: {
     // Same origin as the console in development, so the control plane needs no CORS and
     // the login cookie is set for this origin. /auth is the login with the IdP.

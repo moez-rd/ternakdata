@@ -2,6 +2,9 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
 import { tableQuery } from '../../../../../../api/catalogs'
 import { ApiError } from '../../../../../../api/client'
+import { Button } from '../../../../../../components/Button'
+import { Card } from '../../../../../../components/Card'
+import { Details } from '../../../../../../components/Details'
 import { formatDateTime } from '../../../../../../lib/format'
 import { saveSql } from '../../../../../../lib/savedSql'
 
@@ -56,15 +59,15 @@ function TablePage() {
 
   return (
     <>
-      <p className="crumbs">
+      <p className="mb-1 flex items-center gap-1.5 text-muted">
         <Link to="/p/$project/catalogs/$catalog" params={{ project: projectSlug, catalog }}>
           {catalog}
         </Link>{' '}
         / {namespace.join('.')}
       </p>
-      <section className="card">
+      <Card>
         <h2>{name}</h2>
-        <dl className="details">
+        <Details>
           <dt>In queries</dt>
           <dd>
             <code>{table.sql_name}</code>
@@ -76,10 +79,10 @@ function TablePage() {
             {snapshot ? (
               <>
                 {formatDateTime(snapshot.committed_at)}
-                {snapshot.operation && <span className="muted"> ({snapshot.operation})</span>}
+                {snapshot.operation && <span className="text-muted"> ({snapshot.operation})</span>}
               </>
             ) : (
-              <span className="muted">none yet: the table is empty</span>
+              <span className="text-muted">none yet: the table is empty</span>
             )}
           </dd>
           <dt>Snapshots</dt>
@@ -89,7 +92,7 @@ function TablePage() {
             {table.partitioning.length > 0 ? (
               <code>{table.partitioning.join(', ')}</code>
             ) : (
-              <span className="muted">not partitioned</span>
+              <span className="text-muted">not partitioned</span>
             )}
           </dd>
           <dt>Format</dt>
@@ -98,15 +101,15 @@ function TablePage() {
           <dd>
             <code>{table.location}</code>
           </dd>
-        </dl>
-        <div className="actions">
-          <button type="button" onClick={openInQuery}>
+        </Details>
+        <div className="mt-4 mb-2 flex items-center gap-4">
+          <Button type="button" onClick={openInQuery}>
             Open in Query
-          </button>
-          <small className="muted">Replaces the SQL on the Query page with a SELECT of this table.</small>
+          </Button>
+          <small className="text-muted">Replaces the SQL on the Query page with a SELECT of this table.</small>
         </div>
-      </section>
-      <section className="card">
+      </Card>
+      <Card>
         <h2>Columns</h2>
         <table>
           <thead>
@@ -132,9 +135,9 @@ function TablePage() {
             ))}
           </tbody>
         </table>
-      </section>
+      </Card>
       {properties.length > 0 && (
-        <section className="card">
+        <Card>
           <details>
             <summary>Table properties ({properties.length})</summary>
             <table>
@@ -152,7 +155,7 @@ function TablePage() {
               </tbody>
             </table>
           </details>
-        </section>
+        </Card>
       )}
     </>
   )
@@ -162,7 +165,7 @@ function TableNotFound() {
   const { project: projectSlug, catalog, _splat } = Route.useParams()
 
   return (
-    <section className="card">
+    <Card>
       <h2>Table not found</h2>
       <p>
         The catalog <code>{catalog}</code> has no table <code>{_splat?.replaceAll('/', '.')}</code>.
@@ -170,6 +173,6 @@ function TableNotFound() {
       <Link to="/p/$project/catalogs/$catalog" params={{ project: projectSlug, catalog }}>
         Back to the catalog
       </Link>
-    </section>
+    </Card>
   )
 }

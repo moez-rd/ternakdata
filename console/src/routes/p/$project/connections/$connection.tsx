@@ -13,7 +13,10 @@ import {
   useUpdateConnection,
 } from '../../../../api/connections'
 import { useCanManageProject } from '../../../../api/members'
+import { Button } from '../../../../components/Button'
+import { Card } from '../../../../components/Card'
 import { DeleteForm } from '../../../../components/DeleteForm'
+import { Details } from '../../../../components/Details'
 import { DisplayNameForm } from '../../../../components/DisplayNameForm'
 import { ErrorMessage } from '../../../../components/ErrorMessage'
 import { PostgresFields } from '../../../../components/PostgresFields'
@@ -48,9 +51,9 @@ function ConnectionPage() {
 
   return (
     <>
-      <section className="card">
+      <Card>
         <h2>{connection.display_name}</h2>
-        <dl className="details">
+        <Details>
           {isPostgres(settings) ? (
             <PostgresDetails settings={settings} />
           ) : (
@@ -60,13 +63,13 @@ function ConnectionPage() {
           <dd>{formatDateTime(connection.created_at)}</dd>
           <dt>Updated</dt>
           <dd>{formatDateTime(connection.updated_at)}</dd>
-        </dl>
+        </Details>
         {canManage ? (
           <TestButton projectSlug={projectSlug} slug={slug} />
         ) : (
-          <p className="muted">Only the project owners can test this connection or browse it.</p>
+          <p className="mt-3 text-muted">Only the project owners can test this connection or browse it.</p>
         )}
-      </section>
+      </Card>
       {canManage && (
         <>
           {isPostgres(settings) ? (
@@ -172,11 +175,11 @@ function TestButton({ projectSlug, slug }: { projectSlug: string; slug: string }
   const test = useTestConnection(projectSlug, slug)
 
   return (
-    <div className="actions">
-      <button type="button" disabled={test.isPending} onClick={() => test.mutate()}>
+    <div className="mt-4 mb-2 flex items-center gap-4">
+      <Button type="button" disabled={test.isPending} onClick={() => test.mutate()}>
         {test.isPending ? 'Connecting…' : 'Test connection'}
-      </button>
-      {test.isSuccess && <span className="ok">Connected.</span>}
+      </Button>
+      {test.isSuccess && <span className="text-ok">Connected.</span>}
       <ErrorMessage error={test.error} />
     </div>
   )
@@ -198,10 +201,10 @@ function SourceTablesCard({ projectSlug, slug }: { projectSlug: string; slug: st
   }
 
   return (
-    <form className="card" onSubmit={onSubmit}>
+    <Card as="form" onSubmit={onSubmit}>
       <h2>Tables</h2>
-      <div className="actions">
-        <label className="inline">
+      <div className="mb-2 flex items-center gap-4">
+        <label className="m-0 flex-row items-center gap-2">
           Schema
           <input
             required
@@ -210,14 +213,14 @@ function SourceTablesCard({ projectSlug, slug }: { projectSlug: string; slug: st
             onChange={(event) => setSchema(event.target.value)}
           />
         </label>
-        <button type="submit" disabled={tables.isFetching}>
+        <Button type="submit" disabled={tables.isFetching}>
           {tables.isFetching ? 'Reading…' : 'Show tables'}
-        </button>
+        </Button>
       </div>
       <ErrorMessage error={tables.error} />
       {tables.data &&
         (tables.data.length === 0 ? (
-          <p className="muted">
+          <p className="text-muted">
             No tables in <code>{shown}</code> that this user may read.
           </p>
         ) : (
@@ -239,7 +242,7 @@ function SourceTablesCard({ projectSlug, slug }: { projectSlug: string; slug: st
                     {table.columns.map((column, index) => (
                       <span key={column.name}>
                         {index > 0 && ', '}
-                        <code>{column.name}</code> <span className="muted">{column.type}</span>
+                        <code>{column.name}</code> <span className="text-muted">{column.type}</span>
                       </span>
                     ))}
                   </td>
@@ -247,7 +250,7 @@ function SourceTablesCard({ projectSlug, slug }: { projectSlug: string; slug: st
                     {table.primary_key.length > 0 ? (
                       <code>{table.primary_key.join(', ')}</code>
                     ) : (
-                      <span className="muted">none</span>
+                      <span className="text-muted">none</span>
                     )}
                   </td>
                 </tr>
@@ -255,7 +258,7 @@ function SourceTablesCard({ projectSlug, slug }: { projectSlug: string; slug: st
             </tbody>
           </table>
         ))}
-    </form>
+    </Card>
   )
 }
 
@@ -281,7 +284,7 @@ function PostgresSettingsForm({
   }
 
   return (
-    <form className="card" onSubmit={onSubmit}>
+    <Card as="form" onSubmit={onSubmit}>
       <h2>Settings</h2>
       <PostgresFields settings={settings} onChange={setSettings} />
       <label>
@@ -293,14 +296,14 @@ function PostgresSettingsForm({
           value={password}
           onChange={(event) => setPassword(event.target.value)}
         />
-        <small className="muted">Leave empty to keep the saved one.</small>
+        <small className="text-muted">Leave empty to keep the saved one.</small>
       </label>
       <ErrorMessage error={update.error} />
-      {update.isSuccess && !update.isPending && <p className="ok">Saved.</p>}
-      <button type="submit" disabled={update.isPending}>
+      {update.isSuccess && !update.isPending && <p className="text-ok">Saved.</p>}
+      <Button type="submit" disabled={update.isPending}>
         {update.isPending ? 'Saving…' : 'Save settings'}
-      </button>
-    </form>
+      </Button>
+    </Card>
   )
 }
 
@@ -329,7 +332,7 @@ function RestApiSettingsForm({
   }
 
   return (
-    <form className="card" onSubmit={onSubmit}>
+    <Card as="form" onSubmit={onSubmit}>
       <h2>Settings</h2>
       <RestApiFields settings={settings} onChange={setSettings} />
       {authType !== 'none' && (
@@ -343,15 +346,15 @@ function RestApiSettingsForm({
             value={secret}
             onChange={(event) => setSecret(event.target.value)}
           />
-          {!needsSecret && <small className="muted">Leave empty to keep the saved one.</small>}
+          {!needsSecret && <small className="text-muted">Leave empty to keep the saved one.</small>}
         </label>
       )}
       <ErrorMessage error={update.error} />
-      {update.isSuccess && !update.isPending && <p className="ok">Saved.</p>}
-      <button type="submit" disabled={update.isPending}>
+      {update.isSuccess && !update.isPending && <p className="text-ok">Saved.</p>}
+      <Button type="submit" disabled={update.isPending}>
         {update.isPending ? 'Saving…' : 'Save settings'}
-      </button>
-    </form>
+      </Button>
+    </Card>
   )
 }
 
@@ -359,7 +362,7 @@ function ConnectionNotFound() {
   const { project: projectSlug, connection: slug } = Route.useParams()
 
   return (
-    <section className="card">
+    <Card>
       <h2>Connection not found</h2>
       <p>
         There is no connection with the slug <code>{slug}</code> in this project.
@@ -367,6 +370,6 @@ function ConnectionNotFound() {
       <Link to="/p/$project/connections" params={{ project: projectSlug }}>
         Back to connections
       </Link>
-    </section>
+    </Card>
   )
 }

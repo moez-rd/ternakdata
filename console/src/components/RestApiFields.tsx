@@ -47,7 +47,7 @@ export function RestApiFields({
           value={settings.base_url}
           onChange={(event) => set({ base_url: event.target.value })}
         />
-        <small className="muted">Resource paths go under it.</small>
+        <small className="text-muted">Resource paths go under it.</small>
       </label>
       <label>
         Sign in with
@@ -143,7 +143,7 @@ export function RestApiFields({
           value={settings.check_path ?? ''}
           onChange={(event) => set({ check_path: event.target.value || null })}
         />
-        <small className="muted">
+        <small className="text-muted">
           Called by Test connection, which expects 2xx. Without it, the test only reaches the host
           and signs in.
         </small>

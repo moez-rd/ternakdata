@@ -4,6 +4,7 @@ import { useCanManageProject } from '../../../../api/members'
 import { pipelinesQuery } from '../../../../api/pipelines'
 import { Icon } from '../../../../components/Icon'
 import { PageHeader } from '../../../../components/PageHeader'
+import { buttonStyles } from '../../../../lib/styles'
 import { sourceNames } from '../../../../lib/tables'
 
 export const Route = createFileRoute('/p/$project/pipelines/')({
@@ -23,19 +24,19 @@ function PipelinesPage() {
         title="Pipelines"
         action={
           canManage && (
-            <Link to="/p/$project/pipelines/new" params={{ project: projectSlug }} className="button">
+            <Link to="/p/$project/pipelines/new" params={{ project: projectSlug }} className={buttonStyles()}>
               <Icon name="plus" />
               New pipeline
             </Link>
           )
         }
       />
-      <p className="muted">
+      <p className="text-muted">
         A pipeline copies tables from a connection's database into a namespace of a catalog.
         Every member can run it; the owners decide what it copies.
       </p>
       {pipelines.length === 0 ? (
-        <p className="muted">
+        <p className="text-muted">
           No pipelines yet
           {canManage ? '.' : '. The project owners create them.'}
         </p>

@@ -4,6 +4,7 @@ import { useCanManageProject } from '../../../../api/members'
 import { transformationsQuery } from '../../../../api/transformations'
 import { Icon } from '../../../../components/Icon'
 import { PageHeader } from '../../../../components/PageHeader'
+import { buttonStyles } from '../../../../lib/styles'
 
 export const Route = createFileRoute('/p/$project/transformations/')({
   loader: ({ context, params }) =>
@@ -22,21 +23,21 @@ function TransformationsPage() {
         title="Transformations"
         action={
           canManage && (
-            <Link to="/p/$project/transformations/new" params={{ project: projectSlug }} className="button">
+            <Link to="/p/$project/transformations/new" params={{ project: projectSlug }} className={buttonStyles()}>
               <Icon name="plus" />
               New transformation
             </Link>
           )
         }
       />
-      <p className="muted">
+      <p className="text-muted">
         A transformation is a dbt project in a Git repository. A run checks it out and runs{' '}
         <code>dbt build</code> on Spark: its models become tables and views in a catalog,
         from data in any catalog of the project. Every member can run it; the owners decide
         where it comes from and where it writes.
       </p>
       {transformations.length === 0 ? (
-        <p className="muted">
+        <p className="text-muted">
           No transformations yet
           {canManage ? '.' : '. The project owners create them.'}
         </p>

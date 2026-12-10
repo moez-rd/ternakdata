@@ -16,21 +16,21 @@ export function CatalogTree({ projectSlug, catalog }: { projectSlug: string; cat
   const top = useQuery(namespacesQuery(projectSlug, catalog, []))
 
   if (top.isPending) {
-    return <p className="muted">Reading the catalog…</p>
+    return <p className="text-muted">Reading the catalog…</p>
   }
   if (top.isError) {
     return <ErrorMessage error={top.error} />
   }
   if (top.data.length === 0) {
     return (
-      <p className="muted">
+      <p className="text-muted">
         No namespaces yet. A pipeline creates its namespace on its first run;{' '}
         <code>CREATE NAMESPACE</code> in a query does too.
       </p>
     )
   }
   return (
-    <ul className="tree">
+    <ul className="m-0 list-none p-0">
       {top.data.map((namespace) => (
         <NamespaceItem
           key={namespace.join('.')}
@@ -58,15 +58,15 @@ function NamespaceItem({
   const [open, setOpen] = useState(defaultOpen)
 
   return (
-    <li>
+    <li className="my-1">
       <button
         type="button"
-        className="tree-toggle"
+        className="inline-flex items-center gap-1.5 border-0 bg-transparent p-0 font-inherit text-inherit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <Icon name={open ? 'chevron-down' : 'chevron-right'} />
-        <Icon name={open ? 'folder-open' : 'folder'} />
+        <Icon name={open ? 'chevron-down' : 'chevron-right'} className="text-muted" />
+        <Icon name={open ? 'folder-open' : 'folder'} className="text-muted" />
         {namespace.at(-1)}
       </button>
       {open && <NamespaceContents projectSlug={projectSlug} catalog={catalog} namespace={namespace} />}
@@ -87,16 +87,16 @@ function NamespaceContents({
   const tables = useQuery(tablesQuery(projectSlug, catalog, namespace))
 
   if (children.isPending || tables.isPending) {
-    return <p className="muted tree-note">Reading…</p>
+    return <p className="my-1 ml-9 text-muted">Reading…</p>
   }
   if (children.isError || tables.isError) {
     return <ErrorMessage error={children.error ?? tables.error} />
   }
   if (children.data.length === 0 && tables.data.length === 0) {
-    return <p className="muted tree-note">Empty</p>
+    return <p className="my-1 ml-9 text-muted">Empty</p>
   }
   return (
-    <ul className="tree">
+    <ul className="m-0 list-none pl-5">
       {children.data.map((child) => (
         <NamespaceItem
           key={child.join('.')}
@@ -107,12 +107,13 @@ function NamespaceContents({
         />
       ))}
       {tables.data.map((table) => (
-        <li key={table}>
+        <li key={table} className="my-1 pl-[1.4rem]">
           <Link
             to="/p/$project/catalogs/$catalog/tables/$"
             params={{ project: projectSlug, catalog, _splat: [...namespace, table].join('/') }}
+            className="inline-flex items-center gap-1.5"
           >
-            <Icon name="table" />
+            <Icon name="table" className="text-muted" />
             {table}
           </Link>
         </li>

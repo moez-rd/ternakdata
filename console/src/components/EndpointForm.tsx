@@ -8,6 +8,7 @@ import {
   type ParameterDraft,
 } from '../lib/endpoints'
 import { SLUG_PATTERN, slugify } from '../lib/slug'
+import { Button } from './Button'
 import { ErrorMessage } from './ErrorMessage'
 
 export type EndpointValues = {
@@ -92,14 +93,14 @@ export function EndpointForm({
               value={slug}
               onChange={(event) => setEditedSlug(event.target.value)}
             />
-            <small className="muted">
+            <small className="text-muted">
               In the endpoint's URL. 3 to 40 lowercase letters, digits or hyphens, starting with a
               letter. It cannot be changed later.
             </small>
           </label>
         </>
       )}
-      <label className="wide">
+      <label className="max-w-none">
         Description
         <textarea
           rows={2}
@@ -107,12 +108,12 @@ export function EndpointForm({
           value={description}
           onChange={(event) => setDescription(event.target.value)}
         />
-        <small className="muted">For its consumers: what it returns, and for what.</small>
+        <small className="text-muted">For its consumers: what it returns, and for what.</small>
       </label>
-      <label className="wide">
+      <label className="max-w-none">
         SQL
         <textarea
-          className="sql"
+          className="resize-y font-mono text-[0.9rem]"
           required
           rows={8}
           spellCheck={false}
@@ -120,7 +121,7 @@ export function EndpointForm({
           placeholder={`SELECT * FROM ${catalogs[0] ?? 'catalog'}.namespace.table WHERE id = :id`}
           onChange={(event) => setSql(event.target.value)}
         />
-        <small className="muted">
+        <small className="text-muted">
           One Spark SQL query that reads data, naming tables in full (
           <code>catalog.namespace.table</code>
           {catalogs.length > 0 && (
@@ -141,9 +142,12 @@ export function EndpointForm({
       </label>
       <fieldset>
         <legend>Parameters</legend>
-        {parameters.length === 0 && <p className="muted">None: every call runs the same query.</p>}
+        {parameters.length === 0 && <p className="text-muted">None: every call runs the same query.</p>}
         {parameters.map((parameter, index) => (
-          <fieldset key={index} className="trigger">
+          <fieldset
+            key={index}
+            className="flex flex-wrap items-end gap-3 [&_label]:mb-0"
+          >
             <label>
               Name
               <input
@@ -183,19 +187,19 @@ export function EndpointForm({
                 onChange={(event) => change(index, { description: event.target.value })}
               />
             </label>
-            <button
+            <Button
               type="button"
-              className="button-quiet"
+              variant="quiet"
               onClick={() => setParameters(parameters.filter((_, i) => i !== index))}
             >
               Remove
-            </button>
+            </Button>
           </fieldset>
         ))}
-        <div className="actions">
-          <button
+        <div className="mb-2 flex items-center gap-4">
+          <Button
             type="button"
-            className="button-quiet"
+            variant="quiet"
             disabled={parameters.length >= 20}
             onClick={() =>
               setParameters([
@@ -205,11 +209,11 @@ export function EndpointForm({
             }
           >
             Add a parameter
-          </button>
+          </Button>
           {missing.length > 0 && (
-            <button
+            <Button
               type="button"
-              className="button-quiet"
+              variant="quiet"
               onClick={() =>
                 setParameters([
                   ...parameters,
@@ -223,7 +227,7 @@ export function EndpointForm({
               }
             >
               Add {missing.map((name) => `:${name}`).join(', ')} from the query
-            </button>
+            </Button>
           )}
         </div>
       </fieldset>
@@ -237,19 +241,19 @@ export function EndpointForm({
           value={maxRows}
           onChange={(event) => setMaxRows(Number(event.target.value))}
         />
-        <small className="muted">
+        <small className="text-muted">
           At most {MAX_ROWS.toLocaleString()}. A caller may ask for fewer, never more.
         </small>
       </label>
       <ErrorMessage error={error} />
-      <div className="actions">
-        <button type="submit" disabled={pending}>
+      <div className="mb-2 flex items-center gap-4">
+        <Button type="submit" disabled={pending}>
           {pending ? 'Saving…' : submitLabel}
-        </button>
+        </Button>
         {onCancel && (
-          <button type="button" className="button-quiet" onClick={onCancel}>
+          <Button type="button" variant="quiet" onClick={onCancel}>
             Cancel
-          </button>
+          </Button>
         )}
       </div>
     </form>

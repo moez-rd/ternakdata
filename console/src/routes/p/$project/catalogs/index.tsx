@@ -6,6 +6,7 @@ import { Icon } from '../../../../components/Icon'
 import { PageHeader } from '../../../../components/PageHeader'
 import { StatusBadge } from '../../../../components/StatusBadge'
 import { formatDateTime } from '../../../../lib/format'
+import { buttonStyles } from '../../../../lib/styles'
 
 export const Route = createFileRoute('/p/$project/catalogs/')({
   loader: ({ context, params }) =>
@@ -24,7 +25,7 @@ function CatalogsPage() {
         title="Catalogs"
         action={
           canManage && (
-            <Link to="/p/$project/catalogs/new" params={{ project: projectSlug }} className="button">
+            <Link to="/p/$project/catalogs/new" params={{ project: projectSlug }} className={buttonStyles()}>
               <Icon name="plus" />
               New catalog
             </Link>
@@ -32,7 +33,7 @@ function CatalogsPage() {
         }
       />
       {catalogs.length === 0 ? (
-        <p className="muted">
+        <p className="text-muted">
           No catalogs yet. A catalog holds namespaces and tables
           {canManage ? '.' : '. The project owners create them.'}
         </p>

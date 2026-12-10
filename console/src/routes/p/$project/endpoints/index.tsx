@@ -4,6 +4,7 @@ import { endpointsQuery } from '../../../../api/endpoints'
 import { useCanManageProject } from '../../../../api/members'
 import { Icon } from '../../../../components/Icon'
 import { PageHeader } from '../../../../components/PageHeader'
+import { buttonStyles } from '../../../../lib/styles'
 
 export const Route = createFileRoute('/p/$project/endpoints/')({
   loader: ({ context, params }) =>
@@ -22,21 +23,21 @@ function EndpointsPage() {
         title="Endpoints"
         action={
           canManage && (
-            <Link to="/p/$project/endpoints/new" params={{ project: projectSlug }} className="button">
+            <Link to="/p/$project/endpoints/new" params={{ project: projectSlug }} className={buttonStyles()}>
               <Icon name="plus" />
               New endpoint
             </Link>
           )
         }
       />
-      <p className="muted">
+      <p className="text-muted">
         An endpoint publishes a query over HTTP: callers give values for its parameters and get its
         rows as JSON or CSV. Every member can call the project&apos;s endpoints; the owners define
         them and say who else may call one, such as a team or an app outside the project. Consumers
         see only the endpoints shared with them.
       </p>
       {endpoints.length === 0 ? (
-        <p className="muted">
+        <p className="text-muted">
           No endpoints yet
           {canManage ? '.' : '. The project owners create them.'}
         </p>
@@ -59,11 +60,11 @@ function EndpointsPage() {
                   >
                     {endpoint.display_name}
                   </Link>
-                  {endpoint.description && <div className="muted">{endpoint.description}</div>}
+                  {endpoint.description && <div className="text-muted">{endpoint.description}</div>}
                 </td>
                 <td>
                   {endpoint.parameters.length === 0 ? (
-                    <span className="muted">none</span>
+                    <span className="text-muted">none</span>
                   ) : (
                     endpoint.parameters.map((parameter, index) => (
                       <span key={parameter.name}>

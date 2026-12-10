@@ -5,6 +5,7 @@ import { useCanManageProject } from '../../../../api/members'
 import { Icon } from '../../../../components/Icon'
 import { PageHeader } from '../../../../components/PageHeader'
 import { formatSource } from '../../../../lib/format'
+import { buttonStyles } from '../../../../lib/styles'
 
 export const Route = createFileRoute('/p/$project/connections/')({
   loader: ({ context, params }) =>
@@ -23,18 +24,18 @@ function ConnectionsPage() {
         title="Connections"
         action={
           canManage && (
-            <Link to="/p/$project/connections/new" params={{ project: projectSlug }} className="button">
+            <Link to="/p/$project/connections/new" params={{ project: projectSlug }} className={buttonStyles()}>
               <Icon name="plus" />
               New connection
             </Link>
           )
         }
       />
-      <p className="muted">
+      <p className="text-muted">
         A connection is how to reach a database to copy data from. Pipelines use them.
       </p>
       {connections.length === 0 ? (
-        <p className="muted">
+        <p className="text-muted">
           No connections yet
           {canManage ? '.' : '. The project owners add them.'}
         </p>

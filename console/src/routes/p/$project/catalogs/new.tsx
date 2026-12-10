@@ -4,8 +4,12 @@ import { useState, type FormEvent } from 'react'
 import { useCreateCatalog } from '../../../../api/catalogs'
 import { useCanManageProject } from '../../../../api/members'
 import { projectQuery } from '../../../../api/projects'
+import { Button } from '../../../../components/Button'
+import { Card } from '../../../../components/Card'
 import { ErrorMessage } from '../../../../components/ErrorMessage'
+import { Notice } from '../../../../components/Notice'
 import { PageHeader } from '../../../../components/PageHeader'
+import { buttonStyles } from '../../../../lib/styles'
 
 export const Route = createFileRoute('/p/$project/catalogs/new')({
   component: NewCatalogPage,
@@ -28,7 +32,7 @@ function NewCatalogPage() {
       {canManage ? (
         <CreateCatalogForm projectSlug={projectSlug} />
       ) : (
-        <p className="muted">Only the project owners create catalogs.</p>
+        <p className="text-muted">Only the project owners create catalogs.</p>
       )}
     </>
   )
@@ -72,15 +76,15 @@ function CreateCatalogForm({ projectSlug }: { projectSlug: string }) {
   }
 
   return (
-    <form className="card" onSubmit={onSubmit}>
+    <Card as="form" onSubmit={onSubmit}>
       {!ready && (
-        <p className="notice">
+        <Notice>
           Catalogs can be created once the project is active. See the project's{' '}
           <Link to="/p/$project" params={{ project: projectSlug }}>
             overview
           </Link>
           .
-        </p>
+        </Notice>
       )}
       <fieldset disabled={!ready}>
         <label>
@@ -100,25 +104,25 @@ function CreateCatalogForm({ projectSlug }: { projectSlug: string }) {
             value={slug}
             onChange={(event) => setEditedSlug(event.target.value)}
           />
-          <small className="muted">
+          <small className="text-muted">
             The name in queries: <code>{slug || 'name'}.namespace.table</code>. 2 to 40 lowercase
             letters, digits or underscores, starting with a letter. It cannot be changed later.
           </small>
         </label>
         <ErrorMessage error={createCatalog.error} />
       </fieldset>
-      <div className="actions">
-        <button type="submit" disabled={!ready || createCatalog.isPending}>
+      <div className="mb-2 flex items-center gap-4">
+        <Button type="submit" disabled={!ready || createCatalog.isPending}>
           {createCatalog.isPending ? 'Creating…' : 'Create catalog'}
-        </button>
+        </Button>
         <Link
           to="/p/$project/catalogs"
           params={{ project: projectSlug }}
-          className="button button-quiet"
+          className={buttonStyles('quiet')}
         >
           Cancel
         </Link>
       </div>
-    </form>
+    </Card>
   )
 }

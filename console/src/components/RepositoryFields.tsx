@@ -37,7 +37,7 @@ export function RepositoryFields({
           value={value.repository_url}
           onChange={(event) => set({ repository_url: event.target.value })}
         />
-        <small className="muted">
+        <small className="text-muted">
           The URL to clone, over HTTPS. <code>file://</code> URLs work only where the control
           plane allows local repositories, as in development.
         </small>
@@ -60,7 +60,7 @@ export function RepositoryFields({
           value={value.subdirectory}
           onChange={(event) => set({ subdirectory: event.target.value })}
         />
-        <small className="muted">
+        <small className="text-muted">
           The folder that holds <code>dbt_project.yml</code>, such as{' '}
           <code>examples/dbt-shop</code>.
         </small>
@@ -75,7 +75,7 @@ export function RepositoryFields({
           value={value.git_token}
           onChange={(event) => set({ git_token: event.target.value })}
         />
-        <small className="muted">
+        <small className="text-muted">
           For a private repository: a token that may read it, such as a GitHub fine-grained
           token or a GitLab deploy token. It is stored encrypted and never shown again.
         </small>
@@ -88,7 +88,7 @@ export function RepositoryFields({
           value={value.git_username}
           onChange={(event) => set({ git_username: event.target.value })}
         />
-        <small className="muted">Most Git servers take any; GitLab deploy tokens need theirs.</small>
+        <small className="text-muted">Most Git servers take any; GitLab deploy tokens need theirs.</small>
       </label>
     </>
   )

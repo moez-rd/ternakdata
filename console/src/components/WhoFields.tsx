@@ -61,7 +61,7 @@ export function useWhoFields() {
           value={value}
           onChange={(event) => setValue(event.target.value)}
         />
-        <small className="muted">{KINDS[kind].help}</small>
+        <small className="text-muted">{KINDS[kind].help}</small>
       </label>
     </>
   )

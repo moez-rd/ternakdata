@@ -1,7 +1,9 @@
 import type { PipelineTable, SourceTable } from '../api/client'
 import { useSourceTables } from '../api/connections'
 import { suggestTable, tableProblem } from '../lib/tables'
+import { Button } from './Button'
 import { ErrorMessage } from './ErrorMessage'
+import { Notice } from './Notice'
 
 type Mode = PipelineTable['mode']
 
@@ -42,10 +44,10 @@ export function TablePicker({
   }
 
   if (!ready) {
-    return <p className="muted">Choose a connection and a schema to see its tables.</p>
+    return <p className="text-muted">Choose a connection and a schema to see its tables.</p>
   }
   if (source.isPending) {
-    return <p className="muted">Reading the tables of {schema}…</p>
+    return <p className="text-muted">Reading the tables of {schema}…</p>
   }
   if (source.isError) {
     return <ErrorMessage error={source.error} />
@@ -56,7 +58,7 @@ export function TablePicker({
   return (
     <>
       {source.data.length === 0 && (
-        <p className="muted">
+        <p className="text-muted">
           No tables in <code>{schema}</code> that the connection's user may read.
         </p>
       )}
@@ -87,7 +89,7 @@ export function TablePicker({
                   </td>
                   <td>
                     <code>{table.name}</code>
-                    {problem && <div className="error">{problem}</div>}
+                    {problem && <div className="text-danger">{problem}</div>}
                   </td>
                   <td>
                     <select
@@ -110,7 +112,7 @@ export function TablePicker({
                     {table.primary_key.length > 0 ? (
                       <code>{table.primary_key.join(', ')}</code>
                     ) : (
-                      <span className="muted">none</span>
+                      <span className="text-muted">none</span>
                     )}
                   </td>
                   <td>
@@ -137,21 +139,21 @@ export function TablePicker({
         </table>
       )}
       {missing.length > 0 && (
-        <div className="notice">
+        <Notice>
           <p>
             Not in <code>{schema}</code>, or not readable by the connection's user:{' '}
             {missing.map((t) => t.name).join(', ')}. Runs fail while the pipeline lists them.
           </p>
-          <button
+          <Button
             type="button"
-            className="button-quiet"
+            variant="quiet"
             onClick={() => onChange(value.filter((chosen) => !missing.includes(chosen)))}
           >
             Remove them
-          </button>
-        </div>
+          </Button>
+        </Notice>
       )}
-      <p className="muted">
+      <p className="text-muted">
         A cursor is a column that grows when a row is added or changed, such as{' '}
         <code>updated_at</code>: each run then copies only rows past the last run's cursor.
       </p>

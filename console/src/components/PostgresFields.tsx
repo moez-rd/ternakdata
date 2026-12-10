@@ -29,7 +29,7 @@ export function PostgresFields({
           value={settings.host}
           onChange={(event) => set({ host: event.target.value })}
         />
-        <small className="muted">
+        <small className="text-muted">
           As the control plane and the runner reach it, for example <code>127.0.0.1</code> for
           the PostgreSQL in compose.
         </small>
@@ -63,7 +63,7 @@ export function PostgresFields({
           value={settings.user}
           onChange={(event) => set({ user: event.target.value })}
         />
-        <small className="muted">Best a user that may only read the tables to copy.</small>
+        <small className="text-muted">Best a user that may only read the tables to copy.</small>
       </label>
       <label>
         TLS (sslmode)

@@ -24,7 +24,7 @@ function ProjectSettings() {
     return (
       <>
         <PageHeader title="Settings" />
-        <p className="muted">Only the project's owners change its settings.</p>
+        <p className="text-muted">Only the project's owners change its settings.</p>
       </>
     )
   }

@@ -14,13 +14,17 @@ import {
   useStartTransformationRun,
   useUpdateTransformation,
 } from '../../../../api/transformations'
+import { Button } from '../../../../components/Button'
+import { Card } from '../../../../components/Card'
 import { DeleteForm } from '../../../../components/DeleteForm'
+import { Details } from '../../../../components/Details'
 import { DisplayNameForm } from '../../../../components/DisplayNameForm'
 import { ErrorMessage } from '../../../../components/ErrorMessage'
 import { FullRefreshNotice } from '../../../../components/FullRefreshNotice'
 import { Icon } from '../../../../components/Icon'
-import { RepositoryFields, type Repository } from '../../../../components/RepositoryFields'
 import { NoOrchestrator } from '../../../../components/NoOrchestrator'
+import { Notice } from '../../../../components/Notice'
+import { RepositoryFields, type Repository } from '../../../../components/RepositoryFields'
 import { RunLog } from '../../../../components/RunLog'
 import { RunOrigin } from '../../../../components/RunOrigin'
 import { RunStatusCell } from '../../../../components/RunStatusCell'
@@ -55,13 +59,13 @@ function TransformationPage() {
 
   return (
     <>
-      <section className="card">
+      <Card>
         <h2>{transformation.display_name}</h2>
-        <dl className="details">
+        <Details>
           <dt>Repository</dt>
           <dd>
             <code>{transformation.repository_url}</code>
-            {transformation.has_git_token && <span className="muted"> (with a token)</span>}
+            {transformation.has_git_token && <span className="text-muted"> (with a token)</span>}
           </dd>
           <dt>Branch or tag</dt>
           <dd>
@@ -86,8 +90,8 @@ function TransformationPage() {
           <dd>{formatDateTime(transformation.created_at)}</dd>
           <dt>Updated</dt>
           <dd>{formatDateTime(transformation.updated_at)}</dd>
-        </dl>
-      </section>
+        </Details>
+      </Card>
       <RunsCard projectSlug={projectSlug} slug={slug} />
       {canManage && (
         <>
@@ -125,27 +129,27 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
   const [confirming, setConfirming] = useState(false)
 
   return (
-    <section className="card">
+    <Card>
       <h2>Runs</h2>
-      <div className="actions">
-        <button
+      <div className="mb-2 flex items-center gap-4">
+        <Button
           type="button"
           disabled={start.isPending || waiting}
           onClick={() => start.mutate(undefined, { onSuccess: () => setPicked(null) })}
         >
           <Icon name="play" />
           {waiting ? 'Queued…' : 'Run now'}
-        </button>
+        </Button>
         {!confirming && (
-          <button
+          <Button
             type="button"
-            className="button-quiet"
+            variant="quiet"
             disabled={start.isPending || waiting}
             onClick={() => setConfirming(true)}
           >
             <Icon name="refresh" />
             Full refresh…
-          </button>
+          </Button>
         )}
         <ErrorMessage error={start.error} />
         <ErrorMessage error={cancel.error} />
@@ -177,7 +181,7 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
       <ErrorMessage error={runs.error} />
       {runs.data &&
         (runs.data.length === 0 ? (
-          <p className="muted">Not run yet.</p>
+          <p className="text-muted">Not run yet.</p>
         ) : (
           <table>
             <thead>
@@ -191,7 +195,7 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
             </thead>
             <tbody>
               {runs.data.map((run) => (
-                <tr key={run.id} className={run.id === shown?.id ? 'selected' : undefined}>
+                <tr key={run.id} className={run.id === shown?.id ? 'bg-bg' : undefined}>
                   <td>
                     <RunStatusCell
                       run={run}
@@ -200,13 +204,13 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
                     />
                   </td>
                   <td>
-                    <button
+                    <Button
                       type="button"
-                      className="button-link"
+                      variant="link"
                       onClick={() => setPicked(run.id)}
                     >
                       {formatDateTime(run.started_at ?? run.created_at)}
-                    </button>
+                    </Button>
                     <RunOrigin project={projectSlug} run={run} />
                   </td>
                   <td>
@@ -217,7 +221,7 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
                   <td>{run.commit_sha ? <code>{run.commit_sha.slice(0, 7)}</code> : '—'}</td>
                   <td>
                     {nodeSummary(run)}
-                    {run.error && <span className="error">{run.error}</span>}
+                    {run.error && <span className="text-danger">{run.error}</span>}
                   </td>
                 </tr>
               ))}
@@ -226,7 +230,7 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
         ))}
       {shown && <NodesTable run={shown} />}
       {shown && <RunLog project={projectSlug} run={shown} />}
-    </section>
+    </Card>
   )
 }
 
@@ -236,7 +240,7 @@ function NodesTable({ run }: { run: Run }) {
   }
   return (
     <>
-      <h3 className="wrap">
+      <h3 className="wrap-anywhere">
         Nodes of the run of {formatDateTime(run.started_at ?? run.created_at)}
         {run.commit_sha && (
           <>
@@ -257,16 +261,16 @@ function NodesTable({ run }: { run: Run }) {
         <tbody>
           {run.nodes.map((node) => (
             <tr key={`${node.kind}.${node.name}`}>
-              <td className="wrap">
+              <td className="wrap-anywhere">
                 {node.name}
-                {node.message && <span className="error">{node.message}</span>}
+                {node.message && <span className="text-danger">{node.message}</span>}
               </td>
               <td>{node.kind}</td>
               <td>
                 <StatusBadge status={node.status} />
               </td>
-              <td className="nowrap">{node.seconds.toFixed(1)} s</td>
-              <td className="wrap">{node.relation ? <code>{node.relation}</code> : '—'}</td>
+              <td className="whitespace-nowrap">{node.seconds.toFixed(1)} s</td>
+              <td className="wrap-anywhere">{node.relation ? <code>{node.relation}</code> : '—'}</td>
             </tr>
           ))}
         </tbody>
@@ -329,21 +333,21 @@ function SettingsForm({
 
   if (!editing) {
     return (
-      <section className="card">
+      <Card>
         <h2>Settings</h2>
-        <p className="muted">
+        <p className="text-muted">
           Change the repository, the branch, the folder, the token or where models are
           written. Tables and views already built stay where they are.
         </p>
-        <button type="button" onClick={() => setEditing(true)}>
+        <Button type="button" onClick={() => setEditing(true)}>
           Change settings
-        </button>
-      </section>
+        </Button>
+      </Card>
     )
   }
 
   return (
-    <form className="card" onSubmit={onSubmit}>
+    <Card as="form" onSubmit={onSubmit}>
       <h2>Settings</h2>
       <RepositoryFields
         value={repository}
@@ -352,12 +356,12 @@ function SettingsForm({
       />
       {transformation.has_git_token &&
         (newRepository ? (
-          <p className="notice">
+          <Notice>
             The saved token is removed with a new repository URL: enter one for the new
             repository if it needs it.
-          </p>
+          </Notice>
         ) : (
-          <label className="checkbox">
+          <label className="flex-row items-center gap-2">
             <input
               type="checkbox"
               checked={removeToken}
@@ -387,15 +391,15 @@ function SettingsForm({
         />
       </label>
       <ErrorMessage error={update.error} />
-      <div className="actions">
-        <button type="submit" disabled={update.isPending}>
+      <div className="mb-2 flex items-center gap-4">
+        <Button type="submit" disabled={update.isPending}>
           {update.isPending ? 'Saving…' : 'Save settings'}
-        </button>
-        <button type="button" className="button-quiet" onClick={reset}>
+        </Button>
+        <Button type="button" variant="quiet" onClick={reset}>
           Cancel
-        </button>
+        </Button>
       </div>
-    </form>
+    </Card>
   )
 }
 
@@ -403,7 +407,7 @@ function TransformationNotFound() {
   const { project: projectSlug, transformation: slug } = Route.useParams()
 
   return (
-    <section className="card">
+    <Card>
       <h2>Transformation not found</h2>
       <p>
         There is no transformation with the slug <code>{slug}</code> in this project.
@@ -411,6 +415,6 @@ function TransformationNotFound() {
       <Link to="/p/$project/transformations" params={{ project: projectSlug }}>
         Back to transformations
       </Link>
-    </section>
+    </Card>
   )
 }
