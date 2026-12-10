@@ -4,8 +4,8 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from '@tanstack/react-query'
-import { api, unwrap, type Me, type Member, type MemberAdd, type ProjectRole } from './client'
-import { meQuery } from './me'
+import { api, unwrap, type Me, type Member, type MemberAdd, type ProjectRole } from '@/api/client'
+import { meQuery } from '@/api/me'
 
 export const membersQuery = (project: string) =>
   queryOptions({

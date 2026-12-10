@@ -1,12 +1,12 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { meQuery } from '../../api/me'
-import { projectsQuery } from '../../api/projects'
-import { Icon } from '../../components/Icon'
-import { PageHeader } from '../../components/PageHeader'
-import { StatusBadge } from '../../components/StatusBadge'
-import { formatDateTime } from '../../lib/format'
-import { buttonStyles } from '../../lib/styles'
+import { meQuery } from '@/api/me'
+import { projectsQuery } from '@/api/projects'
+import { Icon } from '@/components/Icon'
+import { PageHeader } from '@/components/PageHeader'
+import { StatusBadge } from '@/components/StatusBadge'
+import { formatDateTime } from '@/lib/format'
+import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/projects/')({
   loader: ({ context }) =>

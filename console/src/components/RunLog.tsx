@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
-import type { Run } from '../api/client'
-import { isActive, runLogQuery } from '../api/runs'
-import { formatDateTime } from '../lib/format'
-import { ErrorMessage } from './ErrorMessage'
+import type { Run } from '@/api/client'
+import { isActive, runLogQuery } from '@/api/runs'
+import { formatDateTime } from '@/lib/format'
+import { ErrorMessage } from '@/components/ErrorMessage'
 
 /** What the runner of a run wrote, as it writes it. Keeps the newest lines in view,
  * unless the reader has scrolled up. */

@@ -1,6 +1,6 @@
 import type { HTMLAttributes, ReactNode } from 'react'
-import { cn } from '../lib/cn'
-import { Icon, type IconName } from './Icon'
+import { cn } from '@/lib/cn'
+import { Icon, type IconName } from '@/components/Icon'
 
 /** Highlighted warning or informational banner, with an optional leading sharp icon. */
 export function Notice({

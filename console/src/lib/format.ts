@@ -1,4 +1,4 @@
-import type { ConnectionSettings, PostgresSettings } from '../api/client'
+import type { ConnectionSettings, PostgresSettings } from '@/api/client'
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 

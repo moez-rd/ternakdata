@@ -1,7 +1,7 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { ApiError, type Job } from '../../../../api/client'
+import { ApiError, type Job } from '@/api/client'
 import {
   jobQuery,
   jobRunsQuery,
@@ -10,27 +10,27 @@ import {
   useRenameJob,
   useStartJobRun,
   useUpdateJob,
-} from '../../../../api/jobs'
-import { useCanManageProject } from '../../../../api/members'
-import { pipelinesQuery } from '../../../../api/pipelines'
-import { isQueued } from '../../../../api/runs'
-import { transformationsQuery } from '../../../../api/transformations'
-import { Button } from '../../../../components/Button'
-import { Card } from '../../../../components/Card'
-import { DeleteForm } from '../../../../components/DeleteForm'
-import { Details } from '../../../../components/Details'
-import { DisplayNameForm } from '../../../../components/DisplayNameForm'
-import { ErrorMessage } from '../../../../components/ErrorMessage'
-import { Icon } from '../../../../components/Icon'
-import { JobForm } from '../../../../components/JobForm'
-import { NoOrchestrator } from '../../../../components/NoOrchestrator'
-import { RunLog } from '../../../../components/RunLog'
-import { RunOrigin } from '../../../../components/RunOrigin'
-import { RunStatusCell } from '../../../../components/RunStatusCell'
-import { formatDateTime, formatDuration } from '../../../../lib/format'
-import { describeRetries, describeTrigger, toJobUpdate } from '../../../../lib/jobs'
-import { describeParameters, nodeSummary } from '../../../../lib/runs'
-import { badgeStyles } from '../../../../lib/styles'
+} from '@/api/jobs'
+import { useCanManageProject } from '@/api/members'
+import { pipelinesQuery } from '@/api/pipelines'
+import { isQueued } from '@/api/runs'
+import { transformationsQuery } from '@/api/transformations'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { DeleteForm } from '@/components/DeleteForm'
+import { Details } from '@/components/ui/Details'
+import { DisplayNameForm } from '@/components/DisplayNameForm'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { Icon } from '@/components/Icon'
+import { JobForm } from '@/components/JobForm'
+import { NoOrchestrator } from '@/components/NoOrchestrator'
+import { RunLog } from '@/components/RunLog'
+import { RunOrigin } from '@/components/RunOrigin'
+import { RunStatusCell } from '@/components/RunStatusCell'
+import { formatDateTime, formatDuration } from '@/lib/format'
+import { describeRetries, describeTrigger, toJobUpdate } from '@/lib/jobs'
+import { describeParameters, nodeSummary } from '@/lib/runs'
+import { badgeStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/p/$project/jobs/$job')({
   loader: async ({ context, params }) => {

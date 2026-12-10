@@ -1,9 +1,9 @@
 import { useQueryErrorResetBoundary } from '@tanstack/react-query'
 import { useRouter, type ErrorComponentProps } from '@tanstack/react-router'
 import { useEffect } from 'react'
-import { Button } from './Button'
-import { Card } from './Card'
-import { ErrorMessage } from './ErrorMessage'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { ErrorMessage } from '@/components/ErrorMessage'
 
 /** Shown in place of a route whose loader or component threw. */
 export function RouteError({ error }: ErrorComponentProps) {

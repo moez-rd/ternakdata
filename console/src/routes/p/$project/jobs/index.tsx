@@ -1,12 +1,12 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { jobsQuery } from '../../../../api/jobs'
-import { useCanManageProject } from '../../../../api/members'
-import { Icon } from '../../../../components/Icon'
-import { PageHeader } from '../../../../components/PageHeader'
-import { formatDateTime } from '../../../../lib/format'
-import { describeTrigger, nextRunAt } from '../../../../lib/jobs'
-import { badgeStyles, buttonStyles } from '../../../../lib/styles'
+import { jobsQuery } from '@/api/jobs'
+import { useCanManageProject } from '@/api/members'
+import { Icon } from '@/components/Icon'
+import { PageHeader } from '@/components/PageHeader'
+import { formatDateTime } from '@/lib/format'
+import { describeTrigger, nextRunAt } from '@/lib/jobs'
+import { badgeStyles, buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/p/$project/jobs/')({
   loader: ({ context, params }) =>

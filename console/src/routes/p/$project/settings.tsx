@@ -1,11 +1,11 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { meQuery } from '../../../api/me'
-import { useCanManageProject } from '../../../api/members'
-import { projectQuery, useDeleteProject, useRenameProject } from '../../../api/projects'
-import { DeleteForm } from '../../../components/DeleteForm'
-import { DisplayNameForm } from '../../../components/DisplayNameForm'
-import { PageHeader } from '../../../components/PageHeader'
+import { meQuery } from '@/api/me'
+import { useCanManageProject } from '@/api/members'
+import { projectQuery, useDeleteProject, useRenameProject } from '@/api/projects'
+import { DeleteForm } from '@/components/DeleteForm'
+import { DisplayNameForm } from '@/components/DisplayNameForm'
+import { PageHeader } from '@/components/PageHeader'
 
 export const Route = createFileRoute('/p/$project/settings')({
   component: ProjectSettings,

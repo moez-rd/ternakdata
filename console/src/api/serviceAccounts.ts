@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
-import { api, unwrap, type ServiceAccountCreate, type TokenCreate } from './client'
+import { api, unwrap, type ServiceAccountCreate, type TokenCreate } from '@/api/client'
 
 /** Service accounts and their tokens. Platform admins only. */
 export const serviceAccountsQuery = () =>

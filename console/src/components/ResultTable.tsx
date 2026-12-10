@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import type { QueryResult } from '../api/client'
-import { Card } from './Card'
+import type { QueryResult } from '@/api/client'
+import { Card } from '@/components/ui/Card'
 
 /** The rows of a query or an endpoint call. `whenTruncated` says how to get the rest. */
 export function ResultTable({

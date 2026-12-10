@@ -1,21 +1,22 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import type { ConnectionCreate } from '../../../../api/client'
+import type { ConnectionCreate } from '@/api/client'
 import {
   EMPTY_REST_API_SETTINGS,
   EMPTY_SETTINGS,
   SECRET_LABELS,
   useCreateConnection,
-} from '../../../../api/connections'
-import { useCanManageProject } from '../../../../api/members'
-import { Button } from '../../../../components/Button'
-import { Card } from '../../../../components/Card'
-import { ErrorMessage } from '../../../../components/ErrorMessage'
-import { PageHeader } from '../../../../components/PageHeader'
-import { PostgresFields } from '../../../../components/PostgresFields'
-import { RestApiFields } from '../../../../components/RestApiFields'
-import { SLUG_PATTERN, slugify } from '../../../../lib/slug'
-import { buttonStyles } from '../../../../lib/styles'
+} from '@/api/connections'
+import { useCanManageProject } from '@/api/members'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { PageHeader } from '@/components/PageHeader'
+import { PostgresFields } from '@/components/PostgresFields'
+import { RadioGroup, RadioItem } from '@/components/ui/RadioGroup'
+import { RestApiFields } from '@/components/RestApiFields'
+import { SLUG_PATTERN, slugify } from '@/lib/slug'
+import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/p/$project/connections/new')({
   component: NewConnectionPage,
@@ -98,25 +99,11 @@ function CreateConnectionForm({ projectSlug }: { projectSlug: string }) {
         </small>
       </label>
       <fieldset>
-        <legend>Reads from</legend>
-        <label className="flex-row items-center gap-2">
-          <input
-            type="radio"
-            name="kind"
-            checked={kind === 'postgres'}
-            onChange={() => setKind('postgres')}
-          />
-          A PostgreSQL database
-        </label>
-        <label className="flex-row items-center gap-2">
-          <input
-            type="radio"
-            name="kind"
-            checked={kind === 'rest_api'}
-            onChange={() => setKind('rest_api')}
-          />
-          A REST API that answers JSON
-        </label>
+        <legend className="mb-2 font-medium">Reads from</legend>
+        <RadioGroup value={kind} onValueChange={setKind}>
+          <RadioItem value="postgres">A PostgreSQL database</RadioItem>
+          <RadioItem value="rest_api">A REST API that answers JSON</RadioItem>
+        </RadioGroup>
       </fieldset>
       {kind === 'postgres' ? (
         <>

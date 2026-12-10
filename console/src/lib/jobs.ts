@@ -9,7 +9,7 @@ import type {
   TargetKind,
   TargetRef,
   TransformationRunRequest,
-} from '../api/client'
+} from '@/api/client'
 
 /** A target as a form picks it: "pipeline:shop" or "transformation:shop". */
 export type TargetKey = `${TargetKind}:${string}`

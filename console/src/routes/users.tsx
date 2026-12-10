@@ -1,13 +1,15 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import { meQuery } from '../api/me'
-import { usersQuery, useRegisterUser, useRemoveUser, useSetPlatformAdmin } from '../api/users'
-import { Button } from '../components/Button'
-import { Card } from '../components/Card'
-import { ErrorMessage } from '../components/ErrorMessage'
-import { formatDateTime } from '../lib/format'
-import { badgeStyles } from '../lib/styles'
+import { meQuery } from '@/api/me'
+import { usersQuery, useRegisterUser, useRemoveUser, useSetPlatformAdmin } from '@/api/users'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { Checkbox } from '@/components/ui/Checkbox'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { formatDateTime } from '@/lib/format'
+import { badgeStyles } from '@/lib/styles'
+import { toast } from '@/lib/toast'
 
 export const Route = createFileRoute('/users')({
   loader: async ({ context }) => {
@@ -67,14 +69,13 @@ function UserList({ myId }: { myId: string | null }) {
                 </td>
                 <td>{user.email}</td>
                 <td>
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     aria-label="Platform admin"
                     checked={user.is_platform_admin}
                     // You cannot take the role away from yourself: someone must keep it.
                     disabled={isMe || setAdmin.isPending}
-                    onChange={(event) =>
-                      setAdmin.mutate({ userId: user.id, isPlatformAdmin: event.target.checked })
+                    onCheckedChange={(isPlatformAdmin) =>
+                      setAdmin.mutate({ userId: user.id, isPlatformAdmin })
                     }
                   />
                 </td>
@@ -115,6 +116,7 @@ function RegisterUserForm() {
         onSuccess: () => {
           setEmail('')
           setIsPlatformAdmin(false)
+          toast.add({ title: 'User registered.' })
         },
       },
     )
@@ -136,14 +138,9 @@ function RegisterUserForm() {
           They get in at their first login, once the identity provider has verified it.
         </small>
       </label>
-      <label className="flex-row items-center gap-2">
-        <input
-          type="checkbox"
-          checked={isPlatformAdmin}
-          onChange={(event) => setIsPlatformAdmin(event.target.checked)}
-        />
+      <Checkbox checked={isPlatformAdmin} onCheckedChange={setIsPlatformAdmin}>
         Platform admin
-      </label>
+      </Checkbox>
       <ErrorMessage error={register.error} />
       <Button type="submit" disabled={register.isPending}>
         {register.isPending ? 'Registering…' : 'Register user'}

@@ -1,4 +1,4 @@
-import { badgeStyles } from '../lib/styles'
+import { badgeStyles } from '@/lib/styles'
 
 /**
  * The first two cells of a member's or consumer's row: a person's name and email, or a

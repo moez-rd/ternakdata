@@ -1,5 +1,5 @@
 import { keepPreviousData, queryOptions, type QueryClient } from '@tanstack/react-query'
-import { api, unwrap, type Run, type RunLog } from './client'
+import { api, unwrap, type Run, type RunLog } from '@/api/client'
 
 const ACTIVE: Run['status'][] = ['queued', 'running']
 

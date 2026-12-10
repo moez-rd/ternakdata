@@ -1,5 +1,5 @@
-import type { CatalogStatus, NodeResult, ProjectStatus, RunStatus } from '../api/client'
-import { badgeStyles, type BadgeTone } from '../lib/styles'
+import type { CatalogStatus, NodeResult, ProjectStatus, RunStatus } from '@/api/client'
+import { badgeStyles, type BadgeTone } from '@/lib/styles'
 
 type Status = ProjectStatus | CatalogStatus | RunStatus | NodeResult['status']
 

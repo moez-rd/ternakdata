@@ -1,10 +1,10 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useCanManageProject } from '../../../../api/members'
-import { transformationsQuery } from '../../../../api/transformations'
-import { Icon } from '../../../../components/Icon'
-import { PageHeader } from '../../../../components/PageHeader'
-import { buttonStyles } from '../../../../lib/styles'
+import { useCanManageProject } from '@/api/members'
+import { transformationsQuery } from '@/api/transformations'
+import { Icon } from '@/components/Icon'
+import { PageHeader } from '@/components/PageHeader'
+import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/p/$project/transformations/')({
   loader: ({ context, params }) =>

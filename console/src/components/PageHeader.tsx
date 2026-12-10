@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Icon } from './Icon'
+import { Icon } from '@/components/Icon'
 
 /** A page's title, with the way back above it and the page's main action beside it. */
 export function PageHeader({

@@ -1,4 +1,4 @@
-import type { EndpointParameter, ParameterType } from '../api/client'
+import type { EndpointParameter, ParameterType } from '@/api/client'
 
 export const PARAMETER_TYPES: { value: ParameterType; label: string }[] = [
   { value: 'string', label: 'Text' },

@@ -1,12 +1,12 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useCreateJob } from '../../../../api/jobs'
-import { useCanManageProject } from '../../../../api/members'
-import { pipelinesQuery } from '../../../../api/pipelines'
-import { transformationsQuery } from '../../../../api/transformations'
-import { Card } from '../../../../components/Card'
-import { JobForm } from '../../../../components/JobForm'
-import { PageHeader } from '../../../../components/PageHeader'
-import { toJobCreate } from '../../../../lib/jobs'
+import { useCreateJob } from '@/api/jobs'
+import { useCanManageProject } from '@/api/members'
+import { pipelinesQuery } from '@/api/pipelines'
+import { transformationsQuery } from '@/api/transformations'
+import { Card } from '@/components/ui/Card'
+import { JobForm } from '@/components/JobForm'
+import { PageHeader } from '@/components/PageHeader'
+import { toJobCreate } from '@/lib/jobs'
 
 export const Route = createFileRoute('/p/$project/jobs/new')({
   // What a job can run.

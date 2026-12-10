@@ -1,12 +1,12 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { catalogsQuery } from '../../../../api/catalogs'
-import { useCanManageProject } from '../../../../api/members'
-import { Icon } from '../../../../components/Icon'
-import { PageHeader } from '../../../../components/PageHeader'
-import { StatusBadge } from '../../../../components/StatusBadge'
-import { formatDateTime } from '../../../../lib/format'
-import { buttonStyles } from '../../../../lib/styles'
+import { catalogsQuery } from '@/api/catalogs'
+import { useCanManageProject } from '@/api/members'
+import { Icon } from '@/components/Icon'
+import { PageHeader } from '@/components/PageHeader'
+import { StatusBadge } from '@/components/StatusBadge'
+import { formatDateTime } from '@/lib/format'
+import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/p/$project/catalogs/')({
   loader: ({ context, params }) =>

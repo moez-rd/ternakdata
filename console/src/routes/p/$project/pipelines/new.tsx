@@ -1,22 +1,23 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import { catalogsQuery } from '../../../../api/catalogs'
-import type { PipelineSource, PipelineTable, RestResource } from '../../../../api/client'
-import { connectionsQuery } from '../../../../api/connections'
-import { useCanManageProject } from '../../../../api/members'
-import { useCreatePipeline } from '../../../../api/pipelines'
-import { Button } from '../../../../components/Button'
-import { Card } from '../../../../components/Card'
-import { ErrorMessage } from '../../../../components/ErrorMessage'
-import { Notice } from '../../../../components/Notice'
-import { PageHeader } from '../../../../components/PageHeader'
-import { ResourceEditor } from '../../../../components/ResourceEditor'
-import { TablePicker } from '../../../../components/TablePicker'
-import { SLUG_PATTERN, slugify } from '../../../../lib/slug'
-import { newResource, resourceProblem } from '../../../../lib/resources'
-import { buttonStyles } from '../../../../lib/styles'
-import { tableProblem } from '../../../../lib/tables'
+import { catalogsQuery } from '@/api/catalogs'
+import type { PipelineSource, PipelineTable, RestResource } from '@/api/client'
+import { connectionsQuery } from '@/api/connections'
+import { useCanManageProject } from '@/api/members'
+import { useCreatePipeline } from '@/api/pipelines'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { Notice } from '@/components/ui/Notice'
+import { PageHeader } from '@/components/PageHeader'
+import { ResourceEditor } from '@/components/ResourceEditor'
+import { Select } from '@/components/ui/Select'
+import { TablePicker } from '@/components/TablePicker'
+import { SLUG_PATTERN, slugify } from '@/lib/slug'
+import { newResource, resourceProblem } from '@/lib/resources'
+import { buttonStyles } from '@/lib/styles'
+import { tableProblem } from '@/lib/tables'
 
 export const Route = createFileRoute('/p/$project/pipelines/new')({
   loader: ({ context, params }) =>
@@ -143,20 +144,18 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
       </label>
       <label>
         From connection
-        <select
+        <Select
           value={connection}
-          onChange={(event) => {
-            setConnection(event.target.value)
+          onValueChange={(next) => {
+            setConnection(next)
             setTables([])
             setResources([newResource()])
           }}
-        >
-          {connections.map((c) => (
-            <option key={c.slug} value={c.slug}>
-              {c.display_name} ({c.slug})
-            </option>
-          ))}
-        </select>
+          options={connections.map((c) => ({
+            value: c.slug,
+            label: `${c.display_name} (${c.slug})`,
+          }))}
+        />
       </label>
       {!isRestApi && (
         <label>
@@ -178,13 +177,14 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
       )}
       <label>
         Into catalog
-        <select value={catalog} onChange={(event) => setCatalog(event.target.value)}>
-          {activeCatalogs.map((c) => (
-            <option key={c.slug} value={c.slug}>
-              {c.display_name} ({c.slug})
-            </option>
-          ))}
-        </select>
+        <Select
+          value={catalog}
+          onValueChange={setCatalog}
+          options={activeCatalogs.map((c) => ({
+            value: c.slug,
+            label: `${c.display_name} (${c.slug})`,
+          }))}
+        />
       </label>
       <label>
         Namespace

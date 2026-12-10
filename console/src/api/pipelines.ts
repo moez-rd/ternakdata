@@ -6,8 +6,8 @@ import {
   type PipelineCreate,
   type PipelineRunRequest,
   type PipelineUpdate,
-} from './client'
-import { cancelRun, isActive, replaceRun } from './runs'
+} from '@/api/client'
+import { cancelRun, isActive, replaceRun } from '@/api/runs'
 
 export const pipelinesQuery = (project: string) =>
   queryOptions({

@@ -89,6 +89,11 @@
     background: var(--bg);
   }
 
+  /* Base UI portals render outside #root; isolating #root keeps popups above page content. */
+  #root {
+    isolation: isolate;
+  }
+
   a {
     color: var(--accent);
   }

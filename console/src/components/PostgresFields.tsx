@@ -1,4 +1,5 @@
-import type { PostgresSettings } from '../api/client'
+import type { PostgresSettings } from '@/api/client'
+import { Select } from '@/components/ui/Select'
 
 const SSL_MODES: { value: PostgresSettings['sslmode']; label: string }[] = [
   { value: 'disable', label: 'disable: no TLS' },
@@ -67,18 +68,11 @@ export function PostgresFields({
       </label>
       <label>
         TLS (sslmode)
-        <select
+        <Select
           value={settings.sslmode}
-          onChange={(event) =>
-            set({ sslmode: event.target.value as PostgresSettings['sslmode'] })
-          }
-        >
-          {SSL_MODES.map((mode) => (
-            <option key={mode.value} value={mode.value}>
-              {mode.label}
-            </option>
-          ))}
-        </select>
+          onValueChange={(sslmode) => set({ sslmode })}
+          options={SSL_MODES}
+        />
       </label>
     </>
   )

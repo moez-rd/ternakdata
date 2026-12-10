@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { meQuery } from '../api/me'
-import { SLUG_PATTERN } from '../lib/slug'
+import { meQuery } from '@/api/me'
+import { SLUG_PATTERN } from '@/lib/slug'
+import { Select } from '@/components/ui/Select'
 
 export type Who = { email: string } | { name: string } | { subject: string }
 type Kind = 'email' | 'name' | 'subject'
@@ -43,13 +44,11 @@ export function useWhoFields() {
     <>
       <label>
         Who
-        <select value={kind} onChange={(event) => setKind(event.target.value as Kind)}>
-          {kinds.map((k) => (
-            <option key={k} value={k}>
-              {KINDS[k].option}
-            </option>
-          ))}
-        </select>
+        <Select
+          value={kind}
+          onValueChange={setKind}
+          options={kinds.map((k) => ({ value: k, label: KINDS[k].option }))}
+        />
       </label>
       <label>
         {KINDS[kind].label}

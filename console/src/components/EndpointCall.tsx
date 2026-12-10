@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react'
-import type { EndpointParameter } from '../api/client'
-import { endpointDataUrl, useCallEndpoint } from '../api/endpoints'
-import { curlCommand, typeLabel } from '../lib/endpoints'
-import { Button } from './Button'
-import { Card } from './Card'
-import { ErrorMessage } from './ErrorMessage'
-import { Icon } from './Icon'
-import { ResultTable } from './ResultTable'
+import type { EndpointParameter } from '@/api/client'
+import { endpointDataUrl, useCallEndpoint } from '@/api/endpoints'
+import { curlCommand, typeLabel } from '@/lib/endpoints'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { Select } from '@/components/ui/Select'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { Icon } from '@/components/Icon'
+import { ResultTable } from '@/components/ResultTable'
 
 /**
  * Calls an endpoint from the console with values for its parameters, and shows how to
@@ -116,11 +117,15 @@ function ValueInput({
   switch (parameter.type) {
     case 'boolean':
       return (
-        <select value={value} onChange={(event) => onChange(event.target.value)}>
-          <option value="">{fallback === undefined ? 'Pick one' : `Default (${fallback})`}</option>
-          <option value="true">true</option>
-          <option value="false">false</option>
-        </select>
+        <Select
+          value={value}
+          onValueChange={onChange}
+          options={[
+            { value: '', label: fallback === undefined ? 'Pick one' : `Default (${fallback})` },
+            { value: 'true', label: 'true' },
+            { value: 'false', label: 'false' },
+          ]}
+        />
       )
     case 'date':
       return <input type="date" value={value} onChange={(event) => onChange(event.target.value)} />

@@ -1,14 +1,14 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import { meQuery } from '../../api/me'
-import { useCreateServiceAccount } from '../../api/serviceAccounts'
-import { Button } from '../../components/Button'
-import { Card } from '../../components/Card'
-import { ErrorMessage } from '../../components/ErrorMessage'
-import { PageHeader } from '../../components/PageHeader'
-import { SLUG_PATTERN } from '../../lib/slug'
-import { buttonStyles } from '../../lib/styles'
+import { meQuery } from '@/api/me'
+import { useCreateServiceAccount } from '@/api/serviceAccounts'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { PageHeader } from '@/components/PageHeader'
+import { SLUG_PATTERN } from '@/lib/slug'
+import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/service-accounts/new')({
   loader: ({ context }) => context.queryClient.ensureQueryData(meQuery()),

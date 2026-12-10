@@ -5,19 +5,19 @@ import {
   useDeleteCatalog,
   useRenameCatalog,
   useRetryCatalog,
-} from '../../../../../api/catalogs'
-import { ApiError } from '../../../../../api/client'
-import { useCanManageProject } from '../../../../../api/members'
-import { Button } from '../../../../../components/Button'
-import { Card } from '../../../../../components/Card'
-import { CatalogTree } from '../../../../../components/CatalogTree'
-import { DeleteForm } from '../../../../../components/DeleteForm'
-import { Details } from '../../../../../components/Details'
-import { DisplayNameForm } from '../../../../../components/DisplayNameForm'
-import { ErrorMessage } from '../../../../../components/ErrorMessage'
-import { Notice } from '../../../../../components/Notice'
-import { StatusBadge } from '../../../../../components/StatusBadge'
-import { formatDateTime } from '../../../../../lib/format'
+} from '@/api/catalogs'
+import { ApiError } from '@/api/client'
+import { useCanManageProject } from '@/api/members'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { CatalogTree } from '@/components/CatalogTree'
+import { DeleteForm } from '@/components/DeleteForm'
+import { Details } from '@/components/ui/Details'
+import { DisplayNameForm } from '@/components/DisplayNameForm'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { Notice } from '@/components/ui/Notice'
+import { StatusBadge } from '@/components/StatusBadge'
+import { formatDateTime } from '@/lib/format'
 
 export const Route = createFileRoute('/p/$project/catalogs/$catalog/')({
   loader: async ({ context, params }) => {

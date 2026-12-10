@@ -1,5 +1,5 @@
 import type { HTMLAttributes, ReactNode } from 'react'
-import { cn } from '../lib/cn'
+import { cn } from '@/lib/cn'
 
 /** Two-column key/value metadata list; long values wrap instead of widening the page. */
 export function Details({

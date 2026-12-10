@@ -1,8 +1,8 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import { ApiError, type ServiceAccountDetail, type Token, type TokenCreate } from '../../api/client'
-import { meQuery } from '../../api/me'
+import { ApiError, type ServiceAccountDetail, type Token, type TokenCreate } from '@/api/client'
+import { meQuery } from '@/api/me'
 import {
   serviceAccountQuery,
   tokensQuery,
@@ -10,18 +10,20 @@ import {
   useDeleteServiceAccount,
   useRenameServiceAccount,
   useRevokeToken,
-} from '../../api/serviceAccounts'
-import { Button } from '../../components/Button'
-import { Card } from '../../components/Card'
-import { DeleteForm } from '../../components/DeleteForm'
-import { Details } from '../../components/Details'
-import { ErrorMessage } from '../../components/ErrorMessage'
-import { Icon } from '../../components/Icon'
-import { Notice } from '../../components/Notice'
-import { PageHeader } from '../../components/PageHeader'
-import { formatDateTime } from '../../lib/format'
-import { SLUG_PATTERN } from '../../lib/slug'
-import { badgeStyles } from '../../lib/styles'
+} from '@/api/serviceAccounts'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { DeleteForm } from '@/components/DeleteForm'
+import { Details } from '@/components/ui/Details'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { Icon } from '@/components/Icon'
+import { Notice } from '@/components/ui/Notice'
+import { PageHeader } from '@/components/PageHeader'
+import { Select } from '@/components/ui/Select'
+import { formatDateTime } from '@/lib/format'
+import { SLUG_PATTERN } from '@/lib/slug'
+import { badgeStyles } from '@/lib/styles'
+import { toast } from '@/lib/toast'
 
 export const Route = createFileRoute('/service-accounts/$account')({
   loader: async ({ context, params }) => {
@@ -237,13 +239,7 @@ function TokensCard({ id }: { id: string }) {
         </label>
         <label>
           Expires after
-          <select value={lifetime} onChange={(event) => setLifetime(event.target.value)}>
-            {LIFETIMES.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          <Select value={lifetime} onValueChange={setLifetime} options={LIFETIMES} />
         </label>
         <ErrorMessage error={create.error} />
         <Button type="submit" disabled={create.isPending}>
@@ -284,7 +280,10 @@ function NewToken({ token }: { token: string }) {
   const curl = `curl -H "Authorization: Bearer ${token}" '${window.location.origin}/api/v1/me'`
 
   function copy() {
-    void navigator.clipboard.writeText(token).then(() => setCopied(true))
+    void navigator.clipboard.writeText(token).then(() => {
+      setCopied(true)
+      toast.add({ title: 'Token copied to clipboard.' })
+    })
   }
 
   return (
@@ -314,7 +313,7 @@ function NameForm({ id, name }: { id: string; name: string }) {
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    rename.mutate(value)
+    rename.mutate(value, { onSuccess: () => toast.add({ title: 'Name saved.' }) })
   }
 
   return (

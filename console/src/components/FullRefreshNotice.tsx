@@ -1,32 +1,53 @@
 import type { ReactNode } from 'react'
-import { Button } from './Button'
-import { Icon } from './Icon'
-import { Notice } from './Notice'
+import { Icon } from '@/components/Icon'
+import {
+  AlertDialog,
+  AlertDialogActions,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogTitle,
+} from '@/components/ui/AlertDialog'
+import { Button } from '@/components/ui/Button'
 
-/** Asks before a full refresh: it starts over what earlier runs built. */
+/** Asks before a full refresh in a modal AlertDialog: it starts over what earlier runs built. */
 export function FullRefreshNotice({
+  open,
   children,
   disabled,
   onStart,
   onCancel,
 }: {
+  open: boolean
   children: ReactNode
   disabled: boolean
   onStart: () => void
   onCancel: () => void
 }) {
   return (
-    <Notice icon="warning">
-      {children}
-      <div className="mt-2 flex items-center gap-4">
-        <Button type="button" disabled={disabled} onClick={onStart}>
-          <Icon name="refresh" />
-          Start full refresh
-        </Button>
-        <Button type="button" variant="quiet" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-    </Notice>
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) {
+          onCancel()
+        }
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogTitle className="flex items-center gap-2">
+          <Icon name="warning" className="text-danger" />
+          Full refresh
+        </AlertDialogTitle>
+        <div className="text-sm text-text">{children}</div>
+        <AlertDialogActions>
+          <AlertDialogClose render={<Button type="button" variant="quiet" />}>
+            Cancel
+          </AlertDialogClose>
+          <Button type="button" disabled={disabled} onClick={onStart}>
+            <Icon name="refresh" />
+            Start full refresh
+          </Button>
+        </AlertDialogActions>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }

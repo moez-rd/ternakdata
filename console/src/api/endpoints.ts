@@ -10,7 +10,7 @@ import {
   type EndpointCreate,
   type EndpointUpdate,
   type QueryResult,
-} from './client'
+} from '@/api/client'
 
 export const endpointsQuery = (project: string) =>
   queryOptions({

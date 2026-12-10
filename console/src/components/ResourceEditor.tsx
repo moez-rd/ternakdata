@@ -1,11 +1,15 @@
 import { useState } from 'react'
-import type { Paginator, RestResource, Sample } from '../api/client'
-import { useSampleResource } from '../api/connections'
-import { newPaginator, newResource, parentOf, resourceProblem } from '../lib/resources'
-import { Button } from './Button'
-import { Card } from './Card'
-import { ErrorMessage } from './ErrorMessage'
-import { KeyValueFields } from './KeyValueFields'
+import type { Paginator, RestResource, Sample } from '@/api/client'
+import { useSampleResource } from '@/api/connections'
+import { newPaginator, newResource, parentOf, resourceProblem } from '@/lib/resources'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { Checkbox } from '@/components/ui/Checkbox'
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/components/ui/Collapsible'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { Icon } from '@/components/Icon'
+import { KeyValueFields } from '@/components/KeyValueFields'
+import { Select } from '@/components/ui/Select'
 
 type Mode = RestResource['mode']
 
@@ -155,19 +159,11 @@ function ResourceCard({
       </label>
       <label>
         Mode
-        <select
+        <Select
           value={resource.mode}
-          onChange={(event) => {
-            const mode = event.target.value as Mode
-            set(mode === 'replace' ? { mode, cursor: null } : { mode })
-          }}
-        >
-          {MODES.map((mode) => (
-            <option key={mode.value} value={mode.value}>
-              {mode.label}
-            </option>
-          ))}
-        </select>
+          onValueChange={(mode) => set(mode === 'replace' ? { mode, cursor: null } : { mode })}
+          options={MODES}
+        />
       </label>
       <label>
         Primary key
@@ -189,31 +185,37 @@ function ResourceCard({
         paginator={resource.paginator ?? { type: 'auto' }}
         onChange={(paginator) => set({ paginator })}
       />
-      <details>
-        <summary>Advanced</summary>
-        <KeyValueFields
-          legend="Query parameters"
-          value={resource.params}
-          onChange={(params) => set({ params })}
-          hint="Sent with every request, such as status=paid."
-        />
-        <label>
-          Nesting
-          <select
-            value={resource.max_nesting}
-            onChange={(event) => set({ max_nesting: Number(event.target.value) })}
-          >
-            <option value={0}>0: nested lists stay as JSON text</option>
-            <option value={1}>1: one level of child tables</option>
-            <option value={2}>2 levels</option>
-            <option value={3}>3 levels</option>
-          </select>
-          <small className="text-muted">
-            A list in each row, such as <code>lines</code>, becomes the child table{' '}
-            <code>{resource.name || 'resource'}__lines</code>.
-          </small>
-        </label>
-      </details>
+      <Collapsible className="mb-4">
+        <CollapsibleTrigger className="mb-2 text-sm font-medium text-muted hover:text-text">
+          <Icon name="chevron-right" className="transition-transform [[data-panel-open]_&]:rotate-90" />
+          Advanced
+        </CollapsibleTrigger>
+        <CollapsiblePanel>
+          <KeyValueFields
+            legend="Query parameters"
+            value={resource.params}
+            onChange={(params) => set({ params })}
+            hint="Sent with every request, such as status=paid."
+          />
+          <label>
+            Nesting
+            <Select
+              value={String(resource.max_nesting)}
+              onValueChange={(val) => set({ max_nesting: Number(val) })}
+              options={[
+                { value: '0', label: '0: nested lists stay as JSON text' },
+                { value: '1', label: '1: one level of child tables' },
+                { value: '2', label: '2 levels' },
+                { value: '3', label: '3 levels' },
+              ]}
+            />
+            <small className="text-muted">
+              A list in each row, such as <code>lines</code>, becomes the child table{' '}
+              <code>{resource.name || 'resource'}__lines</code>.
+            </small>
+          </label>
+        </CollapsiblePanel>
+      </Collapsible>
       {problem && <p className="text-danger">{problem}</p>}
       <TryResource
         projectSlug={projectSlug}
@@ -240,20 +242,18 @@ function IncrementalFields({
 
   return (
     <fieldset>
-      <label className="flex-row items-center gap-2">
-        <input
-          type="checkbox"
-          checked={cursor != null}
-          onChange={(event) =>
-            onChange({
-              cursor: event.target.checked
-                ? { field: 'updated_at', param: 'updated_since', initial_value: '' }
-                : null,
-            })
-          }
-        />
+      <Checkbox
+        checked={cursor != null}
+        onCheckedChange={(checked) =>
+          onChange({
+            cursor: checked
+              ? { field: 'updated_at', param: 'updated_since', initial_value: '' }
+              : null,
+          })
+        }
+      >
         Ask only for rows changed since the last run
-      </label>
+      </Checkbox>
       {cursor && (
         <>
           <label>
@@ -309,16 +309,11 @@ function PaginatorFields({
     <fieldset>
       <label>
         Pages
-        <select
+        <Select
           value={paginator.type}
-          onChange={(event) => onChange(newPaginator(event.target.value as Paginator['type']))}
-        >
-          {PAGINATORS.map((type) => (
-            <option key={type.value} value={type.value}>
-              {type.label}
-            </option>
-          ))}
-        </select>
+          onValueChange={(type) => onChange(newPaginator(type))}
+          options={PAGINATORS}
+        />
       </label>
       {paginator.type === 'json_link' && (
         <PathField

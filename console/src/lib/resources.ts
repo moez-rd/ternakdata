@@ -1,4 +1,4 @@
-import type { Paginator, RestResource } from '../api/client'
+import type { Paginator, RestResource } from '@/api/client'
 
 /** A resource as the form starts it: the whole endpoint, every run. */
 export function newResource(): RestResource {

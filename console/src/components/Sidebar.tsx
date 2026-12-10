@@ -1,16 +1,25 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useMatch, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import type { Project } from '../api/client'
-import { meQuery } from '../api/me'
-import { canManageProject, membersQuery } from '../api/members'
-import { projectsQuery } from '../api/projects'
-import { cn } from '../lib/cn'
-import { pickDefaultProject, saveLastProject } from '../lib/lastProject'
-import { buttonStyles } from '../lib/styles'
-import { Button } from './Button'
-import { Icon } from './Icon'
-import { StatusBadge } from './StatusBadge'
+import type { Project } from '@/api/client'
+import { meQuery } from '@/api/me'
+import { canManageProject, membersQuery } from '@/api/members'
+import { projectsQuery } from '@/api/projects'
+import { pickDefaultProject, saveLastProject } from '@/lib/lastProject'
+import { buttonStyles } from '@/lib/styles'
+import { Icon } from '@/components/Icon'
+import { StatusBadge } from '@/components/StatusBadge'
+import { Button } from '@/components/ui/Button'
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from '@/components/ui/Menu'
+import { Separator } from '@/components/ui/Separator'
 
 const NAV_GROUP_CLASS =
   'flex flex-col gap-0.5 [&_a]:flex [&_a]:items-center [&_a]:gap-2 [&_a]:rounded-md [&_a]:px-2.5 [&_a]:py-1.5 [&_a]:text-text [&_a]:no-underline [&_a]:transition-colors [&_a]:hover:bg-bg [&_a]:hover:no-underline [&_a]:focus-visible:outline-2 [&_a]:focus-visible:-outline-offset-2 [&_a]:focus-visible:outline-accent max-md:[&_a]:min-h-11 [&_a[data-status=active]]:bg-bg [&_a[data-status=active]]:font-semibold [&_a[data-status=active]]:shadow-[inset_3px_0_0_var(--accent)] [&_a_svg]:text-muted [&_a[data-status=active]_svg]:text-accent'
@@ -118,7 +127,8 @@ export function Sidebar() {
           />
         )}
         {activeProject && <ProjectNav slug={activeProject.slug} />}
-        <div className="mt-auto flex flex-col gap-3 border-t border-border pt-3">
+        <div className="mt-auto flex flex-col gap-3 pt-2">
+          <Separator />
           <nav aria-label="Console" className={NAV_GROUP_CLASS}>
             <Link to="/projects">
               <Icon name="projects" />
@@ -145,21 +155,24 @@ export function Sidebar() {
             )}
           </nav>
           {me?.auth_enabled && (
-            <div className="flex flex-col gap-2 border-t border-border px-2.5 pt-3">
-              <span
-                className="truncate text-sm font-medium text-text"
-                title={me.email ?? undefined}
-              >
-                {me.display_name}
-              </span>
-              {/* A form post, not fetch: the control plane answers with a redirect to the IdP. */}
-              <form method="post" action="/auth/logout">
-                <Button type="submit" variant="quiet" className="w-full justify-start">
-                  <Icon name="logout" />
-                  Log out
-                </Button>
-              </form>
-            </div>
+            <>
+              <Separator />
+              <div className="flex flex-col gap-2 px-2.5">
+                <span
+                  className="truncate text-sm font-medium text-text"
+                  title={me.email ?? undefined}
+                >
+                  {me.display_name}
+                </span>
+                {/* A form post, not fetch: the control plane answers with a redirect to the IdP. */}
+                <form method="post" action="/auth/logout">
+                  <Button type="submit" variant="quiet" className="w-full justify-start">
+                    <Icon name="logout" />
+                    Log out
+                  </Button>
+                </form>
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -179,24 +192,6 @@ function ProjectSwitcher({
   isAdmin: boolean
 }) {
   const navigate = useNavigate()
-  const [openOn, setOpenOn] = useState<string | null>(null)
-  const open = openOn === pathname
-  const container = useRef<HTMLDivElement>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
-  const menuId = useId()
-
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-    function onPointerDown(event: PointerEvent) {
-      if (container.current && !container.current.contains(event.target as Node)) {
-        setOpenOn(null)
-      }
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [open])
 
   if (!active) {
     if (!isAdmin) {
@@ -212,7 +207,6 @@ function ProjectSwitcher({
 
   function selectProject(slug: string) {
     saveLastProject(slug)
-    setOpenOn(null)
     const section = currentSection(pathname)
     if (section) {
       void navigate({ to: `/p/$project/${section}`, params: { project: slug } })
@@ -221,88 +215,40 @@ function ProjectSwitcher({
     }
   }
 
-  function onKeyDown(event: KeyboardEvent) {
-    if (event.key === 'Escape' && open) {
-      event.stopPropagation()
-      setOpenOn(null)
-      trigger.current?.focus()
-    }
-  }
-
   return (
-    <div ref={container} className="relative" onKeyDown={onKeyDown}>
-      <button
-        ref={trigger}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={menuId}
-        onClick={() => setOpenOn(open ? null : pathname)}
-        className="flex w-full items-center justify-between gap-2 rounded-md border border-border bg-bg px-2.5 py-2 text-left text-sm font-semibold text-text transition-colors hover:border-border-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      >
+    <Menu>
+      <MenuTrigger className="flex w-full items-center justify-between gap-2 rounded-md border border-border bg-bg px-2.5 py-2 text-left text-sm font-semibold text-text transition-colors hover:border-border-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent data-[popup-open]:border-accent">
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate">{active.display_name}</span>
           {active.status !== 'active' && <StatusBadge status={active.status} />}
         </span>
-        <Icon
-          name="chevron-down"
-          className={cn('text-muted transition-transform', open && 'rotate-180')}
-        />
-      </button>
-      {open && (
-        <div
-          id={menuId}
-          role="menu"
-          aria-label="Projects"
-          className="absolute inset-x-0 top-full z-20 mt-1 flex max-h-72 flex-col overflow-y-auto rounded-md border border-border bg-surface p-1 shadow-md"
-        >
-          {projects.map((project) => {
-            const selected = project.slug === active.slug
-            return (
-              <button
-                key={project.id}
-                type="button"
-                role="menuitemradio"
-                aria-checked={selected}
-                onClick={() => selectProject(project.slug)}
-                className={cn(
-                  'flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-sm text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
-                  selected && 'bg-bg font-semibold',
-                )}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="truncate">{project.display_name}</span>
-                  {project.status !== 'active' && <StatusBadge status={project.status} />}
-                </span>
-                {selected && <Icon name="check" className="text-accent" />}
-              </button>
-            )
-          })}
-          <div className="mt-1 flex flex-col gap-0.5 border-t border-border pt-1">
-            <Link
-              to="/projects"
-              role="menuitem"
-              onClick={() => setOpenOn(null)}
-              className="flex items-center gap-2 rounded px-2 py-1.5 text-sm text-text no-underline transition-colors hover:bg-bg hover:no-underline"
-            >
-              <Icon name="projects" className="text-muted" />
-              All projects
-            </Link>
-            {isAdmin && (
-              <Link
-                to="/projects/new"
-                role="menuitem"
-                onClick={() => setOpenOn(null)}
-                className="flex items-center gap-2 rounded px-2 py-1.5 text-sm text-text no-underline transition-colors hover:bg-bg hover:no-underline"
-              >
-                <Icon name="plus" className="text-muted" />
-                New project
-              </Link>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
+        <Icon name="chevron-down" className="text-muted" />
+      </MenuTrigger>
+      <MenuContent>
+        <MenuRadioGroup value={active.slug} onValueChange={selectProject}>
+          {projects.map((project) => (
+            <MenuRadioItem key={project.id} value={project.slug}>
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="truncate">{project.display_name}</span>
+                {project.status !== 'active' && <StatusBadge status={project.status} />}
+              </span>
+              {project.slug === active.slug && <Icon name="check" className="text-accent" />}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+        <MenuSeparator />
+        <MenuItem onClick={() => void navigate({ to: '/projects' })}>
+          <Icon name="projects" className="text-muted" />
+          All projects
+        </MenuItem>
+        {isAdmin && (
+          <MenuItem onClick={() => void navigate({ to: '/projects/new' })}>
+            <Icon name="plus" className="text-muted" />
+            New project
+          </MenuItem>
+        )}
+      </MenuContent>
+    </Menu>
   )
 }
 

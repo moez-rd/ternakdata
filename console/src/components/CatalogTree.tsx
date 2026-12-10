@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { namespacesQuery, tablesQuery } from '../api/catalogs'
-import { ErrorMessage } from './ErrorMessage'
-import { Icon } from './Icon'
+import { namespacesQuery, tablesQuery } from '@/api/catalogs'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { Icon } from '@/components/Icon'
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/components/ui/Collapsible'
 
 // Top-level namespaces open at once when there are this many or fewer.
 const OPEN_UP_TO = 5
@@ -59,17 +60,18 @@ function NamespaceItem({
 
   return (
     <li className="my-1">
-      <button
-        type="button"
-        className="inline-flex items-center gap-1.5 border-0 bg-transparent p-0 font-inherit text-inherit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <Icon name={open ? 'chevron-down' : 'chevron-right'} className="text-muted" />
-        <Icon name={open ? 'folder-open' : 'folder'} className="text-muted" />
-        {namespace.at(-1)}
-      </button>
-      {open && <NamespaceContents projectSlug={projectSlug} catalog={catalog} namespace={namespace} />}
+      <Collapsible open={open} onOpenChange={setOpen}>
+        <CollapsibleTrigger>
+          <Icon name={open ? 'chevron-down' : 'chevron-right'} className="text-muted" />
+          <Icon name={open ? 'folder-open' : 'folder'} className="text-muted" />
+          {namespace.at(-1)}
+        </CollapsibleTrigger>
+        <CollapsiblePanel>
+          {open && (
+            <NamespaceContents projectSlug={projectSlug} catalog={catalog} namespace={namespace} />
+          )}
+        </CollapsiblePanel>
+      </Collapsible>
     </li>
   )
 }

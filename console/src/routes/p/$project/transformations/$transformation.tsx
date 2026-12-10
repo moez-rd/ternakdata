@@ -1,10 +1,10 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import { catalogsQuery } from '../../../../api/catalogs'
-import { ApiError, type Run, type Transformation } from '../../../../api/client'
-import { useCanManageProject } from '../../../../api/members'
-import { isQueued } from '../../../../api/runs'
+import { catalogsQuery } from '@/api/catalogs'
+import { ApiError, type Run, type Transformation } from '@/api/client'
+import { useCanManageProject } from '@/api/members'
+import { isQueued } from '@/api/runs'
 import {
   transformationQuery,
   transformationRunsQuery,
@@ -13,24 +13,26 @@ import {
   useCancelTransformationRun,
   useStartTransformationRun,
   useUpdateTransformation,
-} from '../../../../api/transformations'
-import { Button } from '../../../../components/Button'
-import { Card } from '../../../../components/Card'
-import { DeleteForm } from '../../../../components/DeleteForm'
-import { Details } from '../../../../components/Details'
-import { DisplayNameForm } from '../../../../components/DisplayNameForm'
-import { ErrorMessage } from '../../../../components/ErrorMessage'
-import { FullRefreshNotice } from '../../../../components/FullRefreshNotice'
-import { Icon } from '../../../../components/Icon'
-import { NoOrchestrator } from '../../../../components/NoOrchestrator'
-import { Notice } from '../../../../components/Notice'
-import { RepositoryFields, type Repository } from '../../../../components/RepositoryFields'
-import { RunLog } from '../../../../components/RunLog'
-import { RunOrigin } from '../../../../components/RunOrigin'
-import { RunStatusCell } from '../../../../components/RunStatusCell'
-import { StatusBadge } from '../../../../components/StatusBadge'
-import { formatDateTime, formatDuration } from '../../../../lib/format'
-import { nodeSummary } from '../../../../lib/runs'
+} from '@/api/transformations'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { Checkbox } from '@/components/ui/Checkbox'
+import { DeleteForm } from '@/components/DeleteForm'
+import { Details } from '@/components/ui/Details'
+import { DisplayNameForm } from '@/components/DisplayNameForm'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { FullRefreshNotice } from '@/components/FullRefreshNotice'
+import { Icon } from '@/components/Icon'
+import { NoOrchestrator } from '@/components/NoOrchestrator'
+import { Notice } from '@/components/ui/Notice'
+import { RepositoryFields, type Repository } from '@/components/RepositoryFields'
+import { Select } from '@/components/ui/Select'
+import { RunLog } from '@/components/RunLog'
+import { RunOrigin } from '@/components/RunOrigin'
+import { RunStatusCell } from '@/components/RunStatusCell'
+import { StatusBadge } from '@/components/StatusBadge'
+import { formatDateTime, formatDuration } from '@/lib/format'
+import { nodeSummary } from '@/lib/runs'
 
 export const Route = createFileRoute('/p/$project/transformations/$transformation')({
   loader: async ({ context, params }) => {
@@ -140,44 +142,41 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
           <Icon name="play" />
           {waiting ? 'Queued…' : 'Run now'}
         </Button>
-        {!confirming && (
-          <Button
-            type="button"
-            variant="quiet"
-            disabled={start.isPending || waiting}
-            onClick={() => setConfirming(true)}
-          >
-            <Icon name="refresh" />
-            Full refresh…
-          </Button>
-        )}
+        <Button
+          type="button"
+          variant="quiet"
+          disabled={start.isPending || waiting}
+          onClick={() => setConfirming(true)}
+        >
+          <Icon name="refresh" />
+          Full refresh…
+        </Button>
         <ErrorMessage error={start.error} />
         <ErrorMessage error={cancel.error} />
       </div>
       <NoOrchestrator when={waiting} />
-      {confirming && (
-        <FullRefreshNotice
-          disabled={start.isPending || waiting}
-          onStart={() =>
-            start.mutate(
-              { command: 'build', select: [], exclude: [], full_refresh: true },
-              {
-                onSuccess: () => {
-                  setConfirming(false)
-                  setPicked(null)
-                },
+      <FullRefreshNotice
+        open={confirming}
+        disabled={start.isPending || waiting}
+        onStart={() =>
+          start.mutate(
+            { command: 'build', select: [], exclude: [], full_refresh: true },
+            {
+              onSuccess: () => {
+                setConfirming(false)
+                setPicked(null)
               },
-            )
-          }
-          onCancel={() => setConfirming(false)}
-        >
-          <p>
-            A full refresh runs <code>dbt build --full-refresh</code>: incremental models
-            are built again from scratch, from all the data they read, instead of adding to
-            what they hold. It takes longer than a usual run.
-          </p>
-        </FullRefreshNotice>
-      )}
+            },
+          )
+        }
+        onCancel={() => setConfirming(false)}
+      >
+        <p>
+          A full refresh runs <code>dbt build --full-refresh</code>: incremental models
+          are built again from scratch, from all the data they read, instead of adding to
+          what they hold. It takes longer than a usual run.
+        </p>
+      </FullRefreshNotice>
       <ErrorMessage error={runs.error} />
       {runs.data &&
         (runs.data.length === 0 ? (
@@ -361,24 +360,20 @@ function SettingsForm({
             repository if it needs it.
           </Notice>
         ) : (
-          <label className="flex-row items-center gap-2">
-            <input
-              type="checkbox"
-              checked={removeToken}
-              onChange={(event) => setRemoveToken(event.target.checked)}
-            />
+          <Checkbox checked={removeToken} onCheckedChange={setRemoveToken}>
             Remove the saved token
-          </label>
+          </Checkbox>
         ))}
       <label>
         Into catalog
-        <select value={catalog} onChange={(event) => setCatalog(event.target.value)}>
-          {activeCatalogs.map((c) => (
-            <option key={c.slug} value={c.slug}>
-              {c.display_name} ({c.slug})
-            </option>
-          ))}
-        </select>
+        <Select
+          value={catalog}
+          onValueChange={setCatalog}
+          options={activeCatalogs.map((c) => ({
+            value: c.slug,
+            label: `${c.display_name} (${c.slug})`,
+          }))}
+        />
       </label>
       <label>
         Default namespace

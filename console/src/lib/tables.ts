@@ -1,4 +1,4 @@
-import type { PipelineSource, PipelineTable, SourceTable } from '../api/client'
+import type { PipelineSource, PipelineTable, SourceTable } from '@/api/client'
 
 /** The tables a pipeline writes: its source's tables, or its REST API's resources. */
 export function sourceNames(source: PipelineSource): string[] {

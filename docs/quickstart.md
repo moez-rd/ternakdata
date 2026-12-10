@@ -22,7 +22,7 @@ Start Ternakdata together with the example shop PostgreSQL source (database migr
 automatically on startup):
 
 ```sh
-docker compose -f compose.yaml -f examples/source-postgres/compose.yaml up -d
+docker compose -f compose.yaml -f examples/source-postgres/compose.yaml up -d --build
 ```
 
 Open `http://localhost:8000/console/`. Without an identity provider configured, login is

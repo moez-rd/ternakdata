@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { sharedEndpointsQuery } from '../../api/endpoints'
+import { sharedEndpointsQuery } from '@/api/endpoints'
 
 export const Route = createFileRoute('/shared/')({
   loader: ({ context }) => context.queryClient.ensureQueryData(sharedEndpointsQuery()),

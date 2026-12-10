@@ -11,6 +11,7 @@
     "api:types": "openapi-typescript http://127.0.0.1:8000/openapi.json -o src/api/schema.ts"
   },
   "dependencies": {
+    "@base-ui/react": "^1.9.0",
     "@keyline-icons/react": "^3.4.0",
     "@tanstack/react-query": "^5.108.5",
     "@tanstack/react-router": "^1.170.46",

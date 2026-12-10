@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { api, unwrap, type QueryRun } from './client'
+import { api, unwrap, type QueryRun } from '@/api/client'
 
 /**
  * Runs SQL on the project's catalogs. A mutation, not a query: it runs when the user

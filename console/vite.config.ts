@@ -1,3 +1,4 @@
+import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import react from '@vitejs/plugin-react'
@@ -8,6 +9,11 @@ export default defineConfig({
   // The control plane serves the built console under /console (CONSOLE_DIR), next to /api.
   // The dev server uses the same prefix, so URLs match in both.
   base: '/console/',
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
   devtools: {
     // Remove this `apply` property to enable devtools for build as well
     apply: 'serve',

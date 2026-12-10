@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { projectsQuery } from '../api/projects'
-import { pickDefaultProject } from '../lib/lastProject'
+import { projectsQuery } from '@/api/projects'
+import { pickDefaultProject } from '@/lib/lastProject'
 
 export const Route = createFileRoute('/')({
   beforeLoad: async ({ context }) => {

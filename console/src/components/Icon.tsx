@@ -31,7 +31,7 @@ import {
   X,
   type IconProps,
 } from '@keyline-icons/react/sharp'
-import { cn } from '../lib/cn'
+import { cn } from '@/lib/cn'
 
 const ICONS = {
   back: ArrowLeft,

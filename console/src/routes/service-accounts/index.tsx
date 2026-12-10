@@ -1,11 +1,11 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { meQuery } from '../../api/me'
-import { serviceAccountsQuery } from '../../api/serviceAccounts'
-import { Icon } from '../../components/Icon'
-import { PageHeader } from '../../components/PageHeader'
-import { formatDateTime } from '../../lib/format'
-import { buttonStyles } from '../../lib/styles'
+import { meQuery } from '@/api/me'
+import { serviceAccountsQuery } from '@/api/serviceAccounts'
+import { Icon } from '@/components/Icon'
+import { PageHeader } from '@/components/PageHeader'
+import { formatDateTime } from '@/lib/format'
+import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/service-accounts/')({
   loader: async ({ context }) => {

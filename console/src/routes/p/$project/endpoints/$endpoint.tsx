@@ -1,8 +1,8 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import { catalogsQuery } from '../../../../api/catalogs'
-import { ApiError, type Endpoint } from '../../../../api/client'
+import { catalogsQuery } from '@/api/catalogs'
+import { ApiError, type Endpoint } from '@/api/client'
 import {
   consumersQuery,
   endpointQuery,
@@ -11,20 +11,20 @@ import {
   useRemoveConsumer,
   useRenameEndpoint,
   useUpdateEndpoint,
-} from '../../../../api/endpoints'
-import { useCanManageProject } from '../../../../api/members'
-import { Button } from '../../../../components/Button'
-import { Card } from '../../../../components/Card'
-import { DeleteForm } from '../../../../components/DeleteForm'
-import { Details } from '../../../../components/Details'
-import { DisplayNameForm } from '../../../../components/DisplayNameForm'
-import { EndpointCall } from '../../../../components/EndpointCall'
-import { EndpointForm } from '../../../../components/EndpointForm'
-import { ErrorMessage } from '../../../../components/ErrorMessage'
-import { WhoCells } from '../../../../components/WhoCells'
-import { useWhoFields } from '../../../../components/WhoFields'
-import { typeLabel } from '../../../../lib/endpoints'
-import { formatDateTime } from '../../../../lib/format'
+} from '@/api/endpoints'
+import { useCanManageProject } from '@/api/members'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { DeleteForm } from '@/components/DeleteForm'
+import { Details } from '@/components/ui/Details'
+import { DisplayNameForm } from '@/components/DisplayNameForm'
+import { EndpointCall } from '@/components/EndpointCall'
+import { EndpointForm } from '@/components/EndpointForm'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { WhoCells } from '@/components/WhoCells'
+import { useWhoFields } from '@/components/WhoFields'
+import { typeLabel } from '@/lib/endpoints'
+import { formatDateTime } from '@/lib/format'
 
 export const Route = createFileRoute('/p/$project/endpoints/$endpoint')({
   loader: async ({ context, params }) => {

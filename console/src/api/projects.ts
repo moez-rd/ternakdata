@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { api, unwrap, type Project, type ProjectCreate } from './client'
+import { api, unwrap, type Project, type ProjectCreate } from '@/api/client'
 
 export const projectsQuery = () =>
   queryOptions({

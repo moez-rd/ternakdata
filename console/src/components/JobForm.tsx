@@ -6,9 +6,9 @@ import type {
   PipelineRunRequest,
   ScheduleTrigger,
   TransformationRunRequest,
-} from '../api/client'
-import { pipelinesQuery } from '../api/pipelines'
-import { transformationsQuery } from '../api/transformations'
+} from '@/api/client'
+import { pipelinesQuery } from '@/api/pipelines'
+import { transformationsQuery } from '@/api/transformations'
 import {
   BROWSER_TIMEZONE,
   parseTargetKey,
@@ -17,12 +17,14 @@ import {
   TIMEZONES,
   type JobValues,
   type TargetKey,
-} from '../lib/jobs'
-import { SLUG_PATTERN, slugify } from '../lib/slug'
-import { sourceNames } from '../lib/tables'
-import { Button } from './Button'
-import { ErrorMessage } from './ErrorMessage'
-import { Notice } from './Notice'
+} from '@/lib/jobs'
+import { SLUG_PATTERN, slugify } from '@/lib/slug'
+import { sourceNames } from '@/lib/tables'
+import { Button } from '@/components/ui/Button'
+import { Checkbox } from '@/components/ui/Checkbox'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { Notice } from '@/components/ui/Notice'
+import { Select } from '@/components/ui/Select'
 
 type TriggerDraft =
   | { kind: 'schedule'; cron: string; timezone: string }
@@ -180,16 +182,11 @@ export function JobForm({
           </label>
           <label>
             Runs
-            <select
+            <Select
               value={target}
-              onChange={(event) => changeTarget(event.target.value as TargetKey)}
-            >
-              {targets.map((t) => (
-                <option key={t.key} value={t.key}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
+              onValueChange={changeTarget}
+              options={targets.map((t) => ({ value: t.key, label: t.label }))}
+            />
             <small className="text-muted">It cannot be changed later.</small>
           </label>
         </>
@@ -199,53 +196,46 @@ export function JobForm({
       {picked.kind === 'pipeline' ? (
         <>
           <fieldset>
-            <label className="flex-row items-center gap-2">
-              <input
-                type="checkbox"
-                checked={tables === null}
-                onChange={(event) => setTables(event.target.checked ? null : allTables)}
-              />
+            <Checkbox
+              checked={tables === null}
+              onCheckedChange={(checked) => setTables(checked ? null : allTables)}
+            >
               All the pipeline&apos;s tables, as it has them at each run
-            </label>
+            </Checkbox>
             {tables !== null &&
               allTables.map((name) => (
-                <label key={name} className="flex-row items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={tables.includes(name)}
-                    onChange={(event) =>
-                      setTables(
-                        event.target.checked
-                          ? allTables.filter((n) => n === name || tables.includes(n))
-                          : tables.filter((n) => n !== name),
-                      )
-                    }
-                  />
+                <Checkbox
+                  key={name}
+                  checked={tables.includes(name)}
+                  onCheckedChange={(checked) =>
+                    setTables(
+                      checked
+                        ? allTables.filter((n) => n === name || tables.includes(n))
+                        : tables.filter((n) => n !== name),
+                    )
+                  }
+                >
                   <code>{name}</code>
-                </label>
+                </Checkbox>
               ))}
           </fieldset>
-          <label className="flex-row items-center gap-2">
-            <input
-              type="checkbox"
-              checked={fullRefresh}
-              onChange={(event) => setFullRefresh(event.target.checked)}
-            />
+          <Checkbox checked={fullRefresh} onCheckedChange={setFullRefresh}>
             Full refresh every run: empty the tables and copy every row again
-          </label>
+          </Checkbox>
         </>
       ) : (
         <>
           <label>
             dbt command
-            <select
+            <Select
               value={command}
-              onChange={(event) => setCommand(event.target.value as Command)}
-            >
-              <option value="build">build: models, tests, seeds and snapshots</option>
-              <option value="run">run: models only</option>
-              <option value="test">test: tests only</option>
-            </select>
+              onValueChange={setCommand}
+              options={[
+                { value: 'build', label: 'build: models, tests, seeds and snapshots' },
+                { value: 'run', label: 'run: models only' },
+                { value: 'test', label: 'test: tests only' },
+              ]}
+            />
           </label>
           <label>
             Select
@@ -267,15 +257,13 @@ export function JobForm({
               onChange={(event) => setExclude(event.target.value)}
             />
           </label>
-          <label className="flex-row items-center gap-2">
-            <input
-              type="checkbox"
-              checked={command !== 'test' && fullRefresh}
-              disabled={command === 'test'}
-              onChange={(event) => setFullRefresh(event.target.checked)}
-            />
+          <Checkbox
+            checked={command !== 'test' && fullRefresh}
+            disabled={command === 'test'}
+            onCheckedChange={setFullRefresh}
+          >
             Full refresh every run: rebuild incremental models from scratch
-          </label>
+          </Checkbox>
         </>
       )}
 
@@ -318,18 +306,11 @@ export function JobForm({
           ) : (
             <label className="m-0 flex-row items-center gap-2">
               After a successful run of
-              <select
+              <Select
                 value={trigger.target}
-                onChange={(event) =>
-                  changeTrigger(index, { kind: 'after', target: event.target.value as TargetKey })
-                }
-              >
-                {targets.map((t) => (
-                  <option key={t.key} value={t.key}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(next) => changeTrigger(index, { kind: 'after', target: next })}
+                options={targets.map((t) => ({ value: t.key, label: t.label }))}
+              />
             </label>
           )}
           <Button
@@ -400,14 +381,9 @@ export function JobForm({
           <small className="text-muted">Seconds after the run failed.</small>
         </label>
       )}
-      <label className="flex-row items-center gap-2">
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={(event) => setEnabled(event.target.checked)}
-        />
+      <Checkbox checked={enabled} onCheckedChange={setEnabled}>
         Enabled: its triggers fire and its failed runs are tried again
-      </label>
+      </Checkbox>
 
       <ErrorMessage error={error} />
       <div className="mb-2 flex items-center gap-4">

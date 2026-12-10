@@ -1,15 +1,16 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
-import { catalogsQuery } from '../../../api/catalogs'
-import { useRunQuery } from '../../../api/queries'
-import { Button } from '../../../components/Button'
-import { Card } from '../../../components/Card'
-import { ErrorMessage } from '../../../components/ErrorMessage'
-import { Icon } from '../../../components/Icon'
-import { PageHeader } from '../../../components/PageHeader'
-import { ResultTable } from '../../../components/ResultTable'
-import { loadSql, saveSql } from '../../../lib/savedSql'
+import { catalogsQuery } from '@/api/catalogs'
+import { useRunQuery } from '@/api/queries'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { Icon } from '@/components/Icon'
+import { PageHeader } from '@/components/PageHeader'
+import { ResultTable } from '@/components/ResultTable'
+import { Select } from '@/components/ui/Select'
+import { loadSql, saveSql } from '@/lib/savedSql'
 
 export const Route = createFileRoute('/p/$project/query')({
   loader: ({ context, params }) =>
@@ -79,13 +80,15 @@ function QueryPage() {
           </Button>
           <label className="m-0 flex-row items-center gap-2">
             Rows
-            <select value={maxRows} onChange={(event) => setMaxRows(Number(event.target.value))}>
-              {ROW_LIMITS.map((limit) => (
-                <option key={limit} value={limit}>
-                  {limit.toLocaleString()}
-                </option>
-              ))}
-            </select>
+            <Select
+              value={String(maxRows)}
+              onValueChange={(value) => setMaxRows(Number(value))}
+              options={ROW_LIMITS.map((limit) => ({
+                value: String(limit),
+                label: limit.toLocaleString(),
+              }))}
+              className="min-w-28"
+            />
           </label>
           <small className="text-muted">Ctrl+Enter runs it too</small>
         </div>

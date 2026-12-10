@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { api, unwrap, type Catalog, type CatalogCreate } from './client'
+import { api, unwrap, type Catalog, type CatalogCreate } from '@/api/client'
 
 // Keys sit under the project's own key, ['projects', project], so they read as its children.
 export const catalogsQuery = (project: string) =>

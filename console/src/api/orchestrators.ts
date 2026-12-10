@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query'
-import { api, unwrap } from './client'
+import { api, unwrap } from '@/api/client'
 
 /** The orchestrators running now; polled, as they come and go. */
 export const orchestratorsQuery = () =>

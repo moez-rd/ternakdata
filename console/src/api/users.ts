@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
-import { api, unwrap, type UserCreate } from './client'
+import { api, unwrap, type UserCreate } from '@/api/client'
 
 /** Registered users. Platform admins only. */
 export const usersQuery = () =>

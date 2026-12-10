@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { api, unwrap, type Job, type JobCreate, type JobUpdate } from './client'
-import { cancelRun, isActive, replaceRun } from './runs'
+import { api, unwrap, type Job, type JobCreate, type JobUpdate } from '@/api/client'
+import { cancelRun, isActive, replaceRun } from '@/api/runs'
 
 export const jobsQuery = (project: string) =>
   queryOptions({

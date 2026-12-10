@@ -1,9 +1,11 @@
-import type { PipelineTable, SourceTable } from '../api/client'
-import { useSourceTables } from '../api/connections'
-import { suggestTable, tableProblem } from '../lib/tables'
-import { Button } from './Button'
-import { ErrorMessage } from './ErrorMessage'
-import { Notice } from './Notice'
+import type { PipelineTable, SourceTable } from '@/api/client'
+import { useSourceTables } from '@/api/connections'
+import { suggestTable, tableProblem } from '@/lib/tables'
+import { Button } from '@/components/ui/Button'
+import { Checkbox } from '@/components/ui/Checkbox'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { Notice } from '@/components/ui/Notice'
+import { Select } from '@/components/ui/Select'
 
 type Mode = PipelineTable['mode']
 
@@ -80,11 +82,10 @@ export function TablePicker({
               return (
                 <tr key={table.name}>
                   <td>
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       aria-label={`Copy ${table.name}`}
                       checked={chosen !== undefined}
-                      onChange={(event) => toggle(table, event.target.checked)}
+                      onCheckedChange={(checked) => toggle(table, checked)}
                     />
                   </td>
                   <td>
@@ -92,21 +93,15 @@ export function TablePicker({
                     {problem && <div className="text-danger">{problem}</div>}
                   </td>
                   <td>
-                    <select
+                    <Select
                       aria-label={`Mode of ${table.name}`}
                       disabled={!chosen}
                       value={chosen?.mode ?? 'replace'}
-                      onChange={(event) => {
-                        const mode = event.target.value as Mode
+                      onValueChange={(mode) =>
                         change(table.name, mode === 'replace' ? { mode, cursor: null } : { mode })
-                      }}
-                    >
-                      {MODES.map((mode) => (
-                        <option key={mode.value} value={mode.value}>
-                          {mode.label}
-                        </option>
-                      ))}
-                    </select>
+                      }
+                      options={MODES}
+                    />
                   </td>
                   <td>
                     {table.primary_key.length > 0 ? (
@@ -116,21 +111,19 @@ export function TablePicker({
                     )}
                   </td>
                   <td>
-                    <select
+                    <Select
                       aria-label={`Cursor of ${table.name}`}
                       disabled={!chosen || chosen.mode === 'replace'}
                       value={chosen?.cursor ?? ''}
-                      onChange={(event) =>
-                        change(table.name, { cursor: event.target.value || null })
-                      }
-                    >
-                      <option value="">none</option>
-                      {table.columns.map((column) => (
-                        <option key={column.name} value={column.name}>
-                          {column.name} ({column.type})
-                        </option>
-                      ))}
-                    </select>
+                      onValueChange={(cursor) => change(table.name, { cursor: cursor || null })}
+                      options={[
+                        { value: '', label: 'none' },
+                        ...table.columns.map((column) => ({
+                          value: column.name,
+                          label: `${column.name} (${column.type})`,
+                        })),
+                      ]}
+                    />
                   </td>
                 </tr>
               )

@@ -16,7 +16,7 @@ import {
   type RestApiSettings,
   type RestAuth,
   type RestResource,
-} from './client'
+} from '@/api/client'
 
 /** A new PostgreSQL connection's settings, with the API's defaults. */
 export const EMPTY_SETTINGS: PostgresSettings = {

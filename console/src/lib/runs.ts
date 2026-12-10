@@ -1,4 +1,4 @@
-import type { PipelineRunRequest, Run, RunCause, TransformationRunRequest } from '../api/client'
+import type { PipelineRunRequest, Run, RunCause, TransformationRunRequest } from '@/api/client'
 
 /** What a run, or each run of a job, does, in a few words: "orders, customers · full
  * refresh", "dbt run --select tag:daily". Empty for a plain run of a whole pipeline. */

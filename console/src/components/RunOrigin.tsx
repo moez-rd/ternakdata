@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import type { Run } from '../api/client'
-import { jobsQuery } from '../api/jobs'
-import { formatDateTime } from '../lib/format'
-import { CAUSE_LABELS, describeParameters } from '../lib/runs'
+import type { Run } from '@/api/client'
+import { jobsQuery } from '@/api/jobs'
+import { formatDateTime } from '@/lib/format'
+import { CAUSE_LABELS, describeParameters } from '@/lib/runs'
 
 /** How a run came about: Run now, or a job's schedule, after trigger or retry; and what
  * it was asked to do, when that is not the whole target. */

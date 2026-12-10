@@ -1,4 +1,4 @@
-import { Icon } from './Icon'
+import { Icon } from '@/components/Icon'
 
 export function ErrorMessage({ error }: { error: unknown }) {
   if (!error) {

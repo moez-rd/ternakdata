@@ -1,11 +1,11 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { catalogsQuery } from '../../../../api/catalogs'
-import { useCreateEndpoint } from '../../../../api/endpoints'
-import { useCanManageProject } from '../../../../api/members'
-import { Card } from '../../../../components/Card'
-import { EndpointForm } from '../../../../components/EndpointForm'
-import { PageHeader } from '../../../../components/PageHeader'
+import { catalogsQuery } from '@/api/catalogs'
+import { useCreateEndpoint } from '@/api/endpoints'
+import { useCanManageProject } from '@/api/members'
+import { Card } from '@/components/ui/Card'
+import { EndpointForm } from '@/components/EndpointForm'
+import { PageHeader } from '@/components/PageHeader'
 
 export const Route = createFileRoute('/p/$project/endpoints/new')({
   // The catalogs its query may read.

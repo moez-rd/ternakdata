@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import { ApiError, type PostgresSettings, type RestApiSettings } from '../../../../api/client'
+import { ApiError, type PostgresSettings, type RestApiSettings } from '@/api/client'
 import {
   connectionQuery,
   isPostgres,
@@ -11,17 +11,18 @@ import {
   useSourceTables,
   useTestConnection,
   useUpdateConnection,
-} from '../../../../api/connections'
-import { useCanManageProject } from '../../../../api/members'
-import { Button } from '../../../../components/Button'
-import { Card } from '../../../../components/Card'
-import { DeleteForm } from '../../../../components/DeleteForm'
-import { Details } from '../../../../components/Details'
-import { DisplayNameForm } from '../../../../components/DisplayNameForm'
-import { ErrorMessage } from '../../../../components/ErrorMessage'
-import { PostgresFields } from '../../../../components/PostgresFields'
-import { RestApiFields } from '../../../../components/RestApiFields'
-import { formatDatabase, formatDateTime } from '../../../../lib/format'
+} from '@/api/connections'
+import { useCanManageProject } from '@/api/members'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { DeleteForm } from '@/components/DeleteForm'
+import { Details } from '@/components/ui/Details'
+import { DisplayNameForm } from '@/components/DisplayNameForm'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { PostgresFields } from '@/components/PostgresFields'
+import { RestApiFields } from '@/components/RestApiFields'
+import { formatDatabase, formatDateTime } from '@/lib/format'
+import { toast } from '@/lib/toast'
 
 export const Route = createFileRoute('/p/$project/connections/$connection')({
   loader: async ({ context, params }) => {
@@ -176,7 +177,11 @@ function TestButton({ projectSlug, slug }: { projectSlug: string; slug: string }
 
   return (
     <div className="mt-4 mb-2 flex items-center gap-4">
-      <Button type="button" disabled={test.isPending} onClick={() => test.mutate()}>
+      <Button
+        type="button"
+        disabled={test.isPending}
+        onClick={() => test.mutate(undefined, { onSuccess: () => toast.add({ title: 'Connected.' }) })}
+      >
         {test.isPending ? 'Connecting…' : 'Test connection'}
       </Button>
       {test.isSuccess && <span className="text-ok">Connected.</span>}
@@ -279,7 +284,12 @@ function PostgresSettingsForm({
     event.preventDefault()
     update.mutate(
       { settings, ...(password ? { password } : {}) },
-      { onSuccess: () => setPassword('') },
+      {
+        onSuccess: () => {
+          setPassword('')
+          toast.add({ title: 'Settings saved.' })
+        },
+      },
     )
   }
 
@@ -327,7 +337,12 @@ function RestApiSettingsForm({
     event.preventDefault()
     update.mutate(
       { settings, ...(secret && authType !== 'none' ? { secret } : {}) },
-      { onSuccess: () => setSecret('') },
+      {
+        onSuccess: () => {
+          setSecret('')
+          toast.add({ title: 'Settings saved.' })
+        },
+      },
     )
   }
 

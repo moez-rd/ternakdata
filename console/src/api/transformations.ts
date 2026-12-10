@@ -6,8 +6,8 @@ import {
   type TransformationCreate,
   type TransformationRunRequest,
   type TransformationUpdate,
-} from './client'
-import { cancelRun, isActive, replaceRun } from './runs'
+} from '@/api/client'
+import { cancelRun, isActive, replaceRun } from '@/api/runs'
 
 export const transformationsQuery = (project: string) =>
   queryOptions({

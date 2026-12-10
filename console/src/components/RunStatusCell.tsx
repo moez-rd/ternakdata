@@ -1,7 +1,7 @@
-import type { Run } from '../api/client'
-import { isActive } from '../api/runs'
-import { Button } from './Button'
-import { StatusBadge } from './StatusBadge'
+import type { Run } from '@/api/client'
+import { isActive } from '@/api/runs'
+import { Button } from '@/components/ui/Button'
+import { StatusBadge } from '@/components/StatusBadge'
 
 /** A run's status, and a way to cancel it while it is queued or running. */
 export function RunStatusCell({

@@ -1,5 +1,6 @@
-import type { RestApiSettings, RestAuth } from '../api/client'
-import { KeyValueFields } from './KeyValueFields'
+import type { RestApiSettings, RestAuth } from '@/api/client'
+import { KeyValueFields } from '@/components/KeyValueFields'
+import { Select } from '@/components/ui/Select'
 
 const AUTH_TYPES: { value: RestAuth['type']; label: string }[] = [
   { value: 'none', label: 'None' },
@@ -51,16 +52,11 @@ export function RestApiFields({
       </label>
       <label>
         Sign in with
-        <select
+        <Select
           value={auth.type}
-          onChange={(event) => set({ auth: newAuth(event.target.value as RestAuth['type']) })}
-        >
-          {AUTH_TYPES.map((type) => (
-            <option key={type.value} value={type.value}>
-              {type.label}
-            </option>
-          ))}
-        </select>
+          onValueChange={(type) => set({ auth: newAuth(type) })}
+          options={AUTH_TYPES}
+        />
       </label>
       {auth.type === 'api_key' && (
         <>
@@ -75,13 +71,14 @@ export function RestApiFields({
           </label>
           <label>
             Sent in
-            <select
+            <Select
               value={auth.location}
-              onChange={(event) => setAuth({ location: event.target.value as 'header' | 'query' })}
-            >
-              <option value="header">a header</option>
-              <option value="query">the query string</option>
-            </select>
+              onValueChange={(location) => setAuth({ location })}
+              options={[
+                { value: 'header', label: 'a header' },
+                { value: 'query', label: 'the query string' },
+              ]}
+            />
           </label>
         </>
       )}

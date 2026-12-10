@@ -1,15 +1,16 @@
 import { useState, type FormEvent } from 'react'
-import type { Endpoint, EndpointParameter, ParameterType } from '../api/client'
+import type { Endpoint, EndpointParameter } from '@/api/client'
 import {
   fromDraft,
   PARAMETER_TYPES,
   parametersInSql,
   toDraft,
   type ParameterDraft,
-} from '../lib/endpoints'
-import { SLUG_PATTERN, slugify } from '../lib/slug'
-import { Button } from './Button'
-import { ErrorMessage } from './ErrorMessage'
+} from '@/lib/endpoints'
+import { SLUG_PATTERN, slugify } from '@/lib/slug'
+import { Button } from '@/components/ui/Button'
+import { Select } from '@/components/ui/Select'
+import { ErrorMessage } from '@/components/ErrorMessage'
 
 export type EndpointValues = {
   display_name: string
@@ -160,16 +161,11 @@ export function EndpointForm({
             </label>
             <label>
               Type
-              <select
+              <Select
                 value={parameter.type}
-                onChange={(event) => change(index, { type: event.target.value as ParameterType })}
-              >
-                {PARAMETER_TYPES.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(type) => change(index, { type })}
+                options={PARAMETER_TYPES}
+              />
             </label>
             <label>
               Default

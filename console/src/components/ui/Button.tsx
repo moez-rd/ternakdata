@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, Ref } from 'react'
-import { buttonStyles, type ButtonVariant } from '../lib/styles'
+import { buttonStyles, type ButtonVariant } from '@/lib/styles'
 
 export function Button({
   ref,

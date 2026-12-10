@@ -1,4 +1,4 @@
-import type { Project } from '../api/client'
+import type { Project } from '@/api/client'
 
 const STORAGE_KEY = 'ternakdata:lastProject'
 

@@ -1,12 +1,18 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
-import { tableQuery } from '../../../../../../api/catalogs'
-import { ApiError } from '../../../../../../api/client'
-import { Button } from '../../../../../../components/Button'
-import { Card } from '../../../../../../components/Card'
-import { Details } from '../../../../../../components/Details'
-import { formatDateTime } from '../../../../../../lib/format'
-import { saveSql } from '../../../../../../lib/savedSql'
+import { tableQuery } from '@/api/catalogs'
+import { ApiError } from '@/api/client'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import {
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+} from '@/components/ui/Collapsible'
+import { Details } from '@/components/ui/Details'
+import { Icon } from '@/components/Icon'
+import { formatDateTime } from '@/lib/format'
+import { saveSql } from '@/lib/savedSql'
 
 // The path after tables/ is the namespace's levels, then the table: tables/sales/bronze/orders.
 export const Route = createFileRoute('/p/$project/catalogs/$catalog/tables/$')({
@@ -138,23 +144,31 @@ function TablePage() {
       </Card>
       {properties.length > 0 && (
         <Card>
-          <details>
-            <summary>Table properties ({properties.length})</summary>
-            <table>
-              <tbody>
-                {properties.map(([key, value]) => (
-                  <tr key={key}>
-                    <td>
-                      <code>{key}</code>
-                    </td>
-                    <td>
-                      <code>{value}</code>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </details>
+          <Collapsible>
+            <CollapsibleTrigger className="font-semibold">
+              <Icon
+                name="chevron-right"
+                className="text-muted transition-transform [[data-panel-open]_&]:rotate-90"
+              />
+              Table properties ({properties.length})
+            </CollapsibleTrigger>
+            <CollapsiblePanel>
+              <table>
+                <tbody>
+                  {properties.map(([key, value]) => (
+                    <tr key={key}>
+                      <td>
+                        <code>{key}</code>
+                      </td>
+                      <td>
+                        <code>{value}</code>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </CollapsiblePanel>
+          </Collapsible>
         </Card>
       )}
     </>

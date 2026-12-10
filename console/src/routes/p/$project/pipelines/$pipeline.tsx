@@ -7,8 +7,8 @@ import {
   type PipelineSource,
   type PipelineTable,
   type RestResource,
-} from '../../../../api/client'
-import { useCanManageProject } from '../../../../api/members'
+} from '@/api/client'
+import { useCanManageProject } from '@/api/members'
 import {
   pipelineQuery,
   runsQuery,
@@ -17,25 +17,26 @@ import {
   useCancelRun,
   useStartRun,
   useUpdatePipeline,
-} from '../../../../api/pipelines'
-import { isQueued } from '../../../../api/runs'
-import { Button } from '../../../../components/Button'
-import { Card } from '../../../../components/Card'
-import { DeleteForm } from '../../../../components/DeleteForm'
-import { Details } from '../../../../components/Details'
-import { DisplayNameForm } from '../../../../components/DisplayNameForm'
-import { ErrorMessage } from '../../../../components/ErrorMessage'
-import { FullRefreshNotice } from '../../../../components/FullRefreshNotice'
-import { Icon } from '../../../../components/Icon'
-import { NoOrchestrator } from '../../../../components/NoOrchestrator'
-import { ResourceEditor } from '../../../../components/ResourceEditor'
-import { RunLog } from '../../../../components/RunLog'
-import { RunOrigin } from '../../../../components/RunOrigin'
-import { RunStatusCell } from '../../../../components/RunStatusCell'
-import { TablePicker } from '../../../../components/TablePicker'
-import { formatDateTime, formatDuration } from '../../../../lib/format'
-import { resourceProblem } from '../../../../lib/resources'
-import { sourceNames, tableProblem } from '../../../../lib/tables'
+} from '@/api/pipelines'
+import { isQueued } from '@/api/runs'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { Checkbox } from '@/components/ui/Checkbox'
+import { DeleteForm } from '@/components/DeleteForm'
+import { Details } from '@/components/ui/Details'
+import { DisplayNameForm } from '@/components/DisplayNameForm'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { FullRefreshNotice } from '@/components/FullRefreshNotice'
+import { Icon } from '@/components/Icon'
+import { NoOrchestrator } from '@/components/NoOrchestrator'
+import { ResourceEditor } from '@/components/ResourceEditor'
+import { RunLog } from '@/components/RunLog'
+import { RunOrigin } from '@/components/RunOrigin'
+import { RunStatusCell } from '@/components/RunStatusCell'
+import { TablePicker } from '@/components/TablePicker'
+import { formatDateTime, formatDuration } from '@/lib/format'
+import { resourceProblem } from '@/lib/resources'
+import { sourceNames, tableProblem } from '@/lib/tables'
 
 export const Route = createFileRoute('/p/$project/pipelines/$pipeline')({
   loader: async ({ context, params }) => {
@@ -243,52 +244,50 @@ function RunsCard({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pi
           <Icon name="play" />
           {waiting ? 'Queued…' : 'Run now'}
         </Button>
-        {refreshing === null && (
-          <Button
-            type="button"
-            variant="quiet"
-            disabled={start.isPending || waiting}
-            onClick={() => setRefreshing(allNames)}
-          >
-            <Icon name="refresh" />
-            Full refresh…
-          </Button>
-        )}
+        <Button
+          type="button"
+          variant="quiet"
+          disabled={start.isPending || waiting}
+          onClick={() => setRefreshing(allNames)}
+        >
+          <Icon name="refresh" />
+          Full refresh…
+        </Button>
         <ErrorMessage error={start.error} />
         <ErrorMessage error={cancel.error} />
       </div>
       <NoOrchestrator when={waiting} />
-      {refreshing !== null && (
-        <FullRefreshNotice
-          disabled={start.isPending || waiting || refreshing.length === 0}
-          onStart={() => startFullRefresh(refreshing)}
-          onCancel={() => setRefreshing(null)}
-        >
-          <p>
-            A full refresh empties the tables you pick, forgets how far earlier runs got,
-            and copies every row again. Use it when a table has drifted from the source, such
-            as after rows were deleted there. The tables keep their history.
-          </p>
+      <FullRefreshNotice
+        open={refreshing !== null}
+        disabled={start.isPending || waiting || (refreshing?.length ?? 0) === 0}
+        onStart={() => refreshing && startFullRefresh(refreshing)}
+        onCancel={() => setRefreshing(null)}
+      >
+        <p>
+          A full refresh empties the tables you pick, forgets how far earlier runs got,
+          and copies every row again. Use it when a table has drifted from the source, such
+          as after rows were deleted there. The tables keep their history.
+        </p>
+        {refreshing !== null && (
           <fieldset>
             {allNames.map((name) => (
-              <label key={name} className="flex-row items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={refreshing.includes(name)}
-                  onChange={(event) =>
-                    setRefreshing(
-                      event.target.checked
-                        ? allNames.filter((n) => n === name || refreshing.includes(n))
-                        : refreshing.filter((n) => n !== name),
-                    )
-                  }
-                />
+              <Checkbox
+                key={name}
+                checked={refreshing.includes(name)}
+                onCheckedChange={(checked) =>
+                  setRefreshing(
+                    checked
+                      ? allNames.filter((n) => n === name || refreshing.includes(n))
+                      : refreshing.filter((n) => n !== name),
+                  )
+                }
+              >
                 <code>{name}</code>
-              </label>
+              </Checkbox>
             ))}
           </fieldset>
-        </FullRefreshNotice>
-      )}
+        )}
+      </FullRefreshNotice>
       <ErrorMessage error={runs.error} />
       {runs.data &&
         (runs.data.length === 0 ? (

@@ -1,21 +1,22 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import type { Member, ProjectRole } from '../../../api/client'
-import { meQuery } from '../../../api/me'
+import type { Member, ProjectRole } from '@/api/client'
+import { meQuery } from '@/api/me'
 import {
   membersQuery,
   useAddMember,
   useCanManageProject,
   useChangeRole,
   useRemoveMember,
-} from '../../../api/members'
-import { Button } from '../../../components/Button'
-import { Card } from '../../../components/Card'
-import { ErrorMessage } from '../../../components/ErrorMessage'
-import { PageHeader } from '../../../components/PageHeader'
-import { WhoCells } from '../../../components/WhoCells'
-import { useWhoFields } from '../../../components/WhoFields'
+} from '@/api/members'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { PageHeader } from '@/components/PageHeader'
+import { Select } from '@/components/ui/Select'
+import { WhoCells } from '@/components/WhoCells'
+import { useWhoFields } from '@/components/WhoFields'
 
 export const Route = createFileRoute('/p/$project/members')({
   component: MembersPage,
@@ -71,23 +72,15 @@ function MembersPage() {
                 <WhoCells who={member} />
                 <td>
                   {canManage ? (
-                    <select
+                    <Select
                       aria-label="Role"
                       value={member.role}
                       disabled={changeRole.isPending}
-                      onChange={(event) =>
-                        changeRole.mutate({
-                          userId: member.user_id,
-                          role: event.target.value as ProjectRole,
-                        })
+                      onValueChange={(nextRole) =>
+                        changeRole.mutate({ userId: member.user_id, role: nextRole })
                       }
-                    >
-                      {ROLES.map((role) => (
-                        <option key={role.value} value={role.value}>
-                          {role.label}
-                        </option>
-                      ))}
-                    </select>
+                      options={ROLES}
+                    />
                   ) : (
                     ROLES.find((role) => role.value === member.role)?.label
                   )}
@@ -134,13 +127,7 @@ function AddMemberForm({ project }: { project: string }) {
       {fields}
       <label>
         Role
-        <select value={role} onChange={(event) => setRole(event.target.value as ProjectRole)}>
-          {ROLES.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+        <Select value={role} onValueChange={setRole} options={ROLES} />
       </label>
       <ErrorMessage error={add.error} />
       <Button type="submit" disabled={add.isPending}>
