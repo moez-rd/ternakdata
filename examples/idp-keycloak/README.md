@@ -26,29 +26,17 @@ From the repo root:
 ```sh
 docker compose down -v      # Lakekeeper must be bootstrapped with the control plane's token
 docker compose -f compose.yaml -f examples/idp-keycloak/compose.yaml up -d
-bun run control-plane:migrate
 ```
 
-To include the overlay in plain `docker compose` commands (and `bun run infra:*`), add to
-the root `.env`:
+The overlay configures Keycloak, Lakekeeper, and the control plane (`OIDC_*` and
+`PLATFORM_ADMINS=alice@example.com`) automatically. To include the overlay in plain
+`docker compose` commands (and `bun run up`/`down`), add to the root `.env`:
 
 ```sh
 COMPOSE_FILE=compose.yaml:examples/idp-keycloak/compose.yaml
 ```
 
-Enable OIDC in `control-plane/.env`:
-
-```sh
-OIDC_ISSUER=http://127.0.0.1:8180/realms/ternakdata
-OIDC_CLIENT_ID=ternakdata
-OIDC_CLIENT_SECRET=ternakdata-example-secret
-OIDC_AUDIENCE=ternakdata-api
-PLATFORM_ADMINS=alice@example.com
-OIDC_TOKEN_URL_INTERNAL=http://keycloak:8080/realms/ternakdata/protocol/openid-connect/token
-```
-
-Start the control plane and console (`bun run control-plane:dev`, `bun run console:dev`),
-open <http://localhost:5173/console/>, and log in as `alice`. Invite `bob@example.com` on a
+Open <http://localhost:8000/console/> and log in as `alice`. Invite `bob@example.com` on a
 project's **Members** page so `bob` can log in too.
 
 - **Keycloak admin console**: <http://127.0.0.1:8180> (`admin` / `admin`).
@@ -57,8 +45,8 @@ project's **Members** page so `bob` can log in too.
   gets full access in Lakekeeper's own UI; clear browser cache for `localhost:8181` after
   changing IdP settings.
 
-To return to running without login, remove the `OIDC_*` lines (and `COMPOSE_FILE`) and
-wipe volumes (`docker compose down -v`).
+To return to running without login, remove `COMPOSE_FILE` (if set) and wipe volumes
+(`docker compose down -v`).
 
 ## Try the example service account (`ternakdata-agent`)
 

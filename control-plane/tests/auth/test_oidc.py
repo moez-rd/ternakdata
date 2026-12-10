@@ -138,3 +138,30 @@ async def test_concurrent_metadata_calls_fetch_discovery_once(
             tg.start_soon(oidc.metadata)
 
     assert idp.discovery_fetches == 1
+
+
+async def test_internal_url_routes_backchannel_calls_only(idp: FakeIdp) -> None:
+    internal = "http://keycloak:8080/realms/ternakdata"
+    seen_hosts: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_hosts.append(f"{request.url.scheme}://{request.url.netloc.decode()}")
+        return idp._handle(request)
+
+    oidc = OidcClient(
+        replace(CONFIG, internal_url=internal),
+        httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+
+    metadata = await oidc.metadata()
+    assert metadata.authorization_endpoint.startswith(CONFIG.issuer)
+    assert metadata.end_session_endpoint is not None
+    assert metadata.end_session_endpoint.startswith(CONFIG.issuer)
+    assert metadata.token_endpoint.startswith(internal)
+    assert metadata.jwks_uri.startswith(internal)
+
+    claims = await oidc.verify_access_token(idp.token())
+    assert claims["sub"] == ALICE["sub"]
+    token = await oidc.service_token()
+    assert token.value
+    assert seen_hosts == ["http://keycloak:8080", "http://keycloak:8080", "http://keycloak:8080"]

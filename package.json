@@ -5,11 +5,12 @@
   "scripts": {
     "setup-env": "bun scripts/setup-env.ts",
 
-    "infra:up": "docker compose up -d",
-    "infra:down": "docker compose down",
-    "infra:reset": "docker compose down -v",
-    "infra:ps": "docker compose ps",
-    "infra:logs": "docker compose logs -f",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "reset": "docker compose down -v",
+    "build": "docker compose build",
+    "ps": "docker compose ps",
+    "logs": "docker compose logs -f",
 
     "control-plane:dev": "uv --directory control-plane run uvicorn --factory control_plane.main:create_app --reload",
     "control-plane:lint": "uv --directory control-plane run ruff check",

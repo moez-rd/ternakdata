@@ -42,6 +42,10 @@ class OidcConfig:
     audience: str
     scopes: str
     groups_claim: str
+    # Optional base URL for backchannel calls (discovery, JWKS, token requests) when the
+    # control plane and runners reach the IdP over a private network (for example Docker
+    # Compose) while browsers and token `iss` claims use `issuer`.
+    internal_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -85,7 +89,8 @@ class OidcClient:
             return self._metadata
         async with self._metadata_lock:
             if self._metadata is None:
-                url = self.config.issuer.rstrip("/") + "/.well-known/openid-configuration"
+                base = (self.config.internal_url or self.config.issuer).rstrip("/")
+                url = base + "/.well-known/openid-configuration"
                 document = await self._get_json(url)
                 # Required by OIDC Discovery: guards against a document for another issuer.
                 if document.get("issuer") != self.config.issuer:
@@ -96,13 +101,23 @@ class OidcClient:
                 try:
                     self._metadata = ProviderMetadata(
                         authorization_endpoint=document["authorization_endpoint"],
-                        token_endpoint=document["token_endpoint"],
-                        jwks_uri=document["jwks_uri"],
+                        token_endpoint=self._backchannel(document["token_endpoint"]),
+                        jwks_uri=self._backchannel(document["jwks_uri"]),
                         end_session_endpoint=document.get("end_session_endpoint"),
                     )
                 except KeyError as exc:
                     raise IdpError(f"The IdP's discovery document has no {exc.args[0]}") from None
             return self._metadata
+
+    def _backchannel(self, url: str) -> str:
+        """Rewrites a backchannel endpoint from `issuer` to `internal_url`, if configured."""
+        if self.config.internal_url is None:
+            return url
+        issuer = self.config.issuer.rstrip("/")
+        internal = self.config.internal_url.rstrip("/")
+        if url.startswith(issuer + "/") or url == issuer:
+            return internal + url[len(issuer) :]
+        return url
 
     async def authorization_url(
         self, *, redirect_uri: str, state: str, nonce: str, code_challenge: str

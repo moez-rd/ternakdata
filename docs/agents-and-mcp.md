@@ -58,7 +58,9 @@ custom MCP SDK clients) with `Authorization: Bearer <token>`:
 
 When OIDC is enabled and a client calls `/mcp` without a token, Ternakdata responds `401`
 with a `WWW-Authenticate` header pointing to
-`/.well-known/oauth-protected-resource/mcp` (RFC 9728), advertising the OIDC issuer.
+`/.well-known/oauth-protected-resource/mcp` (RFC 9728), advertising the OIDC issuer. When
+exposing `/mcp` under a custom domain behind a reverse proxy, add that hostname to
+`ALLOWED_HOSTS` in [`.env`](./configuration.md#services-and-network).
 
 ## Available MCP tools
 

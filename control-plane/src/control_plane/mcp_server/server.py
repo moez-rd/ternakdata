@@ -7,7 +7,7 @@ is a member of, and the endpoints shared with it. Only run_pipeline changes anyt
 With an IdP configured, every request needs a bearer token from it (see `CallerGuard`).
 """
 
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from contextlib import AbstractAsyncContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -17,6 +17,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field, TypeAdapter
 from starlette.routing import Route
@@ -332,13 +333,40 @@ def create_mcp_server(
     return server
 
 
-def mount_mcp(app: FastAPI, server: MCPServer, authenticator: Authenticator) -> None:
+DEFAULT_ALLOWED_HOSTS = ("127.0.0.1", "localhost", "[::1]", "control-plane")
+
+
+def _transport_security(allowed_hosts: Sequence[str]) -> TransportSecuritySettings:
+    if "*" in allowed_hosts:
+        return TransportSecuritySettings(enable_dns_rebinding_protection=False)
+    hosts: list[str] = []
+    origins: list[str] = []
+    for host in allowed_hosts:
+        hosts.extend((host, f"{host}:*"))
+        origins.extend(
+            (f"http://{host}", f"https://{host}", f"http://{host}:*", f"https://{host}:*")
+        )
+    return TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=hosts,
+        allowed_origins=origins,
+    )
+
+
+def mount_mcp(
+    app: FastAPI,
+    server: MCPServer,
+    authenticator: Authenticator,
+    allowed_hosts: Sequence[str] = DEFAULT_ALLOWED_HOSTS,
+) -> None:
     """Serves `server` at /mcp. Its session manager must run in the app's lifespan."""
     # json_response and stateless_http: every call is one plain request and response,
     # with no session to keep. Enough for tools that only read.
-    # host="127.0.0.1": accept only requests addressed to this machine (Host and Origin
-    # headers), which blocks DNS rebinding from web pages.
-    http = server.streamable_http_app(json_response=True, stateless_http=True, host="127.0.0.1")
+    http = server.streamable_http_app(
+        json_response=True,
+        stateless_http=True,
+        transport_security=_transport_security(allowed_hosts),
+    )
     # Its route is /mcp already. Taken over as a route, not mounted, so /mcp needs no
     # trailing slash and paths outside it keep the API's own 404 response.
     for route in http.routes:

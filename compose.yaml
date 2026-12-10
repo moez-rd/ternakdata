@@ -1,21 +1,52 @@
 name: ternakdata
 
 # PostgreSQL (control plane + Lakekeeper databases), Lakekeeper (catalog server),
-# RustFS (object storage), Spark Connect (SQL engine) and the orchestrator (with the
-# ingest and dbt runners).
+# RustFS (object storage), Spark Connect (SQL engine), the control plane (with the
+# bundled web console) and the orchestrator (with the ingest and dbt runners).
 #
 # Run `bun run setup-env` before `docker compose up` to create .env.
 #
 # Long-running services restart on their own when they stop (restart: unless-stopped),
 # but not after `docker compose stop` or `down`.
 #
-# Ports are bound to 127.0.0.1 only: services are reachable from this machine,
-# not from other machines on the same network.
+# Ports are bound to 127.0.0.1 by default: services are reachable from this machine,
+# not from other machines on the same network. Set CONTROL_PLANE_BIND and
+# FORWARDED_ALLOW_IPS in .env to expose the control plane behind a reverse proxy.
 
 x-lakekeeper-env: &lakekeeper-env
   LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:?run bun run setup-env}
   LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://lakekeeper:${LAKEKEEPER_DB_PASSWORD:?run bun run setup-env}@postgres:5432/lakekeeper
   LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://lakekeeper:${LAKEKEEPER_DB_PASSWORD:?run bun run setup-env}@postgres:5432/lakekeeper
+
+x-control-plane-build: &control-plane-build
+  context: .
+  dockerfile: control-plane/Dockerfile
+
+x-control-plane-env: &control-plane-env
+  DATABASE_URL: postgresql+asyncpg://ternakdata:${CONTROL_PLANE_DB_PASSWORD:?run bun run setup-env}@postgres:5432/ternakdata
+  LAKEKEEPER_URL: http://lakekeeper:8181
+  S3_ENDPOINT: http://rustfs:9000
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?run bun run setup-env}
+  S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:?run bun run setup-env}
+  SPARK_CONNECT_URL: sc://spark-connect:15002
+  SECRETS_ENCRYPTION_KEY: ${SECRETS_ENCRYPTION_KEY:?run bun run setup-env}
+  INTERNAL_TOKEN: ${INTERNAL_TOKEN:?run bun run setup-env}
+  QUERY_TIMEOUT: ${QUERY_TIMEOUT:-PT2M}
+  ALLOW_LOCAL_REPOSITORIES: ${ALLOW_LOCAL_REPOSITORIES:-false}
+  ALLOW_PRIVATE_SOURCES: ${ALLOW_PRIVATE_SOURCES:-false}
+  ALLOWED_HOSTS: ${ALLOWED_HOSTS:-127.0.0.1,localhost,[::1],control-plane}
+  FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+  OIDC_ISSUER: ${OIDC_ISSUER:-}
+  OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+  OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+  OIDC_AUDIENCE: ${OIDC_AUDIENCE:-}
+  OIDC_SCOPES: ${OIDC_SCOPES:-openid profile email}
+  OIDC_GROUPS_CLAIM: ${OIDC_GROUPS_CLAIM:-groups}
+  LAKEKEEPER_TOKEN_SCOPE: ${LAKEKEEPER_TOKEN_SCOPE:-}
+  OIDC_INTERNAL_URL: ${OIDC_INTERNAL_URL:-}
+  SESSION_LIFETIME: ${SESSION_LIFETIME:-PT8H}
+  PLATFORM_ADMINS: ${PLATFORM_ADMINS:-}
 
 services:
   # One PostgreSQL server. Each application gets its own role and database,
@@ -151,6 +182,46 @@ services:
       lakekeeper:
         condition: service_healthy
 
+  # One-shot: applies Alembic schema migrations for the control plane.
+  control-plane-migrate:
+    build: *control-plane-build
+    image: ternakdata/control-plane:0.1.0
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment: *control-plane-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # HTTP control plane: REST API (/api/v1), MCP server (/mcp), OIDC login (/auth),
+  # internal orchestrator API (/internal/v1) and the bundled web console (/console).
+  control-plane:
+    build: *control-plane-build
+    image: ternakdata/control-plane:0.1.0
+    restart: unless-stopped
+    ports:
+      - "${CONTROL_PLANE_BIND:-127.0.0.1}:${CONTROL_PLANE_PORT:-8000}:8000"
+    environment: *control-plane-env
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    depends_on:
+      control-plane-migrate:
+        condition: service_completed_successfully
+      lakekeeper-bootstrap:
+        condition: service_completed_successfully
+      rustfs:
+        condition: service_healthy
+      spark-connect:
+        condition: service_healthy
+
   # Claims queued runs, fires schedules, and runs the bundled ingest and dbt runners.
   orchestrator:
     build:
@@ -158,17 +229,19 @@ services:
       dockerfile: orchestrator/Dockerfile
     image: ternakdata/orchestrator:0.1.0
     restart: unless-stopped
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     environment:
       DATABASE_URL: postgres://ternakdata:${CONTROL_PLANE_DB_PASSWORD:?run bun run setup-env}@postgres:5432/ternakdata
-      CONTROL_PLANE_URL: ${CONTROL_PLANE_URL:-http://host.docker.internal:8000}
+      CONTROL_PLANE_URL: ${CONTROL_PLANE_URL:-http://control-plane:8000}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?run bun run setup-env}
       MAX_CONCURRENT_RUNS: ${MAX_CONCURRENT_RUNS:-4}
       RUN_TIMEOUT_SECONDS: ${RUN_TIMEOUT_SECONDS:-3600}
       RUST_LOG: ${ORCHESTRATOR_LOG:-info}
     depends_on:
       postgres:
+        condition: service_healthy
+      control-plane-migrate:
+        condition: service_completed_successfully
+      control-plane:
         condition: service_healthy
 
 volumes:

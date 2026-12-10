@@ -12,7 +12,7 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 | Component | Built with | What it does |
 |---|---|---|
 | [Control plane](https://github.com/moez-rd/ternakdata/tree/main/control-plane) | Python, FastAPI, SQLAlchemy (async), Alembic | The REST API, the MCP server, OIDC login, and the built console. The source of truth for projects, access, pipelines, jobs and runs |
-| [Console](https://github.com/moez-rd/ternakdata/tree/main/console) | React 19, TanStack Router and Query, Vite, Bun | The web UI. In development, Vite serves it at `:5173` and forwards `/api` and `/auth` to the control plane |
+| [Console](https://github.com/moez-rd/ternakdata/tree/main/console) | React 19, TanStack Router and Query, Vite, Bun | The web UI, bundled into the control plane image and served under `/console` |
 | [Orchestrator](https://github.com/moez-rd/ternakdata/tree/main/orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts runners, keeps logs, retries, cancels |
 | [Ingest runner](https://github.com/moez-rd/ternakdata/tree/main/runners/ingest) | dlt | One run of a pipeline: PostgreSQL tables or REST API resources into Iceberg |
 | [dbt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt) | dbt-spark, over Spark Connect | One run of a transformation: a dbt project from Git |
@@ -21,12 +21,12 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 | RustFS | | S3-compatible storage for table files |
 | Spark Connect 4.1 | Iceberg extensions | The only engine: queries, endpoint calls and dbt |
 
-The backing services and the orchestrator (with the ingest and dbt runners bundled into
-its image) run from [compose.yaml](https://github.com/moez-rd/ternakdata/blob/main/compose.yaml); published ports bind to `127.0.0.1`.
-The control plane and console run on the host from source. The control plane reaches
-the other parts through ports in `control_plane/ports.py` (`CatalogServer`,
-`ObjectStorage`, `QueryEngine`, `SourceDatabase`), implemented in `lakekeeper/`, `s3/`,
-`spark/` and `sources/`.
+The whole stack runs from [compose.yaml](https://github.com/moez-rd/ternakdata/blob/main/compose.yaml):
+the backing services, the control plane (with the built console bundled into its image),
+and the orchestrator (with the ingest and dbt runners bundled into its image). Published
+ports bind to `127.0.0.1` by default. The control plane reaches the other parts through
+ports in `control_plane/ports.py` (`CatalogServer`, `ObjectStorage`, `QueryEngine`,
+`SourceDatabase`), implemented in `lakekeeper/`, `s3/`, `spark/` and `sources/`.
 
 ## Data hierarchy
 
@@ -84,9 +84,9 @@ To anyone who is not a member, a project does not exist (404).
 ## Repository
 
 ```text
-compose.yaml       PostgreSQL, Lakekeeper, RustFS, Spark Connect, orchestrator
+compose.yaml       PostgreSQL, Lakekeeper, RustFS, Spark Connect, control plane (+ console), orchestrator
 deploy/compose/    database init scripts, the Spark image
-control-plane/     src/control_plane/<feature>/ (models, schemas, service, router), migrations/, tests/
+control-plane/     src/control_plane/<feature>/ (models, schemas, service, router), migrations/, tests/, Dockerfile (bundles the console)
 console/           src/routes/ (pages), src/api/ (typed client), src/components/
 orchestrator/      the Rust orchestrator and its Dockerfile (bundles the runners)
 runners/           ingest/ and dbt/
@@ -95,21 +95,19 @@ scripts/           setup-env: creates the .env files
 docs/              this page
 ```
 
-Commands are in the root [package.json](https://github.com/moez-rd/ternakdata/blob/main/package.json): `bun run setup-env`,
-`docker compose up -d`, `bun run control-plane:migrate`, then `control-plane:dev` and
-`console:dev`.
+Commands are in the root [package.json](https://github.com/moez-rd/ternakdata/blob/main/package.json): `bun run setup-env`
+creates `.env`, and `docker compose up -d` (or `bun run up`) starts the stack and runs
+database migrations.
 
 ## Known gaps
 
-- **No installable release.** Only Spark and the orchestrator have images. The control
-  plane and console run from source.
+- **No published images or CI.** All images build locally from source.
 - **Lakekeeper allows everything** to any valid IdP token. Someone who reaches it can
   read and write every table, whatever their projects. Spark Connect has no
   authentication at all. Both are safe only while bound to `127.0.0.1`.
 - **No alerts** when a run fails.
 - **No Iceberg maintenance**: snapshots, small files and orphan files pile up.
 - **Two source kinds**: PostgreSQL, and REST APIs that answer JSON to GET.
-- **No CI**, and no README in `control-plane/`.
 
 ## Deliberately deferred
 

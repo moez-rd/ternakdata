@@ -14,7 +14,7 @@ docker compose up -d --build     # rebuilds after changing orchestrator/ or runn
 
 The image ([`Dockerfile`](Dockerfile)) bundles the compiled orchestrator, both runners in
 their own Python virtual environments, and `git`. It reaches PostgreSQL inside compose and
-the control plane at `CONTROL_PLANE_URL` (`http://host.docker.internal:8000` by default).
+the control plane at `CONTROL_PLANE_URL` (`http://control-plane:8000` by default).
 
 ## How a run goes
 

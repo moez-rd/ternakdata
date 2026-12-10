@@ -62,13 +62,14 @@ const TARGETS: Target[] = [
       "CONTROL_PLANE_DB_PASSWORD",
       "LAKEKEEPER_ENCRYPTION_KEY",
       "RUSTFS_SECRET_KEY",
+      "SECRETS_ENCRYPTION_KEY",
       "INTERNAL_TOKEN",
     ],
   },
   {
     example: "control-plane/.env.example",
     env: "control-plane/.env",
-    secrets: ["SECRETS_ENCRYPTION_KEY"],
+    secrets: [],
     derive: (root) => {
       // The `ternakdata` role is created by deploy/compose/postgres/01-create-databases.sh.
       const password = encodeURIComponent(get(root, "CONTROL_PLANE_DB_PASSWORD", ""));
@@ -86,6 +87,7 @@ const TARGETS: Target[] = [
         S3_ACCESS_KEY: get(root, "RUSTFS_ACCESS_KEY", ""),
         S3_SECRET_KEY: get(root, "RUSTFS_SECRET_KEY", ""),
         SPARK_CONNECT_URL: `sc://127.0.0.1:${sparkPort}`,
+        SECRETS_ENCRYPTION_KEY: get(root, "SECRETS_ENCRYPTION_KEY", ""),
         INTERNAL_TOKEN: get(root, "INTERNAL_TOKEN", ""),
       };
     },

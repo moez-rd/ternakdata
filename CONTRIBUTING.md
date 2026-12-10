@@ -30,7 +30,6 @@ As a result:
   ```sh
   docker compose down -v   # removes only this project's volumes
   docker compose up -d
-  bun run control-plane:migrate
   ```
 
 - **Credential changes are not a concern.** Passwords, encryption keys and `.env` contents can be regenerated at any time. No rotation plan, credential migration, or warning about old data becoming unreadable is needed.

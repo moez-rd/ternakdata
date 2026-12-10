@@ -37,13 +37,10 @@ Or add `examples/source-postgres/compose.yaml` to `COMPOSE_FILE` in the root `.e
 
 In a project with an active catalog (for example `lab`):
 
-1. **Connections** → new PostgreSQL connection (`shop`, user `shop_reader`, password
-   `shop-reader-example`).
-   - The orchestrator runs inside compose (`source-postgres:5432`), while the control
-     plane on the host reaches `127.0.0.1:5433` for **Test connection** and **Show
-     tables**. Add `127.0.0.1 source-postgres` to your hosts file with
-     `SOURCE_POSTGRES_PORT=5432` (or run `bun run orchestrator:dev` on the host) so both
-     use the same address.
+1. **Connections** → new PostgreSQL connection (host `source-postgres`, port `5432`,
+   database `shop`, user `shop_reader`, password `shop-reader-example`). Both the control
+   plane (**Test connection**, **Show tables**) and the orchestrator (**Run now**) run
+   inside compose and reach `source-postgres:5432` directly.
 2. **Pipelines** → new pipeline into namespace `shop_raw`:
 
    | Table | Mode | Primary key | Cursor |

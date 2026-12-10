@@ -32,8 +32,8 @@ relationships during `dbt build`.
    | Into catalog | `lab` |
    | Default namespace | `analytics` |
 
-   *(Local `file://` URLs require `ALLOW_LOCAL_REPOSITORIES=true` in `control-plane/.env`
-   and resolve inside the filesystem where the orchestrator runs.)*
+   *(Local `file://` URLs require `ALLOW_LOCAL_REPOSITORIES=true` in `.env` and resolve
+   inside the filesystem where the orchestrator runs.)*
 
 4. Click **Run now**, then query:
 

@@ -21,18 +21,19 @@ class Settings(BaseSettings):
 
     # Object storage (RustFS). The control plane creates and deletes buckets here.
     s3_endpoint: str
-    # The same storage as Lakekeeper, query engines and runners reach it inside compose.
-    s3_endpoint_internal: str
+    # Optional override for Lakekeeper, Spark and runners when the control plane runs on
+    # the host instead of inside compose. Unset: uses s3_endpoint.
+    s3_endpoint_internal: str | None = None
     s3_region: str = "us-east-1"
     s3_access_key: str
     s3_secret_key: SecretStr
 
     # The query engine: a Spark Connect server (sc://host:port).
     spark_connect_url: str
-    # Spark Connect as the dbt runner reaches it: by its service name inside compose.
-    spark_connect_url_internal: str
-    # Lakekeeper as Spark and the runners reach it: by its service name inside compose.
-    lakekeeper_url_internal: str
+    # Optional overrides for Spark and runners when the control plane runs on the host.
+    # Unset: uses spark_connect_url / lakekeeper_url.
+    spark_connect_url_internal: str | None = None
+    lakekeeper_url_internal: str | None = None
     # How long one query may run before it is stopped.
     query_timeout: timedelta = timedelta(minutes=2)
 
@@ -43,9 +44,6 @@ class Settings(BaseSettings):
     # The secret the orchestrator signs in to the internal API with, to get the specs of
     # the runs it starts. A long random string, the same as the orchestrator's. Unset:
     # nothing can start runs.
-    # Runs and Spark run inside compose, so specs use the internal addresses:
-    # LAKEKEEPER_URL_INTERNAL, S3_ENDPOINT_INTERNAL, SPARK_CONNECT_URL_INTERNAL and
-    # OIDC_TOKEN_URL_INTERNAL.
     internal_token: SecretStr | None = None
     # Whether transformations may clone file:// repositories, from the runner's own disk.
     # For development only: any project owner could read local repositories.
@@ -58,6 +56,15 @@ class Settings(BaseSettings):
     # The built console (console/dist) to serve under /console, on the API's port.
     # Unset: the API runs alone, as in development, where Vite serves the console.
     console_dir: Path | None = None
+
+    # Hostnames accepted on /mcp (DNS rebinding protection). Comma-separated.
+    # Include the public hostname when running behind a reverse proxy.
+    allowed_hosts: Annotated[list[str], NoDecode] = [
+        "127.0.0.1",
+        "localhost",
+        "[::1]",
+        "control-plane",
+    ]
 
     # Login through an OpenID Connect identity provider (IdP). Unset: authentication is
     # off and every caller is the same local user. See examples/idp-keycloak.
@@ -72,10 +79,9 @@ class Settings(BaseSettings):
     # Scope for the control plane's own token to Lakekeeper, when the IdP needs one
     # (Entra ID does: api://<lakekeeper app>/.default). Keycloak needs none.
     lakekeeper_token_scope: str | None = None
-    # The IdP's token endpoint as Spark and the runners reach it inside compose: they get
-    # their own tokens for the catalog server. Unset: the endpoint the IdP announces, which
-    # containers cannot reach when that is a localhost URL.
-    oidc_token_url_internal: str | None = None
+    # The IdP's base URL as containers inside compose reach it (discovery, JWKS, token
+    # requests), when OIDC_ISSUER is a localhost URL for the browser. Unset: uses OIDC_ISSUER.
+    oidc_internal_url: str | None = None
     # How long a console login lasts, independent of the IdP's own session.
     session_lifetime: timedelta = timedelta(hours=8)
     # Emails, comma-separated, of people who become platform admins when they log in,
@@ -88,6 +94,32 @@ class Settings(BaseSettings):
     def _split_emails(cls, value: object) -> object:
         if isinstance(value, str):
             return [email.strip().lower() for email in value.split(",") if email.strip()]
+        return value
+
+    @field_validator("allowed_hosts", mode="before")
+    @classmethod
+    def _split_hosts(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [host.strip().lower() for host in value.split(",") if host.strip()]
+        return value
+
+    @field_validator(
+        "s3_endpoint_internal",
+        "spark_connect_url_internal",
+        "lakekeeper_url_internal",
+        "oidc_issuer",
+        "oidc_client_id",
+        "oidc_client_secret",
+        "oidc_audience",
+        "lakekeeper_token_scope",
+        "oidc_internal_url",
+        "console_dir",
+        mode="before",
+    )
+    @classmethod
+    def _empty_to_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
         return value
 
     @model_validator(mode="after")
@@ -122,6 +154,7 @@ class Settings(BaseSettings):
             audience=self.oidc_audience,
             scopes=self.oidc_scopes,
             groups_claim=self.oidc_groups_claim,
+            internal_url=self.oidc_internal_url,
         )
 
 

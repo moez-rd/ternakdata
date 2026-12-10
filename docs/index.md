@@ -25,11 +25,10 @@ breaking changes at any time.
 
 ## Start here
 
-- **[Quickstart](./quickstart.md)** — start the stack on your machine and load, transform,
-  query and share an example dataset end to end.
+- **[Quickstart](./quickstart.md)** — start the stack on your machine, ingest a database,
+  query it with Spark SQL and publish a data endpoint.
 - **[Authentication & Users](./authentication.md)** — connect an OpenID Connect identity
   provider and register users.
-- **[Configuration](./configuration.md)** — environment variables for Docker Compose, the
-  control plane and the orchestrator.
+- **[Configuration](./configuration.md)** — environment variables in `.env`.
 - **[REST API](./rest-api.md)** and **[Architecture](./ARCHITECTURE.md)** — HTTP endpoints
   and how the components fit together.

@@ -8,7 +8,7 @@ catalogs of its Ternakdata project.
 
 | Field | Description |
 |---|---|
-| `repository_url` | HTTPS Git repository URL (for example `https://github.com/org/analytics.git`). `file://` URLs are allowed only when `ALLOW_LOCAL_REPOSITORIES=true` is set on the control plane |
+| `repository_url` | HTTPS Git repository URL (for example `https://github.com/org/analytics.git`). `file://` URLs are allowed only when `ALLOW_LOCAL_REPOSITORIES=true` is set in `.env` |
 | `ref` | Branch or tag to check out (default `main`) |
 | `subdirectory` | Folder inside the repository containing `dbt_project.yml` (empty for the repository root) |
 | `git_username`, `git_token` | Optional credentials for private HTTPS repositories (`git_token` is encrypted at rest and write-only; `git_username` defaults to `x-access-token` when omitted) |

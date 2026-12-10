@@ -16,7 +16,7 @@ still enforce their account's exact permissions even when OIDC is off.
 Logging in at the IdP is not sufficient on its own—only **registered users** are admitted:
 
 1. **First platform admin (`PLATFORM_ADMINS`)**: List one or more email addresses in
-   `PLATFORM_ADMINS` in `control-plane/.env`. When a user logs in and the IdP marks their
+   `PLATFORM_ADMINS` in `.env`. When a user logs in and the IdP marks their
    email as verified (`email_verified: true`), Ternakdata registers them automatically as
    a platform admin.
 2. **Inviting people**: Platform admins register people on the **Users** page (optionally
@@ -38,8 +38,8 @@ Configure your OIDC provider with:
    - **Authorization Code flow with PKCE (`S256`)** for browser console logins.
    - **Client Credentials grant** so the control plane, runners and Spark can obtain
      tokens to talk to Lakekeeper.
-   - **Redirect URI**: `https://<your-host>/auth/callback` (in local Vite development:
-     `http://localhost:5173/auth/callback` and `http://127.0.0.1:8000/auth/callback`).
+   - **Redirect URI**: `https://<your-host>/auth/callback` (locally:
+     `http://localhost:8000/auth/callback` or `http://127.0.0.1:8000/auth/callback`).
    - **Post-logout redirect URI**: `https://<your-host>/console/`.
 3. **API audience (`OIDC_AUDIENCE`)**: Bearer tokens presented by scripts or service
    accounts to `/api/v1` and `/mcp` must include this value in `aud`. It **must differ**
@@ -52,14 +52,15 @@ Configure your OIDC provider with:
 
 ## How issuers and internal URLs fit together
 
-- **Issuers (`iss`)**: Tokens carry the issuer URL at which the IdP was reached. When the
-  browser and host control plane reach an IdP at `http://127.0.0.1:8180` while Lakekeeper
-  inside Docker Compose reaches `http://keycloak:8080`, configure Lakekeeper to trust both
-  via `LAKEKEEPER__OPENID_PROVIDER_URI` and `LAKEKEEPER__OPENID_ADDITIONAL_ISSUERS`.
-- **Internal token endpoint (`OIDC_TOKEN_URL_INTERNAL`)**: Because Spark and the
-  orchestrator's runners execute inside Docker Compose, they cannot reach a `127.0.0.1`
-  issuer on the host. Point `OIDC_TOKEN_URL_INTERNAL` at the compose-reachable token URL
-  (for example `http://keycloak:8080/realms/ternakdata/protocol/openid-connect/token`).
+- **Issuers (`iss`)**: Tokens carry the issuer URL configured on the IdP. When browsers
+  reach a local IdP at `http://127.0.0.1:8180` while containers inside Docker Compose reach
+  `http://keycloak:8080`, configure Lakekeeper to trust both via
+  `LAKEKEEPER__OPENID_PROVIDER_URI` and `LAKEKEEPER__OPENID_ADDITIONAL_ISSUERS`.
+- **Internal IdP URL (`OIDC_INTERNAL_URL`)**: Containers inside Docker Compose (the control
+  plane, Spark, and runners) cannot reach a `127.0.0.1` issuer on the host. Point
+  `OIDC_INTERNAL_URL` at the compose-reachable IdP base URL (for example
+  `http://keycloak:8080/realms/ternakdata`). Browser redirects and token `iss` validation
+  stay on `OIDC_ISSUER`, while discovery, JWKS and token calls use `OIDC_INTERNAL_URL`.
 
 For a ready-to-run local setup with realm, users and service account client preconfigured,
 see [`examples/idp-keycloak`](https://github.com/moez-rd/ternakdata/tree/main/examples/idp-keycloak).

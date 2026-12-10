@@ -100,7 +100,7 @@ async def _transformation(
 
 async def _catalog_auth(environment: RunEnvironment) -> dict[str, Any] | None:
     """The control plane's client credentials, for the runner (or Spark) to get its own
-    tokens for the catalog server with. `environment.token_url` overrides the IdP's own."""
+    tokens for the catalog server with."""
     oidc = environment.oidc
     if oidc is None:
         return None
@@ -109,7 +109,7 @@ async def _catalog_auth(environment: RunEnvironment) -> dict[str, Any] | None:
     except AppError as exc:
         raise RunCannotStart(str(exc)) from None
     return {
-        "token_url": environment.token_url or metadata.token_endpoint,
+        "token_url": metadata.token_endpoint,
         "client_id": oidc.config.client_id,
         "client_secret": oidc.config.client_secret,
         # Without a scope, Iceberg clients ask for their own ("catalog"), which IdPs such

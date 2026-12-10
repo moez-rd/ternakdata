@@ -2,24 +2,31 @@
 
 Ternakdata's HTTP control plane (FastAPI, async SQLAlchemy, Alembic): serves the REST API
 (`/api/v1`), the MCP server (`/mcp`), OpenID Connect login (`/auth`), the internal run-spec
-API for the orchestrator (`/internal/v1`), and optionally the built web console
-(`/console`).
-
-## Run it
-
-From the repository root, after `bun run setup-env` and `docker compose up -d`:
+API for the orchestrator (`/internal/v1`), and the built web console (`/console`).
 
 ```sh
-bun run control-plane:migrate    # apply Alembic schema migrations
-bun run control-plane:dev        # uvicorn with reload at http://127.0.0.1:8000
+docker compose up -d             # starts it with the rest of compose.yaml (including migrations)
+docker compose up -d --build     # rebuilds after changing control-plane/ or console/
 ```
 
-Configuration is read from `control-plane/.env` (created by `bun run setup-env` from
-[`.env.example`](.env.example)).
+The image ([`Dockerfile`](Dockerfile)) bundles the control plane's Python environment,
+Alembic migrations, and the built console (`console/dist`). In compose, configuration comes
+from the root `.env` (see [`.env.example`](../.env.example)).
 
 ## Development
 
+To work on the control plane directly on the host (needs [`uv`](https://docs.astral.sh/uv/)
+and Python 3.15+):
+
 ```sh
+docker compose stop control-plane
+bun run control-plane:migrate    # apply Alembic schema migrations
+bun run control-plane:dev        # uvicorn with reload at http://127.0.0.1:8000
 bun run control-plane:check      # ruff lint, ruff format --check, ty typecheck
 bun run control-plane:test       # pytest against an isolated PostgreSQL schema
 ```
+
+Host configuration is read from `control-plane/.env` (created and synced by
+`bun run setup-env` from [`.env.example`](.env.example)). For frontend hot reload, run
+`bun run console:dev` at `http://localhost:5173/console/` (Vite proxies `/api` and `/auth`
+to port `8000`).

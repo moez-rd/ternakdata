@@ -25,3 +25,9 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  control-plane:
+    environment:
+      # Lets the control plane and ingest runner reach source-rest-api on Docker's
+      # private network. Example only.
+      ALLOW_PRIVATE_SOURCES: "true"

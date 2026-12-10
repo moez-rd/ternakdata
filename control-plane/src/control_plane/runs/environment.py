@@ -20,8 +20,5 @@ class RunEnvironment:
     # credentials. None without an IdP.
     oidc: OidcClient | None = None
     token_scope: str | None = None
-    # The IdP's token endpoint as the runners and Spark reach it. None: the one the
-    # IdP announces.
-    token_url: str | None = None
     # Whether the ingest runner may call private addresses for REST API sources.
     allow_private_sources: bool = False

@@ -23,8 +23,8 @@ uv --directory runners/ingest run ingest-runner < spec.json
   "pipeline": "p_01a24b26",
   "source": {
     "kind": "postgres",
-    "host": "127.0.0.1",
-    "port": 5433,
+    "host": "source-postgres",
+    "port": 5432,
     "database": "shop",
     "user": "shop_reader",
     "password": "…",
@@ -62,7 +62,7 @@ A spec holds secrets: never commit one.
 ```json
 "source": {
   "kind": "rest_api",
-  "base_url": "http://127.0.0.1:8090/v1",
+  "base_url": "http://source-rest-api:8000/v1",
   "auth": {"type": "bearer"},
   "secret": "…",
   "headers": {"Accept": "application/json"},

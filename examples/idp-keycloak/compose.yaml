@@ -18,6 +18,10 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # Browser-facing URL for redirects and token `iss` claims; backchannel calls from
+      # inside compose still use http://keycloak:8080.
+      KC_HOSTNAME: http://127.0.0.1:${KEYCLOAK_PORT:-8180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
     ports:
       - "127.0.0.1:${KEYCLOAK_PORT:-8180}:8080"
     volumes:
@@ -37,9 +41,8 @@ services:
 
   lakekeeper:
     environment:
-      # Lakekeeper reaches Keycloak by its service name. Tokens carry the address they
-      # were requested at as their issuer: the control plane, on the host, asks at
-      # 127.0.0.1, so that issuer is trusted as well.
+      # Lakekeeper reaches Keycloak by its service name. Tokens carry KC_HOSTNAME as
+      # their issuer, so that issuer is trusted as well.
       LAKEKEEPER__OPENID_PROVIDER_URI: http://keycloak:8080/realms/ternakdata
       LAKEKEEPER__OPENID_ADDITIONAL_ISSUERS: http://127.0.0.1:${KEYCLOAK_PORT:-8180}/realms/ternakdata
       LAKEKEEPER__OPENID_AUDIENCE: lakekeeper
@@ -47,6 +50,18 @@ services:
       # reaches Keycloak at, and its own public client.
       LAKEKEEPER__UI__OPENID_PROVIDER_URI: http://127.0.0.1:${KEYCLOAK_PORT:-8180}/realms/ternakdata
       LAKEKEEPER__UI__OPENID_CLIENT_ID: lakekeeper-ui
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
+  control-plane:
+    environment:
+      OIDC_ISSUER: http://127.0.0.1:${KEYCLOAK_PORT:-8180}/realms/ternakdata
+      OIDC_INTERNAL_URL: http://keycloak:8080/realms/ternakdata
+      OIDC_CLIENT_ID: ternakdata
+      OIDC_CLIENT_SECRET: ternakdata-example-secret
+      OIDC_AUDIENCE: ternakdata-api
+      PLATFORM_ADMINS: alice@example.com
     depends_on:
       keycloak:
         condition: service_healthy

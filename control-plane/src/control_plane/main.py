@@ -73,12 +73,21 @@ def create_app(
             if resolved_auth.oidc is not None
             else None
         )
-        internal_catalog_uri = resolved_settings.lakekeeper_url_internal.rstrip("/") + "/catalog"
+        lakekeeper_url_internal = (
+            resolved_settings.lakekeeper_url_internal or resolved_settings.lakekeeper_url
+        )
+        s3_endpoint_internal = (
+            resolved_settings.s3_endpoint_internal or resolved_settings.s3_endpoint
+        )
+        spark_connect_url_internal = (
+            resolved_settings.spark_connect_url_internal or resolved_settings.spark_connect_url
+        )
+        internal_catalog_uri = lakekeeper_url_internal.rstrip("/") + "/catalog"
         if not resolved_auth.enabled:
             logger.warning("No IdP configured (OIDC_ISSUER): authentication is off")
 
         storage = S3Storage(
-            endpoint=resolved_settings.s3_endpoint_internal,
+            endpoint=s3_endpoint_internal,
             region=resolved_settings.s3_region,
             access_key=resolved_settings.s3_access_key,
             secret_key=resolved_settings.s3_secret_key.get_secret_value(),
@@ -112,14 +121,13 @@ def create_app(
                     ),
                     run_environment=RunEnvironment(
                         catalog_uri=internal_catalog_uri,
-                        storage_endpoint=resolved_settings.s3_endpoint_internal,
+                        storage_endpoint=s3_endpoint_internal,
                         storage_region=resolved_settings.s3_region,
                         storage_access_key=resolved_settings.s3_access_key,
                         storage_secret_key=resolved_settings.s3_secret_key.get_secret_value(),
-                        spark_remote=resolved_settings.spark_connect_url_internal,
+                        spark_remote=spark_connect_url_internal,
                         oidc=resolved_auth.oidc,
                         token_scope=resolved_settings.lakekeeper_token_scope,
-                        token_url=resolved_settings.oidc_token_url_internal,
                         allow_private_sources=resolved_settings.allow_private_sources,
                     ),
                     lakekeeper_http=http,
@@ -154,7 +162,7 @@ def create_app(
         app.include_router(auth.router)
 
     app.state.mcp_server = create_mcp_server(services_opener(app))
-    mount_mcp(app, app.state.mcp_server, resolved_auth)
+    mount_mcp(app, app.state.mcp_server, resolved_auth, resolved_settings.allowed_hosts)
 
     if resolved_settings.console_dir is not None:
         mount_console(app, resolved_settings.console_dir)

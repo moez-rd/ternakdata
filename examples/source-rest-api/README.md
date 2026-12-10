@@ -32,9 +32,8 @@ Or add `examples/source-rest-api/compose.yaml` to `COMPOSE_FILE` in the root `.e
 [source-postgres](../source-postgres/README.md#run-it) shows. If port 8090 is taken, set
 `SOURCE_REST_API_PORT` there.
 
-The API is at a private address (127.0.0.1), which the control plane and the runner call
-only when `ALLOW_PRIVATE_SOURCES=true` is in `control-plane/.env`.
-`bun run setup-env` adds it for development; restart the control plane after.
+The overlay automatically sets `ALLOW_PRIVATE_SOURCES=true` on the control plane so it and
+the ingest runner can call `http://source-rest-api:8000/v1` on Docker's private network.
 
 ## Load it into a catalog
 
@@ -44,7 +43,7 @@ In the console, in a project with an active catalog:
 
    | Field | Value |
    |---|---|
-   | Base URL | `http://source-rest-api:8000/v1` (inside compose; `http://127.0.0.1:8090/v1` from the host) |
+   | Base URL | `http://source-rest-api:8000/v1` |
    | Sign in with | Bearer token |
    | Check path | `me` |
    | Token | `shop-api-example` |

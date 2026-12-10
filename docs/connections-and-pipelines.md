@@ -28,7 +28,7 @@ pipeline to inspect schemas, columns and primary keys.
 
 Reads JSON endpoints over HTTP `GET`. By default, requests, redirects and pagination links
 to loopback, link-local or private network addresses (`127.0.0.1`, `10.x`, `192.168.x`, …)
-are blocked unless `ALLOW_PRIVATE_SOURCES=true` is set on the control plane.
+are blocked unless `ALLOW_PRIVATE_SOURCES=true` is set in `.env`.
 
 | Field | Description |
 |---|---|

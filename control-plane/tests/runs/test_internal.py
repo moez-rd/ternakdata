@@ -78,9 +78,11 @@ async def queue(client: httpx.AsyncClient, kind: str) -> str:
     return response.json()["id"]
 
 
-def sign_in_as_control_plane(app: FastAPI, **change: Any) -> None:
+def sign_in_as_control_plane(
+    app: FastAPI, *, token_endpoint: str = "http://idp.test/token", **change: Any
+) -> None:
     async def metadata() -> Any:
-        return SimpleNamespace(token_endpoint="http://idp.test/token")
+        return SimpleNamespace(token_endpoint=token_endpoint)
 
     oidc = SimpleNamespace(
         metadata=metadata, config=SimpleNamespace(client_id="cp", client_secret="cp-secret")
@@ -149,49 +151,37 @@ async def test_undecryptable_secrets_stop_the_run(
     assert response.json()["detail"] == error
 
 
-@pytest.mark.parametrize(
-    ("token_url_override", "token_url"),
-    [(None, "http://idp.test/token"), ("http://idp:8080/token", "http://idp:8080/token")],
-)
 async def test_ingest_runner_signs_in_as_the_control_plane(
     client: httpx.AsyncClient,
     app: FastAPI,
     orchestrator: FakeOrchestrator,
-    token_url_override: str | None,
-    token_url: str,
 ) -> None:
-    sign_in_as_control_plane(app, token_scope="lk", token_url=token_url_override)
+    sign_in_as_control_plane(app, token_scope="lk", token_endpoint="http://idp:8080/token")
     run_id = await queue(client, "pipelines")
 
     spec = (await orchestrator.claimed_spec(run_id))["spec"]
 
     assert spec["target"]["auth"] == {
-        "token_url": token_url,
+        "token_url": "http://idp:8080/token",
         "client_id": "cp",
         "client_secret": "cp-secret",
         "scope": "lk",
     }
 
 
-@pytest.mark.parametrize(
-    ("token_url_override", "token_url"),
-    [(None, "http://idp.test/token"), ("http://idp:8080/token", "http://idp:8080/token")],
-)
 async def test_spark_signs_in_as_the_control_plane(
     client: httpx.AsyncClient,
     app: FastAPI,
     orchestrator: FakeOrchestrator,
-    token_url_override: str | None,
-    token_url: str,
 ) -> None:
-    sign_in_as_control_plane(app, token_url=token_url_override)
+    sign_in_as_control_plane(app, token_endpoint="http://idp:8080/token")
     run_id = await queue(client, "transformations")
 
     spec = (await orchestrator.claimed_spec(run_id))["spec"]
 
     (catalog,) = spec["spark"]["catalogs"]
     assert catalog["auth"] == {
-        "token_url": token_url,
+        "token_url": "http://idp:8080/token",
         "client_id": "cp",
         "client_secret": "cp-secret",
         "scope": "openid",
@@ -202,7 +192,7 @@ async def test_postgres_pipeline_spec_matches_ingest_runner_contract(
     client: httpx.AsyncClient, app: FastAPI, orchestrator: FakeOrchestrator
 ) -> None:
     ingest_spec = _load_runner_spec("_contract_ingest_spec", "ingest/src/ingest_runner/spec.py")
-    sign_in_as_control_plane(app, token_url="http://keycloak:8080/token")
+    sign_in_as_control_plane(app, token_endpoint="http://keycloak:8080/token")
     queued = await client.post(
         f"{PROJECT}/pipelines/shop/runs",
         json={"tables": ["orders"], "full_refresh": True},
@@ -290,7 +280,7 @@ async def test_transformation_spec_matches_dbt_runner_contract(
     client: httpx.AsyncClient, app: FastAPI, orchestrator: FakeOrchestrator
 ) -> None:
     dbt_spec = _load_runner_spec("_contract_dbt_spec", "dbt/src/dbt_runner/spec.py")
-    sign_in_as_control_plane(app, token_url="http://keycloak:8080/token")
+    sign_in_as_control_plane(app, token_endpoint="http://keycloak:8080/token")
     await client.post(f"{PROJECT}/catalogs", json={"slug": "raw", "display_name": "Raw"})
     queued = await client.post(
         f"{PROJECT}/transformations/shop/runs",

@@ -19,18 +19,14 @@ Status: unstable, with breaking changes at any time. See [CONTRIBUTING.md](CONTR
 
 ## Run it
 
-Needs Docker, [Bun](https://bun.sh) and [uv](https://docs.astral.sh/uv/).
+Needs Docker and [Bun](https://bun.sh) (for `setup-env`).
 
 ```sh
-bun install
-bun run setup-env              # creates the .env files and their secrets
-docker compose up -d           # PostgreSQL, Lakekeeper, RustFS, Spark Connect, orchestrator
-bun run control-plane:migrate
-bun run control-plane:dev      # API at http://localhost:8000
-bun run console:dev            # console at http://localhost:5173/console/
+bun run setup-env              # creates .env and its secrets
+docker compose up -d           # PostgreSQL, Lakekeeper, RustFS, Spark Connect, control plane (+ console), orchestrator
 ```
 
-Without an identity provider, login is off and everyone acts as an admin. To try one,
+Open <http://localhost:8000/console/>. Without an identity provider, login is off and everyone acts as an admin. To try one,
 and some data to work with:
 
 - [examples/idp-keycloak](examples/idp-keycloak): logins with Keycloak, and service accounts.
