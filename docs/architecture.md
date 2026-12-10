@@ -59,7 +59,7 @@ ports in `control_plane/ports.py` (`CatalogServer`, `ObjectStorage`, `QueryEngin
 ![Who trusts whom](images/identity.svg)
 
 - Logins come from any OIDC identity provider. Keycloak is only an example
-  ([examples/idp-keycloak](https://github.com/moez-rd/ternakdata/tree/main/examples/idp-keycloak)).
+  ([Keycloak IdP](/examples/idp-keycloak)).
 - Only **registered** users get in. A **person** is registered by email and logs in at
   the IdP.
 - A **service account** is a user for an app, a job or an AI agent, with a unique name. It

@@ -1,7 +1,7 @@
 # Contributing
 
 The rules for working on Ternakdata, for people and coding agents alike. How the parts
-fit together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+fit together is in [docs/architecture.md](docs/architecture.md).
 
 ## Language: English only
 

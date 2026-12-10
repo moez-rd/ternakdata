@@ -30,8 +30,7 @@ catalogs of its Ternakdata project.
 
 ## Writing dbt projects for Ternakdata
 
-See [`examples/dbt-shop`](https://github.com/moez-rd/ternakdata/tree/main/examples/dbt-shop)
-for a complete working project.
+See [dbt Shop](/examples/dbt-shop) for a complete working project.
 
 ### 1. Map `+schema` directly to Iceberg namespaces
 

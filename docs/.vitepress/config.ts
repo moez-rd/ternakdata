@@ -5,11 +5,13 @@ export default defineConfig({
   description: "Self-hosted lakehouse on Apache Iceberg, Spark Connect and dbt.",
   base: "/ternakdata/",
   cleanUrls: true,
+  lastUpdated: true,
   head: [["link", { rel: "icon", type: "image/svg+xml", href: "/ternakdata/favicon.svg" }]],
   themeConfig: {
     nav: [
       { text: "Guide", link: "/quickstart" },
       { text: "Admin", link: "/authentication" },
+      { text: "Examples", link: "/examples/source-postgres" },
       { text: "Reference", link: "/rest-api" },
     ],
     sidebar: [
@@ -39,10 +41,19 @@ export default defineConfig({
         ],
       },
       {
+        text: "Examples",
+        items: [
+          { text: "PostgreSQL Source", link: "/examples/source-postgres" },
+          { text: "REST API Source", link: "/examples/source-rest-api" },
+          { text: "dbt Shop", link: "/examples/dbt-shop" },
+          { text: "Keycloak IdP", link: "/examples/idp-keycloak" },
+        ],
+      },
+      {
         text: "Reference",
         items: [
           { text: "REST API", link: "/rest-api" },
-          { text: "Architecture", link: "/ARCHITECTURE" },
+          { text: "Architecture", link: "/architecture" },
         ],
       },
     ],
@@ -51,6 +62,10 @@ export default defineConfig({
     },
     outline: {
       level: [2, 3],
+    },
+    editLink: {
+      pattern: "https://github.com/moez-rd/ternakdata/edit/main/docs/:path",
+      text: "Edit this page on GitHub",
     },
     socialLinks: [{ icon: "github", link: "https://github.com/moez-rd/ternakdata" }],
   },

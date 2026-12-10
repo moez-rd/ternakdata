@@ -63,4 +63,4 @@ Configure your OIDC provider with:
   stay on `OIDC_ISSUER`, while discovery, JWKS and token calls use `OIDC_INTERNAL_URL`.
 
 For a ready-to-run local setup with realm, users and service account client preconfigured,
-see [`examples/idp-keycloak`](https://github.com/moez-rd/ternakdata/tree/main/examples/idp-keycloak).
+see [Keycloak IdP](/examples/idp-keycloak).

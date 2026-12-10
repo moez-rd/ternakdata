@@ -1,6 +1,6 @@
 # Ternakdata
 
-[![License](https://img.shields.io/github/license/moez-rd/ternakdata)](LICENSE) [![Status: unstable](https://img.shields.io/badge/status-unstable-orange)](CONTRIBUTING.md) [![Lakehouse: Iceberg · Spark 4.1](https://img.shields.io/badge/lakehouse-Iceberg_%C2%B7_Spark_4.1-blue)](docs/ARCHITECTURE.md#components) [![Built with: Python 3.15 · Rust · React 19](https://img.shields.io/badge/built_with-Python_3.15_%C2%B7_Rust_%C2%B7_React_19-informational)](docs/ARCHITECTURE.md#components)
+[![License](https://img.shields.io/github/license/moez-rd/ternakdata)](LICENSE) [![Status: unstable](https://img.shields.io/badge/status-unstable-orange)](CONTRIBUTING.md) [![Lakehouse: Iceberg · Spark 4.1](https://img.shields.io/badge/lakehouse-Iceberg_%C2%B7_Spark_4.1-blue)](docs/architecture.md#components) [![Built with: Python 3.15 · Rust · React 19](https://img.shields.io/badge/built_with-Python_3.15_%C2%B7_Rust_%C2%B7_React_19-informational)](docs/architecture.md#components)
 
 A self-hosted lakehouse. It copies data from your databases and APIs into Apache
 Iceberg, transforms it with dbt, runs both on schedules, and shares the results with
@@ -37,7 +37,7 @@ and some data to work with:
 ## Learn more
 
 - [Documentation](https://moez-rd.github.io/ternakdata/) ([source](docs/index.md)): quickstart, guides, administration and REST API reference.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the parts, the data hierarchy, runs, access.
+- [docs/architecture.md](docs/architecture.md): the parts, the data hierarchy, runs, access.
 - [CONTRIBUTING.md](CONTRIBUTING.md): rules for changing the code.
 
 ## License

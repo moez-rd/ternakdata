@@ -38,7 +38,8 @@ off and you act as the local platform admin.
 ## 3. Connect and ingest the example database
 
 The example shop database runs inside Docker Compose as `source-postgres` (port `5432`
-inside Compose, published on host port `5433`).
+inside Compose, published on host port `5433`). See [PostgreSQL Source](/examples/source-postgres)
+for its schema details and how to simulate incremental changes with `changes.sql`.
 
 1. Open **Connections** → **New connection** (PostgreSQL):
 

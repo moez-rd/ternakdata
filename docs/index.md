@@ -30,5 +30,5 @@ breaking changes at any time.
 - **[Authentication & Users](./authentication.md)** — connect an OpenID Connect identity
   provider and register users.
 - **[Configuration](./configuration.md)** — environment variables in `.env`.
-- **[REST API](./rest-api.md)** and **[Architecture](./ARCHITECTURE.md)** — HTTP endpoints
+- **[REST API](./rest-api.md)** and **[Architecture](./architecture.md)** — HTTP endpoints
   and how the components fit together.
