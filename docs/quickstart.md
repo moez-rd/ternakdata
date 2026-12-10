@@ -6,7 +6,8 @@ Iceberg, query it with Spark SQL, and publish a parameterized data endpoint.
 ## Prerequisites
 
 - **Docker** (with `docker compose`)
-- **[Bun](https://bun.sh)** (for `setup-env`)
+- **[uv](https://docs.astral.sh/uv/)** (for `setup-env`; or any Python 3)
+- **[Bun](https://bun.sh)** (for `bun run` shortcuts)
 
 ## 1. Start the platform
 

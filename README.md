@@ -19,7 +19,7 @@ Status: unstable, with breaking changes at any time. See [CONTRIBUTING.md](CONTR
 
 ## Run it
 
-Needs Docker and [Bun](https://bun.sh) (for `setup-env`).
+Needs Docker and [uv](https://docs.astral.sh/uv/) (plus [Bun](https://bun.sh) if using `bun run`).
 
 ```sh
 bun run setup-env              # creates .env and its secrets

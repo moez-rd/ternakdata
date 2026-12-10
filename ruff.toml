@@ -1,0 +1,16 @@
+# Shared Ruff configuration for all Python code in this repository
+# (control-plane, runners/ingest, runners/dbt, scripts).
+target-version = "py315"
+line-length = 100
+src = [
+  "control-plane/src",
+  "control-plane",
+  "runners/ingest/src",
+  "runners/ingest",
+  "runners/dbt/src",
+  "runners/dbt",
+  "scripts",
+]
+
+[lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC"]

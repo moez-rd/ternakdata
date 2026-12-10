@@ -37,12 +37,6 @@ dev = [
     "types-boto3[s3]>=1.44.19",
 ]
 
-[tool.ruff]
-line-length = 100
-
-[tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "ASYNC"]
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Lets tests import shared helpers as `tests.conftest` without __init__.py files.

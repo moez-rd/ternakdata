@@ -3,7 +3,8 @@
   "private": true,
   "license": "Apache-2.0",
   "scripts": {
-    "setup-env": "bun scripts/setup-env.ts",
+    "setup-env": "uv run scripts/setup-env.py",
+    "scripts:check": "uvx ruff check scripts && uvx ruff format --check scripts && uvx ty check scripts",
 
     "up": "docker compose up -d",
     "down": "docker compose down",
@@ -15,17 +16,17 @@
     "control-plane:dev": "uv --directory control-plane run uvicorn --factory control_plane.main:create_app --reload",
     "control-plane:lint": "uv --directory control-plane run ruff check",
     "control-plane:format": "uv --directory control-plane run ruff format",
-    "control-plane:typecheck": "uv --directory control-plane run ty check",
+    "control-plane:typecheck": "uv --directory control-plane run ty check --config-file ../ty.toml",
     "control-plane:test": "uv --directory control-plane run pytest",
     "control-plane:migrate": "uv --directory control-plane run alembic upgrade head",
     "control-plane:migration-status": "uv --directory control-plane run alembic current",
-    "control-plane:check": "uv --directory control-plane run ruff check && uv --directory control-plane run ruff format --check && uv --directory control-plane run ty check",
+    "control-plane:check": "uv --directory control-plane run ruff check && uv --directory control-plane run ruff format --check && uv --directory control-plane run ty check --config-file ../ty.toml",
 
     "ingest-runner:test": "uv --directory runners/ingest run pytest",
-    "ingest-runner:check": "uv --directory runners/ingest run ruff check && uv --directory runners/ingest run ruff format --check && uv --directory runners/ingest run ty check",
+    "ingest-runner:check": "uv --directory runners/ingest run ruff check && uv --directory runners/ingest run ruff format --check && uv --directory runners/ingest run ty check --config-file ../../ty.toml",
 
     "dbt-runner:test": "uv --directory runners/dbt run pytest",
-    "dbt-runner:check": "uv --directory runners/dbt run ruff check && uv --directory runners/dbt run ruff format --check && uv --directory runners/dbt run ty check",
+    "dbt-runner:check": "uv --directory runners/dbt run ruff check && uv --directory runners/dbt run ruff format --check && uv --directory runners/dbt run ty check --config-file ../../ty.toml",
 
     "orchestrator:dev": "cd orchestrator && cargo run",
     "orchestrator:test": "cd orchestrator && cargo test",
@@ -40,13 +41,10 @@
     "docs:build": "bun run --cwd docs build",
     "docs:preview": "bun run --cwd docs preview",
 
-    "check": "bun run control-plane:check && bun run ingest-runner:check && bun run dbt-runner:check && bun run orchestrator:check && bun run console:lint && bun run console:build && bun run docs:build"
+    "check": "bun run scripts:check && bun run control-plane:check && bun run ingest-runner:check && bun run dbt-runner:check && bun run orchestrator:check && bun run console:lint && bun run console:build && bun run docs:build"
   },
   "workspaces": [
     "console",
     "docs"
-  ],
-  "devDependencies": {
-    "@types/bun": "^1.4.5"
-  }
+  ]
 }
