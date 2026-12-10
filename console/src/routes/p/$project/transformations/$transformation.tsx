@@ -18,6 +18,7 @@ import { DeleteForm } from '../../../../components/DeleteForm'
 import { DisplayNameForm } from '../../../../components/DisplayNameForm'
 import { ErrorMessage } from '../../../../components/ErrorMessage'
 import { FullRefreshNotice } from '../../../../components/FullRefreshNotice'
+import { Icon } from '../../../../components/Icon'
 import { RepositoryFields, type Repository } from '../../../../components/RepositoryFields'
 import { NoOrchestrator } from '../../../../components/NoOrchestrator'
 import { RunLog } from '../../../../components/RunLog'
@@ -132,6 +133,7 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
           disabled={start.isPending || waiting}
           onClick={() => start.mutate(undefined, { onSuccess: () => setPicked(null) })}
         >
+          <Icon name="play" />
           {waiting ? 'Queued…' : 'Run now'}
         </button>
         {!confirming && (
@@ -141,6 +143,7 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
             disabled={start.isPending || waiting}
             onClick={() => setConfirming(true)}
           >
+            <Icon name="refresh" />
             Full refresh…
           </button>
         )}

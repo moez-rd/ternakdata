@@ -13,6 +13,7 @@ import {
 } from '../../api/serviceAccounts'
 import { DeleteForm } from '../../components/DeleteForm'
 import { ErrorMessage } from '../../components/ErrorMessage'
+import { Icon } from '../../components/Icon'
 import { PageHeader } from '../../components/PageHeader'
 import { formatDateTime } from '../../lib/format'
 import { SLUG_PATTERN } from '../../lib/slug'
@@ -290,6 +291,7 @@ function NewToken({ token }: { token: string }) {
       <div className="actions">
         <code className="secret">{token}</code>
         <button type="button" onClick={copy}>
+          <Icon name={copied ? 'check' : 'copy'} />
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>

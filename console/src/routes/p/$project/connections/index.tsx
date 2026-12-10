@@ -2,6 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { connectionsQuery } from '../../../../api/connections'
 import { useCanManageProject } from '../../../../api/members'
+import { Icon } from '../../../../components/Icon'
 import { PageHeader } from '../../../../components/PageHeader'
 import { formatSource } from '../../../../lib/format'
 
@@ -23,6 +24,7 @@ function ConnectionsPage() {
         action={
           canManage && (
             <Link to="/p/$project/connections/new" params={{ project: projectSlug }} className="button">
+              <Icon name="plus" />
               New connection
             </Link>
           )

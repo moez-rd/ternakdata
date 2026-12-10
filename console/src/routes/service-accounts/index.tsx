@@ -2,6 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { meQuery } from '../../api/me'
 import { serviceAccountsQuery } from '../../api/serviceAccounts'
+import { Icon } from '../../components/Icon'
 import { PageHeader } from '../../components/PageHeader'
 import { formatDateTime } from '../../lib/format'
 
@@ -25,6 +26,7 @@ function ServiceAccountsPage() {
         action={
           me.is_platform_admin && (
             <Link to="/service-accounts/new" className="button">
+              <Icon name="plus" />
               New service account
             </Link>
           )

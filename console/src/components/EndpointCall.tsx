@@ -3,6 +3,7 @@ import type { EndpointParameter } from '../api/client'
 import { endpointDataUrl, useCallEndpoint } from '../api/endpoints'
 import { curlCommand, typeLabel } from '../lib/endpoints'
 import { ErrorMessage } from './ErrorMessage'
+import { Icon } from './Icon'
 import { ResultTable } from './ResultTable'
 
 /**
@@ -74,6 +75,7 @@ export function EndpointCall({
         <ErrorMessage error={call.error} />
         <div className="actions">
           <button type="submit" disabled={call.isPending}>
+            <Icon name="play" />
             {call.isPending ? 'Calling…' : 'Call'}
           </button>
           <a href={csvUrl} target="_blank" rel="noreferrer">

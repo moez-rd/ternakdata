@@ -2,6 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { catalogsQuery } from '../../../../api/catalogs'
 import { useCanManageProject } from '../../../../api/members'
+import { Icon } from '../../../../components/Icon'
 import { PageHeader } from '../../../../components/PageHeader'
 import { StatusBadge } from '../../../../components/StatusBadge'
 import { formatDateTime } from '../../../../lib/format'
@@ -24,6 +25,7 @@ function CatalogsPage() {
         action={
           canManage && (
             <Link to="/p/$project/catalogs/new" params={{ project: projectSlug }} className="button">
+              <Icon name="plus" />
               New catalog
             </Link>
           )

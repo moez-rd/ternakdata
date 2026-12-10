@@ -18,6 +18,7 @@ import { transformationsQuery } from '../../../../api/transformations'
 import { DeleteForm } from '../../../../components/DeleteForm'
 import { DisplayNameForm } from '../../../../components/DisplayNameForm'
 import { ErrorMessage } from '../../../../components/ErrorMessage'
+import { Icon } from '../../../../components/Icon'
 import { JobForm } from '../../../../components/JobForm'
 import { NoOrchestrator } from '../../../../components/NoOrchestrator'
 import { RunLog } from '../../../../components/RunLog'
@@ -191,6 +192,7 @@ function RunsCard({ projectSlug, job }: { projectSlug: string; job: Job }) {
           disabled={start.isPending || waiting}
           onClick={() => start.mutate(undefined, { onSuccess: () => setPicked(null) })}
         >
+          <Icon name="play" />
           {waiting ? 'Queued…' : 'Run now'}
         </button>
         <ErrorMessage error={start.error} />

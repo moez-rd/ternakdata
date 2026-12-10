@@ -2,6 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { endpointsQuery } from '../../../../api/endpoints'
 import { useCanManageProject } from '../../../../api/members'
+import { Icon } from '../../../../components/Icon'
 import { PageHeader } from '../../../../components/PageHeader'
 
 export const Route = createFileRoute('/p/$project/endpoints/')({
@@ -22,6 +23,7 @@ function EndpointsPage() {
         action={
           canManage && (
             <Link to="/p/$project/endpoints/new" params={{ project: projectSlug }} className="button">
+              <Icon name="plus" />
               New endpoint
             </Link>
           )

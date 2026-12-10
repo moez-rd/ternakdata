@@ -2,6 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useCanManageProject } from '../../../../api/members'
 import { pipelinesQuery } from '../../../../api/pipelines'
+import { Icon } from '../../../../components/Icon'
 import { PageHeader } from '../../../../components/PageHeader'
 import { sourceNames } from '../../../../lib/tables'
 
@@ -23,6 +24,7 @@ function PipelinesPage() {
         action={
           canManage && (
             <Link to="/p/$project/pipelines/new" params={{ project: projectSlug }} className="button">
+              <Icon name="plus" />
               New pipeline
             </Link>
           )

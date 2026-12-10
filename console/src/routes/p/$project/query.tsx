@@ -4,6 +4,7 @@ import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { catalogsQuery } from '../../../api/catalogs'
 import { useRunQuery } from '../../../api/queries'
 import { ErrorMessage } from '../../../components/ErrorMessage'
+import { Icon } from '../../../components/Icon'
 import { PageHeader } from '../../../components/PageHeader'
 import { ResultTable } from '../../../components/ResultTable'
 import { loadSql, saveSql } from '../../../lib/savedSql'
@@ -71,6 +72,7 @@ function QueryPage() {
         </label>
         <div className="actions">
           <button type="submit" disabled={!sql.trim() || run.isPending}>
+            <Icon name="play" />
             {run.isPending ? 'Running…' : 'Run'}
           </button>
           <label className="inline">

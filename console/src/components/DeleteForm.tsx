@@ -1,6 +1,7 @@
 import type { UseMutationResult } from '@tanstack/react-query'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { ErrorMessage } from './ErrorMessage'
+import { Icon } from './Icon'
 
 /**
  * Deletes something once its slug is typed in. The API requires this for projects and
@@ -55,6 +56,7 @@ export function DeleteForm({
         className="button-danger"
         disabled={confirmSlug !== slug || remove.isPending}
       >
+        <Icon name="delete" />
         {remove.isPending ? 'Deleting…' : `Delete ${noun}`}
       </button>
     </form>

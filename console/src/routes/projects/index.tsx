@@ -2,6 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { meQuery } from '../../api/me'
 import { projectsQuery } from '../../api/projects'
+import { Icon } from '../../components/Icon'
 import { PageHeader } from '../../components/PageHeader'
 import { StatusBadge } from '../../components/StatusBadge'
 import { formatDateTime } from '../../lib/format'
@@ -26,6 +27,7 @@ function ProjectsPage() {
         action={
           me.is_platform_admin && (
             <Link to="/projects/new" className="button">
+              <Icon name="plus" />
               New project
             </Link>
           )

@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { namespacesQuery, tablesQuery } from '../api/catalogs'
 import { ErrorMessage } from './ErrorMessage'
+import { Icon } from './Icon'
 
 // Top-level namespaces open at once when there are this many or fewer.
 const OPEN_UP_TO = 5
@@ -64,7 +65,9 @@ function NamespaceItem({
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <span aria-hidden="true">{open ? '▾' : '▸'}</span> {namespace.at(-1)}
+        <Icon name={open ? 'chevron-down' : 'chevron-right'} />
+        <Icon name={open ? 'folder-open' : 'folder'} />
+        {namespace.at(-1)}
       </button>
       {open && <NamespaceContents projectSlug={projectSlug} catalog={catalog} namespace={namespace} />}
     </li>
@@ -109,6 +112,7 @@ function NamespaceContents({
             to="/p/$project/catalogs/$catalog/tables/$"
             params={{ project: projectSlug, catalog, _splat: [...namespace, table].join('/') }}
           >
+            <Icon name="table" />
             {table}
           </Link>
         </li>

@@ -4,6 +4,7 @@ import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'rea
 import { meQuery } from '../api/me'
 import { canManageProject, membersQuery } from '../api/members'
 import { projectQuery } from '../api/projects'
+import { Icon } from './Icon'
 import { StatusBadge } from './StatusBadge'
 
 /**
@@ -41,16 +42,35 @@ export function Sidebar() {
           aria-controls={bodyId}
           onClick={() => setOpenOn(open ? null : pathname)}
         >
+          <Icon name={open ? 'close' : 'menu'} />
           Menu
         </button>
       </div>
       <div id={bodyId} className="sidebar-body" data-open={open}>
         <nav aria-label="Console" className="nav-group">
-          <Link to="/projects">Projects</Link>
-          {me?.auth_enabled && <Link to="/shared">Shared with me</Link>}
-          {me?.auth_enabled && me.is_platform_admin && <Link to="/users">Users</Link>}
+          <Link to="/projects">
+            <Icon name="projects" />
+            Projects
+          </Link>
+          {me?.auth_enabled && (
+            <Link to="/shared">
+              <Icon name="shared" />
+              Shared with me
+            </Link>
+          )}
+          {me?.auth_enabled && me.is_platform_admin && (
+            <Link to="/users">
+              <Icon name="users" />
+              Users
+            </Link>
+          )}
           {/* Also without an IdP: their tokens work then too. */}
-          {me?.is_platform_admin && <Link to="/service-accounts">Service accounts</Link>}
+          {me?.is_platform_admin && (
+            <Link to="/service-accounts">
+              <Icon name="service-accounts" />
+              Service accounts
+            </Link>
+          )}
         </nav>
         {/* Only once the project has loaded: not for one that does not exist. */}
         {project?.status === 'success' && <ProjectNav slug={project.params.project} />}
@@ -60,6 +80,7 @@ export function Sidebar() {
             {/* A form post, not fetch: the control plane answers with a redirect to the IdP. */}
             <form method="post" action="/auth/logout">
               <button type="submit" className="button-quiet">
+                <Icon name="logout" />
                 Log out
               </button>
             </form>
@@ -87,40 +108,50 @@ function ProjectNav({ slug }: { slug: string }) {
       </p>
       <div className="nav-group">
         <Link to="/p/$project" params={params} activeOptions={{ exact: true }}>
+          <Icon name="overview" />
           Overview
         </Link>
       </div>
       <NavGroup label="Data">
         <Link to="/p/$project/catalogs" params={params}>
+          <Icon name="catalogs" />
           Catalogs
         </Link>
         <Link to="/p/$project/query" params={params}>
+          <Icon name="query" />
           Query
         </Link>
         <Link to="/p/$project/endpoints" params={params}>
+          <Icon name="endpoints" />
           Endpoints
         </Link>
       </NavGroup>
       <NavGroup label="Load and transform">
         <Link to="/p/$project/connections" params={params}>
+          <Icon name="connections" />
           Connections
         </Link>
         <Link to="/p/$project/pipelines" params={params}>
+          <Icon name="pipelines" />
           Pipelines
         </Link>
         <Link to="/p/$project/transformations" params={params}>
+          <Icon name="transformations" />
           Transformations
         </Link>
         <Link to="/p/$project/jobs" params={params}>
+          <Icon name="jobs" />
           Jobs
         </Link>
       </NavGroup>
       <NavGroup label="Project">
         <Link to="/p/$project/members" params={params}>
+          <Icon name="members" />
           Members
         </Link>
         {canManage && (
           <Link to="/p/$project/settings" params={params}>
+            <Icon name="settings" />
             Settings
           </Link>
         )}

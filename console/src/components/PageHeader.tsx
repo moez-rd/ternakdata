@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Icon } from './Icon'
 
 /** A page's title, with the way back above it and the page's main action beside it. */
 export function PageHeader({
@@ -13,7 +14,12 @@ export function PageHeader({
   return (
     <header className="page-head">
       <div>
-        {back && <p className="crumbs">{back}</p>}
+        {back && (
+          <p className="crumbs">
+            <Icon name="back" />
+            {back}
+          </p>
+        )}
         <h1>{title}</h1>
       </div>
       {action}
