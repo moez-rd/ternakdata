@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scripts:
+    name: Scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv run scripts/setup-env.py
+      - run: uv run scripts/setup-env.py --check
+      - run: uvx ruff check scripts
+      - run: uvx ruff format --check scripts
+      - run: uvx ty check scripts
+
+  control-plane:
+    name: Control Plane
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ternakdata
+          POSTGRES_PASSWORD: test-password
+          POSTGRES_DB: ternakdata
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ternakdata -d ternakdata"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: control-plane/uv.lock
+      - run: uv run scripts/setup-env.py
+      - run: uv --directory control-plane sync --frozen
+      - run: uv --directory control-plane run ruff check
+      - run: uv --directory control-plane run ruff format --check
+      - run: uv --directory control-plane run ty check --config-file ../ty.toml
+      - run: uv --directory control-plane run pytest
+        env:
+          DATABASE_URL: postgresql+asyncpg://ternakdata:test-password@127.0.0.1:5432/ternakdata
+
+  runners:
+    name: Runner (${{ matrix.runner }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ingest, dbt]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: runners/${{ matrix.runner }}/uv.lock
+      - run: uv --directory runners/${{ matrix.runner }} sync --frozen
+      - run: uv --directory runners/${{ matrix.runner }} run ruff check
+      - run: uv --directory runners/${{ matrix.runner }} run ruff format --check
+      - run: uv --directory runners/${{ matrix.runner }} run ty check --config-file ../../ty.toml
+      - run: uv --directory runners/${{ matrix.runner }} run pytest
+
+  orchestrator:
+    name: Orchestrator
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: orchestrator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: orchestrator
+      - uses: oven-sh/setup-bun@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+
+  console-and-docs:
+    name: Console & Docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run console:lint
+      - run: bun run console:build
+      - run: bun run docs:build

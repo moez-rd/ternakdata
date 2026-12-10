@@ -101,7 +101,6 @@ database migrations.
 
 ## Known gaps
 
-- **No test CI yet.** Images publish to GHCR (`ghcr.io/moez-rd/ternakdata/*`), but automated test workflows are not set up yet.
 - **Lakekeeper allows everything** to any valid IdP token. Someone who reaches it can
   read and write every table, whatever their projects. Spark Connect has no
   authentication at all. Both are safe only while bound to `127.0.0.1`.
