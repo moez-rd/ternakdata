@@ -63,7 +63,7 @@ function CreateConnectionForm({ projectSlug }: { projectSlug: string }) {
     const named = { slug, display_name: displayName }
     const body: ConnectionCreate =
       kind === 'postgres'
-        ? { ...named, kind, settings, password }
+        ? { ...named, kind, settings, secret: password }
         : { ...named, kind, settings: apiSettings, secret: authType === 'none' ? null : secret }
     createConnection.mutate(body, {
       onSuccess: (connection) =>

@@ -134,15 +134,13 @@ async def test_changing_the_auth_needs_its_secret(
     )
 
 
-async def test_kinds_keep_their_own_secret(client: httpx.AsyncClient) -> None:
+async def test_settings_stay_of_the_connections_kind(client: httpx.AsyncClient) -> None:
     await create(client)
     postgres = {"host": "db", "database": "shop", "user": "reader"}
 
-    password = await client.patch(f"{CONNECTIONS}/shop-api", json={"password": "x"})
-    settings = await client.patch(f"{CONNECTIONS}/shop-api", json={"settings": postgres})
+    response = await client.patch(f"{CONNECTIONS}/shop-api", json={"settings": postgres})
 
-    assert password.status_code == 400
-    assert settings.status_code == 400
+    assert response.status_code == 400
 
 
 async def test_test_calls_the_api(client: httpx.AsyncClient, source_api: FakeSourceApi) -> None:
@@ -204,7 +202,7 @@ async def test_postgres_connections_have_no_sample(client: httpx.AsyncClient) ->
             "display_name": "DB",
             "kind": "postgres",
             "settings": {"host": "db", "database": "shop", "user": "reader"},
-            "password": "x",
+            "secret": "x",
         },
     )
 

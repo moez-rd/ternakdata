@@ -247,6 +247,11 @@ class RestApiLogin:
     secret: str | None = field(repr=False)
 
 
+# How to reach a connection's source, as its kind says. Match on it with assert_never, so
+# a new kind is a type error wherever it is not handled yet.
+Login = PostgresLogin | RestApiLogin
+
+
 @dataclass(frozen=True)
 class Sample:
     """The first page of a REST resource."""

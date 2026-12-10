@@ -21,12 +21,13 @@ export type TokenCreate = components['schemas']['TokenCreate']
 export type QueryRun = components['schemas']['QueryRun']
 export type QueryResult = components['schemas']['QueryResultRead']
 export type TableDescription = components['schemas']['TableDescription']
-export type Connection = components['schemas']['ConnectionRead']
+export type Connection =
+  components['schemas']['PostgresConnectionRead'] | components['schemas']['RestApiConnectionRead']
+export type ConnectionKind = Connection['kind']
 export type ConnectionCreate =
   | components['schemas']['PostgresConnectionCreate']
   | components['schemas']['RestApiConnectionCreate']
 export type ConnectionUpdate = components['schemas']['ConnectionUpdate']
-export type ConnectionSettings = Connection['settings']
 export type PostgresSettings = components['schemas']['PostgresSettings']
 export type RestApiSettings = components['schemas']['RestApiSettings']
 export type RestAuth = NonNullable<RestApiSettings['auth']>

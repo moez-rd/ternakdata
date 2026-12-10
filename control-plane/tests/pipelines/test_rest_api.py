@@ -56,7 +56,7 @@ async def sales(client: httpx.AsyncClient) -> None:
             "display_name": "DB",
             "kind": "postgres",
             "settings": {"host": "db", "database": "shop", "user": "reader"},
-            "password": "x",
+            "secret": "x",
         },
     )
 

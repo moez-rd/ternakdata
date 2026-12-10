@@ -1,4 +1,4 @@
-"""Encrypts secrets the control plane keeps for users, such as connection passwords.
+"""Encrypts secrets the control plane keeps for users, such as connection secrets.
 
 AES-256-GCM, with a key derived from the SECRETS_ENCRYPTION_KEY setting. Each sealed
 value is bound to the row it belongs to (`context`), so it cannot be copied to another

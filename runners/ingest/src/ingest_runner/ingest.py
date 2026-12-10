@@ -4,7 +4,7 @@ of a PostgreSQL database (sql_database), or the resources of a REST API (rest_ap
 import ipaddress
 import socket
 import tempfile
-from typing import Any
+from typing import Any, assert_never
 from urllib.parse import urlsplit
 
 import dlt
@@ -44,10 +44,13 @@ class PrivateAddressError(Exception):
 def ingest(spec: RunSpec) -> list[TableResult]:
     """Runs the pipeline once. Raises when it fails, with dlt's exception."""
     _configure_dlt(spec.target)
-    if isinstance(spec.source, PostgresSource):
-        source = _postgres_source(spec.source)
-    else:
-        source = _rest_api_source(spec.source)
+    match spec.source:
+        case PostgresSource():
+            source = _postgres_source(spec.source)
+        case RestApiSource():
+            source = _rest_api_source(spec.source)
+        case _:
+            assert_never(spec.source)
     if spec.select is not None:
         # A child resource still reads its parent; only the selected ones are loaded.
         source = source.with_resources(*spec.select)

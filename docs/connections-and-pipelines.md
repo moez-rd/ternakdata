@@ -4,8 +4,8 @@ A **connection** holds the credentials and network settings to reach an external
 source. A **pipeline** uses a connection to copy selected tables or resources into an
 Iceberg namespace of a catalog, powered by [dlt](https://dlthub.com/docs).
 
-Secrets (database passwords, API tokens, client secrets) are encrypted at rest with
-`SECRETS_ENCRYPTION_KEY`. Once saved, a secret can be replaced but never read back; logs
+Each connection has one write-only `secret`: a database password, an API token or a client
+secret, as its kind takes it. Secrets are encrypted at rest with `SECRETS_ENCRYPTION_KEY`. Once saved, a secret can be replaced but never read back; logs
 and error messages redact it automatically.
 
 ## Connections
@@ -18,7 +18,8 @@ Use a read-only database role granted `SELECT` on the tables you want to copy.
 |---|---|
 | `host`, `port` | Server address (default port `5432`) |
 | `database` | Database name |
-| `user`, `password` | Login credentials (`password` is write-only) |
+| `user` | Login user |
+| `secret` | The user's password |
 | `sslmode` | `disable`, `allow`, `prefer` (default), `require`, `verify-ca` or `verify-full` |
 
 Use **Test connection** to verify connectivity and **Show tables** when building a
@@ -34,7 +35,7 @@ are blocked unless `ALLOW_PRIVATE_SOURCES=true` is set in `.env`.
 |---|---|
 | `base_url` | Base URL under which all resource paths live (for example `https://api.example.com/v1`) |
 | `auth` | Authentication method (see table below) |
-| `secret` | Write-only token, API key, password or client secret |
+| `secret` | Token, API key, password or client secret, as `auth` says |
 | `headers` | Optional non-secret HTTP headers sent with every request |
 | `check_path` | Optional path under `base_url` that answers `2xx`, used by **Test connection** |
 

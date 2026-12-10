@@ -30,8 +30,10 @@ __all__ = [
     "NoAuth",
     "OAuth2ClientCredentials",
     "PostgresConnectionCreate",
+    "PostgresConnectionRead",
     "PostgresSettings",
     "RestApiConnectionCreate",
+    "RestApiConnectionRead",
     "RestApiSettings",
     "RestAuth",
     "SampleRead",
@@ -82,7 +84,7 @@ class PostgresConnectionCreate(BaseModel):
     kind: Literal[ConnectionKind.POSTGRES] = ConnectionKind.POSTGRES
     settings: PostgresSettings
     # Write-only: never returned. Use a user that may only read, on the tables to copy.
-    password: SecretStr = Field(max_length=1000)
+    secret: Secret = Field(description="The user's password")
 
 
 class RestApiConnectionCreate(BaseModel):
@@ -114,20 +116,32 @@ class ConnectionUpdate(BaseModel):
     settings: PostgresSettings | RestApiSettings | None = Field(
         default=None, description="Of the connection's kind"
     )
-    password: SecretStr | None = Field(default=None, max_length=1000, description="postgres")
-    secret: Secret | None = Field(default=None, description="rest_api")
+    secret: Secret | None = Field(default=None, description="Replaces the saved secret")
 
 
-class ConnectionRead(BaseModel):
+class _ConnectionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
     slug: str
     display_name: str
-    kind: ConnectionKind
-    settings: PostgresSettings | RestApiSettings
     created_at: datetime
     updated_at: datetime
+
+
+class PostgresConnectionRead(_ConnectionRead):
+    kind: Literal[ConnectionKind.POSTGRES]
+    settings: PostgresSettings
+
+
+class RestApiConnectionRead(_ConnectionRead):
+    kind: Literal[ConnectionKind.REST_API]
+    settings: RestApiSettings
+
+
+ConnectionRead = Annotated[
+    PostgresConnectionRead | RestApiConnectionRead, Field(discriminator="kind")
+]
 
 
 class SourceColumnRead(BaseModel):

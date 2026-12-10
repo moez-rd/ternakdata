@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { connectionsQuery } from '@/api/connections'
+import { connectionsQuery, KIND_LABELS } from '@/api/connections'
 import { useCanManageProject } from '@/api/members'
 import { Icon } from '@/components/Icon'
 import { PageHeader } from '@/components/PageHeader'
@@ -63,9 +63,9 @@ function ConnectionsPage() {
                 <td>
                   <code>{connection.slug}</code>
                 </td>
-                <td>{connection.kind === 'postgres' ? 'PostgreSQL' : 'REST API'}</td>
+                <td>{KIND_LABELS[connection.kind]}</td>
                 <td>
-                  <code>{formatSource(connection.settings)}</code>
+                  <code>{formatSource(connection)}</code>
                 </td>
               </tr>
             ))}

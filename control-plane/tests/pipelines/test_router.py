@@ -42,7 +42,7 @@ async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) ->
             "display_name": "Shop",
             "kind": "postgres",
             "settings": {"host": "db.internal", "database": "shop", "user": "reader"},
-            "password": "s3cret",
+            "secret": "s3cret",
         },
     )
 

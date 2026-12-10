@@ -45,7 +45,7 @@ async def sales(client: httpx.AsyncClient) -> None:
             "display_name": "Shop",
             "kind": "postgres",
             "settings": {"host": "db", "database": "shop", "user": "reader"},
-            "password": "s3cret",
+            "secret": "s3cret",
         },
     )
     await client.post(

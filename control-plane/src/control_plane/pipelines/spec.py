@@ -1,13 +1,13 @@
-from typing import Any
+from typing import Any, assert_never
 
 from control_plane.pipelines.models import Pipeline
-from control_plane.ports import PostgresLogin, RestApiLogin
+from control_plane.ports import Login, PostgresLogin, RestApiLogin
 from control_plane.runs.environment import RunEnvironment
 
 
 def pipeline_spec(
     pipeline: Pipeline,
-    login: PostgresLogin | RestApiLogin,
+    login: Login,
     environment: RunEnvironment,
     catalog_auth: dict[str, Any] | None,
 ) -> dict[str, Any]:
@@ -34,27 +34,29 @@ def pipeline_spec(
     }
 
 
-def _source(
-    pipeline: Pipeline, login: PostgresLogin | RestApiLogin, environment: RunEnvironment
-) -> dict[str, Any]:
-    if isinstance(login, PostgresLogin):
-        return {
-            "kind": "postgres",
-            "host": login.host,
-            "port": login.port,
-            "database": login.database,
-            "user": login.user,
-            "password": login.password,
-            "sslmode": login.sslmode,
-            "db_schema": pipeline.source["db_schema"],
-            "tables": pipeline.source["tables"],
-        }
-    return {
-        "kind": "rest_api",
-        "base_url": login.base_url,
-        "auth": login.auth.model_dump(),
-        "secret": login.secret,
-        "headers": dict(login.headers),
-        "allow_private": environment.allow_private_sources,
-        "resources": pipeline.source["resources"],
-    }
+def _source(pipeline: Pipeline, login: Login, environment: RunEnvironment) -> dict[str, Any]:
+    match login:
+        case PostgresLogin():
+            return {
+                "kind": "postgres",
+                "host": login.host,
+                "port": login.port,
+                "database": login.database,
+                "user": login.user,
+                "password": login.password,
+                "sslmode": login.sslmode,
+                "db_schema": pipeline.source["db_schema"],
+                "tables": pipeline.source["tables"],
+            }
+        case RestApiLogin():
+            return {
+                "kind": "rest_api",
+                "base_url": login.base_url,
+                "auth": login.auth.model_dump(),
+                "secret": login.secret,
+                "headers": dict(login.headers),
+                "allow_private": environment.allow_private_sources,
+                "resources": pipeline.source["resources"],
+            }
+        case _:
+            assert_never(login)

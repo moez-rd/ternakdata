@@ -267,7 +267,7 @@ async def shop(services: Services, session: AsyncSession, secret_box: SecretBox)
                 "slug": "shop",
                 "display_name": "Shop",
                 "settings": {"host": "db", "database": "shop", "user": "reader"},
-                "password": "s3cret",
+                "secret": "s3cret",
             }
         ),
     )

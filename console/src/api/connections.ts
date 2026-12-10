@@ -10,7 +10,7 @@ import {
   unwrap,
   type Connection,
   type ConnectionCreate,
-  type ConnectionSettings,
+  type ConnectionKind,
   type ConnectionUpdate,
   type PostgresSettings,
   type RestApiSettings,
@@ -44,8 +44,10 @@ export const SECRET_LABELS: Record<RestAuth['type'], string> = {
   oauth2_client_credentials: 'Client secret',
 }
 
-export function isPostgres(settings: ConnectionSettings): settings is PostgresSettings {
-  return 'host' in settings
+/** What each kind of connection reads from, as people call it. */
+export const KIND_LABELS: Record<ConnectionKind, string> = {
+  postgres: 'PostgreSQL',
+  rest_api: 'REST API',
 }
 
 export const connectionsQuery = (project: string) =>
@@ -72,7 +74,7 @@ export const connectionQuery = (project: string, slug: string) =>
 
 /**
  * The tables in a schema of the connection's database, read live from it. Only owners may
- * (it uses the connection's password), so this runs when `enabled`, not in a loader.
+ * (it uses the connection's secret), so this runs when `enabled`, not in a loader.
  */
 export function useSourceTables(project: string, slug: string, schema: string, enabled: boolean) {
   return useQuery({

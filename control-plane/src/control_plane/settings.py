@@ -37,8 +37,8 @@ class Settings(BaseSettings):
     # How long one query may run before it is stopped.
     query_timeout: timedelta = timedelta(minutes=2)
 
-    # Encrypts the secrets kept for users, such as connection passwords. A long random
-    # string. Changing it makes every saved password unreadable: enter them again.
+    # Encrypts the secrets kept for users: connection secrets and Git tokens. A long random
+    # string. Changing it makes every saved secret unreadable: enter them again.
     secrets_encryption_key: SecretStr
 
     # The secret the orchestrator signs in to the internal API with, to get the specs of

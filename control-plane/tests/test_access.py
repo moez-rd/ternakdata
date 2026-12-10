@@ -211,7 +211,7 @@ SHOP = PostgresConnectionCreate.model_validate(
         "slug": "shop",
         "display_name": "Shop",
         "settings": {"host": "db.internal", "database": "shop", "user": "reader"},
-        "password": "s3cret",
+        "secret": "s3cret",
     }
 )
 

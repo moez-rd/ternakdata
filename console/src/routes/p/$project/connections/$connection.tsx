@@ -4,7 +4,6 @@ import { useState, type FormEvent } from 'react'
 import { ApiError, type PostgresSettings, type RestApiSettings } from '@/api/client'
 import {
   connectionQuery,
-  isPostgres,
   SECRET_LABELS,
   useDeleteConnection,
   useRenameConnection,
@@ -48,17 +47,16 @@ function ConnectionPage() {
   const rename = useRenameConnection(projectSlug, slug)
   const remove = useDeleteConnection(projectSlug, slug)
   const canManage = useCanManageProject(projectSlug)
-  const settings = connection.settings
 
   return (
     <>
       <Card>
         <h2>{connection.display_name}</h2>
         <Details>
-          {isPostgres(settings) ? (
-            <PostgresDetails settings={settings} />
+          {connection.kind === 'postgres' ? (
+            <PostgresDetails settings={connection.settings} />
           ) : (
-            <RestApiDetails settings={settings} />
+            <RestApiDetails settings={connection.settings} />
           )}
           <dt>Created</dt>
           <dd>{formatDateTime(connection.created_at)}</dd>
@@ -73,13 +71,21 @@ function ConnectionPage() {
       </Card>
       {canManage && (
         <>
-          {isPostgres(settings) ? (
+          {connection.kind === 'postgres' ? (
             <>
               <SourceTablesCard projectSlug={projectSlug} slug={slug} />
-              <PostgresSettingsForm projectSlug={projectSlug} slug={slug} initial={settings} />
+              <PostgresSettingsForm
+                projectSlug={projectSlug}
+                slug={slug}
+                initial={connection.settings}
+              />
             </>
           ) : (
-            <RestApiSettingsForm projectSlug={projectSlug} slug={slug} initial={settings} />
+            <RestApiSettingsForm
+              projectSlug={projectSlug}
+              slug={slug}
+              initial={connection.settings}
+            />
           )}
           <DisplayNameForm displayName={connection.display_name} rename={rename} />
           <DeleteForm
@@ -283,7 +289,7 @@ function PostgresSettingsForm({
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     update.mutate(
-      { settings, ...(password ? { password } : {}) },
+      { settings, ...(password ? { secret: password } : {}) },
       {
         onSuccess: () => {
           setPassword('')
@@ -302,7 +308,7 @@ function PostgresSettingsForm({
         <input
           type="password"
           autoComplete="new-password"
-          maxLength={1000}
+          maxLength={5000}
           value={password}
           onChange={(event) => setPassword(event.target.value)}
         />

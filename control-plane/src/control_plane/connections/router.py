@@ -1,7 +1,9 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Query, status
+from pydantic import TypeAdapter
 
+from control_plane.connections.models import Connection
 from control_plane.connections.schemas import (
     ConnectionCreate,
     ConnectionRead,
@@ -15,33 +17,39 @@ from control_plane.deps import ConnectionServiceDep
 
 router = APIRouter(prefix="/projects/{project_slug}/connections", tags=["connections"])
 
+_read = TypeAdapter[ConnectionRead](ConnectionRead)
+
+
+def _of(connection: Connection) -> ConnectionRead:
+    return _read.validate_python(connection, from_attributes=True)
+
 
 @router.get("")
 async def list_connections(
     project_slug: str, service: ConnectionServiceDep
 ) -> list[ConnectionRead]:
-    return [ConnectionRead.model_validate(c) for c in await service.list(project_slug)]
+    return [_of(c) for c in await service.list(project_slug)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_connection(
     project_slug: str, data: ConnectionCreate, service: ConnectionServiceDep
 ) -> ConnectionRead:
-    return ConnectionRead.model_validate(await service.create(project_slug, data))
+    return _of(await service.create(project_slug, data))
 
 
 @router.get("/{slug}")
 async def get_connection(
     project_slug: str, slug: str, service: ConnectionServiceDep
 ) -> ConnectionRead:
-    return ConnectionRead.model_validate(await service.get(project_slug, slug))
+    return _of(await service.get(project_slug, slug))
 
 
 @router.patch("/{slug}")
 async def update_connection(
     project_slug: str, slug: str, data: ConnectionUpdate, service: ConnectionServiceDep
 ) -> ConnectionRead:
-    return ConnectionRead.model_validate(await service.update(project_slug, slug, data))
+    return _of(await service.update(project_slug, slug, data))
 
 
 @router.delete("/{slug}", status_code=status.HTTP_204_NO_CONTENT)

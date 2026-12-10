@@ -10,8 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
-from control_plane.connections.models import ConnectionKind
-from control_plane.connections.service import api_login_of, login_of
+from control_plane.connections.service import login_of
 from control_plane.errors import AppError, UnreadableSecretError
 from control_plane.pipelines.models import Pipeline
 from control_plane.pipelines.spec import pipeline_spec
@@ -57,11 +56,7 @@ async def _pipeline(
     pipeline: Pipeline, run: Run, secret_box: SecretBox, environment: RunEnvironment
 ) -> dict[str, Any]:
     _check_active(pipeline.catalog)
-    connection = pipeline.connection
-    if connection.kind == ConnectionKind.POSTGRES:
-        login = login_of(connection, secret_box)
-    else:
-        login = api_login_of(connection, secret_box)
+    login = login_of(pipeline.connection, secret_box)
     auth = await _catalog_auth(environment)
     spec = pipeline_spec(pipeline, login, environment, auth)
     request = PipelineRunRequest.model_validate(run.parameters)

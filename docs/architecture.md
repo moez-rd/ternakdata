@@ -99,6 +99,17 @@ Commands are in the root [package.json](https://github.com/moez-rd/ternakdata/bl
 creates `.env`, and `docker compose up -d` (or `bun run up`) starts the stack and runs
 database migrations.
 
+## Source kinds
+
+A connection's **kind** (`ConnectionKind`: `postgres`, `rest_api`) says how its source is
+reached. Each kind has its own settings schema, a `Login` in `ports.py`, an adapter in
+`control-plane/src/control_plane/sources/` and a source in the runner's spec. Every kind
+keeps one sealed `secret`.
+
+Code branches on a kind with `match` and `assert_never`, so a new kind is a type error
+wherever it is not handled yet: `ty` points at each place in the control plane and the
+runner, and `tsc` at the console, which narrows on `connection.kind`.
+
 ## Known gaps
 
 - **Lakekeeper allows everything** to any valid IdP token. Someone who reaches it can

@@ -53,8 +53,8 @@ class Connection(Base):
     )
     # What is not secret, as the kind's schema says (PostgresSettings, RestApiSettings).
     settings: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    # What is, sealed with SecretBox and bound to this row's id: {"password"} for postgres,
-    # {"secret"} (token, API key, password or client secret; "" without auth) for rest_api.
+    # What is, sealed with SecretBox and bound to this row's id: {"secret"}, as the kind
+    # takes it (a password; a token, API key or client secret; "" without auth).
     sealed_secrets: Mapped[bytes] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

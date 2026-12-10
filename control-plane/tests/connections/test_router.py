@@ -17,7 +17,7 @@ SHOP = {
     "display_name": "Shop",
     "kind": "postgres",
     "settings": {"host": "db.internal", "database": "shop", "user": "reader"},
-    "password": "s3cret",
+    "secret": "s3cret",
 }
 
 
@@ -32,7 +32,7 @@ async def test_create(client: httpx.AsyncClient) -> None:
     assert response.status_code == 201
     body = response.json()
     assert (body["slug"], body["kind"]) == ("shop", "postgres")
-    # Defaults filled in; the password is never returned.
+    # Defaults filled in; the secret is never returned.
     assert body["settings"] == {
         "host": "db.internal",
         "port": 5432,
@@ -40,10 +40,10 @@ async def test_create(client: httpx.AsyncClient) -> None:
         "user": "reader",
         "sslmode": "prefer",
     }
-    assert "password" not in response.text and "s3cret" not in response.text
+    assert "secret" not in body and "s3cret" not in response.text
 
 
-async def test_password_is_stored_sealed(
+async def test_secret_is_stored_sealed(
     client: httpx.AsyncClient, session: AsyncSession, secret_box: SecretBox
 ) -> None:
     await client.post(CONNECTIONS, json=SHOP)
@@ -53,7 +53,7 @@ async def test_password_is_stored_sealed(
     assert connection is not None
     assert b"s3cret" not in connection.sealed_secrets
     assert "s3cret" not in str(connection.settings)
-    assert secret_box.open(connection.sealed_secrets, connection.id.bytes) == {"password": "s3cret"}
+    assert secret_box.open(connection.sealed_secrets, connection.id.bytes) == {"secret": "s3cret"}
 
 
 async def test_list_and_get(client: httpx.AsyncClient) -> None:
@@ -80,7 +80,7 @@ async def test_duplicate_slug_is_a_conflict(client: httpx.AsyncClient) -> None:
         {"slug": "Shop"},
         {"slug": "new"},
         {"kind": "mysql"},
-        {"password": None},
+        {"secret": None},
         {"settings": {"host": "", "database": "shop", "user": "reader"}},
         {"settings": {"host": "db", "database": "shop", "user": "reader", "port": 0}},
         {"settings": {"host": "db", "database": "shop", "user": "reader", "sslmode": "on"}},
@@ -105,13 +105,13 @@ async def test_update_keeps_what_is_not_given(
     assert source_database.logins[-1].password == "s3cret"
 
 
-async def test_update_replaces_settings_and_password(
+async def test_update_replaces_settings_and_secret(
     client: httpx.AsyncClient, source_database: FakeSourceDatabase
 ) -> None:
     await client.post(CONNECTIONS, json=SHOP)
     settings = {"host": "db2", "port": 6432, "database": "shop", "user": "reader2"}
 
-    await client.patch(f"{CONNECTIONS}/shop", json={"settings": settings, "password": "new"})
+    await client.patch(f"{CONNECTIONS}/shop", json={"settings": settings, "secret": "new"})
     await client.post(f"{CONNECTIONS}/shop/test")
 
     login = source_database.logins[-1]
@@ -194,7 +194,7 @@ async def test_deleting_the_project_deletes_its_connections(
     assert await session.scalar(select(Connection)) is None
 
 
-async def test_undecryptable_password_returns_conflict_until_replaced(
+async def test_undecryptable_secret_returns_conflict_until_replaced(
     client: httpx.AsyncClient, app: FastAPI, source_database: FakeSourceDatabase
 ) -> None:
     await client.post(CONNECTIONS, json=SHOP)
@@ -208,7 +208,7 @@ async def test_undecryptable_password_returns_conflict_until_replaced(
     assert (tested.status_code, tested.json()) == (409, expected)
     assert (listed.status_code, listed.json()) == (409, expected)
 
-    replaced = await client.patch(f"{CONNECTIONS}/shop", json={"password": "fresh"})
+    replaced = await client.patch(f"{CONNECTIONS}/shop", json={"secret": "fresh"})
     retested = await client.post(f"{CONNECTIONS}/shop/test")
 
     assert replaced.status_code == 200

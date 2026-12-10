@@ -1013,36 +1013,6 @@ export interface components {
             doc: string | null;
         };
         /**
-         * ConnectionKind
-         * @enum {string}
-         */
-        ConnectionKind: "postgres" | "rest_api";
-        /** ConnectionRead */
-        ConnectionRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Slug */
-            slug: string;
-            /** Display Name */
-            display_name: string;
-            kind: components["schemas"]["ConnectionKind"];
-            /** Settings */
-            settings: components["schemas"]["PostgresSettings"] | components["schemas"]["RestApiSettings"];
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
-        };
-        /**
          * ConnectionUpdate
          * @description Only what is given changes. A secret, once given, can be replaced but not read.
          */
@@ -1055,13 +1025,8 @@ export interface components {
              */
             settings?: components["schemas"]["PostgresSettings"] | components["schemas"]["RestApiSettings"] | null;
             /**
-             * Password
-             * @description postgres
-             */
-            password?: string | null;
-            /**
              * Secret
-             * @description rest_api
+             * @description Replaces the saved secret
              */
             secret?: string | null;
         };
@@ -1687,10 +1652,39 @@ export interface components {
             kind: "postgres";
             settings: components["schemas"]["PostgresSettings"];
             /**
-             * Password
+             * Secret
              * Format: password
+             * @description The user's password
              */
-            password: string;
+            secret: string;
+        };
+        /** PostgresConnectionRead */
+        PostgresConnectionRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "postgres";
+            settings: components["schemas"]["PostgresSettings"];
         };
         /** PostgresPipelineSource */
         PostgresPipelineSource: {
@@ -1824,6 +1818,34 @@ export interface components {
              * @description The token, API key, password or client secret, as auth says. None without auth
              */
             secret?: string | null;
+        };
+        /** RestApiConnectionRead */
+        RestApiConnectionRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "rest_api";
+            settings: components["schemas"]["RestApiSettings"];
         };
         /** RestApiPipelineSource */
         RestApiPipelineSource: {
@@ -3149,7 +3171,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConnectionRead"][];
+                    "application/json": (components["schemas"]["PostgresConnectionRead"] | components["schemas"]["RestApiConnectionRead"])[];
                 };
             };
             /** @description Validation Error */
@@ -3184,7 +3206,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConnectionRead"];
+                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["RestApiConnectionRead"];
                 };
             };
             /** @description Validation Error */
@@ -3216,7 +3238,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConnectionRead"];
+                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["RestApiConnectionRead"];
                 };
             };
             /** @description Validation Error */
@@ -3282,7 +3304,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConnectionRead"];
+                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["RestApiConnectionRead"];
                 };
             };
             /** @description Validation Error */

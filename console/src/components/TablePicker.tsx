@@ -17,7 +17,7 @@ const MODES: { value: Mode; label: string }[] = [
 
 /**
  * Picks the tables of a connection's schema to copy, and how. Reads them live from the
- * database, so only owners can use it (it uses the connection's password).
+ * database, so only owners can use it (it uses the connection's secret).
  */
 export function TablePicker({
   projectSlug,

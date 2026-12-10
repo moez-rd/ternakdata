@@ -9,10 +9,11 @@ failed (the result says why) and 2 when the spec itself is not valid.
 
 import logging
 import sys
+from typing import assert_never
 
 from pydantic import ValidationError
 
-from ingest_runner.spec import PostgresSource, RunResult, RunSpec
+from ingest_runner.spec import PostgresSource, RestApiSource, RunResult, RunSpec
 
 logger = logging.getLogger("ingest_runner")
 
@@ -64,10 +65,14 @@ def _safe_message(error: BaseException, spec: RunSpec) -> str:
 
 def _secrets(spec: RunSpec) -> list[str]:
     values = [spec.storage.secret_key]
-    if isinstance(spec.source, PostgresSource):
-        values.append(spec.source.password)
-    elif spec.source.secret is not None:
-        values.append(spec.source.secret)
+    match spec.source:
+        case PostgresSource():
+            values.append(spec.source.password)
+        case RestApiSource():
+            if spec.source.secret is not None:
+                values.append(spec.source.secret)
+        case _:
+            assert_never(spec.source)
     if spec.target.auth is not None:
         values.append(spec.target.auth.client_secret)
     return [value.get_secret_value() for value in values if value.get_secret_value()]
