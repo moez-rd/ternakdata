@@ -151,7 +151,7 @@ services:
   # session sets the catalogs of its own project (spark.conf.set).
   spark-connect:
     build: ./deploy/compose/spark
-    image: ternakdata/spark:4.1.4
+    image: ghcr.io/moez-rd/ternakdata/spark:${TERNAKDATA_IMAGE_TAG:-latest}
     # Back up on its own after it stops, as after the host slept: it keeps no state.
     restart: unless-stopped
     command:
@@ -185,7 +185,7 @@ services:
   # One-shot: applies Alembic schema migrations for the control plane.
   control-plane-migrate:
     build: *control-plane-build
-    image: ternakdata/control-plane:0.1.0
+    image: ghcr.io/moez-rd/ternakdata/control-plane:${TERNAKDATA_IMAGE_TAG:-latest}
     command: ["alembic", "upgrade", "head"]
     restart: "no"
     environment: *control-plane-env
@@ -197,7 +197,7 @@ services:
   # internal orchestrator API (/internal/v1) and the bundled web console (/console).
   control-plane:
     build: *control-plane-build
-    image: ternakdata/control-plane:0.1.0
+    image: ghcr.io/moez-rd/ternakdata/control-plane:${TERNAKDATA_IMAGE_TAG:-latest}
     restart: unless-stopped
     ports:
       - "${CONTROL_PLANE_BIND:-127.0.0.1}:${CONTROL_PLANE_PORT:-8000}:8000"
@@ -227,7 +227,7 @@ services:
     build:
       context: .
       dockerfile: orchestrator/Dockerfile
-    image: ternakdata/orchestrator:0.1.0
+    image: ghcr.io/moez-rd/ternakdata/orchestrator:${TERNAKDATA_IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://ternakdata:${CONTROL_PLANE_DB_PASSWORD:?run bun run setup-env}@postgres:5432/ternakdata

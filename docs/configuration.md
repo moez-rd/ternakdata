@@ -19,6 +19,7 @@ initialized. After `bun run setup-env --force`, wipe volumes with `docker compos
 
 | Variable | Default | Description |
 |---|---|---|
+| `TERNAKDATA_IMAGE_TAG` | `latest` | Tag for prebuilt images pulled from `ghcr.io/moez-rd/ternakdata/*` |
 | `POSTGRES_USER` | `postgres` | PostgreSQL superuser for container initialization only |
 | `POSTGRES_PASSWORD` | *(generated)* | PostgreSQL superuser password |
 | `POSTGRES_PORT` | `5432` | Host port bound on `127.0.0.1` for PostgreSQL |
