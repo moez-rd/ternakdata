@@ -9,7 +9,7 @@ export default defineConfig({
   head: [["link", { rel: "icon", type: "image/svg+xml", href: "/ternakdata/favicon.svg" }]],
   themeConfig: {
     nav: [
-      { text: "Guide", link: "/quickstart" },
+      { text: "Guide", link: "/overview" },
       { text: "Admin", link: "/authentication" },
       { text: "Examples", link: "/examples/source-postgres" },
       { text: "Reference", link: "/rest-api" },
@@ -18,7 +18,7 @@ export default defineConfig({
       {
         text: "Start",
         items: [
-          { text: "Overview", link: "/" },
+          { text: "Overview", link: "/overview" },
           { text: "Quickstart", link: "/quickstart" },
         ],
       },
