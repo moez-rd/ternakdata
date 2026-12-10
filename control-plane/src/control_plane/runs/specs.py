@@ -1,7 +1,7 @@
 """Builds the runner's spec for a run the orchestrator claimed.
 
 The orchestrator has no secrets of its own: it asks the control plane for each run's
-spec (through internal/router.py), and the control plane decrypts what it needs here.
+spec (through runs/internal.py), and the control plane decrypts what it needs here.
 """
 
 from typing import Any, Literal
@@ -19,6 +19,7 @@ from control_plane.runs.environment import RunEnvironment
 from control_plane.runs.models import Run
 from control_plane.runs.schemas import PipelineRunRequest, TransformationRunRequest
 from control_plane.sealing import SecretBox
+from control_plane.targets.models import Target
 from control_plane.transformations.models import Transformation
 from control_plane.transformations.service import git_token_of
 from control_plane.transformations.spec import transformation_spec
@@ -38,18 +39,18 @@ async def build_spec(
 
     Raises RunCannotStart when the target cannot be run, saying why.
     """
+    target = await session.get(Target, run.target_id)
     try:
-        if run.pipeline_id is not None:
-            pipeline = await session.get_one(Pipeline, run.pipeline_id)
-            return "ingest", await _pipeline(pipeline, run, secret_box, environment)
-        if run.transformation_id is not None:
-            transformation = await session.get_one(Transformation, run.transformation_id)
-            return "dbt", await _transformation(
-                session, transformation, run, secret_box, environment
-            )
+        match target:
+            case Pipeline() as pipeline:
+                return "ingest", await _pipeline(pipeline, run, secret_box, environment)
+            case Transformation() as transformation:
+                return "dbt", await _transformation(
+                    session, transformation, run, secret_box, environment
+                )
     except UnreadableSecretError as exc:
         raise RunCannotStart(str(exc)) from None
-    raise RunCannotStart("The run belongs to no pipeline or transformation")
+    raise RunCannotStart("The run belongs to no runnable target")
 
 
 async def _pipeline(

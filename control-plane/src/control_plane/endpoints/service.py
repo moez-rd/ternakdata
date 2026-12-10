@@ -29,12 +29,12 @@ from control_plane.users.service import find_or_register
 
 
 class EndpointService:
-    """Data endpoints: queries a project's members publish for others to call.
+    """Data endpoints: parameterized queries a project publishes for others to call.
 
-    Members define a project's endpoints and call them. Only owners say who else may
-    call one, its consumers, as that hands the endpoint's data to people outside the
-    project. A consumer sees only the endpoints shared with them, and only how to call
-    them: not their query, nor anything else of the project.
+    Owners define a project's endpoints and say who else may call one, its consumers, as
+    that hands the endpoint's data to people outside the project. Every member may see and
+    call the project's endpoints. A consumer sees only the endpoints shared with them, and
+    only how to call them: not their query, nor anything else of the project.
     """
 
     def __init__(
@@ -61,7 +61,7 @@ class EndpointService:
         return await self._find(project, slug)
 
     async def create(self, project_slug: str, data: EndpointCreate) -> Endpoint:
-        project = await find_project(self.session, self.principal, project_slug)
+        project = await find_project(self.session, self.principal, project_slug, owner=True)
         await self._check(project, data.sql, data.parameters)
         endpoint = Endpoint(
             project_id=project.id,
@@ -83,7 +83,7 @@ class EndpointService:
         return endpoint
 
     async def update(self, project_slug: str, slug: str, data: EndpointUpdate) -> Endpoint:
-        project = await find_project(self.session, self.principal, project_slug)
+        project = await find_project(self.session, self.principal, project_slug, owner=True)
         endpoint = await self._find(project, slug)
         if data.sql is not None or data.parameters is not None:
             sql = data.sql if data.sql is not None else endpoint.sql
@@ -102,7 +102,7 @@ class EndpointService:
 
     async def delete(self, project_slug: str, slug: str) -> None:
         """Deletes the endpoint: its consumers can no longer call it."""
-        project = await find_project(self.session, self.principal, project_slug)
+        project = await find_project(self.session, self.principal, project_slug, owner=True)
         await self.session.delete(await self._find(project, slug))
         await self.session.commit()
 

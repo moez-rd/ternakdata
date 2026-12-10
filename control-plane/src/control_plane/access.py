@@ -2,10 +2,12 @@
 
 Three roles:
 
-- platform admin (a flag on the user): registers users, creates and deletes projects,
-  and may do everything in every project;
-- project owner: manages the project's members, catalogs and settings;
-- project member: works with the data in every catalog of the project.
+- platform admin (a flag on the user): registers users, manages service accounts and
+  tokens, creates and deletes projects, and may do everything in every project;
+- project owner: manages the project's members, settings, catalogs, connections,
+  pipelines, transformations, jobs and endpoints (including sharing endpoints);
+- project member: explores catalogs and tables, runs SQL queries, calls the project's
+  endpoints, views definitions, and starts and cancels runs.
 
 A project someone is not a member of does not exist for them: they get "not found",
 so they cannot even learn which projects there are.

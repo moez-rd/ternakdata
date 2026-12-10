@@ -3,7 +3,7 @@ import { api, unwrap, type Run, type RunLog } from './client'
 
 const ACTIVE: Run['status'][] = ['queued', 'running']
 
-/** Whether the run, of a pipeline or a transformation, is still queued or running. */
+/** Whether the run is still queued or running. */
 export function isActive(run: Run): boolean {
   return ACTIVE.includes(run.status)
 }
@@ -19,44 +19,27 @@ export function replaceRun(runs: Run[] | undefined, run: Run): Run[] | undefined
   return runs?.map((other) => (other.id === run.id ? run : other))
 }
 
-/** What a run runs: a pipeline or a transformation of a project. */
-export type RunTarget = {
-  kind: 'pipeline' | 'transformation'
-  project: string
-  slug: string
-}
-
 /** Cancels a queued run, or asks a running one to stop. */
-export function cancelRun(target: RunTarget, runId: string): Promise<Run> {
-  const path = { project_slug: target.project, slug: target.slug, run_id: runId }
-  return target.kind === 'pipeline'
-    ? unwrap(
-        api.POST('/api/v1/projects/{project_slug}/pipelines/{slug}/runs/{run_id}/cancel', {
-          params: { path },
-        }),
-      )
-    : unwrap(
-        api.POST('/api/v1/projects/{project_slug}/transformations/{slug}/runs/{run_id}/cancel', {
-          params: { path },
-        }),
-      )
+export function cancelRun(project: string, runId: string): Promise<Run> {
+  return unwrap(
+    api.POST('/api/v1/projects/{project_slug}/runs/{run_id}/cancel', {
+      params: { path: { project_slug: project, run_id: runId } },
+    }),
+  )
 }
 
 /** The most pieces of a log the API gives at once. */
 const LOG_PAGE = 1000
 
-function logPage(target: RunTarget, runId: string, after: number): Promise<RunLog[]> {
-  const params = {
-    path: { project_slug: target.project, slug: target.slug, run_id: runId },
-    query: { after, limit: LOG_PAGE },
-  }
-  return target.kind === 'pipeline'
-    ? unwrap(api.GET('/api/v1/projects/{project_slug}/pipelines/{slug}/runs/{run_id}/logs', { params }))
-    : unwrap(
-        api.GET('/api/v1/projects/{project_slug}/transformations/{slug}/runs/{run_id}/logs', {
-          params,
-        }),
-      )
+function logPage(project: string, runId: string, after: number): Promise<RunLog[]> {
+  return unwrap(
+    api.GET('/api/v1/projects/{project_slug}/runs/{run_id}/logs', {
+      params: {
+        path: { project_slug: project, run_id: runId },
+        query: { after, limit: LOG_PAGE },
+      },
+    }),
+  )
 }
 
 /** A run's log so far: its text, and the seq of its last piece. */
@@ -67,25 +50,16 @@ export type LogText = { seq: number; text: string }
  * and adds them to what it has. Once the run has ended it reads the log once more,
  * whole, for the pieces written last.
  */
-export const runLogQuery = (queryClient: QueryClient, target: RunTarget, run: Run) => {
+export const runLogQuery = (queryClient: QueryClient, project: string, run: Run) => {
   const active = isActive(run)
-  const queryKey = [
-    'projects',
-    target.project,
-    `${target.kind}s`,
-    target.slug,
-    'runs',
-    run.id,
-    'log',
-    { active },
-  ] as const
+  const queryKey = ['projects', project, 'runs', run.id, 'log', { active }] as const
   return queryOptions({
     queryKey,
     queryFn: async (): Promise<LogText> => {
       const known = queryClient.getQueryData<LogText>(queryKey) ?? { seq: 0, text: '' }
       let { seq, text } = known
       for (;;) {
-        const pieces = await logPage(target, run.id, seq)
+        const pieces = await logPage(project, run.id, seq)
         for (const piece of pieces) {
           text += piece.text
           seq = piece.seq

@@ -2,6 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { catalogsQuery } from '../../../../api/catalogs'
 import { useCreateEndpoint } from '../../../../api/endpoints'
+import { useCanManageProject } from '../../../../api/members'
 import { EndpointForm } from '../../../../components/EndpointForm'
 import { PageHeader } from '../../../../components/PageHeader'
 
@@ -14,6 +15,7 @@ export const Route = createFileRoute('/p/$project/endpoints/new')({
 
 function NewEndpointPage() {
   const { project: projectSlug } = Route.useParams()
+  const canManage = useCanManageProject(projectSlug)
 
   return (
     <>
@@ -25,7 +27,11 @@ function NewEndpointPage() {
         }
         title="New endpoint"
       />
-      <CreateEndpointForm projectSlug={projectSlug} />
+      {canManage ? (
+        <CreateEndpointForm projectSlug={projectSlug} />
+      ) : (
+        <p className="muted">Only the project owners create endpoints.</p>
+      )}
     </>
   )
 }

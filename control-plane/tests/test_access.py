@@ -23,7 +23,10 @@ from control_plane.projects.service import ProjectService
 from control_plane.queries.service import QueryService
 from control_plane.runs.models import RunStatus
 from control_plane.runs.schemas import PipelineRunRequest, TransformationRunRequest
+from control_plane.runs.service import RunService
 from control_plane.sealing import SecretBox
+from control_plane.targets.models import TargetKind
+from control_plane.targets.schemas import TargetRef
 from control_plane.transformations.schemas import TransformationCreate, TransformationUpdate
 from control_plane.transformations.service import TransformationService
 from control_plane.users.admission import admit, principal_of
@@ -109,6 +112,9 @@ class Actors:
 
     def jobs(self, principal: Principal) -> JobService:
         return JobService(self.session, principal)
+
+    def runs(self, principal: Principal) -> RunService:
+        return RunService(self.session, principal)
 
     def members(self, principal: Principal) -> MemberService:
         return MemberService(self.session, principal, ISSUER)
@@ -268,18 +274,20 @@ async def test_members_run_pipelines(actors: Actors) -> None:
     await actors.connections(actors.users["olivia"]).create("sales", SHOP)
     await actors.pipelines(actors.users["olivia"]).create("sales", SHOP_PIPELINE)
     max_ = actors.pipelines(actors.users["max"])
+    max_runs = actors.runs(actors.users["max"])
 
     run = await max_.start_run("sales", "shop", PipelineRunRequest())
-    cancelled = await max_.cancel_run("sales", "shop", run.id)
+    cancelled = await max_runs.cancel("sales", run.id)
 
     assert [p.slug for p in await max_.list("sales")] == ["shop"]
     assert [r.id for r in await max_.list_runs("sales", "shop", 5)] == [run.id]
     assert cancelled.status == RunStatus.CANCELLED
     nina = actors.pipelines(actors.users["nina"])
+    nina_runs = actors.runs(actors.users["nina"])
     with pytest.raises(NotFoundError):
         await nina.start_run("sales", "shop", PipelineRunRequest())
     with pytest.raises(NotFoundError):
-        await nina.run_logs("sales", "shop", run.id, after=0, limit=10)
+        await nina_runs.logs("sales", run.id, after=0, limit=10)
 
 
 # --- Transformations --------------------------------------------------------------------
@@ -308,23 +316,29 @@ async def test_only_owners_define_transformations(actors: Actors) -> None:
 async def test_members_run_transformations(actors: Actors) -> None:
     await actors.transformations(actors.users["olivia"]).create("sales", SHOP_TRANSFORMATION)
     max_ = actors.transformations(actors.users["max"])
+    max_runs = actors.runs(actors.users["max"])
 
     run = await max_.start_run("sales", "shop", TransformationRunRequest())
-    cancelled = await max_.cancel_run("sales", "shop", run.id)
+    cancelled = await max_runs.cancel("sales", run.id)
 
     assert [t.slug for t in await max_.list("sales")] == ["shop"]
     assert [r.id for r in await max_.list_runs("sales", "shop", 5)] == [run.id]
     assert cancelled.status == RunStatus.CANCELLED
     nina = actors.transformations(actors.users["nina"])
+    nina_runs = actors.runs(actors.users["nina"])
     with pytest.raises(NotFoundError):
         await nina.start_run("sales", "shop", TransformationRunRequest())
     with pytest.raises(NotFoundError):
-        await nina.cancel_run("sales", "shop", run.id)
+        await nina_runs.cancel("sales", run.id)
 
 
 # --- Jobs -------------------------------------------------------------------------------
 
-NIGHTLY = JobCreate(slug="nightly", display_name="Nightly", transformation="shop")
+NIGHTLY = JobCreate(
+    slug="nightly",
+    display_name="Nightly",
+    target=TargetRef(kind=TargetKind.TRANSFORMATION, slug="shop"),
+)
 
 
 async def test_only_owners_define_jobs(actors: Actors) -> None:
@@ -360,21 +374,28 @@ ORDERS = EndpointCreate(
 )
 
 
-async def test_members_define_endpoints(actors: Actors) -> None:
+async def test_only_owners_define_endpoints(actors: Actors) -> None:
     max_ = actors.endpoints(actors.users["max"])
+    olivia = actors.endpoints(actors.users["olivia"])
 
-    await max_.create("sales", ORDERS)
-    await max_.update("sales", "orders", EndpointUpdate(display_name="All orders"))
+    with pytest.raises(ForbiddenError):
+        await max_.create("sales", ORDERS)
+    await olivia.create("sales", ORDERS)
+    with pytest.raises(ForbiddenError):
+        await max_.update("sales", "orders", EndpointUpdate(display_name="All orders"))
+    with pytest.raises(ForbiddenError):
+        await max_.delete("sales", "orders")
+
     await max_.call("sales", "orders", [])
-
     assert [e.slug for e in await max_.list("sales")] == ["orders"]
-    await max_.delete("sales", "orders")
+    assert (await max_.get("sales", "orders")).slug == "orders"
+    await olivia.delete("sales", "orders")
     with pytest.raises(NotFoundError):
         await actors.endpoints(actors.users["nina"]).create("sales", ORDERS)
 
 
 async def test_only_owners_share_endpoints(actors: Actors) -> None:
-    await actors.endpoints(actors.users["max"]).create("sales", ORDERS)
+    await actors.endpoints(actors.users["olivia"]).create("sales", ORDERS)
     nina = ConsumerAdd(email="nina@example.com")
 
     with pytest.raises(ForbiddenError):

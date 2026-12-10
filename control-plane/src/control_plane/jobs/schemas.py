@@ -2,12 +2,12 @@ from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from control_plane.jobs.cron import check_cron, check_timezone
 from control_plane.jobs.models import Job, JobTrigger, TriggerKind
-from control_plane.pipelines.schemas import Reference
 from control_plane.projects.schemas import DisplayName, Slug
+from control_plane.targets.schemas import TargetRef
 
 Cron = Annotated[str, Field(max_length=100), AfterValidator(check_cron)]
 Timezone = Annotated[str, Field(max_length=64), AfterValidator(check_timezone)]
@@ -17,11 +17,6 @@ PARAMETERS = (
     "What each run does: a PipelineRunRequest for a pipeline, a TransformationRunRequest "
     "for a transformation. Unset: what Run now does"
 )
-
-
-def _one_target(pipeline: str | None, transformation: str | None) -> None:
-    if (pipeline is None) == (transformation is None):
-        raise ValueError("give either a pipeline or a transformation")
 
 
 class ScheduleTrigger(BaseModel):
@@ -39,19 +34,13 @@ class ScheduleTrigger(BaseModel):
 
 
 class AfterTrigger(BaseModel):
-    """Runs the job whenever a run of another target, a pipeline or a transformation of
-    the project, succeeds: Run now, or one of a job."""
+    """Runs the job whenever a run of another target of the project succeeds: Run now, or
+    one of a job."""
 
     model_config = ConfigDict(extra="forbid")
 
     kind: Literal["after"]
-    pipeline: Reference | None = Field(default=None, description="Slug of a pipeline")
-    transformation: Reference | None = Field(default=None, description="Slug of a transformation")
-
-    @model_validator(mode="after")
-    def _check_target(self) -> Self:
-        _one_target(self.pipeline, self.transformation)
-        return self
+    target: TargetRef = Field(description="The target whose successful runs start this job")
 
 
 Trigger = Annotated[ScheduleTrigger | AfterTrigger, Field(discriminator="kind")]
@@ -63,10 +52,7 @@ class JobCreate(BaseModel):
 
     slug: Slug
     display_name: DisplayName
-    pipeline: Reference | None = Field(default=None, description="Slug of the pipeline to run")
-    transformation: Reference | None = Field(
-        default=None, description="Slug of the transformation to run"
-    )
+    target: TargetRef = Field(description="The target this job runs")
     parameters: dict[str, Any] = Field(default={}, description=PARAMETERS)
     retries: Retries = Field(default=0, description="How many times a failed run is tried again")
     retry_delay_seconds: RetryDelay = Field(
@@ -74,11 +60,6 @@ class JobCreate(BaseModel):
     )
     enabled: bool = True
     triggers: Triggers = []
-
-    @model_validator(mode="after")
-    def _check_target(self) -> Self:
-        _one_target(self.pipeline, self.transformation)
-        return self
 
 
 class JobUpdate(BaseModel):
@@ -106,10 +87,7 @@ class TriggerRead(BaseModel):
         description="A schedule: when it fires next. Unset until the orchestrator has worked "
         "it out, and while the job is disabled"
     )
-    pipeline: str | None = Field(description="After: the pipeline whose runs start the job")
-    transformation: str | None = Field(
-        description="After: the transformation whose runs start the job"
-    )
+    target: TargetRef | None = Field(description="After: the target whose runs start the job")
 
     @classmethod
     def of(cls, trigger: JobTrigger, *, enabled: bool) -> Self:
@@ -118,10 +96,7 @@ class TriggerRead(BaseModel):
             cron=trigger.cron,
             timezone=trigger.timezone,
             next_run_at=trigger.next_run_at if enabled else None,
-            pipeline=trigger.after_pipeline.slug if trigger.after_pipeline else None,
-            transformation=(
-                trigger.after_transformation.slug if trigger.after_transformation else None
-            ),
+            target=TargetRef.of(trigger.after_target) if trigger.after_target else None,
         )
 
 
@@ -129,8 +104,7 @@ class JobRead(BaseModel):
     id: UUID
     slug: str
     display_name: str
-    pipeline: str | None
-    transformation: str | None
+    target: TargetRef
     parameters: dict[str, Any]
     retries: int
     retry_delay_seconds: int
@@ -145,8 +119,7 @@ class JobRead(BaseModel):
             id=job.id,
             slug=job.slug,
             display_name=job.display_name,
-            pipeline=job.pipeline.slug if job.pipeline else None,
-            transformation=job.transformation.slug if job.transformation else None,
+            target=TargetRef.of(job.target),
             parameters=job.parameters,
             retries=job.retries,
             retry_delay_seconds=job.retry_delay_seconds,

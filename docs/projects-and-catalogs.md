@@ -36,8 +36,8 @@ except for individual data endpoints explicitly shared with them.
 | Role | Scope | Permissions |
 |---|---|---|
 | **Platform admin** | Whole platform | Register and remove people, manage service accounts and tokens, create and delete projects, full owner access to every project |
-| **Project owner** | One project | Add and remove project members, create and delete catalogs, update project settings, share data endpoints with external consumers, plus everything a member can do |
-| **Project member** | One project | Browse catalogs and table schemas, run SQL queries, manage connections, pipelines, transformations, jobs and data endpoints, start and cancel runs |
+| **Project owner** | One project | Add and remove project members, update project settings, create, update and delete catalogs, connections, pipelines, transformations, jobs and data endpoints, test and browse connections, share data endpoints with external consumers, plus everything a member can do |
+| **Project member** | One project | Browse catalogs and table schemas, run SQL queries, view connections, pipelines, transformations, jobs and data endpoints, call the project's endpoints, start and cancel runs |
 | **Endpoint consumer** | Specific endpoints | List and call only the data endpoints shared with them—cannot see the endpoint's SQL query or anything else in the project |
 
 ## Adding members

@@ -76,39 +76,47 @@ Errors return standard HTTP status codes with a JSON `detail` message:
 | `GET /api/v1/projects/{project}/catalogs/{slug}/tables` | Member | List tables in `?namespace=a.b` |
 | `GET /api/v1/projects/{project}/catalogs/{slug}/tables/{table}` | Member | Describe table schema, partitioning and current snapshot (`?namespace=a.b`) |
 
-### Connections, pipelines, transformations & jobs
+### Connections, pipelines, transformations, jobs & runs
 
 | Method & Path | Role | Purpose |
 |---|---|---|
-| `GET, POST /api/v1/projects/{project}/connections` | Member | List or create `postgres` / `rest_api` connections |
-| `GET, PATCH, DELETE /api/v1/projects/{project}/connections/{slug}` | Member | Inspect, update or delete a connection |
-| `POST /api/v1/projects/{project}/connections/{slug}/test` | Member | Test connectivity to the source |
-| `GET /api/v1/projects/{project}/connections/{slug}/tables` | Member | Discover tables, columns and primary keys of a PostgreSQL source (`?schema=public`) |
-| `POST /api/v1/projects/{project}/connections/{slug}/sample` | Member | Fetch a preview page from a REST API resource |
-| `GET, POST /api/v1/projects/{project}/pipelines` | Member | List or create pipelines |
-| `GET, PATCH, DELETE /api/v1/projects/{project}/pipelines/{slug}` | Member | Inspect, update or delete a pipeline |
+| `GET /api/v1/projects/{project}/connections` | Member | List `postgres` / `rest_api` connections |
+| `POST /api/v1/projects/{project}/connections` | Owner | Create a `postgres` / `rest_api` connection |
+| `GET /api/v1/projects/{project}/connections/{slug}` | Member | Inspect a connection (without secrets) |
+| `PATCH, DELETE /api/v1/projects/{project}/connections/{slug}` | Owner | Update or delete a connection |
+| `POST /api/v1/projects/{project}/connections/{slug}/test` | Owner | Test connectivity to the source |
+| `GET /api/v1/projects/{project}/connections/{slug}/tables` | Owner | Discover tables, columns and primary keys of a PostgreSQL source (`?schema=public`) |
+| `POST /api/v1/projects/{project}/connections/{slug}/sample` | Owner | Fetch a preview page from a REST API resource |
+| `GET /api/v1/projects/{project}/pipelines` | Member | List pipelines |
+| `POST /api/v1/projects/{project}/pipelines` | Owner | Create a pipeline |
+| `GET /api/v1/projects/{project}/pipelines/{slug}` | Member | Inspect a pipeline |
+| `PATCH, DELETE /api/v1/projects/{project}/pipelines/{slug}` | Owner | Update or delete a pipeline |
 | `GET, POST /api/v1/projects/{project}/pipelines/{slug}/runs` | Member | List runs or queue a pipeline run (`202 Accepted`) |
-| `GET /api/v1/projects/{project}/pipelines/{slug}/runs/{run_id}` | Member | Get run status and table row counts |
-| `POST /api/v1/projects/{project}/pipelines/{slug}/runs/{run_id}/cancel` | Member | Request cancellation of a queued or running run |
-| `GET /api/v1/projects/{project}/pipelines/{slug}/runs/{run_id}/logs` | Member | Stream incremental log chunks (`?after=<seq>`) |
-| `GET, POST /api/v1/projects/{project}/transformations` | Member | List or create dbt transformations |
-| `GET, PATCH, DELETE /api/v1/projects/{project}/transformations/{slug}` | Member | Inspect, update or delete a transformation |
+| `GET /api/v1/projects/{project}/transformations` | Member | List dbt transformations |
+| `POST /api/v1/projects/{project}/transformations` | Owner | Create a dbt transformation |
+| `GET /api/v1/projects/{project}/transformations/{slug}` | Member | Inspect a transformation |
+| `PATCH, DELETE /api/v1/projects/{project}/transformations/{slug}` | Owner | Update or delete a transformation |
 | `GET, POST /api/v1/projects/{project}/transformations/{slug}/runs` | Member | List runs or queue a transformation run (`202 Accepted`) |
-| `GET /api/v1/projects/{project}/transformations/{slug}/runs/{run_id}` | Member | Get run status, commit SHA and dbt node results |
-| `POST /api/v1/projects/{project}/transformations/{slug}/runs/{run_id}/cancel` | Member | Cancel a transformation run |
-| `GET /api/v1/projects/{project}/transformations/{slug}/runs/{run_id}/logs` | Member | Read transformation run log chunks (`?after=<seq>`) |
-| `GET, POST /api/v1/projects/{project}/jobs` | Member | List or create scheduled / `after`-triggered jobs |
-| `GET, PATCH, DELETE /api/v1/projects/{project}/jobs/{slug}` | Member | Inspect, update (including `enabled`) or delete a job |
-| `GET /api/v1/projects/{project}/jobs/{slug}/runs` | Member | List runs triggered by this job |
+| `GET /api/v1/projects/{project}/jobs` | Member | List scheduled / `after`-triggered jobs |
+| `POST /api/v1/projects/{project}/jobs` | Owner | Create a job for a target (`{"kind": "…", "slug": "…"}`) |
+| `GET /api/v1/projects/{project}/jobs/{slug}` | Member | Inspect a job |
+| `PATCH, DELETE /api/v1/projects/{project}/jobs/{slug}` | Owner | Update (including `enabled`) or delete a job |
+| `GET, POST /api/v1/projects/{project}/jobs/{slug}/runs` | Member | List runs of this job or queue one now (`202 Accepted`) |
+| `GET /api/v1/projects/{project}/runs` | Member | List runs across the project (`?kind=…&target=…`) |
+| `GET /api/v1/projects/{project}/runs/{run_id}` | Member | Get run status, table row counts, commit SHA and dbt node results |
+| `POST /api/v1/projects/{project}/runs/{run_id}/cancel` | Member | Request cancellation of a queued or running run |
+| `GET /api/v1/projects/{project}/runs/{run_id}/logs` | Member | Stream incremental log chunks (`?after=<seq>`) |
 
 ### Queries & data endpoints
 
 | Method & Path | Role | Purpose |
 |---|---|---|
 | `POST /api/v1/projects/{project}/query` | Member | Execute a read-only Spark SQL query (`{"sql": "…", "max_rows": 1000}`) |
-| `GET, POST /api/v1/projects/{project}/endpoints` | Member | List or create parameterized data endpoints |
-| `GET, PATCH, DELETE /api/v1/projects/{project}/endpoints/{slug}` | Member | Inspect, update or delete an endpoint |
-| `GET /api/v1/projects/{project}/endpoints/{slug}/consumers` | Owner | List external consumers granted access to the endpoint |
+| `GET /api/v1/projects/{project}/endpoints` | Member | List parameterized data endpoints |
+| `POST /api/v1/projects/{project}/endpoints` | Owner | Create a parameterized data endpoint |
+| `GET /api/v1/projects/{project}/endpoints/{slug}` | Member | Inspect an endpoint and its SQL query |
+| `PATCH, DELETE /api/v1/projects/{project}/endpoints/{slug}` | Owner | Update or delete an endpoint |
+| `GET /api/v1/projects/{project}/endpoints/{slug}/consumers` | Member | List external consumers granted access to the endpoint |
 | `POST /api/v1/projects/{project}/endpoints/{slug}/consumers` | Owner | Share the endpoint with a person or service account |
 | `DELETE /api/v1/projects/{project}/endpoints/{slug}/consumers/{user_id}` | Owner | Revoke a consumer's access to the endpoint |
 | `GET /api/v1/projects/{project}/endpoints/{slug}/data` | Member or consumer | Call the endpoint (`?<param>=<value>&limit=<n>&format=json\|csv`) |

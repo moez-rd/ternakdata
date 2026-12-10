@@ -372,68 +372,9 @@ export interface paths {
         /**
          * Start Run
          * @description Queues a run, of all the pipeline's tables unless the body names some. The
-         *     orchestrator starts it; follow it with GET .../runs/{run_id}.
+         *     orchestrator starts it; follow it with GET /projects/{project_slug}/runs/{run_id}.
          */
         post: operations["start_run_api_v1_projects__project_slug__pipelines__slug__runs_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/projects/{project_slug}/pipelines/{slug}/runs/{run_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Run */
-        get: operations["get_run_api_v1_projects__project_slug__pipelines__slug__runs__run_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/projects/{project_slug}/pipelines/{slug}/runs/{run_id}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Cancel Run
-         * @description Cancels a queued run at once. A running one is asked to stop: it ends as cancelled
-         *     once the orchestrator has stopped it.
-         */
-        post: operations["cancel_run_api_v1_projects__project_slug__pipelines__slug__runs__run_id__cancel_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/projects/{project_slug}/pipelines/{slug}/runs/{run_id}/logs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Run Logs
-         * @description What the runner wrote while the run went on, in pieces, in order. Ask again with
-         *     the last seq as `after` for what came since.
-         */
-        get: operations["get_run_logs_api_v1_projects__project_slug__pipelines__slug__runs__run_id__logs_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -496,68 +437,9 @@ export interface paths {
         /**
          * Start Transformation Run
          * @description Queues a run: dbt build of every node, unless the body says otherwise. The
-         *     orchestrator starts it; follow it with GET .../runs/{run_id}.
+         *     orchestrator starts it; follow it with GET /projects/{project_slug}/runs/{run_id}.
          */
         post: operations["start_transformation_run_api_v1_projects__project_slug__transformations__slug__runs_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/projects/{project_slug}/transformations/{slug}/runs/{run_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Transformation Run */
-        get: operations["get_transformation_run_api_v1_projects__project_slug__transformations__slug__runs__run_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/projects/{project_slug}/transformations/{slug}/runs/{run_id}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Cancel Transformation Run
-         * @description Cancels a queued run at once. A running one is asked to stop: it ends as cancelled
-         *     once the orchestrator has stopped it.
-         */
-        post: operations["cancel_transformation_run_api_v1_projects__project_slug__transformations__slug__runs__run_id__cancel_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/projects/{project_slug}/transformations/{slug}/runs/{run_id}/logs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Transformation Run Logs
-         * @description What the runner wrote while the run went on, in pieces, in order. Ask again with
-         *     the last seq as `after` for what came since.
-         */
-        get: operations["get_transformation_run_logs_api_v1_projects__project_slug__transformations__slug__runs__run_id__logs_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -625,6 +507,85 @@ export interface paths {
          *     again as the job says. Follow it on its target's runs.
          */
         post: operations["start_job_run_api_v1_projects__project_slug__jobs__slug__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Runs
+         * @description The latest runs in the project first, optionally filtered by target kind or slug.
+         */
+        get: operations["list_runs_api_v1_projects__project_slug__runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Run */
+        get: operations["get_run_api_v1_projects__project_slug__runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/runs/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Run
+         * @description Cancels a queued run at once. A running one is asked to stop: it ends as cancelled
+         *     once the orchestrator has stopped it.
+         */
+        post: operations["cancel_run_api_v1_projects__project_slug__runs__run_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/runs/{run_id}/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Run Logs
+         * @description What the runner wrote while the run went on, in pieces, in order. Ask again with
+         *     the last seq as `after` for what came since.
+         */
+        get: operations["get_run_logs_api_v1_projects__project_slug__runs__run_id__logs_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -924,8 +885,8 @@ export interface components {
     schemas: {
         /**
          * AfterTrigger
-         * @description Runs the job whenever a run of another target, a pipeline or a transformation of
-         *     the project, succeeds: Run now, or one of a job.
+         * @description Runs the job whenever a run of another target of the project succeeds: Run now, or
+         *     one of a job.
          */
         AfterTrigger: {
             /**
@@ -933,16 +894,8 @@ export interface components {
              * @enum {string}
              */
             kind: "after";
-            /**
-             * Pipeline
-             * @description Slug of a pipeline
-             */
-            pipeline?: string | null;
-            /**
-             * Transformation
-             * @description Slug of a transformation
-             */
-            transformation?: string | null;
+            /** @description The target whose successful runs start this job */
+            target: components["schemas"]["TargetRef"];
         };
         /**
          * ApiKeyAuth
@@ -1309,16 +1262,8 @@ export interface components {
             slug: string;
             /** Display Name */
             display_name: string;
-            /**
-             * Pipeline
-             * @description Slug of the pipeline to run
-             */
-            pipeline?: string | null;
-            /**
-             * Transformation
-             * @description Slug of the transformation to run
-             */
-            transformation?: string | null;
+            /** @description The target this job runs */
+            target: components["schemas"]["TargetRef"];
             /**
              * Parameters
              * @description What each run does: a PipelineRunRequest for a pipeline, a TransformationRunRequest for a transformation. Unset: what Run now does
@@ -1361,10 +1306,7 @@ export interface components {
             slug: string;
             /** Display Name */
             display_name: string;
-            /** Pipeline */
-            pipeline: string | null;
-            /** Transformation */
-            transformation: string | null;
+            target: components["schemas"]["TargetRef"];
             /** Parameters */
             parameters: {
                 [key: string]: unknown;
@@ -2019,7 +1961,7 @@ export interface components {
         };
         /**
          * RunRead
-         * @description A run of a pipeline or of a transformation.
+         * @description A run of a target (a pipeline or a transformation).
          */
         RunRead: {
             /**
@@ -2027,6 +1969,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** @description The target this run executes */
+            target: components["schemas"]["TargetRef"];
             status: components["schemas"]["RunStatus"];
             /**
              * Job Id
@@ -2317,6 +2261,20 @@ export interface components {
              */
             rows: number;
         };
+        /**
+         * TargetKind
+         * @enum {string}
+         */
+        TargetKind: "pipeline" | "transformation";
+        /**
+         * TargetRef
+         * @description Identifies a runnable target within a project by its kind and slug.
+         */
+        TargetRef: {
+            kind: components["schemas"]["TargetKind"];
+            /** Slug */
+            slug: string;
+        };
         /** TokenCreate */
         TokenCreate: {
             /** Name */
@@ -2544,16 +2502,8 @@ export interface components {
              * @description A schedule: when it fires next. Unset until the orchestrator has worked it out, and while the job is disabled
              */
             next_run_at: string | null;
-            /**
-             * Pipeline
-             * @description After: the pipeline whose runs start the job
-             */
-            pipeline: string | null;
-            /**
-             * Transformation
-             * @description After: the transformation whose runs start the job
-             */
-            transformation: string | null;
+            /** @description After: the target whose runs start the job */
+            target: components["schemas"]["TargetRef"] | null;
         };
         /**
          * UserCreate
@@ -3681,109 +3631,6 @@ export interface operations {
             };
         };
     };
-    get_run_api_v1_projects__project_slug__pipelines__slug__runs__run_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_slug: string;
-                slug: string;
-                run_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RunRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    cancel_run_api_v1_projects__project_slug__pipelines__slug__runs__run_id__cancel_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_slug: string;
-                slug: string;
-                run_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RunRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_run_logs_api_v1_projects__project_slug__pipelines__slug__runs__run_id__logs_get: {
-        parameters: {
-            query?: {
-                /** @description Only the pieces after this seq */
-                after?: number;
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                project_slug: string;
-                slug: string;
-                run_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RunLogRead"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_transformations_api_v1_projects__project_slug__transformations_get: {
         parameters: {
             query?: never;
@@ -4018,109 +3865,6 @@ export interface operations {
             };
         };
     };
-    get_transformation_run_api_v1_projects__project_slug__transformations__slug__runs__run_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_slug: string;
-                slug: string;
-                run_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RunRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    cancel_transformation_run_api_v1_projects__project_slug__transformations__slug__runs__run_id__cancel_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_slug: string;
-                slug: string;
-                run_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RunRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_transformation_run_logs_api_v1_projects__project_slug__transformations__slug__runs__run_id__logs_get: {
-        parameters: {
-            query?: {
-                /** @description Only the pieces after this seq */
-                after?: number;
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                project_slug: string;
-                slug: string;
-                run_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RunLogRead"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_jobs_api_v1_projects__project_slug__jobs_get: {
         parameters: {
             query?: never;
@@ -4338,6 +4082,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runs_api_v1_projects__project_slug__runs_get: {
+        parameters: {
+            query?: {
+                kind?: components["schemas"]["TargetKind"] | null;
+                target?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_api_v1_projects__project_slug__runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_run_api_v1_projects__project_slug__runs__run_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_logs_api_v1_projects__project_slug__runs__run_id__logs_get: {
+        parameters: {
+            query?: {
+                /** @description Only the pieces after this seq */
+                after?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunLogRead"][];
                 };
             };
             /** @description Validation Error */

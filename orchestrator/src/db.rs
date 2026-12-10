@@ -39,8 +39,7 @@ pub async fn claim(pool: &PgPool, worker_id: &str) -> sqlx::Result<Option<Uuid>>
               AND NOT EXISTS (
                   SELECT 1 FROM runs AS running
                   WHERE running.status = 'running'
-                    AND (running.pipeline_id = queued.pipeline_id
-                         OR running.transformation_id = queued.transformation_id))
+                    AND running.target_id = queued.target_id)
             ORDER BY queued.created_at, queued.id
             LIMIT 1
             FOR UPDATE SKIP LOCKED)
@@ -78,8 +77,7 @@ pub async fn heartbeat(pool: &PgPool, run_id: Uuid, worker_id: &str) -> sqlx::Re
 /// A run that ended, as far as the runs that follow it go.
 struct Ended {
     id: Uuid,
-    pipeline_id: Option<Uuid>,
-    transformation_id: Option<Uuid>,
+    target_id: Uuid,
     job_id: Option<Uuid>,
     attempt: i32,
     parameters: Json<Value>,
@@ -89,8 +87,7 @@ impl Ended {
     fn of(row: &PgRow) -> sqlx::Result<Self> {
         Ok(Self {
             id: row.try_get("id")?,
-            pipeline_id: row.try_get("pipeline_id")?,
-            transformation_id: row.try_get("transformation_id")?,
+            target_id: row.try_get("target_id")?,
             job_id: row.try_get("job_id")?,
             attempt: row.try_get("attempt")?,
             parameters: row.try_get("parameters")?,
@@ -122,7 +119,7 @@ pub async fn finish(
         SET status = $3, tables = $4, commit_sha = $5, nodes = $6, error = $7,
             finished_at = now(), lease_expires_at = NULL
         WHERE id = $1 AND worker_id = $2 AND status = 'running'
-        RETURNING id, pipeline_id, transformation_id, job_id, attempt, parameters",
+        RETURNING id, target_id, job_id, attempt, parameters",
     )
     .bind(run_id)
     .bind(worker_id)
@@ -152,23 +149,19 @@ async fn follow_up(
     match status {
         Status::Succeeded => {
             let jobs = sqlx::query(
-                "SELECT DISTINCT jobs.id, jobs.pipeline_id, jobs.transformation_id,
-                    jobs.parameters
+                "SELECT DISTINCT jobs.id, jobs.target_id, jobs.parameters
                 FROM jobs JOIN job_triggers ON job_triggers.job_id = jobs.id
                 WHERE jobs.enabled AND job_triggers.kind = 'after'
-                  AND (job_triggers.after_pipeline_id = $1
-                       OR job_triggers.after_transformation_id = $2)",
+                  AND job_triggers.after_target_id = $1",
             )
-            .bind(ended.pipeline_id)
-            .bind(ended.transformation_id)
+            .bind(ended.target_id)
             .fetch_all(&mut *tx)
             .await?;
             for job in jobs {
                 let queued = queue(
                     &mut *tx,
                     &Queue {
-                        pipeline_id: job.try_get("pipeline_id")?,
-                        transformation_id: job.try_get("transformation_id")?,
+                        target_id: job.try_get("target_id")?,
                         job_id: job.try_get("id")?,
                         cause: "after",
                         cause_run_id: Some(ended.id),
@@ -198,8 +191,7 @@ async fn follow_up(
                 follow_ups.retry = queue(
                     &mut *tx,
                     &Queue {
-                        pipeline_id: ended.pipeline_id,
-                        transformation_id: ended.transformation_id,
+                        target_id: ended.target_id,
                         job_id: Some(job_id),
                         cause: "retry",
                         cause_run_id: Some(ended.id),
@@ -219,8 +211,7 @@ async fn follow_up(
 
 /// A run to queue.
 pub struct Queue {
-    pub pipeline_id: Option<Uuid>,
-    pub transformation_id: Option<Uuid>,
+    pub target_id: Uuid,
     pub job_id: Option<Uuid>,
     /// As the runs table spells it: schedule, after or retry.
     pub cause: &'static str,
@@ -238,16 +229,15 @@ pub async fn queue(
     run: &Queue,
 ) -> sqlx::Result<Option<(Uuid, DateTime<Utc>)>> {
     let row = sqlx::query(
-        "INSERT INTO runs (id, pipeline_id, transformation_id, job_id, cause, cause_run_id,
+        "INSERT INTO runs (id, target_id, job_id, cause, cause_run_id,
             attempt, parameters, not_before, status)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-            now() + make_interval(secs => coalesce($9, 0)), 'queued')
+        VALUES ($1, $2, $3, $4, $5, $6, $7,
+            now() + make_interval(secs => coalesce($8, 0)), 'queued')
         ON CONFLICT DO NOTHING
         RETURNING id, not_before",
     )
     .bind(Uuid::now_v7())
-    .bind(run.pipeline_id)
-    .bind(run.transformation_id)
+    .bind(run.target_id)
     .bind(run.job_id)
     .bind(run.cause)
     .bind(run.cause_run_id)
@@ -287,7 +277,7 @@ pub async fn reap(pool: &PgPool) -> sqlx::Result<Vec<(Uuid, FollowUps)>> {
         SET status = 'failed', finished_at = now(), lease_expires_at = NULL,
             error = 'Lost: the orchestrator running it stopped answering'
         WHERE status = 'running' AND lease_expires_at < now()
-        RETURNING id, pipeline_id, transformation_id, job_id, attempt, parameters",
+        RETURNING id, target_id, job_id, attempt, parameters",
     )
     .fetch_all(&mut *tx)
     .await?;
@@ -355,8 +345,7 @@ pub struct Due {
 pub async fn due_schedules(tx: &mut PgConnection) -> sqlx::Result<Vec<Due>> {
     let rows = sqlx::query(
         "SELECT job_triggers.id, job_triggers.cron, job_triggers.timezone,
-            job_triggers.next_run_at, jobs.id AS job_id, jobs.pipeline_id,
-            jobs.transformation_id, jobs.parameters
+            job_triggers.next_run_at, jobs.id AS job_id, jobs.target_id, jobs.parameters
         FROM job_triggers JOIN jobs ON jobs.id = job_triggers.job_id
         WHERE job_triggers.kind = 'schedule' AND job_triggers.next_run_at <= now()
           AND jobs.enabled
@@ -371,8 +360,7 @@ pub async fn due_schedules(tx: &mut PgConnection) -> sqlx::Result<Vec<Due>> {
                 schedule: Schedule::of(row)?,
                 at: row.try_get("next_run_at")?,
                 run: Queue {
-                    pipeline_id: row.try_get("pipeline_id")?,
-                    transformation_id: row.try_get("transformation_id")?,
+                    target_id: row.try_get("target_id")?,
                     job_id: row.try_get("job_id")?,
                     cause: "schedule",
                     cause_run_id: None,

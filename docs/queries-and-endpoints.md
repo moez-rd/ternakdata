@@ -1,9 +1,9 @@
 # Queries & Data Endpoints
 
 Ternakdata executes all analytical SQL through **Spark Connect** (Apache Spark 4.1 with
-Iceberg SQL extensions). Project members can run ad-hoc queries in the console, and
-publish parameterized queries as **data endpoints** for dashboards, scripts and external
-consumers.
+Iceberg SQL extensions). Project members can run ad-hoc queries and call endpoints, while
+project owners publish parameterized queries as **data endpoints** for dashboards, scripts
+and external consumers.
 
 ## Ad-hoc SQL queries
 

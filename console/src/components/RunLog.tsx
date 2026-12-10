@@ -1,15 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import type { Run } from '../api/client'
-import { isActive, runLogQuery, type RunTarget } from '../api/runs'
+import { isActive, runLogQuery } from '../api/runs'
 import { formatDateTime } from '../lib/format'
 import { ErrorMessage } from './ErrorMessage'
 
 /** What the runner of a run wrote, as it writes it. Keeps the newest lines in view,
  * unless the reader has scrolled up. */
-export function RunLog({ target, run }: { target: RunTarget; run: Run }) {
+export function RunLog({ project, run }: { project: string; run: Run }) {
   const queryClient = useQueryClient()
-  const log = useQuery(runLogQuery(queryClient, target, run))
+  const log = useQuery(runLogQuery(queryClient, project, run))
   const box = useRef<HTMLPreElement>(null)
   // Whether the reader is at the bottom: then new lines scroll into view.
   const following = useRef(true)

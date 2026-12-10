@@ -222,9 +222,7 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
           </table>
         ))}
       {shown && <NodesTable run={shown} />}
-      {shown && (
-        <RunLog target={{ kind: 'transformation', project: projectSlug, slug }} run={shown} />
-      )}
+      {shown && <RunLog project={projectSlug} run={shown} />}
     </section>
   )
 }

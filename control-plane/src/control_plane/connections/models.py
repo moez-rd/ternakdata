@@ -32,6 +32,7 @@ class Connection(Base):
     __table_args__ = (
         CheckConstraint(f"slug ~ '{SLUG_PATTERN}'", name="slug_format"),
         UniqueConstraint("project_id", "slug"),
+        UniqueConstraint("project_id", "id"),
     )
     __mapper_args__ = {"eager_defaults": True}
 

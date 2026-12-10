@@ -1,29 +1,34 @@
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
-from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
-from control_plane.jobs.service import check_starts_no_job
 from control_plane.projects.models import Project
 from control_plane.runs import queue
-from control_plane.runs.models import ACTIVE_STATUSES, Run, RunLog
+from control_plane.runs.models import Run
 from control_plane.runs.schemas import TransformationRunRequest
 from control_plane.sealing import SecretBox
+from control_plane.targets.helpers import (
+    check_starts_no_job,
+    ensure_no_active_run,
+    find_active_catalog,
+    list_target_runs,
+)
 from control_plane.transformations.models import Transformation
 from control_plane.transformations.schemas import TransformationCreate, TransformationUpdate
 
 
 class TransformationService:
-    """A project's transformations and their runs, as the caller (`principal`) may use them.
+    """A project's transformations and starting their runs, as the caller (`principal`)
+    may use them.
 
-    Owners define transformations. Every member may see them, and start and stop runs: a
-    run only builds what the repository's ref holds, where its owner chose.
+    Owners define transformations. Every member may see them and start runs: a run only
+    builds what the repository's ref holds, where its owner chose.
     """
 
     def __init__(
@@ -73,7 +78,7 @@ class TransformationService:
             ref=data.ref,
             subdirectory=data.subdirectory,
             git_username=data.git_username or None,
-            catalog=await self._catalog(project, data.catalog),
+            catalog=await find_active_catalog(self.session, project, data.catalog),
             namespace=data.namespace,
         )
         if data.git_token is not None:
@@ -109,23 +114,16 @@ class TransformationService:
         if data.git_token is not None:
             self._set_token(transformation, data.git_token.get_secret_value())
         if data.catalog is not None:
-            transformation.catalog = await self._catalog(project, data.catalog)
+            transformation.catalog = await find_active_catalog(self.session, project, data.catalog)
         if data.namespace is not None:
             transformation.namespace = data.namespace
+        transformation.updated_at = func.now()
         await self.session.commit()
         return transformation
 
     async def delete(self, project_slug: str, slug: str) -> None:
         transformation = await self.get(project_slug, slug, owner=True)
-        active = await self.session.scalar(
-            select(Run).where(
-                Run.transformation_id == transformation.id, Run.status.in_(ACTIVE_STATUSES)
-            )
-        )
-        if active is not None:
-            raise ConflictError(
-                f"Transformation '{slug}' has a run in progress: wait for it to end"
-            )
+        await ensure_no_active_run(self.session, transformation)
         await check_starts_no_job(self.session, transformation)
         await self.session.delete(transformation)
         await self.session.commit()
@@ -136,42 +134,17 @@ class TransformationService:
         """Queues a run. The orchestrator starts it once the transformation's previous run
         has ended; its status tells how it goes."""
         transformation = await self.get(project_slug, slug)
-        run = Run(transformation_id=transformation.id, parameters=request.model_dump())
+        run = Run(target=transformation, parameters=request.model_dump())
         return await queue.enqueue(
             self.session,
             run,
             already_queued=f"Transformation '{slug}' already has a run waiting",
         )
 
-    async def cancel_run(self, project_slug: str, slug: str, run_id: uuid.UUID) -> Run:
-        """Cancels a queued run, or asks a running one to stop."""
-        return await queue.cancel(self.session, await self.get_run(project_slug, slug, run_id))
-
-    async def run_logs(
-        self, project_slug: str, slug: str, run_id: uuid.UUID, *, after: int, limit: int
-    ) -> Sequence[RunLog]:
-        run = await self.get_run(project_slug, slug, run_id)
-        return await queue.logs(self.session, run, after=after, limit=limit)
-
     async def list_runs(self, project_slug: str, slug: str, limit: int) -> Sequence[Run]:
         """The latest runs first."""
         transformation = await self.get(project_slug, slug)
-        result = await self.session.scalars(
-            select(Run)
-            .where(Run.transformation_id == transformation.id)
-            .order_by(Run.created_at.desc(), Run.id.desc())
-            .limit(limit)
-        )
-        return result.all()
-
-    async def get_run(self, project_slug: str, slug: str, run_id: uuid.UUID) -> Run:
-        transformation = await self.get(project_slug, slug)
-        run = await self.session.scalar(
-            select(Run).where(Run.id == run_id, Run.transformation_id == transformation.id)
-        )
-        if run is None:
-            raise NotFoundError(f"Run {run_id} not found in transformation '{slug}'")
-        return run
+        return await list_target_runs(self.session, transformation.id, limit)
 
     def _set_token(self, transformation: Transformation, token: str) -> None:
         """Seals the token for the row; an empty one removes it."""
@@ -184,16 +157,6 @@ class TransformationService:
             raise InvalidRequestError(
                 "Local repositories (file://) are not allowed here: use an https:// URL"
             )
-
-    async def _catalog(self, project: Project, slug: str) -> Catalog:
-        catalog = await self.session.scalar(
-            select(Catalog).where(Catalog.project_id == project.id, Catalog.slug == slug)
-        )
-        if catalog is None:
-            raise InvalidRequestError(f"Project '{project.slug}' has no catalog '{slug}'")
-        if catalog.status != CatalogStatus.ACTIVE:
-            raise InvalidRequestError(f"Catalog '{slug}' is not active")
-        return catalog
 
     async def _project(self, slug: str, *, owner: bool = False) -> Project:
         return await find_project(self.session, self.principal, slug, owner=owner)

@@ -4,8 +4,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from control_plane.pipelines.schemas import Identifier
 from control_plane.runs.models import RunCause, RunStatus
+from control_plane.sources.types import Identifier
+from control_plane.targets.schemas import TargetRef
 
 # A dbt node selector, as dbt's --select and --exclude take them: "fct_sales",
 # "+fct_sales", "tag:nightly", "path:models/mart", "a,b" (both). Never starting with "-",
@@ -70,11 +71,12 @@ class NodeResultRead(BaseModel):
 
 
 class RunRead(BaseModel):
-    """A run of a pipeline or of a transformation."""
+    """A run of a target (a pipeline or a transformation)."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    target: TargetRef = Field(description="The target this run executes")
     status: RunStatus
     job_id: UUID | None = Field(description="The job it ran for. Unset: Run now on the target")
     cause: RunCause = Field(

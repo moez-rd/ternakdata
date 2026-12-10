@@ -1,11 +1,10 @@
 from typing import Annotated
-from uuid import UUID
 
 from fastapi import APIRouter, Query, status
 
 from control_plane.deps import PipelineServiceDep
 from control_plane.pipelines.schemas import PipelineCreate, PipelineRead, PipelineUpdate
-from control_plane.runs.schemas import PipelineRunRequest, RunLogRead, RunRead
+from control_plane.runs.schemas import PipelineRunRequest, RunRead
 
 router = APIRouter(prefix="/projects/{project_slug}/pipelines", tags=["pipelines"])
 
@@ -48,7 +47,7 @@ async def start_run(
     data: PipelineRunRequest | None = None,
 ) -> RunRead:
     """Queues a run, of all the pipeline's tables unless the body names some. The
-    orchestrator starts it; follow it with GET .../runs/{run_id}."""
+    orchestrator starts it; follow it with GET /projects/{project_slug}/runs/{run_id}."""
     request = data or PipelineRunRequest()
     return RunRead.model_validate(await service.start_run(project_slug, slug, request))
 
@@ -62,34 +61,3 @@ async def list_runs(
 ) -> list[RunRead]:
     """The latest runs first."""
     return [RunRead.model_validate(r) for r in await service.list_runs(project_slug, slug, limit)]
-
-
-@router.get("/{slug}/runs/{run_id}")
-async def get_run(
-    project_slug: str, slug: str, run_id: UUID, service: PipelineServiceDep
-) -> RunRead:
-    return RunRead.model_validate(await service.get_run(project_slug, slug, run_id))
-
-
-@router.post("/{slug}/runs/{run_id}/cancel")
-async def cancel_run(
-    project_slug: str, slug: str, run_id: UUID, service: PipelineServiceDep
-) -> RunRead:
-    """Cancels a queued run at once. A running one is asked to stop: it ends as cancelled
-    once the orchestrator has stopped it."""
-    return RunRead.model_validate(await service.cancel_run(project_slug, slug, run_id))
-
-
-@router.get("/{slug}/runs/{run_id}/logs")
-async def get_run_logs(
-    project_slug: str,
-    slug: str,
-    run_id: UUID,
-    service: PipelineServiceDep,
-    after: Annotated[int, Query(ge=0, description="Only the pieces after this seq")] = 0,
-    limit: Annotated[int, Query(ge=1, le=1000)] = 500,
-) -> list[RunLogRead]:
-    """What the runner wrote while the run went on, in pieces, in order. Ask again with
-    the last seq as `after` for what came since."""
-    logs = await service.run_logs(project_slug, slug, run_id, after=after, limit=limit)
-    return [RunLogRead.model_validate(log) for log in logs]

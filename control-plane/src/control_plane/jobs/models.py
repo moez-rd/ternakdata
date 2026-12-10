@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    ForeignKeyConstraint,
     Integer,
     String,
     UniqueConstraint,
@@ -18,9 +19,8 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from control_plane.db import Base
-from control_plane.pipelines.models import Pipeline
 from control_plane.projects.models import SLUG_PATTERN
-from control_plane.transformations.models import Transformation
+from control_plane.targets.models import Target
 
 
 class TriggerKind(StrEnum):
@@ -31,8 +31,8 @@ class TriggerKind(StrEnum):
 
 
 class Job(Base):
-    """Runs a target, a pipeline or a transformation, with set parameters: when its
-    triggers say, and again when a run fails, as many times as its retries allow.
+    """Runs a target with set parameters: when its triggers say, and again when a run
+    fails, as many times as its retries allow.
 
     The orchestrator fires the triggers and makes the retries; the control plane only
     keeps the definition.
@@ -41,10 +41,17 @@ class Job(Base):
     __tablename__ = "jobs"
     __table_args__ = (
         CheckConstraint(f"slug ~ '{SLUG_PATTERN}'", name="slug_format"),
-        CheckConstraint("num_nonnulls(pipeline_id, transformation_id) = 1", name="one_target"),
         CheckConstraint("retries BETWEEN 0 AND 10", name="retries_range"),
         CheckConstraint("retry_delay_seconds BETWEEN 0 AND 86400", name="retry_delay_range"),
         UniqueConstraint("project_id", "slug"),
+        UniqueConstraint("project_id", "id"),
+        # Fixed for the job's life, enforced within the same project. CASCADE: a job is
+        # nothing without its target.
+        ForeignKeyConstraint(
+            ["project_id", "target_id"],
+            ["targets.project_id", "targets.id"],
+            ondelete="CASCADE",
+        ),
     )
     __mapper_args__ = {"eager_defaults": True}
 
@@ -52,14 +59,7 @@ class Job(Base):
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
     slug: Mapped[str] = mapped_column(String(40))
     display_name: Mapped[str] = mapped_column(String(100))
-    # The target: exactly one of these, fixed for the job's life. CASCADE: a job is
-    # nothing without its target.
-    pipeline_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("pipelines.id", ondelete="CASCADE"), index=True
-    )
-    transformation_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("transformations.id", ondelete="CASCADE"), index=True
-    )
+    target_id: Mapped[uuid.UUID] = mapped_column(index=True)
     # What each run does, as the target's run request says (PipelineRunRequest or
     # TransformationRunRequest).
     parameters: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
@@ -73,12 +73,17 @@ class Job(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
-    pipeline: Mapped[Pipeline | None] = relationship(lazy="joined")
-    transformation: Mapped[Transformation | None] = relationship(lazy="joined")
+    target: Mapped[Target] = relationship(
+        lazy="joined",
+        foreign_keys=[target_id],
+        primaryjoin="Job.target_id == Target.id",
+    )
     triggers: Mapped[list[JobTrigger]] = relationship(
         lazy="selectin",
         cascade="all, delete-orphan",
         order_by="JobTrigger.created_at, JobTrigger.id",
+        foreign_keys="JobTrigger.job_id",
+        primaryjoin="Job.id == JobTrigger.job_id",
     )
 
 
@@ -89,16 +94,30 @@ class JobTrigger(Base):
     __table_args__ = (
         CheckConstraint(
             "(kind = 'schedule' AND cron IS NOT NULL AND timezone IS NOT NULL"
-            " AND num_nonnulls(after_pipeline_id, after_transformation_id) = 0)"
+            " AND after_target_id IS NULL)"
             " OR (kind = 'after' AND cron IS NULL AND timezone IS NULL AND next_run_at IS NULL"
-            " AND num_nonnulls(after_pipeline_id, after_transformation_id) = 1)",
+            " AND after_target_id IS NOT NULL)",
             name="kind_fields",
+        ),
+        ForeignKeyConstraint(
+            ["project_id", "job_id"],
+            ["jobs.project_id", "jobs.id"],
+            ondelete="CASCADE",
+        ),
+        # Enforces same-project upstream target. CASCADE: the trigger goes with its target
+        # when a whole catalog is deleted (the services refuse deleting a target directly
+        # while a trigger points at it).
+        ForeignKeyConstraint(
+            ["project_id", "after_target_id"],
+            ["targets.project_id", "targets.id"],
+            ondelete="CASCADE",
         ),
     )
     __mapper_args__ = {"eager_defaults": True}
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
-    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[uuid.UUID] = mapped_column()
+    job_id: Mapped[uuid.UUID] = mapped_column(index=True)
     kind: Mapped[TriggerKind] = mapped_column(
         Enum(
             TriggerKind,
@@ -115,16 +134,11 @@ class JobTrigger(Base):
     cron: Mapped[str | None] = mapped_column(String(100))
     timezone: Mapped[str | None] = mapped_column(String(64))
     next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
-    # After: the target whose successful runs start this job. CASCADE: the trigger goes
-    # with it (the services refuse to delete a target while a trigger points at it, but
-    # deleting a whole catalog takes its targets and these triggers together).
-    after_pipeline_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("pipelines.id", ondelete="CASCADE"), index=True
-    )
-    after_transformation_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("transformations.id", ondelete="CASCADE"), index=True
-    )
+    after_target_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    after_pipeline: Mapped[Pipeline | None] = relationship(lazy="joined")
-    after_transformation: Mapped[Transformation | None] = relationship(lazy="joined")
+    after_target: Mapped[Target | None] = relationship(
+        lazy="joined",
+        foreign_keys=[after_target_id],
+        primaryjoin="JobTrigger.after_target_id == Target.id",
+    )

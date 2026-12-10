@@ -13,6 +13,7 @@ from tests.conftest import FakeCatalogServer, FakeOrchestrator
 pytestmark = pytest.mark.anyio
 
 TRANSFORMATIONS = "/api/v1/projects/sales/transformations"
+RUNS = "/api/v1/projects/sales/runs"
 SHOP = {
     "slug": "shop",
     "display_name": "Shop",
@@ -167,11 +168,11 @@ async def test_a_new_repository_drops_the_old_token(client: httpx.AsyncClient) -
 async def test_delete_removes_its_runs(client: httpx.AsyncClient) -> None:
     await create(client)
     run = await queue(client)
-    await client.post(f"{TRANSFORMATIONS}/shop/runs/{run['id']}/cancel")
+    await client.post(f"{RUNS}/{run['id']}/cancel")
 
     assert (await client.delete(f"{TRANSFORMATIONS}/shop")).status_code == 204
     await create(client)
-    response = await client.get(f"{TRANSFORMATIONS}/shop/runs/{run['id']}")
+    response = await client.get(f"{RUNS}/{run['id']}")
     assert response.status_code == 404
 
 
@@ -287,7 +288,7 @@ async def test_finished_run_keeps_its_nodes(
         error="1 of 2 failed: unique_fct_sales_id (test)",
     )
 
-    finished = (await client.get(f"{TRANSFORMATIONS}/shop/runs/{run['id']}")).json()
+    finished = (await client.get(f"{RUNS}/{run['id']}")).json()
 
     assert (finished["status"], finished["commit_sha"], finished["nodes"]) == (
         "failed",
@@ -322,8 +323,8 @@ async def test_cancel_and_logs(client: httpx.AsyncClient, orchestrator: FakeOrch
     await orchestrator.claim(run["id"])
     await orchestrator.log(run["id"], "Running with dbt\n")
 
-    cancelled = await client.post(f"{TRANSFORMATIONS}/shop/runs/{run['id']}/cancel")
-    logs = await client.get(f"{TRANSFORMATIONS}/shop/runs/{run['id']}/logs")
+    cancelled = await client.post(f"{RUNS}/{run['id']}/cancel")
+    logs = await client.get(f"{RUNS}/{run['id']}/logs")
 
     assert cancelled.json()["cancel_requested_at"] is not None
     assert [log["text"] for log in logs.json()] == ["Running with dbt\n"]
@@ -334,7 +335,7 @@ async def test_list_runs_newest_first(client: httpx.AsyncClient) -> None:
     ids = []
     for _ in range(3):
         run = await queue(client)
-        await client.post(f"{TRANSFORMATIONS}/shop/runs/{run['id']}/cancel")
+        await client.post(f"{RUNS}/{run['id']}/cancel")
         ids.append(run["id"])
 
     listed = (await client.get(f"{TRANSFORMATIONS}/shop/runs")).json()
@@ -342,11 +343,11 @@ async def test_list_runs_newest_first(client: httpx.AsyncClient) -> None:
     assert [r["id"] for r in listed] == ids[::-1]
 
 
-async def test_runs_belong_to_their_transformation(client: httpx.AsyncClient) -> None:
+async def test_runs_report_their_transformation_target(client: httpx.AsyncClient) -> None:
     await create(client)
     await create(client, slug="crm", display_name="CRM")
     run = await queue(client)
 
-    assert (await client.get(f"{TRANSFORMATIONS}/crm/runs/{run['id']}")).status_code == 404
-    pipeline_path = f"/api/v1/projects/sales/pipelines/shop/runs/{run['id']}"
-    assert (await client.get(pipeline_path)).status_code == 404
+    assert run["target"] == {"kind": "transformation", "slug": "shop"}
+    assert (await client.get(f"{TRANSFORMATIONS}/crm/runs")).json() == []
+    assert (await client.get(RUNS, params={"kind": "pipeline", "target": "shop"})).json() == []

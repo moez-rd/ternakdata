@@ -75,8 +75,8 @@ ports in `control_plane/ports.py` (`CatalogServer`, `ObjectStorage`, `QueryEngin
 | Who | May |
 |---|---|
 | Platform admin | Register people, manage service accounts and their tokens, create and delete projects, everything in every project |
-| Project owner | Manage members (people and service accounts), catalogs and settings; share endpoints |
-| Project member | Work with all data of the project; define endpoints |
+| Project owner | Manage members (people and service accounts), settings, catalogs, connections, pipelines, transformations, jobs and endpoints (including sharing endpoints) |
+| Project member | Explore catalogs and tables, run SQL queries, call the project's endpoints, view definitions, and start and cancel runs |
 | Endpoint consumer | Call the endpoints shared with them, nothing else |
 
 To anyone who is not a member, a project does not exist (404).

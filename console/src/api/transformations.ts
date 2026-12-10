@@ -7,7 +7,7 @@ import {
   type TransformationRunRequest,
   type TransformationUpdate,
 } from './client'
-import { isActive, replaceRun } from './runs'
+import { cancelRun, isActive, replaceRun } from './runs'
 
 export const transformationsQuery = (project: string) =>
   queryOptions({
@@ -143,12 +143,7 @@ export function useStartTransformationRun(project: string, slug: string) {
 export function useCancelTransformationRun(project: string, slug: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (runId: string) =>
-      unwrap(
-        api.POST('/api/v1/projects/{project_slug}/transformations/{slug}/runs/{run_id}/cancel', {
-          params: { path: { project_slug: project, slug, run_id: runId } },
-        }),
-      ),
+    mutationFn: (runId: string) => cancelRun(project, runId),
     onSuccess: (run) => {
       queryClient.setQueryData(transformationRunsQuery(project, slug).queryKey, (runs) =>
         replaceRun(runs, run),

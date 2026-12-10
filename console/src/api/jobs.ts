@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, unwrap, type Job, type JobCreate, type JobUpdate } from './client'
-import { cancelRun, isActive, replaceRun, type RunTarget } from './runs'
+import { cancelRun, isActive, replaceRun } from './runs'
 
 export const jobsQuery = (project: string) =>
   queryOptions({
@@ -46,13 +46,6 @@ export const jobRunsQuery = (project: string, slug: string) =>
       ),
     refetchInterval: (query) => (query.state.data?.some(isActive) ? 2000 : false),
   })
-
-/** The target a job runs. */
-export function jobTarget(project: string, job: Job): RunTarget {
-  return job.pipeline
-    ? { kind: 'pipeline', project, slug: job.pipeline }
-    : { kind: 'transformation', project, slug: job.transformation ?? '' }
-}
 
 function saved(queryClient: QueryClient, project: string, job: Job) {
   queryClient.setQueryData(jobQuery(project, job.slug).queryKey, job)
@@ -144,10 +137,10 @@ export function useStartJobRun(project: string, slug: string) {
   })
 }
 
-export function useCancelJobRun(project: string, slug: string, target: RunTarget) {
+export function useCancelJobRun(project: string, slug: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (runId: string) => cancelRun(target, runId),
+    mutationFn: (runId: string) => cancelRun(project, runId),
     onSuccess: (run) => {
       queryClient.setQueryData(jobRunsQuery(project, slug).queryKey, (runs) =>
         replaceRun(runs, run),

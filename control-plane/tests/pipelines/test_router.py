@@ -10,6 +10,7 @@ from tests.conftest import FakeCatalogServer, FakeOrchestrator
 pytestmark = pytest.mark.anyio
 
 PIPELINES = "/api/v1/projects/sales/pipelines"
+RUNS = "/api/v1/projects/sales/runs"
 TABLES = [
     {"name": "orders", "mode": "merge", "primary_key": ["id"], "cursor": "updated_at"},
     {"name": "customers", "mode": "replace"},
@@ -60,7 +61,7 @@ async def queue(client: httpx.AsyncClient, **body: Any) -> dict[str, Any]:
 
 
 async def get_run(client: httpx.AsyncClient, run_id: str) -> dict[str, Any]:
-    return (await client.get(f"{PIPELINES}/shop/runs/{run_id}")).json()
+    return (await client.get(f"{RUNS}/{run_id}")).json()
 
 
 # --- Pipelines --------------------------------------------------------------------------
@@ -156,14 +157,38 @@ async def test_connection_in_use_cannot_be_deleted(client: httpx.AsyncClient) ->
     assert "used by pipelines" in response.json()["detail"]
 
 
+async def test_cannot_remove_a_table_selected_by_a_job(client: httpx.AsyncClient) -> None:
+    await create(client)
+    job = await client.post(
+        "/api/v1/projects/sales/jobs",
+        json={
+            "slug": "customers-sync",
+            "display_name": "Customers Sync",
+            "target": {"kind": "pipeline", "slug": "shop"},
+            "parameters": {"tables": ["customers"]},
+        },
+    )
+    assert job.status_code == 201, job.text
+
+    response = await client.patch(
+        f"{PIPELINES}/shop",
+        json={"source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "append"}]}},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Job 'customers-sync' selects table customers, which is no longer in pipeline 'shop'"
+    )
+
+
 async def test_delete_removes_its_runs(client: httpx.AsyncClient) -> None:
     await create(client)
     run = await queue(client)
-    await client.post(f"{PIPELINES}/shop/runs/{run['id']}/cancel")
+    await client.post(f"{RUNS}/{run['id']}/cancel")
 
     assert (await client.delete(f"{PIPELINES}/shop")).status_code == 204
     await create(client)
-    response = await client.get(f"{PIPELINES}/shop/runs/{run['id']}")
+    response = await client.get(f"{RUNS}/{run['id']}")
     assert response.status_code == 404
 
 
@@ -175,6 +200,7 @@ async def test_run_is_queued(client: httpx.AsyncClient) -> None:
 
     run = await queue(client)
 
+    assert run["target"] == {"kind": "pipeline", "slug": "shop"}
     assert (run["status"], run["parameters"]) == ("queued", {"full_refresh": False})
     assert run["started_at"] is None and run["finished_at"] is None
 
@@ -311,8 +337,8 @@ async def test_cancel_a_queued_run(client: httpx.AsyncClient) -> None:
     await create(client)
     run = await queue(client)
 
-    cancelled = await client.post(f"{PIPELINES}/shop/runs/{run['id']}/cancel")
-    again = await client.post(f"{PIPELINES}/shop/runs/{run['id']}/cancel")
+    cancelled = await client.post(f"{RUNS}/{run['id']}/cancel")
+    again = await client.post(f"{RUNS}/{run['id']}/cancel")
 
     assert cancelled.status_code == 200
     assert cancelled.json()["status"] == "cancelled"
@@ -329,7 +355,7 @@ async def test_cancel_a_running_run(
     run = await queue(client)
     await orchestrator.claim(run["id"])
 
-    response = await client.post(f"{PIPELINES}/shop/runs/{run['id']}/cancel")
+    response = await client.post(f"{RUNS}/{run['id']}/cancel")
 
     # Still running until the orchestrator has stopped it.
     assert response.status_code == 200
@@ -342,7 +368,7 @@ async def test_logs_in_order(client: httpx.AsyncClient, orchestrator: FakeOrches
     run = await queue(client)
     await orchestrator.claim(run["id"])
     await orchestrator.log(run["id"], "one\n", "two\n", "three\n")
-    logs = f"{PIPELINES}/shop/runs/{run['id']}/logs"
+    logs = f"{RUNS}/{run['id']}/logs"
 
     everything = (await client.get(logs)).json()
     since = (await client.get(logs, params={"after": 1, "limit": 1})).json()
@@ -360,7 +386,7 @@ async def test_list_runs_newest_first(client: httpx.AsyncClient) -> None:
     ids = []
     for _ in range(3):
         run = await queue(client)
-        await client.post(f"{PIPELINES}/shop/runs/{run['id']}/cancel")
+        await client.post(f"{RUNS}/{run['id']}/cancel")
         ids.append(run["id"])
 
     listed = (await client.get(f"{PIPELINES}/shop/runs")).json()
@@ -370,12 +396,18 @@ async def test_list_runs_newest_first(client: httpx.AsyncClient) -> None:
     assert [r["id"] for r in limited] == ids[-1:]
 
 
-async def test_runs_belong_to_their_pipeline(client: httpx.AsyncClient) -> None:
+async def test_runs_belong_to_their_project_and_filter_by_target(client: httpx.AsyncClient) -> None:
     await create(client)
     await create(client, slug="crm", display_name="CRM")
+    await client.post("/api/v1/projects", json={"slug": "other", "display_name": "Other"})
     run = await queue(client)
 
-    assert (await client.get(f"{PIPELINES}/crm/runs/{run['id']}")).status_code == 404
-    assert (await client.post(f"{PIPELINES}/crm/runs/{run['id']}/cancel")).status_code == 404
-    assert (await client.get(f"{PIPELINES}/crm/runs/{run['id']}/logs")).status_code == 404
-    assert (await client.get(f"{PIPELINES}/shop/runs/{uuid.uuid4()}")).status_code == 404
+    assert [r["id"] for r in (await client.get(RUNS)).json()] == [run["id"]]
+    assert [r["id"] for r in (await client.get(RUNS, params={"target": "shop"})).json()] == [
+        run["id"]
+    ]
+    assert (await client.get(RUNS, params={"target": "crm"})).json() == []
+    assert (await client.get(f"/api/v1/projects/other/runs/{run['id']}")).status_code == 404
+    assert (await client.post(f"/api/v1/projects/other/runs/{run['id']}/cancel")).status_code == 404
+    assert (await client.get(f"/api/v1/projects/other/runs/{run['id']}/logs")).status_code == 404
+    assert (await client.get(f"{RUNS}/{uuid.uuid4()}")).status_code == 404

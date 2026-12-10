@@ -41,6 +41,7 @@ class Catalog(Base):
         CheckConstraint(f"slug ~ '{SLUG_PATTERN}'", name="slug_format"),
         # A slug only has to be unique within its project.
         UniqueConstraint("project_id", "slug"),
+        UniqueConstraint("project_id", "id"),
     )
     __mapper_args__ = {"eager_defaults": True}
 

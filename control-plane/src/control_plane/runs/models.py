@@ -4,7 +4,6 @@ from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
-    CheckConstraint,
     DateTime,
     Enum,
     ForeignKey,
@@ -16,9 +15,10 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from control_plane.db import Base
+from control_plane.targets.models import Target
 
 
 class RunStatus(StrEnum):
@@ -48,23 +48,17 @@ QUEUED_CHANNEL = "runs_queued"
 CANCEL_CHANNEL = "runs_cancel"
 
 
-def _one_per_target(status: str) -> tuple[Index, Index]:
-    where = text(f"status = '{status}'")
-    return (
-        Index(
-            f"uq_runs_one_{status}_per_pipeline", "pipeline_id", unique=True, postgresql_where=where
-        ),
-        Index(
-            f"uq_runs_one_{status}_per_transformation",
-            "transformation_id",
-            unique=True,
-            postgresql_where=where,
-        ),
+def _one_per_target(status: str) -> Index:
+    return Index(
+        f"uq_runs_one_{status}_per_target",
+        "target_id",
+        unique=True,
+        postgresql_where=text(f"status = '{status}'"),
     )
 
 
 class Run(Base):
-    """One execution of a target, a pipeline or a transformation, and how it went.
+    """One execution of a target, and how it went.
 
     The control plane queues runs; the orchestrator claims them, runs the target's runner
     and records the outcome. A run is the orchestrator's while it holds the lease, which
@@ -73,22 +67,18 @@ class Run(Base):
 
     __tablename__ = "runs"
     __table_args__ = (
-        CheckConstraint("num_nonnulls(pipeline_id, transformation_id) = 1", name="one_target"),
         # One run at a time per target: two at once would write the same tables (and,
         # for a pipeline, the same cursors). One more may wait its turn; anything asked
         # while one already waits is that one.
-        *_one_per_target("running"),
-        *_one_per_target("queued"),
+        _one_per_target("running"),
+        _one_per_target("queued"),
     )
     __mapper_args__ = {"eager_defaults": True}
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
-    # The target: exactly one of these. CASCADE: a target's runs are its history.
-    pipeline_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("pipelines.id", ondelete="CASCADE"), index=True
-    )
-    transformation_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("transformations.id", ondelete="CASCADE"), index=True
+    # CASCADE: a target's runs are its history.
+    target_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("targets.id", ondelete="CASCADE"), index=True
     )
     # The job it ran for. NULL: Run now on the target itself, or a job since deleted.
     job_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -125,7 +115,7 @@ class Run(Base):
         ),
         default=RunStatus.QUEUED,
     )
-    # What this run was asked to do, as the target's RunParameters say: a pipeline's
+    # What this run was asked to do, as the target's run request says: a pipeline's
     # tables, a transformation's dbt command and selection.
     parameters: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     # A pipeline's run: rows written per table, once it succeeded: [{"name", "rows"}].
@@ -145,6 +135,8 @@ class Run(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    target: Mapped[Target] = relationship(lazy="joined")
 
 
 class RunLog(Base):

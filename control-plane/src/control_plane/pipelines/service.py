@@ -1,29 +1,33 @@
-import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
-from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.connections.models import Connection
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
-from control_plane.jobs.service import check_starts_no_job
+from control_plane.jobs.models import Job
 from control_plane.pipelines.models import Pipeline
 from control_plane.pipelines.schemas import PipelineCreate, PipelineSource, PipelineUpdate
 from control_plane.projects.models import Project
 from control_plane.runs import queue
-from control_plane.runs.models import ACTIVE_STATUSES, Run, RunLog
+from control_plane.runs.models import Run
 from control_plane.runs.schemas import PipelineRunRequest
+from control_plane.targets.helpers import (
+    check_starts_no_job,
+    ensure_no_active_run,
+    find_active_catalog,
+    list_target_runs,
+)
 
 
 class PipelineService:
-    """A project's pipelines and their runs, as the caller (`principal`) may use them.
+    """A project's pipelines and starting their runs, as the caller (`principal`) may use them.
 
-    Owners define pipelines. Every member may see them, and start and stop runs: a run
-    only refreshes the tables its owner chose, with the connection its owner set.
+    Owners define pipelines. Every member may see them and start runs: a run only
+    refreshes the tables its owner chose, with the connection its owner set.
     """
 
     def __init__(self, session: AsyncSession, principal: Principal) -> None:
@@ -56,7 +60,7 @@ class PipelineService:
             display_name=data.display_name,
             connection=connection,
             source=data.source.model_dump(),
-            catalog=await self._catalog(project, data.catalog),
+            catalog=await find_active_catalog(self.session, project, data.catalog),
             namespace=data.namespace,
         )
         self.session.add(pipeline)
@@ -78,18 +82,19 @@ class PipelineService:
             pipeline.connection = await self._connection(project, data.connection)
         if data.source is not None:
             pipeline.source = data.source.model_dump()
+            await self._check_job_tables(pipeline)
         _check_kind(pipeline.connection, pipeline.source)
         if data.catalog is not None:
-            pipeline.catalog = await self._catalog(project, data.catalog)
+            pipeline.catalog = await find_active_catalog(self.session, project, data.catalog)
         if data.namespace is not None:
             pipeline.namespace = data.namespace
+        pipeline.updated_at = func.now()
         await self.session.commit()
         return pipeline
 
     async def delete(self, project_slug: str, slug: str) -> None:
         pipeline = await self.get(project_slug, slug, owner=True)
-        if await self._active_run(pipeline) is not None:
-            raise ConflictError(f"Pipeline '{slug}' has a run in progress: wait for it to end")
+        await ensure_no_active_run(self.session, pipeline)
         await check_starts_no_job(self.session, pipeline)
         await self.session.delete(pipeline)
         await self.session.commit()
@@ -103,45 +108,30 @@ class PipelineService:
             unknown = sorted(set(request.tables) - known)
             if unknown:
                 raise InvalidRequestError(f"Pipeline '{slug}' has no table {', '.join(unknown)}")
-        run = Run(pipeline_id=pipeline.id, parameters=request.model_dump(exclude_none=True))
+        run = Run(target=pipeline, parameters=request.model_dump(exclude_none=True))
         return await queue.enqueue(
             self.session, run, already_queued=f"Pipeline '{slug}' already has a run waiting"
         )
 
-    async def cancel_run(self, project_slug: str, slug: str, run_id: uuid.UUID) -> Run:
-        """Cancels a queued run, or asks a running one to stop."""
-        return await queue.cancel(self.session, await self.get_run(project_slug, slug, run_id))
-
-    async def run_logs(
-        self, project_slug: str, slug: str, run_id: uuid.UUID, *, after: int, limit: int
-    ) -> Sequence[RunLog]:
-        run = await self.get_run(project_slug, slug, run_id)
-        return await queue.logs(self.session, run, after=after, limit=limit)
-
     async def list_runs(self, project_slug: str, slug: str, limit: int) -> Sequence[Run]:
         """The latest runs first."""
         pipeline = await self.get(project_slug, slug)
-        result = await self.session.scalars(
-            select(Run)
-            .where(Run.pipeline_id == pipeline.id)
-            .order_by(Run.created_at.desc(), Run.id.desc())
-            .limit(limit)
-        )
-        return result.all()
+        return await list_target_runs(self.session, pipeline.id, limit)
 
-    async def get_run(self, project_slug: str, slug: str, run_id: uuid.UUID) -> Run:
-        pipeline = await self.get(project_slug, slug)
-        run = await self.session.scalar(
-            select(Run).where(Run.id == run_id, Run.pipeline_id == pipeline.id)
+    async def _check_job_tables(self, pipeline: Pipeline) -> None:
+        known = set(pipeline.table_names)
+        jobs = await self.session.scalars(
+            select(Job).where(Job.target_id == pipeline.id).order_by(Job.slug)
         )
-        if run is None:
-            raise NotFoundError(f"Run {run_id} not found in pipeline '{slug}'")
-        return run
-
-    async def _active_run(self, pipeline: Pipeline) -> Run | None:
-        return await self.session.scalar(
-            select(Run).where(Run.pipeline_id == pipeline.id, Run.status.in_(ACTIVE_STATUSES))
-        )
+        for job in jobs:
+            selected = job.parameters.get("tables")
+            if selected:
+                missing = sorted(set(selected) - known)
+                if missing:
+                    raise ConflictError(
+                        f"Job '{job.slug}' selects table {', '.join(missing)}, "
+                        f"which is no longer in pipeline '{pipeline.slug}'"
+                    )
 
     async def _connection(self, project: Project, slug: str) -> Connection:
         connection = await self.session.scalar(
@@ -150,16 +140,6 @@ class PipelineService:
         if connection is None:
             raise InvalidRequestError(f"Project '{project.slug}' has no connection '{slug}'")
         return connection
-
-    async def _catalog(self, project: Project, slug: str) -> Catalog:
-        catalog = await self.session.scalar(
-            select(Catalog).where(Catalog.project_id == project.id, Catalog.slug == slug)
-        )
-        if catalog is None:
-            raise InvalidRequestError(f"Project '{project.slug}' has no catalog '{slug}'")
-        if catalog.status != CatalogStatus.ACTIVE:
-            raise InvalidRequestError(f"Catalog '{slug}' is not active")
-        return catalog
 
     async def _project(self, slug: str, *, owner: bool = False) -> Project:
         return await find_project(self.session, self.principal, slug, owner=owner)

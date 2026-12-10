@@ -7,7 +7,7 @@ import {
   type PipelineRunRequest,
   type PipelineUpdate,
 } from './client'
-import { isActive, replaceRun } from './runs'
+import { cancelRun, isActive, replaceRun } from './runs'
 
 export const pipelinesQuery = (project: string) =>
   queryOptions({
@@ -134,12 +134,7 @@ export function useStartRun(project: string, slug: string) {
 export function useCancelRun(project: string, slug: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (runId: string) =>
-      unwrap(
-        api.POST('/api/v1/projects/{project_slug}/pipelines/{slug}/runs/{run_id}/cancel', {
-          params: { path: { project_slug: project, slug, run_id: runId } },
-        }),
-      ),
+    mutationFn: (runId: string) => cancelRun(project, runId),
     onSuccess: (run) => {
       queryClient.setQueryData(runsQuery(project, slug).queryKey, (runs) => replaceRun(runs, run))
     },

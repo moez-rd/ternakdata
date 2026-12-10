@@ -43,7 +43,7 @@ A job binds to either one pipeline or one transformation (fixed at creation) and
 
 | Field | Description |
 |---|---|
-| `pipeline` / `transformation` | Target slug to execute |
+| `target` | Target to execute (`{"kind": "pipeline" \| "transformation", "slug": "…"}`) |
 | `parameters` | Run parameters passed to every run of this job (`tables` / `full_refresh` for pipelines; `command` / `select` / `exclude` / `full_refresh` for transformations) |
 | `triggers` | Up to 20 `schedule` and/or `after` triggers |
 | `retries` | Number of automatic retry attempts after a `failed` run (`0`–`10`, default `0`). Cancelled runs are never retried |

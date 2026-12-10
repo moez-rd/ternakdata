@@ -12,17 +12,16 @@ from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
 from control_plane.jobs.models import Job, JobTrigger, TriggerKind
-from control_plane.jobs.schemas import AfterTrigger, JobCreate, JobUpdate, ScheduleTrigger, Trigger
+from control_plane.jobs.schemas import JobCreate, JobUpdate, ScheduleTrigger, Trigger
 from control_plane.pipelines.models import Pipeline
 from control_plane.projects.models import Project
 from control_plane.runs import queue
 from control_plane.runs.models import Run, RunCause, RunStatus
 from control_plane.runs.schemas import PipelineRunRequest, TransformationRunRequest
+from control_plane.targets.models import Target
+from control_plane.targets.schemas import TargetRef
 from control_plane.transformations.models import Transformation
 
-Target = Pipeline | Transformation
-# A target in the graph of after triggers: its kind and id.
-Node = tuple[str, uuid.UUID]
 type _TriggerList = list[JobTrigger]
 
 
@@ -55,17 +54,12 @@ class JobService:
 
     async def create(self, project_slug: str, data: JobCreate) -> Job:
         project = await self._project(project_slug, owner=True)
-        if data.pipeline is not None:
-            target: Target = await self._pipeline(project, data.pipeline)
-        else:
-            assert data.transformation is not None
-            target = await self._transformation(project, data.transformation)
+        target = await self._find_target(project, data.target)
         job = Job(
             project_id=project.id,
             slug=data.slug,
             display_name=data.display_name,
-            pipeline=target if isinstance(target, Pipeline) else None,
-            transformation=target if isinstance(target, Transformation) else None,
+            target=target,
             parameters=_parameters(target, data.parameters),
             retries=data.retries,
             retry_delay_seconds=data.retry_delay_seconds,
@@ -86,7 +80,7 @@ class JobService:
     async def update(self, project_slug: str, slug: str, data: JobUpdate) -> Job:
         job = await self.get(project_slug, slug, owner=True)
         project = await self.session.get_one(Project, job.project_id)
-        target = _target(job)
+        target = job.target
         if data.display_name is not None:
             job.display_name = data.display_name
         if data.parameters is not None:
@@ -121,16 +115,14 @@ class JobService:
         """Queues a run of the job's target with the job's parameters, as if a trigger had
         fired; a disabled job too. A failed run is retried as the job says."""
         job = await self.get(project_slug, slug)
-        target = _target(job)
         run = Run(
-            pipeline_id=job.pipeline_id,
-            transformation_id=job.transformation_id,
+            target=job.target,
             job_id=job.id,
             cause=RunCause.MANUAL,
             parameters=job.parameters,
         )
         return await queue.enqueue(
-            self.session, run, already_queued=f"{_describe(target)} already has a run waiting"
+            self.session, run, already_queued=f"{job.target.label} already has a run waiting"
         )
 
     async def list_runs(self, project_slug: str, slug: str, limit: int) -> Sequence[Run]:
@@ -160,17 +152,18 @@ class JobService:
         for item in wanted:
             if isinstance(item, ScheduleTrigger):
                 trigger = JobTrigger(
-                    kind=TriggerKind.SCHEDULE, cron=item.cron, timezone=item.timezone
+                    project_id=project.id,
+                    kind=TriggerKind.SCHEDULE,
+                    cron=item.cron,
+                    timezone=item.timezone,
                 )
             else:
-                upstream = await self._upstream(project, item)
+                upstream = await self._find_target(project, item.target)
                 upstreams.append(upstream)
                 trigger = JobTrigger(
+                    project_id=project.id,
                     kind=TriggerKind.AFTER,
-                    after_pipeline=upstream if isinstance(upstream, Pipeline) else None,
-                    after_transformation=(
-                        upstream if isinstance(upstream, Transformation) else None
-                    ),
+                    after_target=upstream,
                 )
             key = _key(trigger)
             if key in {_key(t) for t in triggers}:
@@ -191,15 +184,8 @@ class JobService:
         upstreams = list(upstreams)
         if not upstreams:
             return
-        # Who starts whom, by the other jobs' after triggers. Without a loop so far, as
-        # every change was checked.
         rows = await self.session.execute(
-            select(
-                Job.pipeline_id,
-                Job.transformation_id,
-                JobTrigger.after_pipeline_id,
-                JobTrigger.after_transformation_id,
-            )
+            select(Job.target_id, JobTrigger.after_target_id)
             .join(JobTrigger, JobTrigger.job_id == Job.id)
             .where(
                 Job.project_id == project.id,
@@ -207,20 +193,21 @@ class JobService:
                 JobTrigger.kind == TriggerKind.AFTER,
             )
         )
-        starts: dict[Node, set[Node]] = {}
-        for pipeline_id, transformation_id, after_pipeline_id, after_transformation_id in rows:
-            starts.setdefault(_id_node(after_pipeline_id, after_transformation_id), set()).add(
-                _id_node(pipeline_id, transformation_id)
-            )
-        names = {_node(target): _describe(target)} | {_node(u): _describe(u) for u in upstreams}
+        starts: dict[uuid.UUID, set[uuid.UUID]] = {}
+        for target_id, after_target_id in rows:
+            assert after_target_id is not None
+            starts.setdefault(after_target_id, set()).add(target_id)
+        names = {target.id: target.label} | {u.id: u.label for u in upstreams}
         for upstream in upstreams:
-            path = _path(starts, _node(target), _node(upstream))
+            path = _path(starts, target.id, upstream.id)
             if path is None:
                 continue
-            for node in path:
-                if node not in names:
-                    names[node] = await self._describe_node(node)
-            loop = [_node(upstream), *path]
+            missing = [node for node in path if node not in names]
+            if missing:
+                found = await self.session.scalars(select(Target).where(Target.id.in_(missing)))
+                for row in found:
+                    names[row.id] = row.label
+            loop = [upstream.id, *path]
             raise InvalidRequestError(
                 "These triggers would start one another in a loop: "
                 + " → ".join(names[node] for node in loop)
@@ -234,103 +221,69 @@ class JobService:
             .execution_options(synchronize_session=False)
         )
 
-    async def _upstream(self, project: Project, trigger: AfterTrigger) -> Target:
-        if trigger.pipeline is not None:
-            return await self._pipeline(project, trigger.pipeline)
-        assert trigger.transformation is not None
-        return await self._transformation(project, trigger.transformation)
-
-    async def _pipeline(self, project: Project, slug: str) -> Pipeline:
-        pipeline = await self.session.scalar(
-            select(Pipeline).where(Pipeline.project_id == project.id, Pipeline.slug == slug)
-        )
-        if pipeline is None:
-            raise InvalidRequestError(f"Project '{project.slug}' has no pipeline '{slug}'")
-        return pipeline
-
-    async def _transformation(self, project: Project, slug: str) -> Transformation:
-        transformation = await self.session.scalar(
-            select(Transformation).where(
-                Transformation.project_id == project.id, Transformation.slug == slug
+    async def _find_target(self, project: Project, ref: TargetRef) -> Target:
+        target = await self.session.scalar(
+            select(Target).where(
+                Target.project_id == project.id,
+                Target.kind == ref.kind,
+                Target.slug == ref.slug,
             )
         )
-        if transformation is None:
-            raise InvalidRequestError(f"Project '{project.slug}' has no transformation '{slug}'")
-        return transformation
-
-    async def _describe_node(self, node: Node) -> str:
-        kind, id_ = node
-        model = Pipeline if kind == "pipeline" else Transformation
-        return _describe(await self.session.get_one(model, id_))
+        if target is None:
+            raise InvalidRequestError(
+                f"Project '{project.slug}' has no {ref.kind.value} '{ref.slug}'"
+            )
+        return target
 
     async def _project(self, slug: str, *, owner: bool = False) -> Project:
         return await find_project(self.session, self.principal, slug, owner=owner)
 
 
-def _target(job: Job) -> Target:
-    target = job.pipeline or job.transformation
-    assert target is not None
-    return target
-
-
 def _parameters(target: Target, parameters: dict[str, Any]) -> dict[str, Any]:
     """The parameters checked for the target, as its run requests take them."""
     try:
-        if isinstance(target, Pipeline):
-            request = PipelineRunRequest.model_validate(parameters)
-            known = set(target.table_names)
-            unknown = sorted(set(request.tables or []) - known)
-            if unknown:
-                raise InvalidRequestError(
-                    f"Pipeline '{target.slug}' has no table {', '.join(unknown)}"
-                )
-            return request.model_dump(exclude_none=True)
-        return TransformationRunRequest.model_validate(parameters).model_dump()
+        match target:
+            case Pipeline() as pipeline:
+                request = PipelineRunRequest.model_validate(parameters)
+                known = set(pipeline.table_names)
+                unknown = sorted(set(request.tables or []) - known)
+                if unknown:
+                    raise InvalidRequestError(
+                        f"Pipeline '{pipeline.slug}' has no table {', '.join(unknown)}"
+                    )
+                return request.model_dump(exclude_none=True)
+            case Transformation():
+                return TransformationRunRequest.model_validate(parameters).model_dump()
     except ValidationError as error:
         problems = "; ".join(
             f"{'.'.join(str(part) for part in e['loc']) or 'parameters'}: {e['msg']}"
             for e in error.errors()
         )
-        raise InvalidRequestError(
-            f"Not valid parameters for {_describe(target)}: {problems}"
-        ) from None
-
-
-def _node(target: Target) -> Node:
-    return ("pipeline" if isinstance(target, Pipeline) else "transformation", target.id)
-
-
-def _id_node(pipeline_id: uuid.UUID | None, transformation_id: uuid.UUID | None) -> Node:
-    if pipeline_id is not None:
-        return ("pipeline", pipeline_id)
-    assert transformation_id is not None
-    return ("transformation", transformation_id)
+        raise InvalidRequestError(f"Not valid parameters for {target.label}: {problems}") from None
+    raise InvalidRequestError(f"Unsupported target kind: {target.kind}")
 
 
 def _key(trigger: JobTrigger) -> tuple[Any, ...]:
     """What makes two triggers the same."""
     if trigger.kind == TriggerKind.SCHEDULE:
         return (TriggerKind.SCHEDULE, trigger.cron, trigger.timezone)
-    upstream = trigger.after_pipeline or trigger.after_transformation
+    upstream = trigger.after_target
     assert upstream is not None
-    return (TriggerKind.AFTER, _node(upstream))
+    return (TriggerKind.AFTER, upstream.kind.value, upstream.id)
 
 
 def _explain(key: tuple[Any, ...]) -> str:
     if key[0] == TriggerKind.SCHEDULE:
         return f"schedule '{key[1]}' in {key[2]}"
-    return f"after the same {key[1][0]}"
+    return f"after the same {key[1]}"
 
 
-def _describe(target: Target) -> str:
-    kind = "Pipeline" if isinstance(target, Pipeline) else "Transformation"
-    return f"{kind} '{target.slug}'"
-
-
-def _path(starts: dict[Node, set[Node]], source: Node, goal: Node) -> list[Node] | None:
+def _path(
+    starts: dict[uuid.UUID, set[uuid.UUID]], source: uuid.UUID, goal: uuid.UUID
+) -> list[uuid.UUID] | None:
     """The targets from `source` to `goal`, both in, following who starts whom; None when
     `source` does not lead to `goal`."""
-    previous: dict[Node, Node | None] = {source: None}
+    previous: dict[uuid.UUID, uuid.UUID | None] = {source: None}
     waiting = deque([source])
     while waiting:
         node = waiting.popleft()
@@ -344,28 +297,3 @@ def _path(starts: dict[Node, set[Node]], source: Node, goal: Node) -> list[Node]
                 previous[after] = node
                 waiting.append(after)
     return None
-
-
-async def check_starts_no_job(session: AsyncSession, target: Target) -> None:
-    """Refuses to go on while the after triggers of other targets' jobs point at
-    `target`: deleting it would take those triggers away unseen."""
-    upstream = (
-        JobTrigger.after_pipeline_id
-        if isinstance(target, Pipeline)
-        else JobTrigger.after_transformation_id
-    )
-    own = Job.pipeline_id if isinstance(target, Pipeline) else Job.transformation_id
-    slugs = (
-        await session.scalars(
-            select(Job.slug)
-            .join(JobTrigger, JobTrigger.job_id == Job.id)
-            .where(upstream == target.id, own.is_distinct_from(target.id))
-            .distinct()
-            .order_by(Job.slug)
-        )
-    ).all()
-    if slugs:
-        raise ConflictError(
-            f"{_describe(target)} starts jobs {', '.join(slugs)}: remove their after "
-            "triggers on it first"
-        )

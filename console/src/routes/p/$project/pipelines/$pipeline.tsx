@@ -331,9 +331,7 @@ function RunsCard({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pi
             </tbody>
           </table>
         ))}
-      {shown && (
-        <RunLog target={{ kind: 'pipeline', project: projectSlug, slug }} run={shown} />
-      )}
+      {shown && <RunLog project={projectSlug} run={shown} />}
     </section>
   )
 }

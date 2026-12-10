@@ -13,6 +13,7 @@ import {
   BROWSER_TIMEZONE,
   parseTargetKey,
   targetKey,
+  targetKeyOf,
   TIMEZONES,
   type JobValues,
   type TargetKey,
@@ -60,11 +61,7 @@ export function JobForm({
       label: `Transformation ${t.display_name} (${t.slug})`,
     })),
   ]
-  const initialTarget: TargetKey | undefined = job
-    ? job.pipeline
-      ? targetKey('pipeline', job.pipeline)
-      : targetKey('transformation', job.transformation ?? '')
-    : targets[0]?.key
+  const initialTarget: TargetKey | undefined = job ? targetKeyOf(job.target) : targets[0]?.key
   const parameters = (job?.parameters ?? {}) as Partial<
     PipelineRunRequest & TransformationRunRequest
   >
@@ -88,9 +85,7 @@ export function JobForm({
             ? { kind: 'schedule', cron: t.cron ?? '', timezone: t.timezone ?? 'UTC' }
             : {
                 kind: 'after',
-                target: t.pipeline
-                  ? targetKey('pipeline', t.pipeline)
-                  : targetKey('transformation', t.transformation ?? ''),
+                target: t.target ? targetKeyOf(t.target) : (targets[0]?.key ?? ('pipeline:' as TargetKey)),
               },
         )
       : [{ kind: 'schedule', cron: '0 2 * * *', timezone: BROWSER_TIMEZONE }],
@@ -146,8 +141,7 @@ export function JobForm({
         if (trigger.kind === 'schedule') {
           return trigger
         }
-        const upstream = parseTargetKey(trigger.target)
-        return { kind: 'after', [upstream.kind]: upstream.slug }
+        return { kind: 'after', target: parseTargetKey(trigger.target) }
       }),
     })
   }

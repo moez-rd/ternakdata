@@ -5,7 +5,6 @@ import { ApiError, type Job } from '../../../../api/client'
 import {
   jobQuery,
   jobRunsQuery,
-  jobTarget,
   useCancelJobRun,
   useDeleteJob,
   useRenameJob,
@@ -72,8 +71,7 @@ function JobPage() {
           >
             <p>
               This deletes the job: its triggers stop and its runs that still wait are
-              cancelled. Its runs stay in the history of its{' '}
-              {job.pipeline ? 'pipeline' : 'transformation'}.
+              cancelled. Its runs stay in the history of its {job.target.kind}.
             </p>
           </DeleteForm>
         </>
@@ -103,19 +101,19 @@ function JobDetails({
       <dl className="details">
         <dt>Runs</dt>
         <dd>
-          {job.pipeline ? (
+          {job.target.kind === 'pipeline' ? (
             <Link
               to="/p/$project/pipelines/$pipeline"
-              params={{ project: projectSlug, pipeline: job.pipeline }}
+              params={{ project: projectSlug, pipeline: job.target.slug }}
             >
-              pipeline {job.pipeline}
+              pipeline {job.target.slug}
             </Link>
           ) : (
             <Link
               to="/p/$project/transformations/$transformation"
-              params={{ project: projectSlug, transformation: job.transformation ?? '' }}
+              params={{ project: projectSlug, transformation: job.target.slug }}
             >
-              transformation {job.transformation}
+              transformation {job.target.slug}
             </Link>
           )}
           {does ? (
@@ -175,11 +173,10 @@ function JobDetails({
 }
 
 function RunsCard({ projectSlug, job }: { projectSlug: string; job: Job }) {
-  const target = jobTarget(projectSlug, job)
   // Not in the loader: the page shows without waiting for the history.
   const runs = useQuery(jobRunsQuery(projectSlug, job.slug))
   const start = useStartJobRun(projectSlug, job.slug)
-  const cancel = useCancelJobRun(projectSlug, job.slug, target)
+  const cancel = useCancelJobRun(projectSlug, job.slug)
   const waiting = runs.data?.some(isQueued) ?? false
   // The run whose log is shown: the one picked, or else the latest.
   const [picked, setPicked] = useState<string | null>(null)
@@ -249,7 +246,7 @@ function RunsCard({ projectSlug, job }: { projectSlug: string; job: Job }) {
             </tbody>
           </table>
         ))}
-      {shown && <RunLog target={target} run={shown} />}
+      {shown && <RunLog project={projectSlug} run={shown} />}
     </section>
   )
 }

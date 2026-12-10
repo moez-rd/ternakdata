@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { endpointsQuery } from '../../../../api/endpoints'
+import { useCanManageProject } from '../../../../api/members'
 import { PageHeader } from '../../../../components/PageHeader'
 
 export const Route = createFileRoute('/p/$project/endpoints/')({
@@ -12,25 +13,31 @@ export const Route = createFileRoute('/p/$project/endpoints/')({
 function EndpointsPage() {
   const { project: projectSlug } = Route.useParams()
   const { data: endpoints } = useSuspenseQuery(endpointsQuery(projectSlug))
+  const canManage = useCanManageProject(projectSlug)
 
   return (
     <>
       <PageHeader
         title="Endpoints"
         action={
-          <Link to="/p/$project/endpoints/new" params={{ project: projectSlug }} className="button">
-            New endpoint
-          </Link>
+          canManage && (
+            <Link to="/p/$project/endpoints/new" params={{ project: projectSlug }} className="button">
+              New endpoint
+            </Link>
+          )
         }
       />
       <p className="muted">
         An endpoint publishes a query over HTTP: callers give values for its parameters and get its
-        rows as JSON or CSV. Members create endpoints and call them; the owners say who else may
-        call one, such as a team or an app outside the project. They see only the endpoints shared
-        with them.
+        rows as JSON or CSV. Every member can call the project&apos;s endpoints; the owners define
+        them and say who else may call one, such as a team or an app outside the project. Consumers
+        see only the endpoints shared with them.
       </p>
       {endpoints.length === 0 ? (
-        <p className="muted">No endpoints yet.</p>
+        <p className="muted">
+          No endpoints yet
+          {canManage ? '.' : '. The project owners create them.'}
+        </p>
       ) : (
         <table>
           <thead>

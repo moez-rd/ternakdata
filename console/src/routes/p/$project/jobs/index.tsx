@@ -64,19 +64,19 @@ function JobsPage() {
                     {!job.enabled && <span className="badge badge-cancelled">disabled</span>}
                   </td>
                   <td>
-                    {job.pipeline ? (
+                    {job.target.kind === 'pipeline' ? (
                       <Link
                         to="/p/$project/pipelines/$pipeline"
-                        params={{ project: projectSlug, pipeline: job.pipeline }}
+                        params={{ project: projectSlug, pipeline: job.target.slug }}
                       >
-                        pipeline {job.pipeline}
+                        pipeline {job.target.slug}
                       </Link>
                     ) : (
                       <Link
                         to="/p/$project/transformations/$transformation"
-                        params={{ project: projectSlug, transformation: job.transformation ?? '' }}
+                        params={{ project: projectSlug, transformation: job.target.slug }}
                       >
-                        transformation {job.transformation}
+                        transformation {job.target.slug}
                       </Link>
                     )}
                   </td>

@@ -32,6 +32,7 @@ from control_plane.ports import (
 from control_plane.projects.service import ProjectService
 from control_plane.queries.service import QueryService
 from control_plane.runs.environment import RunEnvironment
+from control_plane.runs.service import RunService
 from control_plane.runtime import Runtime
 from control_plane.sealing import SecretBox
 from control_plane.service_accounts.service import ServiceAccountService
@@ -180,6 +181,13 @@ def get_job_service(session: SessionDep, principal: PrincipalDep) -> JobService:
 
 
 JobServiceDep = Annotated[JobService, Depends(get_job_service)]
+
+
+def get_run_service(session: SessionDep, principal: PrincipalDep) -> RunService:
+    return RunService(session, principal)
+
+
+RunServiceDep = Annotated[RunService, Depends(get_run_service)]
 
 
 def get_member_service(

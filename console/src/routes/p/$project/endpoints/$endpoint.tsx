@@ -48,6 +48,7 @@ function EndpointPage() {
   const navigate = useNavigate()
   const rename = useRenameEndpoint(projectSlug, slug)
   const remove = useDeleteEndpoint(projectSlug, slug)
+  const canManage = useCanManageProject(projectSlug)
 
   return (
     <>
@@ -61,21 +62,25 @@ function EndpointPage() {
         maxRows={endpoint.max_rows}
       />
       <ConsumersCard projectSlug={projectSlug} slug={slug} />
-      <SettingsCard projectSlug={projectSlug} endpoint={endpoint} />
-      <DisplayNameForm displayName={endpoint.display_name} rename={rename} />
-      <DeleteForm
-        noun="endpoint"
-        slug={slug}
-        remove={remove}
-        onDeleted={() =>
-          navigate({
-            to: '/p/$project/endpoints',
-            params: { project: projectSlug },
-          })
-        }
-      >
-        <p>This deletes the endpoint: its consumers can no longer call it.</p>
-      </DeleteForm>
+      {canManage && (
+        <>
+          <SettingsCard projectSlug={projectSlug} endpoint={endpoint} />
+          <DisplayNameForm displayName={endpoint.display_name} rename={rename} />
+          <DeleteForm
+            noun="endpoint"
+            slug={slug}
+            remove={remove}
+            onDeleted={() =>
+              navigate({
+                to: '/p/$project/endpoints',
+                params: { project: projectSlug },
+              })
+            }
+          >
+            <p>This deletes the endpoint: its consumers can no longer call it.</p>
+          </DeleteForm>
+        </>
+      )}
     </>
   )
 }

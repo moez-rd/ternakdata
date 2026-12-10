@@ -6,21 +6,24 @@ import type {
   JobUpdate,
   PipelineRunRequest,
   ScheduleTrigger,
+  TargetKind,
+  TargetRef,
   TransformationRunRequest,
 } from '../api/client'
 
 /** A target as a form picks it: "pipeline:shop" or "transformation:shop". */
-export type TargetKey = `${'pipeline' | 'transformation'}:${string}`
+export type TargetKey = `${TargetKind}:${string}`
 
-export function targetKey(kind: 'pipeline' | 'transformation', slug: string): TargetKey {
+export function targetKey(kind: TargetKind, slug: string): TargetKey {
   return `${kind}:${slug}`
 }
 
-export function parseTargetKey(key: TargetKey): {
-  kind: 'pipeline' | 'transformation'
-  slug: string
-} {
-  const [kind, slug] = key.split(':') as ['pipeline' | 'transformation', string]
+export function targetKeyOf(ref: TargetRef): TargetKey {
+  return `${ref.kind}:${ref.slug}`
+}
+
+export function parseTargetKey(key: TargetKey): TargetRef {
+  const [kind, slug] = key.split(':') as [TargetKind, string]
   return { kind, slug }
 }
 
@@ -35,9 +38,7 @@ export function describeTrigger(trigger: JobTrigger): string {
   if (trigger.kind === 'schedule') {
     return `${trigger.cron} in ${trigger.timezone}`
   }
-  return trigger.pipeline
-    ? `after pipeline ${trigger.pipeline}`
-    : `after transformation ${trigger.transformation}`
+  return trigger.target ? `after ${trigger.target.kind} ${trigger.target.slug}` : 'after target'
 }
 
 /** The soonest a schedule of the job fires, if it has one and is enabled. */
@@ -68,12 +69,10 @@ export type JobValues = {
 }
 
 export function toJobCreate(values: JobValues): JobCreate {
-  const { kind, slug } = parseTargetKey(values.target)
   return {
     slug: values.slug,
     display_name: values.display_name,
-    pipeline: kind === 'pipeline' ? slug : null,
-    transformation: kind === 'transformation' ? slug : null,
+    target: parseTargetKey(values.target),
     parameters: values.parameters,
     retries: values.retries,
     retry_delay_seconds: values.retry_delay_seconds,

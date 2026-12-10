@@ -26,6 +26,7 @@ from control_plane.pipelines import router as pipelines
 from control_plane.projects import router as projects
 from control_plane.queries import router as queries
 from control_plane.runs import internal
+from control_plane.runs import router as runs
 from control_plane.runs.environment import RunEnvironment
 from control_plane.runtime import Runtime
 from control_plane.s3.client import S3ObjectStorage, create_s3_client
@@ -152,6 +153,7 @@ def create_app(
     app.include_router(pipelines.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(transformations.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(jobs.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(runs.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(endpoints.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(endpoints.shared_router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(orchestrators.router, prefix="/api/v1", dependencies=signed_in)
