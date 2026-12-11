@@ -496,7 +496,8 @@ def _run(run: Run) -> RunSummary:
     return RunSummary(
         id=str(run.id),
         status=run.status,
-        tables=[TableRowsRead.model_validate(t) for t in run.tables] if run.tables else None,
+        tables=[TableRowsRead.model_validate(t) for t in (run.result or {}).get("tables", [])]
+        or None,
         error=run.error,
         created_at=run.created_at,
         finished_at=run.finished_at,

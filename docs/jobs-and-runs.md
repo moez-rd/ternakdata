@@ -22,7 +22,7 @@ targets succeed, and retrying failed runs.
 |---|---|
 | `queued` | Waiting for an orchestrator slot and for its target to be free (and past `not_before` on a retry) |
 | `running` | Claimed by an orchestrator with a 60-second lease, renewed every 20 seconds. Live `stderr` streams into the run log (up to 5 MB) |
-| `succeeded` | Completed with exit code `0`. Records row counts per table (ingestions) or commit SHA and node results (transformations) |
+| `succeeded` | Completed with exit code `0`. Records the runner's `result`: row counts per table (ingestions) or commit and node results (transformations) |
 | `failed` | Exited non-zero, could not start (for example an undecryptable secret), hit `RUN_TIMEOUT_SECONDS`, or lost its orchestrator lease |
 | `cancelled` | Stopped by a user before or during execution |
 

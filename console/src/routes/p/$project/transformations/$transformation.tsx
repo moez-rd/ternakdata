@@ -32,7 +32,7 @@ import { RunOrigin } from '@/components/RunOrigin'
 import { RunStatusCell } from '@/components/RunStatusCell'
 import { StatusBadge } from '@/components/StatusBadge'
 import { formatDateTime, formatDuration } from '@/lib/format'
-import { nodeSummary } from '@/lib/runs'
+import { nodeSummary, transformationResult } from '@/lib/runs'
 
 export const Route = createFileRoute('/p/$project/transformations/$transformation')({
   loader: async ({ context, params }) => {
@@ -217,7 +217,13 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
                       ? formatDuration(run.started_at, run.finished_at)
                       : '—'}
                   </td>
-                  <td>{run.commit_sha ? <code>{run.commit_sha.slice(0, 7)}</code> : '—'}</td>
+                  <td>
+                    {transformationResult(run)?.commit ? (
+                      <code>{transformationResult(run)?.commit?.slice(0, 7)}</code>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
                   <td>
                     {nodeSummary(run)}
                     {run.error && <span className="text-danger">{run.error}</span>}
@@ -234,16 +240,17 @@ function RunsCard({ projectSlug, slug }: { projectSlug: string; slug: string }) 
 }
 
 function NodesTable({ run }: { run: Run }) {
-  if (!run.nodes || run.nodes.length === 0) {
+  const result = transformationResult(run)
+  if (!result || result.nodes.length === 0) {
     return null
   }
   return (
     <>
       <h3 className="wrap-anywhere">
         Nodes of the run of {formatDateTime(run.started_at ?? run.created_at)}
-        {run.commit_sha && (
+        {result.commit && (
           <>
-            , commit <code>{run.commit_sha}</code>
+            , commit <code>{result.commit}</code>
           </>
         )}
       </h3>
@@ -258,7 +265,7 @@ function NodesTable({ run }: { run: Run }) {
           </tr>
         </thead>
         <tbody>
-          {run.nodes.map((node) => (
+          {result.nodes.map((node) => (
             <tr key={`${node.kind}.${node.name}`}>
               <td className="wrap-anywhere">
                 {node.name}

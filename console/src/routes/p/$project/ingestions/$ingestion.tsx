@@ -30,6 +30,7 @@ import { RunStatusCell } from '@/components/RunStatusCell'
 import { ItemsTable, SourceDetails, SourceFields } from '@/components/SourceFields'
 import { formatDateTime, formatDuration } from '@/lib/format'
 import { titleOf, type JsonSchema, type Values } from '@/lib/jsonSchema'
+import { ingestionResult } from '@/lib/runs'
 import { sourceProblem } from '@/lib/sources'
 
 export const Route = createFileRoute('/p/$project/ingestions/$ingestion')({
@@ -242,7 +243,7 @@ function RunsCard({ projectSlug, ingestion }: { projectSlug: string; ingestion: 
                       : '—'}
                   </td>
                   <td>
-                    {run.tables?.map((table) => `${table.name} ${table.rows}`).join(', ')}
+                    {ingestionResult(run)?.tables.map((table) => `${table.name} ${table.rows}`).join(', ')}
                     {run.error && <span className="text-danger">{run.error}</span>}
                   </td>
                 </tr>

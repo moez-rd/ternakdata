@@ -302,13 +302,13 @@ async def test_finished_run_shows_how_it_went(
     run = await queue(client)
     await orchestrator.claim(run["id"])
     await orchestrator.finish(
-        run["id"], RunStatus.SUCCEEDED, tables=[{"name": "orders", "rows": 3}]
+        run["id"], RunStatus.SUCCEEDED, result={"tables": [{"name": "orders", "rows": 3}]}
     )
 
     finished = await get_run(client, run["id"])
 
     assert finished["status"] == "succeeded"
-    assert finished["tables"] == [{"name": "orders", "rows": 3}]
+    assert finished["result"] == {"tables": [{"name": "orders", "rows": 3}]}
     assert finished["started_at"] is not None and finished["finished_at"] is not None
 
 

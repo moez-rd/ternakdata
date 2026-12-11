@@ -50,7 +50,10 @@ its [connector](#connectors).
 - A **job** runs a target with set parameters, on a cron **schedule**, or **after** another
   target succeeds, and **retries** failed runs. The orchestrator queues these runs itself.
 - Runners keep nothing between runs. The spec (with secrets) goes in through stdin, the
-  log comes out through stderr, and the result is the last line of stdout.
+  log comes out through stderr, and the result is the last line of stdout. The orchestrator
+  starts the runner the control plane names for the target (`RUNNERS` maps names to
+  commands), reads only its `status` and `error`, and stores its `result` as given in
+  `runs.result`. The control plane types that result by target family.
 - Runs can be cancelled, and they fail after `RUN_TIMEOUT_SECONDS`. Runs of an
   orchestrator that dies fail once their lease runs out.
 - Details: [orchestrator/README.md](https://github.com/moez-rd/ternakdata/blob/main/orchestrator/README.md).

@@ -118,12 +118,9 @@ class Run(Base):
     # What this run was asked to do, as the target's run request says: an ingestion's
     # tables, a transformation's dbt command and selection.
     parameters: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
-    # An ingestion's run: rows written per table, once it succeeded: [{"name", "rows"}].
-    tables: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
-    # A transformation's run: the commit it used, and how each node went, as the dbt
-    # runner reports them: [{"name", "kind", "status", "seconds", "message", "relation"}].
-    commit_sha: Mapped[str | None] = mapped_column(String(40))
-    nodes: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
+    # What the runner reported about its work, as it gave it: the orchestrator does not look
+    # into it. The API reads it by the target's family (runs/schemas.py).
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # Why the run failed, safe to show.
     error: Mapped[str | None] = mapped_column(Text)
     # The orchestrator worker running it, and until when it holds the run unless it

@@ -29,7 +29,7 @@ import { RunOrigin } from '@/components/RunOrigin'
 import { RunStatusCell } from '@/components/RunStatusCell'
 import { formatDateTime, formatDuration } from '@/lib/format'
 import { describeRetries, describeTrigger, toJobUpdate } from '@/lib/jobs'
-import { describeParameters, nodeSummary } from '@/lib/runs'
+import { describeParameters, ingestionResult, nodeSummary } from '@/lib/runs'
 import { badgeStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/p/$project/jobs/$job')({
@@ -243,7 +243,7 @@ function RunsCard({ projectSlug, job }: { projectSlug: string; job: Job }) {
                       : '—'}
                   </td>
                   <td>
-                    {run.tables?.map((table) => `${table.name} ${table.rows}`).join(', ')}
+                    {ingestionResult(run)?.tables.map((table) => `${table.name} ${table.rows}`).join(', ')}
                     {nodeSummary(run)}
                     {run.error && <span className="text-danger">{run.error}</span>}
                   </td>

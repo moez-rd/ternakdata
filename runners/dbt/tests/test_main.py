@@ -26,8 +26,7 @@ def test_an_invalid_spec_exits_with_2_and_says_where(spec: dict[str, Any]) -> No
     assert done.returncode == 2
     assert json.loads(done.stdout) == {
         "status": "failed",
-        "commit": None,
-        "nodes": [],
+        "result": None,
         "error": "Invalid run spec: git.ref",
     }
     assert spec["git"]["token"] not in done.stdout + done.stderr
@@ -43,7 +42,7 @@ def test_a_repository_that_cannot_be_cloned_exits_with_1(
     assert done.returncode == 1
     result = json.loads(done.stdout)
     assert result["status"] == "failed"
-    assert result["commit"] is None
+    assert result["result"] == {"commit": None, "nodes": []}
     assert result["error"]
     # stdout holds the result line only.
     assert len(done.stdout.splitlines()) == 1
@@ -82,5 +81,5 @@ def test_a_run_without_spark_fails_with_the_commit(
     assert done.returncode == 1
     result = json.loads(done.stdout)
     assert result["status"] == "failed"
-    assert result["commit"] is not None
+    assert result["result"]["commit"] is not None
     assert result["error"].startswith(f"Spark Connect at 127.0.0.1:{closed_port} cannot be")

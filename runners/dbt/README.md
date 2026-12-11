@@ -93,12 +93,12 @@ secrets: never commit one.
 stdout carries exactly one line, the result; dbt's output and the logs go to stderr.
 
 ```json
-{"status": "failed", "commit": "3f2c…", "nodes": [
+{"status": "failed", "result": {"commit": "3f2c…", "nodes": [
   {"name": "fct_daily_sales", "kind": "model", "status": "success", "seconds": 0.41,
    "message": null, "relation": "lab.shop_mart.fct_daily_sales"},
   {"name": "unique_dim_customers_customer_id", "kind": "test", "status": "error",
    "seconds": 0.2, "message": "Got 3 results, configured to fail if != 0", "relation": null}
-], "error": "1 of 2 failed: unique_dim_customers_customer_id (test)"}
+]}, "error": "1 of 2 failed: unique_dim_customers_customer_id (test)"}
 ```
 
 A node's status is `success`, `warn`, `error` or `skipped`. Exit codes: 0 succeeded,

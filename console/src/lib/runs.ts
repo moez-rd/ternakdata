@@ -1,4 +1,21 @@
-import type { IngestionRunRequest, Run, RunCause, TransformationRunRequest } from '@/api/client'
+import type {
+  IngestionResultRead,
+  IngestionRunRequest,
+  Run,
+  RunCause,
+  TransformationResultRead,
+  TransformationRunRequest,
+} from '@/api/client'
+
+/** An ingestion run's result, once it succeeded. */
+export function ingestionResult(run: Run): IngestionResultRead | null {
+  return run.result && 'tables' in run.result ? run.result : null
+}
+
+/** A transformation run's result: its commit and nodes. */
+export function transformationResult(run: Run): TransformationResultRead | null {
+  return run.result && 'nodes' in run.result ? run.result : null
+}
 
 /** What a run, or each run of a job, does, in a few words: "orders, customers · full
  * refresh", "dbt run --select tag:daily". Empty for a plain run of a whole ingestion. */
@@ -37,11 +54,12 @@ export const CAUSE_LABELS: Record<RunCause, string> = {
 
 /** "12 succeeded, 1 failed, 3 skipped": how many nodes went how. */
 export function nodeSummary(run: Run): string {
-  if (!run.nodes || run.nodes.length === 0) {
+  const nodes = transformationResult(run)?.nodes
+  if (!nodes || nodes.length === 0) {
     return ''
   }
   const counts = new Map<string, number>()
-  for (const node of run.nodes) {
+  for (const node of nodes) {
     counts.set(node.status, (counts.get(node.status) ?? 0) + 1)
   }
   const words = { success: 'succeeded', warn: 'warned', error: 'failed', skipped: 'skipped' }

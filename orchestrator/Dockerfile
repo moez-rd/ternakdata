@@ -47,8 +47,7 @@ COPY --from=orchestrator-build /build/target/release/ternakdata-orchestrator /us
 COPY --from=runners-build /opt/ternakdata/runners/ingest/.venv /opt/ternakdata/runners/ingest/.venv
 COPY --from=runners-build /opt/ternakdata/runners/dbt/.venv /opt/ternakdata/runners/dbt/.venv
 
-ENV INGEST_RUNNER_COMMAND=/opt/ternakdata/runners/ingest/.venv/bin/ingest-runner \
-    DBT_RUNNER_COMMAND=/opt/ternakdata/runners/dbt/.venv/bin/dbt-runner
+ENV RUNNERS="ingest=/opt/ternakdata/runners/ingest/.venv/bin/ingest-runner;dbt=/opt/ternakdata/runners/dbt/.venv/bin/dbt-runner"
 
 USER ternakdata
 WORKDIR /home/ternakdata

@@ -12,7 +12,7 @@ import sys
 
 from pydantic import ValidationError
 
-from ingest_runner.spec import RunResult, RunSpec, parse_spec
+from ingest_runner.spec import IngestResult, RunResult, RunSpec, parse_spec
 
 logger = logging.getLogger("ingest_runner")
 
@@ -39,7 +39,7 @@ def main() -> int:
     except Exception as exc:
         logger.exception("run failed")
         return _finish(RunResult(status="failed", error=safe_message(exc, spec)), 1)
-    return _finish(RunResult(status="succeeded", tables=tables), 0)
+    return _finish(RunResult(status="succeeded", result=IngestResult(tables=tables)), 0)
 
 
 def _finish(result: RunResult, code: int) -> int:

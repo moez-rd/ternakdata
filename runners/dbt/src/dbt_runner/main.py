@@ -17,7 +17,7 @@ from typing import TextIO
 
 from pydantic import ValidationError
 
-from dbt_runner.spec import NodeResult, RunResult, RunSpec
+from dbt_runner.spec import DbtResult, NodeResult, RunResult, RunSpec
 
 logger = logging.getLogger("dbt_runner")
 
@@ -65,8 +65,12 @@ def run(spec: RunSpec) -> RunResult:
             return _failed(spec, f"{type(exc).__name__}: {_first_line(exc)}", commit)
 
     if succeeded:
-        return RunResult(status="succeeded", commit=commit, nodes=nodes)
-    return RunResult(status="failed", commit=commit, nodes=nodes, error=_summary(nodes, spec))
+        return RunResult(status="succeeded", result=DbtResult(commit=commit, nodes=nodes))
+    return RunResult(
+        status="failed",
+        result=DbtResult(commit=commit, nodes=nodes),
+        error=_summary(nodes, spec),
+    )
 
 
 def _summary(nodes: list[NodeResult], spec: RunSpec) -> str:
@@ -79,7 +83,7 @@ def _summary(nodes: list[NodeResult], spec: RunSpec) -> str:
 
 
 def _failed(spec: RunSpec, error: str, commit: str | None) -> RunResult:
-    return RunResult(status="failed", commit=commit, error=_scrub(error, spec))
+    return RunResult(status="failed", result=DbtResult(commit=commit), error=_scrub(error, spec))
 
 
 def _first_line(error: BaseException) -> str:

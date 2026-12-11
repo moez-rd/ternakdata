@@ -193,7 +193,7 @@ mod tests {
         let (logs, mut received) = mpsc::channel(16);
         let script = "const spec = await Bun.stdin.json();\
             console.error('starting ' + spec.name);\
-            console.log(JSON.stringify({status: 'succeeded', tables: []}));";
+            console.log(JSON.stringify({status: 'succeeded'}));";
 
         let mut process = spawn(&bun(script), br#"{"name": "shop"}"#.to_vec(), logs).unwrap();
         let status = process.wait().await.unwrap();
@@ -202,7 +202,7 @@ mod tests {
         assert!(status.success());
         assert_eq!(
             String::from_utf8(stdout).unwrap().trim(),
-            r#"{"status":"succeeded","tables":[]}"#
+            r#"{"status":"succeeded"}"#
         );
         assert_eq!(received.recv().await.as_deref(), Some("starting shop\n"));
     }

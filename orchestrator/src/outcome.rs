@@ -1,9 +1,8 @@
-//! How a run ended, as it is recorded on the run.
+//! How a run ended, as it is recorded on the run. The orchestrator reads a runner's status
+//! and error; its result is kept as given, for the control plane to read.
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::Value;
-
-use crate::control_plane::Runner;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
@@ -26,11 +25,8 @@ impl Status {
 #[derive(Debug, PartialEq)]
 pub struct Outcome {
     pub status: Status,
-    /// An ingestion's run: rows written per table, once it succeeded.
-    pub tables: Option<Value>,
-    /// A transformation's run: the commit it used, and how each node went.
-    pub commit: Option<String>,
-    pub nodes: Option<Value>,
+    /// What the runner reported about its work, stored as given.
+    pub result: Option<Value>,
     /// Why the run failed, safe to show.
     pub error: Option<String>,
 }
@@ -39,9 +35,7 @@ impl Outcome {
     pub fn failed(error: impl Into<String>) -> Self {
         Self {
             status: Status::Failed,
-            tables: None,
-            commit: None,
-            nodes: None,
+            result: None,
             error: Some(error.into()),
         }
     }
@@ -49,24 +43,19 @@ impl Outcome {
     pub fn cancelled() -> Self {
         Self {
             status: Status::Cancelled,
-            tables: None,
-            commit: None,
-            nodes: None,
+            result: None,
             error: None,
         }
     }
 }
 
-/// The RunResult the runners write as their last line of stdout (their src/*/spec.py).
+/// What every runner writes as the last line of stdout: its status and error, and its own
+/// `result`, which the orchestrator does not look into.
 #[derive(Deserialize)]
 struct RunResult {
     status: ResultStatus,
     #[serde(default)]
-    tables: Vec<TableRows>,
-    #[serde(default)]
-    commit: Option<String>,
-    #[serde(default)]
-    nodes: Vec<NodeResult>,
+    result: Option<Value>,
     #[serde(default)]
     error: Option<String>,
 }
@@ -78,66 +67,19 @@ enum ResultStatus {
     Failed,
 }
 
-#[derive(Deserialize, Serialize)]
-struct TableRows {
-    name: String,
-    rows: u64,
-}
-
-#[derive(Deserialize, Serialize)]
-struct NodeResult {
-    name: String,
-    kind: String,
-    status: NodeStatus,
-    seconds: f64,
-    #[serde(default)]
-    message: Option<String>,
-    #[serde(default)]
-    relation: Option<String>,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-enum NodeStatus {
-    Success,
-    Warn,
-    Error,
-    Skipped,
-}
-
 /// The outcome the runner reported: its last line of stdout. None when that is not a
 /// RunResult, as when the runner crashed.
-pub fn parse(stdout: &str, runner: Runner) -> Option<Outcome> {
+pub fn parse(stdout: &str) -> Option<Outcome> {
     let line = stdout.lines().rev().find(|line| !line.trim().is_empty())?;
-    let result: RunResult = serde_json::from_str(line.trim()).ok()?;
-    let succeeded = result.status == ResultStatus::Succeeded;
-    let status = if succeeded {
-        Status::Succeeded
-    } else {
-        Status::Failed
-    };
-    Some(match runner {
-        Runner::Ingest => Outcome {
-            status,
-            tables: succeeded.then(|| to_value(&result.tables)),
-            commit: None,
-            nodes: None,
-            error: result.error,
+    let reported: RunResult = serde_json::from_str(line.trim()).ok()?;
+    Some(Outcome {
+        status: match reported.status {
+            ResultStatus::Succeeded => Status::Succeeded,
+            ResultStatus::Failed => Status::Failed,
         },
-        Runner::Dbt => Outcome {
-            status,
-            tables: None,
-            // A commit is 40 characters (SHA-1), as long as the column.
-            commit: result.commit.filter(|commit| commit.len() <= 40),
-            // Failed runs too: their nodes tell which ones failed.
-            nodes: Some(to_value(&result.nodes)),
-            error: result.error,
-        },
+        result: reported.result,
+        error: reported.error,
     })
-}
-
-fn to_value(value: &impl Serialize) -> Value {
-    serde_json::to_value(value).expect("plain data serializes")
 }
 
 #[cfg(test)]
@@ -147,50 +89,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_ingestion_records_its_tables_when_it_succeeded() {
-        let stdout = "noise\n{\"status\": \"succeeded\", \"tables\": [{\"name\": \"orders\", \"rows\": 3}]}\n\n";
+    fn the_result_is_kept_as_given() {
+        let stdout = "noise\n{\"status\": \"succeeded\", \"result\": {\"anything\": [1, {\"x\": null}]}}\n\n";
 
-        let outcome = parse(stdout, Runner::Ingest).unwrap();
+        let outcome = parse(stdout).unwrap();
 
         assert_eq!(outcome.status, Status::Succeeded);
-        assert_eq!(outcome.tables, Some(json!([{"name": "orders", "rows": 3}])));
-        assert_eq!(
-            (outcome.commit, outcome.nodes, outcome.error),
-            (None, None, None)
-        );
+        assert_eq!(outcome.result, Some(json!({"anything": [1, {"x": null}]})));
+        assert_eq!(outcome.error, None);
     }
 
     #[test]
-    fn a_failed_ingestion_says_why() {
-        let stdout = r#"{"status": "failed", "tables": [], "error": "OperationalError: refused"}"#;
+    fn a_failed_run_says_why_and_may_still_have_a_result() {
+        let stdout =
+            r#"{"status": "failed", "result": {"commit": "abc"}, "error": "1 of 1 failed"}"#;
 
-        let outcome = parse(stdout, Runner::Ingest).unwrap();
-
-        assert_eq!(outcome, Outcome::failed("OperationalError: refused"));
-    }
-
-    #[test]
-    fn a_transformation_records_its_commit_and_nodes_even_when_it_failed() {
-        let stdout = r#"{"status": "failed", "commit": "83050db07eba66455c25662857e895b3fa41a4fc",
-            "nodes": [{"name": "unique_id", "kind": "test", "status": "error", "seconds": 0.2,
-            "message": "Got 3 results", "relation": null}], "error": "1 of 1 failed"}"#
-            .replace('\n', " ");
-
-        let outcome = parse(&stdout, Runner::Dbt).unwrap();
+        let outcome = parse(stdout).unwrap();
 
         assert_eq!(outcome.status, Status::Failed);
-        assert_eq!(
-            outcome.commit.as_deref(),
-            Some("83050db07eba66455c25662857e895b3fa41a4fc")
-        );
-        assert_eq!(
-            outcome.nodes,
-            Some(
-                json!([{"name": "unique_id", "kind": "test", "status": "error",
-                "seconds": 0.2, "message": "Got 3 results", "relation": null}])
-            )
-        );
+        assert_eq!(outcome.result, Some(json!({"commit": "abc"})));
         assert_eq!(outcome.error.as_deref(), Some("1 of 1 failed"));
+        assert_eq!(
+            parse(r#"{"status": "failed", "error": "refused"}"#),
+            Some(Outcome::failed("refused"))
+        );
     }
 
     #[test]
@@ -199,10 +121,9 @@ mod tests {
             "",
             "Traceback (most recent call last):",
             r#"{"status": "running"}"#,
-            r#"{"status": "succeeded", "tables": [{"name": "orders", "rows": -1}]}"#,
-            r#"{"status": "failed", "nodes": [{"name": "x", "kind": "model", "status": "odd", "seconds": 1}]}"#,
+            r#"{"result": {}}"#,
         ] {
-            assert_eq!(parse(stdout, Runner::Dbt), None, "{stdout}");
+            assert_eq!(parse(stdout), None, "{stdout}");
         }
     }
 }

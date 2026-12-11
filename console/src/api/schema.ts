@@ -1344,6 +1344,14 @@ export interface components {
             updated_at: string;
         };
         /**
+         * IngestionResultRead
+         * @description An ingestion's run, once it succeeded.
+         */
+        IngestionResultRead: {
+            /** Tables */
+            tables: components["schemas"]["TableRowsRead"][];
+        };
+        /**
          * IngestionRunRequest
          * @description What one run of an ingestion does.
          */
@@ -2173,20 +2181,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * Tables
-             * @description An ingestion's run: rows written per table, once it succeeded
+             * Result
+             * @description What the runner reported, by the target's family. Unset while the run goes on, and when it ended without one (cancelled, or the runner crashed)
              */
-            tables: components["schemas"]["TableRowsRead"][] | null;
-            /**
-             * Commit Sha
-             * @description A transformation's run: the commit it used
-             */
-            commit_sha: string | null;
-            /**
-             * Nodes
-             * @description A transformation's run: how each dbt node went
-             */
-            nodes: components["schemas"]["NodeResultRead"][] | null;
+            result: components["schemas"]["IngestionResultRead"] | components["schemas"]["TransformationResultRead"] | null;
             /**
              * Error
              * @description Why the run failed
@@ -2643,6 +2641,22 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * TransformationResultRead
+         * @description A transformation's run, failed or not.
+         */
+        TransformationResultRead: {
+            /**
+             * Commit
+             * @description The commit it used, once the repository was checked out
+             */
+            commit: string | null;
+            /**
+             * Nodes
+             * @description How each dbt node went
+             */
+            nodes: components["schemas"]["NodeResultRead"][];
         };
         /**
          * TransformationRunRequest

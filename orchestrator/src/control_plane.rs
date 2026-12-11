@@ -9,18 +9,10 @@ use serde::Deserialize;
 use serde_json::Value;
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Runner {
-    /// runners/ingest, for ingestions.
-    Ingest,
-    /// runners/dbt, for transformations.
-    Dbt,
-}
-
 #[derive(Deserialize)]
 pub struct RunSpec {
-    pub runner: Runner,
+    /// The name of the runner to start, as RUNNERS has it.
+    pub runner: String,
     /// Holds secrets.
     pub spec: Value,
 }

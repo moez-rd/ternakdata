@@ -313,7 +313,7 @@ async def test_run_ingestion_and_follow_it(client: Client, session: AsyncSession
         .where(Run.id == uuid.UUID(started["id"]))
         .values(
             status=RunStatus.SUCCEEDED,
-            tables=[{"name": "orders", "rows": 3}],
+            result={"tables": [{"name": "orders", "rows": 3}]},
             started_at=func.now(),
             finished_at=func.now(),
         )

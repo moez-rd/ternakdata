@@ -283,17 +283,15 @@ async def test_finished_run_keeps_its_nodes(
     await orchestrator.finish(
         run["id"],
         RunStatus.FAILED,
-        commit_sha="abc",
-        nodes=nodes,
+        result={"commit": "abc", "nodes": nodes},
         error="1 of 2 failed: unique_fct_sales_id (test)",
     )
 
     finished = (await client.get(f"{RUNS}/{run['id']}")).json()
 
-    assert (finished["status"], finished["commit_sha"], finished["nodes"]) == (
+    assert (finished["status"], finished["result"]) == (
         "failed",
-        "abc",
-        nodes,
+        {"commit": "abc", "nodes": nodes},
     )
     assert finished["error"] == "1 of 2 failed: unique_fct_sales_id (test)"
 

@@ -113,8 +113,15 @@ class TableResult(Strict):
     rows: int
 
 
+class IngestResult(Strict):
+    """What a succeeded run reports as its `result`."""
+
+    tables: list[TableResult]
+
+
 class RunResult(Strict):
     status: Literal["succeeded", "failed"]
-    tables: list[TableResult] = []
+    # The orchestrator keeps it as given; the control plane reads it.
+    result: IngestResult | None = None
     # Why the run failed, safe to show to users: secrets from the spec are removed.
     error: str | None = None

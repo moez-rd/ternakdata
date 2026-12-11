@@ -70,6 +70,25 @@ class NodeResultRead(BaseModel):
     )
 
 
+class IngestionResultRead(BaseModel):
+    """An ingestion's run, once it succeeded."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tables: list[TableRowsRead]
+
+
+class TransformationResultRead(BaseModel):
+    """A transformation's run, failed or not."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    commit: str | None = Field(
+        description="The commit it used, once the repository was checked out"
+    )
+    nodes: list[NodeResultRead] = Field(description="How each dbt node went")
+
+
 class RunRead(BaseModel):
     """A run of a target (an ingestion or a transformation)."""
 
@@ -93,12 +112,9 @@ class RunRead(BaseModel):
         description="What the run was asked to do: an IngestionRunRequest or a "
         "TransformationRunRequest"
     )
-    tables: list[TableRowsRead] | None = Field(
-        description="An ingestion's run: rows written per table, once it succeeded"
-    )
-    commit_sha: str | None = Field(description="A transformation's run: the commit it used")
-    nodes: list[NodeResultRead] | None = Field(
-        description="A transformation's run: how each dbt node went"
+    result: IngestionResultRead | TransformationResultRead | None = Field(
+        description="What the runner reported, by the target's family. Unset while the run "
+        "goes on, and when it ended without one (cancelled, or the runner crashed)"
     )
     error: str | None = Field(description="Why the run failed")
     created_at: datetime

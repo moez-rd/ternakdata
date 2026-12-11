@@ -16,7 +16,7 @@ use tracing::{Instrument, info, info_span, warn};
 use uuid::Uuid;
 
 use crate::config::Config;
-use crate::control_plane::{ControlPlane, RunSpec, Runner, SpecError};
+use crate::control_plane::{ControlPlane, RunSpec, SpecError};
 use crate::outcome::{self, Outcome};
 use crate::{db, logs, process};
 
@@ -155,9 +155,11 @@ impl Worker {
         cancel: &Notify,
         stop: &mut watch::Receiver<bool>,
     ) -> Option<Outcome> {
-        let command = match spec.runner {
-            Runner::Ingest => &self.config.ingest_runner_command,
-            Runner::Dbt => &self.config.dbt_runner_command,
+        let Some(command) = self.config.runners.get(&spec.runner) else {
+            return Some(Outcome::failed(format!(
+                "No runner '{}' is configured (RUNNERS)",
+                spec.runner
+            )));
         };
         let (log, received) = mpsc::channel(64);
         let writer = tokio::spawn(logs::write(self.pool.clone(), run_id, received));
@@ -217,14 +219,12 @@ impl Worker {
 
         match end {
             End::Exited(Ok(status)) => Some(
-                outcome::parse(&String::from_utf8_lossy(&stdout), spec.runner).unwrap_or_else(
-                    || {
-                        Outcome::failed(format!(
-                            "The runner stopped without a result ({})",
-                            exit_status(status)
-                        ))
-                    },
-                ),
+                outcome::parse(&String::from_utf8_lossy(&stdout)).unwrap_or_else(|| {
+                    Outcome::failed(format!(
+                        "The runner stopped without a result ({})",
+                        exit_status(status)
+                    ))
+                }),
             ),
             End::Exited(Err(error)) => Some(Outcome::failed(format!(
                 "The runner could not be watched: {error}"

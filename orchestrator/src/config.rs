@@ -1,5 +1,6 @@
 //! Configuration, from environment variables (and `.env`, loaded by main).
 
+use std::collections::HashMap;
 use std::env;
 use std::fmt::Display;
 use std::str::FromStr;
@@ -14,9 +15,9 @@ pub struct Config {
     pub control_plane_url: String,
     /// The secret the orchestrator signs in to the control plane's internal API with.
     pub internal_token: String,
-    /// How to start each runner: a program and its arguments.
-    pub ingest_runner_command: Vec<String>,
-    pub dbt_runner_command: Vec<String>,
+    /// How to start each runner, by name: a program and its arguments. The control plane
+    /// names the runner of each run.
+    pub runners: HashMap<String, Vec<String>>,
     /// Runs at once, over all targets.
     pub max_concurrent_runs: usize,
     /// How long one run may take before it is stopped.
@@ -42,14 +43,7 @@ impl Config {
                 .trim_end_matches('/')
                 .to_owned(),
             internal_token: required("INTERNAL_TOKEN")?,
-            ingest_runner_command: command(
-                "INGEST_RUNNER_COMMAND",
-                "uv --directory ../runners/ingest run --frozen ingest-runner",
-            ),
-            dbt_runner_command: command(
-                "DBT_RUNNER_COMMAND",
-                "uv --directory ../runners/dbt run --frozen dbt-runner",
-            ),
+            runners: runners(optional("RUNNERS").as_deref().unwrap_or(DEFAULT_RUNNERS))?,
             max_concurrent_runs,
             run_timeout: Duration::from_secs(run_timeout),
             worker_id: worker_id(),
@@ -79,14 +73,27 @@ where
     }
 }
 
-/// A command and its arguments, separated by spaces.
-fn command(name: &str, default: &str) -> Vec<String> {
-    optional(name)
-        .as_deref()
-        .unwrap_or(default)
-        .split_whitespace()
-        .map(str::to_owned)
-        .collect()
+/// What RUNNERS is when unset: the runners of this repository, run with uv.
+const DEFAULT_RUNNERS: &str = "ingest=uv --directory ../runners/ingest run --frozen ingest-runner;\
+    dbt=uv --directory ../runners/dbt run --frozen dbt-runner";
+
+/// The runners as RUNNERS gives them: `name=command` entries separated by `;`, each command a
+/// program and its arguments separated by spaces.
+fn runners(text: &str) -> Result<HashMap<String, Vec<String>>> {
+    let mut runners = HashMap::new();
+    for entry in text.split(';').map(str::trim).filter(|e| !e.is_empty()) {
+        let (name, command) = entry
+            .split_once('=')
+            .with_context(|| format!("RUNNERS: '{entry}' is not name=command"))?;
+        let command: Vec<String> = command.split_whitespace().map(str::to_owned).collect();
+        if name.trim().is_empty() || command.is_empty() {
+            bail!("RUNNERS: '{entry}' is not name=command");
+        }
+        if runners.insert(name.trim().to_owned(), command).is_some() {
+            bail!("RUNNERS: '{}' is listed twice", name.trim());
+        }
+    }
+    Ok(runners)
 }
 
 /// The host and the process: unique while this orchestrator runs.
@@ -98,4 +105,25 @@ fn worker_id() -> String {
     // The column's length.
     id.truncate(100);
     id
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runners_are_named_commands() {
+        let runners = runners("ingest=a --x 1; dbt=/opt/b").unwrap();
+
+        assert_eq!(runners["ingest"], ["a", "--x", "1"]);
+        assert_eq!(runners["dbt"], ["/opt/b"]);
+        assert!(super::runners(DEFAULT_RUNNERS).unwrap().contains_key("dbt"));
+    }
+
+    #[test]
+    fn bad_runners_are_refused() {
+        for text in ["ingest", "=a", "ingest=", "a=b;a=c"] {
+            assert!(runners(text).is_err(), "{text}");
+        }
+    }
 }

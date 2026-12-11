@@ -134,10 +134,17 @@ class NodeResult(Strict):
     relation: str | None = None
 
 
-class RunResult(Strict):
-    status: Literal["succeeded", "failed"]
+class DbtResult(Strict):
+    """What a run reports as its `result`, failed or not."""
+
     # The commit the run used, once the repository was checked out.
     commit: str | None = None
     nodes: list[NodeResult] = []
+
+
+class RunResult(Strict):
+    status: Literal["succeeded", "failed"]
+    # The orchestrator keeps it as given; the control plane reads it.
+    result: DbtResult | None = None
     # Why the run failed, safe to show to users: secrets from the spec are removed.
     error: str | None = None

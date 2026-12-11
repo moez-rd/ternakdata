@@ -29,7 +29,8 @@ the control plane at `CONTROL_PLANE_URL` (`http://control-plane:8000` by default
    orchestrator passes it on and never logs it. When the target cannot run as it is now,
    a password that cannot be decrypted say, the run fails with the reason.
 4. It starts the runner for the spec, writes the spec to its stdin and reads the result
-   from the last line of its stdout. What the runner writes to stderr goes to the run's
+   from the last line of its stdout: `{"status", "error", "result"}`. It records the
+   status and error, and keeps `result` as given, without looking into it. What the runner writes to stderr goes to the run's
    log (`run_logs`), a second at most behind, up to 5 MB per run.
 5. Every 20 seconds it renews the lease, and checks whether someone asked to cancel.
 6. It records the outcome: `succeeded`, `failed` (with why), or `cancelled`, and in the
@@ -84,7 +85,8 @@ runs only wait. Rows not seen for a day are removed when an orchestrator starts.
 
 In compose, configuration comes from the root `.env` (see [`.env.example`](../.env.example)):
 `CONTROL_PLANE_DB_PASSWORD`, `INTERNAL_TOKEN`, `CONTROL_PLANE_URL`, `MAX_CONCURRENT_RUNS`,
-`RUN_TIMEOUT_SECONDS` and `ORCHESTRATOR_LOG`.
+`RUN_TIMEOUT_SECONDS` and `ORCHESTRATOR_LOG`. `RUNNERS` (default: the two runners of this
+repository) maps runner names to commands; see [`.env.example`](.env.example).
 
 For running on the host (`cargo run`), see [`.env.example`](.env.example), created as
 `orchestrator/.env` by `bun run setup-env`.

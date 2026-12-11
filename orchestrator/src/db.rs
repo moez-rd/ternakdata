@@ -116,7 +116,7 @@ pub async fn finish(
     let mut tx = pool.begin().await?;
     let row = sqlx::query(
         "UPDATE runs
-        SET status = $3, tables = $4, commit_sha = $5, nodes = $6, error = $7,
+        SET status = $3, result = $4, error = $5,
             finished_at = now(), lease_expires_at = NULL
         WHERE id = $1 AND worker_id = $2 AND status = 'running'
         RETURNING id, target_id, job_id, attempt, parameters",
@@ -124,9 +124,7 @@ pub async fn finish(
     .bind(run_id)
     .bind(worker_id)
     .bind(outcome.status.as_str())
-    .bind(outcome.tables.as_ref().map(Json))
-    .bind(outcome.commit.as_deref())
-    .bind(outcome.nodes.as_ref().map(Json))
+    .bind(outcome.result.as_ref().map(Json))
     .bind(outcome.error.as_deref())
     .fetch_optional(&mut *tx)
     .await?;

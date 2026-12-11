@@ -126,7 +126,7 @@ there, which `append` and `merge` never carry over.
 stdout carries exactly one line, the result; logs go to stderr.
 
 ```json
-{"status": "succeeded", "tables": [{"name": "orders", "rows": 10}], "error": null}
+{"status": "succeeded", "result": {"tables": [{"name": "orders", "rows": 10}]}, "error": null}
 ```
 
 `rows` counts the rows written in this run. Exit codes: 0 succeeded, 1 the run failed
