@@ -1,8 +1,9 @@
+import logging
 from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, field_validator
 
 from control_plane.runs.models import RunCause, RunStatus
 from control_plane.targets.schemas import TargetRef
@@ -44,10 +45,11 @@ class NodeResultRead(BaseModel):
     )
 
 
+logger = logging.getLogger(__name__)
+
+
 class IngestionResultRead(BaseModel):
     """An ingestion's run, once it succeeded."""
-
-    model_config = ConfigDict(extra="forbid")
 
     tables: list[TableRowsRead]
 
@@ -55,12 +57,27 @@ class IngestionResultRead(BaseModel):
 class TransformationResultRead(BaseModel):
     """A transformation's run, failed or not."""
 
-    model_config = ConfigDict(extra="forbid")
-
     commit: str | None = Field(
         description="The commit it used, once the repository was checked out"
     )
     nodes: list[NodeResultRead] = Field(description="How each dbt node went")
+
+
+RunResultRead = IngestionResultRead | TransformationResultRead
+_RUN_RESULT: TypeAdapter[RunResultRead] = TypeAdapter(RunResultRead)
+
+
+def result_of(value: Any) -> RunResultRead | None:
+    """A run's result, as the runner reported it and the orchestrator stored it, without
+    looking. None when it is none of the families': one odd result never breaks a list of
+    runs. Fields a runner adds are left out."""
+    if value is None:
+        return None
+    try:
+        return _RUN_RESULT.validate_python(value)
+    except ValidationError as error:
+        logger.warning("a run result of unknown shape is left out: %s", error)
+        return None
 
 
 class RunRead(BaseModel):
@@ -86,9 +103,10 @@ class RunRead(BaseModel):
         description="What the run was asked to do: an IngestionRunRequest, or the run request "
         "of the transformation's kind (DbtRunRequest)"
     )
-    result: IngestionResultRead | TransformationResultRead | None = Field(
+    result: RunResultRead | None = Field(
         description="What the runner reported, by the target's family. Unset while the run "
-        "goes on, and when it ended without one (cancelled, or the runner crashed)"
+        "goes on, when it ended without one (cancelled, or the runner crashed), and when it "
+        "is of no shape the API knows"
     )
     error: str | None = Field(description="Why the run failed")
     created_at: datetime
@@ -97,6 +115,11 @@ class RunRead(BaseModel):
     cancel_requested_at: datetime | None = Field(
         description="When someone asked to stop the run while it was running"
     )
+
+    @field_validator("result", mode="before")
+    @classmethod
+    def _known_result(cls, value: Any) -> RunResultRead | None:
+        return value if isinstance(value, BaseModel) else result_of(value)
 
 
 class RunLogRead(BaseModel):

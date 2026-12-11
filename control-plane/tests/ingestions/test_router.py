@@ -312,6 +312,28 @@ async def test_finished_run_shows_how_it_went(
     assert finished["started_at"] is not None and finished["finished_at"] is not None
 
 
+async def test_a_result_of_unknown_shape_breaks_no_list(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+) -> None:
+    await create(client)
+    added = await queue(client)
+    await orchestrator.claim(added["id"])
+    await orchestrator.finish(
+        added["id"],
+        RunStatus.SUCCEEDED,
+        result={"tables": [{"name": "orders", "rows": 3}], "seconds": 12},
+    )
+    odd = await queue(client)
+    await orchestrator.claim(odd["id"])
+    await orchestrator.finish(odd["id"], RunStatus.SUCCEEDED, result={"anything": [1]})
+
+    with_field = await get_run(client, added["id"])
+    unknown = await get_run(client, odd["id"])
+
+    assert with_field["result"] == {"tables": [{"name": "orders", "rows": 3}]}
+    assert unknown["result"] is None
+
+
 async def test_one_running_and_one_queued_run(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:

@@ -116,6 +116,19 @@ async def test_update_keeps_the_secret_for_the_same_auth(
     assert (login.settings.base_url, login.secret) == ("https://api.example.com/v2", "t0ken")
 
 
+async def test_a_new_server_needs_a_new_secret(
+    client: httpx.AsyncClient, rest_api_probe: FakeRestApiProbe
+) -> None:
+    await create(client)
+    elsewhere = SETTINGS | {"base_url": "https://evil.example.com/v1"}
+
+    refused = await client.patch(f"{CONNECTIONS}/shop-api", json={"settings": elsewhere})
+    await client.post(f"{CONNECTIONS}/shop-api/test")
+
+    assert refused.status_code == 400
+    assert rest_api_probe.logins[-1].settings.base_url == "https://api.example.com/v1"
+
+
 async def test_changing_the_auth_needs_its_secret(
     client: httpx.AsyncClient, rest_api_probe: FakeRestApiProbe
 ) -> None:

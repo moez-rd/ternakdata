@@ -36,7 +36,12 @@ from control_plane.projects.service import ProjectService
 from control_plane.queries.schemas import MAX_ROWS
 from control_plane.queries.service import QueryService
 from control_plane.runs.models import Run
-from control_plane.runs.schemas import IngestionRunRequest, TableRowsRead
+from control_plane.runs.schemas import (
+    IngestionResultRead,
+    IngestionRunRequest,
+    TableRowsRead,
+    result_of,
+)
 from control_plane.sharing.models import QueryEndpoint, Share
 from control_plane.sharing.objects.query_endpoint import EndpointParameter, parameters_of
 from control_plane.sharing.schemas import SharedShareRead
@@ -518,11 +523,11 @@ def _ingestion(ingestion: Ingestion) -> IngestionSummary:
 
 
 def _run(run: Run) -> RunSummary:
+    result = result_of(run.result)
     return RunSummary(
         id=str(run.id),
         status=run.status,
-        tables=[TableRowsRead.model_validate(t) for t in (run.result or {}).get("tables", [])]
-        or None,
+        tables=result.tables if isinstance(result, IngestionResultRead) else None,
         error=run.error,
         created_at=run.created_at,
         finished_at=run.finished_at,

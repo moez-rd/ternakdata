@@ -7,7 +7,9 @@ Iceberg namespace of a catalog, powered by [dlt](https://dlthub.com/docs).
 Each connection has a **kind**, served by a connector, and one write-only `secret`: a
 database password, an API token or a client secret, as its kind takes it. Secrets are encrypted at rest with
 `SECRETS_ENCRYPTION_KEY`. Once saved, a secret can be replaced but never read back; logs and
-error messages redact it automatically.
+error messages redact it automatically. It is sent only where it was given for: changing the
+host, port or user of a database, or the server, token URL or way to sign in of a REST API,
+needs the secret again.
 
 ## Connections
 

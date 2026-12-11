@@ -2455,7 +2455,7 @@ export interface components {
             };
             /**
              * Result
-             * @description What the runner reported, by the target's family. Unset while the run goes on, and when it ended without one (cancelled, or the runner crashed)
+             * @description What the runner reported, by the target's family. Unset while the run goes on, when it ended without one (cancelled, or the runner crashed), and when it is of no shape the API knows
              */
             result: components["schemas"]["IngestionResultRead"] | components["schemas"]["TransformationResultRead"] | null;
             /**

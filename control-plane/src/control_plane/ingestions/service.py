@@ -9,7 +9,12 @@ from control_plane.auth.principal import Principal
 from control_plane.connections.models import Connection
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
 from control_plane.ingestions.models import Ingestion
-from control_plane.ingestions.schemas import IngestionCreate, IngestionUpdate, stored
+from control_plane.ingestions.schemas import (
+    IngestionCreate,
+    IngestionSource,
+    IngestionUpdate,
+    stored,
+)
 from control_plane.jobs.models import Job
 from control_plane.projects.models import Project
 from control_plane.runs import queue
@@ -21,6 +26,7 @@ from control_plane.targets.helpers import (
     find_active_catalog,
     list_target_runs,
 )
+from ternakdata_connectors.registry import connector
 
 
 class IngestionService:
@@ -53,7 +59,7 @@ class IngestionService:
     async def create(self, project_slug: str, data: IngestionCreate) -> Ingestion:
         project = await self._project(project_slug, owner=True)
         connection = await self._connection(project, data.connection)
-        _check_kind(connection, data.source.kind)
+        _check_source(connection, data.source)
         ingestion = Ingestion(
             project_id=project.id,
             slug=data.slug,
@@ -84,7 +90,7 @@ class IngestionService:
                 _check_kind(connection, ingestion.connection.kind)
             ingestion.connection = connection
         if data.source is not None:
-            _check_kind(ingestion.connection, data.source.kind)
+            _check_source(ingestion.connection, data.source)
             ingestion.source = stored(data.source)
             await self._check_job_tables(ingestion)
         if data.catalog is not None:
@@ -154,3 +160,10 @@ def _check_kind(connection: Connection, kind: str) -> None:
         raise InvalidRequestError(
             f"Connection '{connection.slug}' is {connection.kind}: the source must be too"
         )
+
+
+def _check_source(connection: Connection, source: IngestionSource) -> None:
+    """The source must be of the connection's kind, and ask only what its connector can."""
+    _check_kind(connection, source.kind)
+    if lacking := connector(connection.kind).lacking(source):
+        raise InvalidRequestError(lacking)

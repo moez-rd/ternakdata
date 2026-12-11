@@ -26,6 +26,10 @@ class PostgresSettings(Settings):
     def address(self) -> str:
         return f"{self.host}:{self.port}/{self.database}"
 
+    def keeps_secret(self, old: Self) -> bool:
+        # The password is the user's on that server: never send it to another.
+        return (self.host, self.port, self.user) == (old.host, old.port, old.user)
+
 
 PostgresTable = SqlTable
 

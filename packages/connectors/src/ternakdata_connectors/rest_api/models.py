@@ -1,5 +1,6 @@
 import re
 from typing import Annotated, ClassVar, Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
@@ -92,7 +93,23 @@ class RestApiSettings(Settings):
         return self.auth.type != "none"
 
     def keeps_secret(self, old: Self) -> bool:
-        return self.auth.type == old.auth.type
+        # The same way of signing in, and the same servers it is sent to.
+        return (
+            self.auth.type == old.auth.type
+            and _origin(self.base_url) == _origin(old.base_url)
+            and _token_url(self) == _token_url(old)
+        )
+
+
+def _origin(url: str) -> tuple[str, str]:
+    """The scheme and host (with port) a URL goes to."""
+    parts = urlsplit(url)
+    return parts.scheme.lower(), parts.netloc.lower()
+
+
+def _token_url(settings: RestApiSettings) -> str | None:
+    auth = settings.auth
+    return auth.token_url if isinstance(auth, OAuth2ClientCredentials) else None
 
 
 class AutoPaginator(Strict):

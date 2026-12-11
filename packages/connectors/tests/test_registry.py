@@ -64,3 +64,21 @@ def test_a_scope_is_checked_as_its_field() -> None:
 def test_a_connector_must_check() -> None:
     with pytest.raises(ValueError, match="check"):
         replace(connector("postgres"), capabilities=frozenset({"merge"}))
+
+
+def test_a_source_asks_only_what_its_connector_can() -> None:
+    postgres = connector("postgres")
+    source = postgres.source.model_validate(
+        {
+            "tables": [
+                {"name": "orders", "mode": "append", "cursor": "updated_at"},
+                {"name": "customers", "mode": "merge", "primary_key": ["id"], "cursor": "at"},
+            ]
+        }
+    )
+    plain = replace(postgres, capabilities=frozenset({"check", "list_objects"}))
+    no_merge = replace(postgres, capabilities=frozenset({"check", "incremental"}))
+
+    assert postgres.lacking(source) is None
+    assert "orders" in (plain.lacking(source) or "")
+    assert "customers" in (no_merge.lacking(source) or "")

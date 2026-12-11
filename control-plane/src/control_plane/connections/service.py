@@ -108,7 +108,10 @@ class ConnectionService:
         elif not new.needs_secret():
             secret = None
         elif not new.keeps_secret(old):
-            raise InvalidRequestError("These settings need a new secret: give it with the change")
+            raise InvalidRequestError(
+                "These settings send the secret to another server, or sign in another way: "
+                "give a new secret with the change"
+            )
         else:
             secret = secret_of(connection, self.secret_box)
         _check_secret(new, secret)

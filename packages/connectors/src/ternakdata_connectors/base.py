@@ -34,8 +34,9 @@ class Settings(BaseModel):
         return True
 
     def keeps_secret(self, old: Self) -> bool:
-        """Whether the secret saved with `old` still fits these settings."""
-        return True
+        """Whether the secret saved with `old` may still be sent with these settings: never to
+        another system than it was given for. By default, only to the same address."""
+        return self.address() == old.address()
 
 
 class Source(BaseModel):
@@ -174,6 +175,16 @@ class Connector[S: Settings, R: Source]:
     def __post_init__(self) -> None:
         if "check" not in self.capabilities:
             raise ValueError(f"Connector {self.kind} lacks the check capability")
+
+    def lacking(self, source: R) -> str | None:
+        """What `source` asks of the connector beyond its capabilities, said for people, or
+        None: a cursor without incremental, a merge without merge."""
+        for item in getattr(source, source.items_field):
+            if getattr(item, "cursor", None) is not None and "incremental" not in self.capabilities:
+                return f"{item.name}: {self.title} cannot read only what changed (a cursor)"
+            if getattr(item, "mode", None) == "merge" and "merge" not in self.capabilities:
+                return f"{item.name}: {self.title} cannot merge"
+        return None
 
     @property
     def name(self) -> str:

@@ -124,6 +124,30 @@ async def test_update_replaces_settings_and_secret(
     )
 
 
+async def test_another_host_needs_a_new_password(
+    client: httpx.AsyncClient, postgres_probe: FakePostgresProbe
+) -> None:
+    await client.post(CONNECTIONS, json=SHOP)
+    settings = {"host": "db.internal", "database": "shop", "user": "reader"}
+
+    refused = await client.patch(
+        f"{CONNECTIONS}/shop", json={"settings": settings | {"host": "evil.example.com"}}
+    )
+    other_database = await client.patch(
+        f"{CONNECTIONS}/shop", json={"settings": settings | {"database": "sales"}}
+    )
+    await client.post(f"{CONNECTIONS}/shop/test")
+
+    assert refused.status_code == 400
+    assert other_database.status_code == 200
+    login = postgres_probe.logins[-1]
+    assert (login.settings.host, login.settings.database, login.secret) == (
+        "db.internal",
+        "sales",
+        "s3cret",
+    )
+
+
 async def test_delete(client: httpx.AsyncClient) -> None:
     await client.post(CONNECTIONS, json=SHOP)
 

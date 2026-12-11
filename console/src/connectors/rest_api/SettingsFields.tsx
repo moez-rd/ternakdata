@@ -25,6 +25,29 @@ function newAuth(type: RestAuth['type']): RestAuth {
   }
 }
 
+/** The scheme and host (with port) of a URL, or the URL itself while it is not one yet. */
+function origin(url: string): string {
+  try {
+    const parsed = new URL(url)
+    return `${parsed.protocol}//${parsed.host}`
+  } catch {
+    return url
+  }
+}
+
+function tokenUrl(settings: RestApiSettings): string | null {
+  return settings.auth?.type === 'oauth2_client_credentials' ? settings.auth.token_url : null
+}
+
+/** Whether the secret saved with `saved` may still be sent with `current`. */
+function keepsSecret(current: RestApiSettings, saved: RestApiSettings): boolean {
+  return (
+    (current.auth?.type ?? 'none') === (saved.auth?.type ?? 'none') &&
+    origin(current.base_url) === origin(saved.base_url) &&
+    tokenUrl(current) === tokenUrl(saved)
+  )
+}
+
 /** What a REST API connection's secret is, for each way to sign in. */
 const SECRET_LABELS: Record<RestAuth['type'], string> = {
   none: 'Secret',
@@ -44,9 +67,10 @@ export function RestApiSettingsFields({
 }: SettingsFieldsProps) {
   const current = settings as RestApiSettings
   const authType = current.auth?.type ?? 'none'
-  const savedType = saved ? ((saved as RestApiSettings).auth?.type ?? 'none') : null
-  // Another way to sign in needs its own secret; the same one keeps the saved secret.
-  const needsSecret = authType !== 'none' && authType !== savedType
+  // The saved secret goes only where it was given for: the same way to sign in, the same
+  // API server and token URL. Otherwise it is asked again, as the API does.
+  const needsSecret =
+    authType !== 'none' && (saved === null || !keepsSecret(current, saved as RestApiSettings))
   const label = SECRET_LABELS[authType]
 
   return (

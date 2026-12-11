@@ -1,3 +1,4 @@
+import ssl
 from typing import Annotated, Any, ClassVar, Literal, Self
 
 from pydantic import Field, StringConstraints, model_validator
@@ -27,6 +28,10 @@ class MysqlSettings(Settings):
     def address(self) -> str:
         return f"{self.host}:{self.port}/{self.database}"
 
+    def keeps_secret(self, old: Self) -> bool:
+        # The password is the user's on that server: never send it to another.
+        return (self.host, self.port, self.user) == (old.host, old.port, old.user)
+
     def connect_args(self) -> dict[str, Any]:
         """The TLS arguments of pymysql.connect."""
         match self.tls:
@@ -37,7 +42,9 @@ class MysqlSettings(Settings):
             case "require":
                 return {"ssl": {"check_hostname": False}}
             case "verify-full":
-                return {"ssl_verify_cert": True, "ssl_verify_identity": True}
+                # The system's CAs, with the host name checked. PyMySQL's own ssl_verify_*
+                # options check no name unless given a CA file.
+                return {"ssl": ssl.create_default_context()}
 
 
 class MysqlSource(Source):
