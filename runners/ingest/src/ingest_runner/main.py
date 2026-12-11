@@ -51,7 +51,7 @@ def _finish(result: RunResult, code: int) -> int:
 def _safe_message(error: BaseException, spec: RunSpec) -> str:
     """The innermost cause's first line, without any secret from the spec."""
     while True:
-        # dlt wraps the real error: PipelineStepFailed.exception, or __cause__.
+        # dlt wraps the real error: IngestionStepFailed.exception, or __cause__.
         inner = getattr(error, "exception", None) or error.__cause__
         if not isinstance(inner, BaseException):
             break

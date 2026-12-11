@@ -26,10 +26,11 @@ export default defineConfig({
         text: "Guide",
         items: [
           { text: "Projects & Catalogs", link: "/projects-and-catalogs" },
-          { text: "Connections & Pipelines", link: "/connections-and-pipelines" },
+          { text: "Connections & Ingestions", link: "/ingestion" },
           { text: "Transformations", link: "/transformations" },
           { text: "Jobs & Runs", link: "/jobs-and-runs" },
-          { text: "Queries & Data Endpoints", link: "/queries-and-endpoints" },
+          { text: "Query", link: "/query" },
+          { text: "Data sharing", link: "/data-sharing" },
           { text: "AI Agents & MCP", link: "/agents-and-mcp" },
         ],
       },

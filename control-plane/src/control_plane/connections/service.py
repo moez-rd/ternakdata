@@ -154,7 +154,7 @@ class ConnectionService:
         except IntegrityError:
             await self.session.rollback()
             raise ConflictError(
-                f"Connection '{slug}' is used by pipelines: delete them, or change them to "
+                f"Connection '{slug}' is used by ingestions: delete them, or change them to "
                 "use another connection, first"
             ) from None
 
@@ -178,7 +178,7 @@ class ConnectionService:
         return await self.sources.list_tables(login, schema)
 
     async def sample(self, project_slug: str, slug: str, data: SampleRequest) -> Sample:
-        """The first page of a resource, as a pipeline would read it. Nothing is saved."""
+        """The first page of a resource, as an ingestion would read it. Nothing is saved."""
         connection = await self.get(project_slug, slug, owner=True)
         if connection.kind != ConnectionKind.REST_API:
             raise InvalidRequestError(f"Connection '{slug}' is {connection.kind}, not rest_api")

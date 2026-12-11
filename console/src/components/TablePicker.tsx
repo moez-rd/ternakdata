@@ -1,4 +1,4 @@
-import type { PipelineTable, SourceTable } from '@/api/client'
+import type { IngestionTable, SourceTable } from '@/api/client'
 import { useSourceTables } from '@/api/connections'
 import { suggestTable, tableProblem } from '@/lib/tables'
 import { Button } from '@/components/ui/Button'
@@ -7,7 +7,7 @@ import { ErrorMessage } from '@/components/ErrorMessage'
 import { Notice } from '@/components/ui/Notice'
 import { Select } from '@/components/ui/Select'
 
-type Mode = PipelineTable['mode']
+type Mode = IngestionTable['mode']
 
 const MODES: { value: Mode; label: string }[] = [
   { value: 'replace', label: 'replace: copy it all' },
@@ -29,8 +29,8 @@ export function TablePicker({
   projectSlug: string
   connection: string
   schema: string
-  value: PipelineTable[]
-  onChange: (tables: PipelineTable[]) => void
+  value: IngestionTable[]
+  onChange: (tables: IngestionTable[]) => void
 }) {
   const ready = connection !== '' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(schema)
   const source = useSourceTables(projectSlug, connection, schema, ready)
@@ -41,7 +41,7 @@ export function TablePicker({
     )
   }
 
-  function change(name: string, change: Partial<PipelineTable>) {
+  function change(name: string, change: Partial<IngestionTable>) {
     onChange(value.map((chosen) => (chosen.name === name ? { ...chosen, ...change } : chosen)))
   }
 
@@ -135,7 +135,7 @@ export function TablePicker({
         <Notice>
           <p>
             Not in <code>{schema}</code>, or not readable by the connection's user:{' '}
-            {missing.map((t) => t.name).join(', ')}. Runs fail while the pipeline lists them.
+            {missing.map((t) => t.name).join(', ')}. Runs fail while the ingestion lists them.
           </p>
           <Button
             type="button"

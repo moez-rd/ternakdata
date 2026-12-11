@@ -128,7 +128,7 @@ function AccessCard({ account }: { account: ServiceAccountDetail }) {
               <span key={`${access.project}/${access.endpoint}`}>
                 {index > 0 && ', '}
                 <Link
-                  to="/p/$project/endpoints/$endpoint"
+                  to="/p/$project/sharing/$endpoint"
                   params={{ project: access.project, endpoint: access.endpoint }}
                 >
                   {access.project}/{access.endpoint}

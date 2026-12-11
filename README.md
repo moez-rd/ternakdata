@@ -6,11 +6,11 @@ A self-hosted lakehouse. It copies data from your databases and APIs into Apache
 Iceberg, transforms it with dbt, runs both on schedules, and shares the results with
 people, apps and AI agents.
 
-- **Pipelines** copy PostgreSQL tables and REST API resources into Iceberg (dlt).
+- **Ingestions** copy PostgreSQL tables and REST API resources into Iceberg (dlt).
 - **Transformations** run a dbt project from Git on Spark.
 - **Jobs** run them on a schedule, after each other, with retries.
 - **Query** any table with Spark SQL, in the console or the API.
-- **Data endpoints** publish a query with parameters for others to call (JSON or CSV).
+- **Data sharing** publishes a query endpoint with parameters for others to call (JSON or CSV).
 - **MCP server** lets AI agents explore, query and call endpoints.
 - **Logins** come from your own OIDC identity provider. Only registered users get in.
 - **Service accounts** let apps and jobs call the API and MCP server with their own tokens.
@@ -30,7 +30,7 @@ Open <http://localhost:8000/console/>. Without an identity provider, login is of
 and some data to work with:
 
 - [examples/idp-keycloak](examples/idp-keycloak): logins with Keycloak, and service accounts.
-- [examples/source-postgres](examples/source-postgres): a shop database to copy, and a data endpoint.
+- [examples/source-postgres](examples/source-postgres): a shop database to copy, and a query endpoint.
 - [examples/source-rest-api](examples/source-rest-api): a shop's REST API to copy.
 - [examples/dbt-shop](examples/dbt-shop): a dbt project for that shop.
 

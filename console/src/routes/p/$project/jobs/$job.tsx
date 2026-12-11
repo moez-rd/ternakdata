@@ -12,7 +12,7 @@ import {
   useUpdateJob,
 } from '@/api/jobs'
 import { useCanManageProject } from '@/api/members'
-import { pipelinesQuery } from '@/api/pipelines'
+import { ingestionsQuery } from '@/api/ingestions'
 import { isQueued } from '@/api/runs'
 import { transformationsQuery } from '@/api/transformations'
 import { Button } from '@/components/ui/Button'
@@ -38,7 +38,7 @@ export const Route = createFileRoute('/p/$project/jobs/$job')({
       await Promise.all([
         context.queryClient.ensureQueryData(jobQuery(params.project, params.job)),
         // For the form: the targets a trigger may name.
-        context.queryClient.ensureQueryData(pipelinesQuery(params.project)),
+        context.queryClient.ensureQueryData(ingestionsQuery(params.project)),
         context.queryClient.ensureQueryData(transformationsQuery(params.project)),
       ])
     } catch (error) {
@@ -106,12 +106,12 @@ function JobDetails({
       <Details>
         <dt>Runs</dt>
         <dd>
-          {job.target.kind === 'pipeline' ? (
+          {job.target.kind === 'ingestion' ? (
             <Link
-              to="/p/$project/pipelines/$pipeline"
-              params={{ project: projectSlug, pipeline: job.target.slug }}
+              to="/p/$project/ingestions/$ingestion"
+              params={{ project: projectSlug, ingestion: job.target.slug }}
             >
-              pipeline {job.target.slug}
+              ingestion {job.target.slug}
             </Link>
           ) : (
             <Link

@@ -12,11 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.connections.service import login_of
 from control_plane.errors import AppError, UnreadableSecretError
-from control_plane.pipelines.models import Pipeline
-from control_plane.pipelines.spec import pipeline_spec
+from control_plane.ingestions.models import Ingestion
+from control_plane.ingestions.spec import ingestion_spec
 from control_plane.runs.environment import RunEnvironment
 from control_plane.runs.models import Run
-from control_plane.runs.schemas import PipelineRunRequest, TransformationRunRequest
+from control_plane.runs.schemas import IngestionRunRequest, TransformationRunRequest
 from control_plane.sealing import SecretBox
 from control_plane.targets.models import Target
 from control_plane.transformations.models import Transformation
@@ -41,8 +41,8 @@ async def build_spec(
     target = await session.get(Target, run.target_id)
     try:
         match target:
-            case Pipeline() as pipeline:
-                return "ingest", await _pipeline(pipeline, run, secret_box, environment)
+            case Ingestion() as ingestion:
+                return "ingest", await _ingestion(ingestion, run, secret_box, environment)
             case Transformation() as transformation:
                 return "dbt", await _transformation(
                     session, transformation, run, secret_box, environment
@@ -52,21 +52,21 @@ async def build_spec(
     raise RunCannotStart("The run belongs to no runnable target")
 
 
-async def _pipeline(
-    pipeline: Pipeline, run: Run, secret_box: SecretBox, environment: RunEnvironment
+async def _ingestion(
+    ingestion: Ingestion, run: Run, secret_box: SecretBox, environment: RunEnvironment
 ) -> dict[str, Any]:
-    _check_active(pipeline.catalog)
-    login = login_of(pipeline.connection, secret_box)
+    _check_active(ingestion.catalog)
+    login = login_of(ingestion.connection, secret_box)
     auth = await _catalog_auth(environment)
-    spec = pipeline_spec(pipeline, login, environment, auth)
-    request = PipelineRunRequest.model_validate(run.parameters)
+    spec = ingestion_spec(ingestion, login, environment, auth)
+    request = IngestionRunRequest.model_validate(run.parameters)
     spec["full_refresh"] = request.full_refresh
     spec["select"] = None
     if request.tables is not None:
-        # The pipeline may have changed since the run was queued.
-        spec["select"] = [name for name in pipeline.table_names if name in request.tables]
+        # The ingestion may have changed since the run was queued.
+        spec["select"] = [name for name in ingestion.table_names if name in request.tables]
         if not spec["select"]:
-            raise RunCannotStart("None of the tables asked for is in the pipeline any more")
+            raise RunCannotStart("None of the tables asked for is in the ingestion any more")
     return spec
 
 

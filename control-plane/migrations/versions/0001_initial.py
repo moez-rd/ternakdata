@@ -283,7 +283,7 @@ def upgrade() -> None:
         sa.Column(
             "kind",
             sa.Enum(
-                "pipeline",
+                "ingestion",
                 "transformation",
                 name="target_kind",
                 native_enum=False,
@@ -331,7 +331,7 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_targets_catalog_id"), "targets", ["catalog_id"], unique=False)
     op.create_table(
-        "pipelines",
+        "ingestions",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("project_id", sa.Uuid(), nullable=False),
         sa.Column("connection_id", sa.Uuid(), nullable=False),
@@ -339,19 +339,19 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["id", "project_id"],
             ["targets.id", "targets.project_id"],
-            name=op.f("fk_pipelines_id_targets"),
+            name=op.f("fk_ingestions_id_targets"),
             ondelete="CASCADE",
         ),
         sa.ForeignKeyConstraint(
             ["project_id", "connection_id"],
             ["connections.project_id", "connections.id"],
-            name=op.f("fk_pipelines_project_id_connections"),
+            name=op.f("fk_ingestions_project_id_connections"),
             ondelete="RESTRICT",
         ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_pipelines")),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_ingestions")),
     )
     op.create_index(
-        op.f("ix_pipelines_connection_id"), "pipelines", ["connection_id"], unique=False
+        op.f("ix_ingestions_connection_id"), "ingestions", ["connection_id"], unique=False
     )
     op.create_table(
         "transformations",
@@ -686,8 +686,8 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_jobs_target_id"), table_name="jobs")
     op.drop_table("jobs")
     op.drop_table("transformations")
-    op.drop_index(op.f("ix_pipelines_connection_id"), table_name="pipelines")
-    op.drop_table("pipelines")
+    op.drop_index(op.f("ix_ingestions_connection_id"), table_name="ingestions")
+    op.drop_table("ingestions")
     op.drop_index(op.f("ix_targets_catalog_id"), table_name="targets")
     op.drop_table("targets")
     op.drop_index(op.f("ix_user_sessions_user_id"), table_name="user_sessions")

@@ -7,7 +7,9 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Request, Response, status
 
 from control_plane.deps import EndpointServiceDep
-from control_plane.endpoints.schemas import (
+from control_plane.ports import JsonValue, QueryResult
+from control_plane.queries.schemas import MAX_ROWS, QueryResultRead
+from control_plane.sharing.schemas import (
     RESERVED_NAMES,
     ConsumerAdd,
     ConsumerRead,
@@ -16,8 +18,6 @@ from control_plane.endpoints.schemas import (
     EndpointUpdate,
     SharedEndpointRead,
 )
-from control_plane.ports import JsonValue, QueryResult
-from control_plane.queries.schemas import MAX_ROWS, QueryResultRead
 
 router = APIRouter(prefix="/projects/{project_slug}/endpoints", tags=["endpoints"])
 shared_router = APIRouter(prefix="/endpoints", tags=["endpoints"])

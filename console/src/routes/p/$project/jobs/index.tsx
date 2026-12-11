@@ -33,7 +33,7 @@ function JobsPage() {
         }
       />
       <p className="text-muted">
-        A job runs a pipeline or a transformation by itself: on a schedule, or after another
+        A job runs an ingestion or a transformation by itself: on a schedule, or after another
         one succeeds. It can try a failed run again. Every member can see jobs and start one;
         the owners set them up.
       </p>
@@ -67,12 +67,12 @@ function JobsPage() {
                     {!job.enabled && <span className={badgeStyles('neutral', 'ml-1.5')}>disabled</span>}
                   </td>
                   <td>
-                    {job.target.kind === 'pipeline' ? (
+                    {job.target.kind === 'ingestion' ? (
                       <Link
-                        to="/p/$project/pipelines/$pipeline"
-                        params={{ project: projectSlug, pipeline: job.target.slug }}
+                        to="/p/$project/ingestions/$ingestion"
+                        params={{ project: projectSlug, ingestion: job.target.slug }}
                       >
-                        pipeline {job.target.slug}
+                        ingestion {job.target.slug}
                       </Link>
                     ) : (
                       <Link

@@ -68,7 +68,7 @@ class Run(Base):
     __tablename__ = "runs"
     __table_args__ = (
         # One run at a time per target: two at once would write the same tables (and,
-        # for a pipeline, the same cursors). One more may wait its turn; anything asked
+        # for an ingestion, the same cursors). One more may wait its turn; anything asked
         # while one already waits is that one.
         _one_per_target("running"),
         _one_per_target("queued"),
@@ -115,10 +115,10 @@ class Run(Base):
         ),
         default=RunStatus.QUEUED,
     )
-    # What this run was asked to do, as the target's run request says: a pipeline's
+    # What this run was asked to do, as the target's run request says: an ingestion's
     # tables, a transformation's dbt command and selection.
     parameters: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
-    # A pipeline's run: rows written per table, once it succeeded: [{"name", "rows"}].
+    # An ingestion's run: rows written per table, once it succeeded: [{"name", "rows"}].
     tables: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
     # A transformation's run: the commit it used, and how each node went, as the dbt
     # runner reports them: [{"name", "kind", "status", "seconds", "message", "relation"}].

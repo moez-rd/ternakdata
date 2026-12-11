@@ -24,7 +24,7 @@ PASSWORD = "p@ss:w/rd?#"
 
 def spec(**changes: Any) -> dict[str, Any]:
     data: dict[str, Any] = {
-        "pipeline": "p_01a24b26",
+        "ingestion": "p_01a24b26",
         "source": {
             "kind": "postgres",
             "host": "db.example.com",

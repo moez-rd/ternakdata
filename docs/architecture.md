@@ -11,10 +11,10 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 
 | Component | Built with | What it does |
 |---|---|---|
-| [Control plane](https://github.com/moez-rd/ternakdata/tree/main/control-plane) | Python, FastAPI, SQLAlchemy (async), Alembic | The REST API, the MCP server, OIDC login, and the built console. The source of truth for projects, access, pipelines, jobs and runs |
+| [Control plane](https://github.com/moez-rd/ternakdata/tree/main/control-plane) | Python, FastAPI, SQLAlchemy (async), Alembic | The REST API, the MCP server, OIDC login, and the built console. The source of truth for projects, access, ingestions, jobs and runs |
 | [Console](https://github.com/moez-rd/ternakdata/tree/main/console) | React 19, TanStack Router and Query, Vite, Bun | The web UI, bundled into the control plane image and served under `/console` |
 | [Orchestrator](https://github.com/moez-rd/ternakdata/tree/main/orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts runners, keeps logs, retries, cancels |
-| [Ingest runner](https://github.com/moez-rd/ternakdata/tree/main/runners/ingest) | dlt | One run of a pipeline: PostgreSQL tables or REST API resources into Iceberg |
+| [Ingest runner](https://github.com/moez-rd/ternakdata/tree/main/runners/ingest) | dlt | One run of an ingestion: PostgreSQL tables or REST API resources into Iceberg |
 | [dbt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt) | dbt-spark, over Spark Connect | One run of a transformation: a dbt project from Git |
 | PostgreSQL 17 | | Two databases: `ternakdata` (control plane and orchestrator) and `lakekeeper` |
 | Lakekeeper | | Iceberg REST catalog |
@@ -37,14 +37,14 @@ ports in `control_plane/ports.py` (`CatalogServer`, `ObjectStorage`, `QueryEngin
   and is called by its slug in Spark SQL.
 - A **namespace** is an Iceberg namespace, which Spark SQL and dbt call a schema. A table
   is addressed in full as `catalog.namespace.table`.
-- A **data endpoint** is a fixed query with typed `:parameters`. Its project's members
+- A **query endpoint** is a fixed query with typed `:parameters`. Its project's members
   call it, and so do the consumers it is shared with. Consumers do not need to be members.
 
 ## Runs
 
 ![How a run goes](images/runs.svg)
 
-- A run belongs to a **target**: a pipeline or a transformation. Each target has at most
+- A run belongs to a **target**: an ingestion or a transformation. Each target has at most
   one active run.
 - A **job** runs a target with set parameters, on a cron **schedule**, or **after** another
   target succeeds, and **retries** failed runs. The orchestrator queues these runs itself.
@@ -75,9 +75,9 @@ ports in `control_plane/ports.py` (`CatalogServer`, `ObjectStorage`, `QueryEngin
 | Who | May |
 |---|---|
 | Platform admin | Register people, manage service accounts and their tokens, create and delete projects, everything in every project |
-| Project owner | Manage members (people and service accounts), settings, catalogs, connections, pipelines, transformations, jobs and endpoints (including sharing endpoints) |
+| Project owner | Manage members (people and service accounts), settings, catalogs, connections, ingestions, transformations, jobs and endpoints (including sharing endpoints) |
 | Project member | Explore catalogs and tables, run SQL queries, call the project's endpoints, view definitions, and start and cancel runs |
-| Endpoint consumer | Call the endpoints shared with them, nothing else |
+| Consumer | Call the endpoints shared with them, nothing else |
 
 To anyone who is not a member, a project does not exist (404).
 

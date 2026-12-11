@@ -1,5 +1,5 @@
 /**
- * The control plane's SLUG_PATTERN, for projects, connections, pipelines and service
+ * The control plane's SLUG_PATTERN, for projects, connections, ingestions and service
  * account names (catalogs have their own, with underscores). Hyphen escaped for the `v`
  * flag of the pattern attribute.
  */

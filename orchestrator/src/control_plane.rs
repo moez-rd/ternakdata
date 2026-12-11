@@ -12,7 +12,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Runner {
-    /// runners/ingest, for pipelines.
+    /// runners/ingest, for ingestions.
     Ingest,
     /// runners/dbt, for transformations.
     Dbt,

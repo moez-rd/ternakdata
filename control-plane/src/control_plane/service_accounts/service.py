@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import require_platform_admin
 from control_plane.auth.principal import Principal
-from control_plane.endpoints.models import Endpoint, EndpointConsumer
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
 from control_plane.members.models import ProjectMember
 from control_plane.projects.models import Project
@@ -23,6 +22,7 @@ from control_plane.service_accounts.schemas import (
     TokenCreated,
 )
 from control_plane.service_accounts.tokens import new_token, token_hash
+from control_plane.sharing.models import Endpoint, EndpointConsumer
 from control_plane.users.models import User
 
 

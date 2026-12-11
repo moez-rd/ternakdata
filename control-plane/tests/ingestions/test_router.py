@@ -9,7 +9,7 @@ from tests.conftest import FakeCatalogServer, FakeOrchestrator
 
 pytestmark = pytest.mark.anyio
 
-PIPELINES = "/api/v1/projects/sales/pipelines"
+INGESTIONS = "/api/v1/projects/sales/ingestions"
 RUNS = "/api/v1/projects/sales/runs"
 TABLES = [
     {"name": "orders", "mode": "merge", "primary_key": ["id"], "cursor": "updated_at"},
@@ -48,14 +48,14 @@ async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) ->
 
 
 async def create(client: httpx.AsyncClient, **change: Any) -> dict[str, Any]:
-    response = await client.post(PIPELINES, json=SHOP | change)
+    response = await client.post(INGESTIONS, json=SHOP | change)
     assert response.status_code == 201, response.text
     return response.json()
 
 
 async def queue(client: httpx.AsyncClient, **body: Any) -> dict[str, Any]:
     """Queues a run of shop and returns it."""
-    response = await client.post(f"{PIPELINES}/shop/runs", json=body or None)
+    response = await client.post(f"{INGESTIONS}/shop/runs", json=body or None)
     assert response.status_code == 202, response.text
     return response.json()
 
@@ -64,18 +64,18 @@ async def get_run(client: httpx.AsyncClient, run_id: str) -> dict[str, Any]:
     return (await client.get(f"{RUNS}/{run_id}")).json()
 
 
-# --- Pipelines --------------------------------------------------------------------------
+# --- Ingestions --------------------------------------------------------------------------
 
 
 async def test_create(client: httpx.AsyncClient) -> None:
-    pipeline = await create(client)
+    ingestion = await create(client)
 
-    assert {k: pipeline[k] for k in ("slug", "connection", "catalog")} == {
+    assert {k: ingestion[k] for k in ("slug", "connection", "catalog")} == {
         "slug": "shop",
         "connection": "shop",
         "catalog": "lab",
     }
-    assert pipeline["source"] == {
+    assert ingestion["source"] == {
         "kind": "postgres",
         "db_schema": "public",
         "tables": [
@@ -89,9 +89,9 @@ async def test_list_and_get(client: httpx.AsyncClient) -> None:
     await create(client)
     await create(client, slug="crm", display_name="CRM")
 
-    assert [p["slug"] for p in (await client.get(PIPELINES)).json()] == ["crm", "shop"]
-    assert (await client.get(f"{PIPELINES}/shop")).json()["namespace"] == "shop_raw"
-    assert (await client.get(f"{PIPELINES}/nope")).status_code == 404
+    assert [p["slug"] for p in (await client.get(INGESTIONS)).json()] == ["crm", "shop"]
+    assert (await client.get(f"{INGESTIONS}/shop")).json()["namespace"] == "shop_raw"
+    assert (await client.get(f"{INGESTIONS}/nope")).status_code == 404
 
 
 @pytest.mark.parametrize(
@@ -108,7 +108,7 @@ async def test_list_and_get(client: httpx.AsyncClient) -> None:
 )
 async def test_invalid_tables_are_rejected(client: httpx.AsyncClient, tables: list) -> None:
     source = {"kind": "postgres", "tables": tables}
-    assert (await client.post(PIPELINES, json=SHOP | {"source": source})).status_code == 422
+    assert (await client.post(INGESTIONS, json=SHOP | {"source": source})).status_code == 422
 
 
 @pytest.mark.parametrize(
@@ -120,7 +120,7 @@ async def test_invalid_tables_are_rejected(client: httpx.AsyncClient, tables: li
     ],
 )
 async def test_references_must_exist(client: httpx.AsyncClient, change: dict, message: str) -> None:
-    response = await client.post(PIPELINES, json=SHOP | change)
+    response = await client.post(INGESTIONS, json=SHOP | change)
 
     assert (response.status_code, response.json()["detail"]) == (400, message)
 
@@ -128,14 +128,14 @@ async def test_references_must_exist(client: httpx.AsyncClient, change: dict, me
 async def test_duplicate_slug_is_a_conflict(client: httpx.AsyncClient) -> None:
     await create(client)
 
-    assert (await client.post(PIPELINES, json=SHOP)).status_code == 409
+    assert (await client.post(INGESTIONS, json=SHOP)).status_code == 409
 
 
 async def test_update(client: httpx.AsyncClient) -> None:
     await create(client)
 
     response = await client.patch(
-        f"{PIPELINES}/shop",
+        f"{INGESTIONS}/shop",
         json={
             "namespace": "shop_v2",
             "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "append"}]},
@@ -154,7 +154,7 @@ async def test_connection_in_use_cannot_be_deleted(client: httpx.AsyncClient) ->
     response = await client.delete("/api/v1/projects/sales/connections/shop")
 
     assert response.status_code == 409
-    assert "used by pipelines" in response.json()["detail"]
+    assert "used by ingestions" in response.json()["detail"]
 
 
 async def test_cannot_remove_a_table_selected_by_a_job(client: httpx.AsyncClient) -> None:
@@ -164,20 +164,20 @@ async def test_cannot_remove_a_table_selected_by_a_job(client: httpx.AsyncClient
         json={
             "slug": "customers-sync",
             "display_name": "Customers Sync",
-            "target": {"kind": "pipeline", "slug": "shop"},
+            "target": {"kind": "ingestion", "slug": "shop"},
             "parameters": {"tables": ["customers"]},
         },
     )
     assert job.status_code == 201, job.text
 
     response = await client.patch(
-        f"{PIPELINES}/shop",
+        f"{INGESTIONS}/shop",
         json={"source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "append"}]}},
     )
 
     assert response.status_code == 409
     assert response.json()["detail"] == (
-        "Job 'customers-sync' selects table customers, which is no longer in pipeline 'shop'"
+        "Job 'customers-sync' selects table customers, which is no longer in ingestion 'shop'"
     )
 
 
@@ -186,7 +186,7 @@ async def test_delete_removes_its_runs(client: httpx.AsyncClient) -> None:
     run = await queue(client)
     await client.post(f"{RUNS}/{run['id']}/cancel")
 
-    assert (await client.delete(f"{PIPELINES}/shop")).status_code == 204
+    assert (await client.delete(f"{INGESTIONS}/shop")).status_code == 204
     await create(client)
     response = await client.get(f"{RUNS}/{run['id']}")
     assert response.status_code == 404
@@ -200,7 +200,7 @@ async def test_run_is_queued(client: httpx.AsyncClient) -> None:
 
     run = await queue(client)
 
-    assert run["target"] == {"kind": "pipeline", "slug": "shop"}
+    assert run["target"] == {"kind": "ingestion", "slug": "shop"}
     assert (run["status"], run["parameters"]) == ("queued", {"full_refresh": False})
     assert run["started_at"] is None and run["finished_at"] is None
 
@@ -208,7 +208,7 @@ async def test_run_is_queued(client: httpx.AsyncClient) -> None:
 async def test_spec_of_a_claimed_run(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:
-    pipeline = await create(client)
+    ingestion = await create(client)
     run = await queue(client)
 
     queued = await orchestrator.spec(run["id"])
@@ -218,7 +218,7 @@ async def test_spec_of_a_claimed_run(
     assert queued.status_code == 409
     assert body["runner"] == "ingest"
     spec = body["spec"]
-    assert spec["pipeline"] == f"pipeline_{uuid.UUID(pipeline['id']).hex}"
+    assert spec["ingestion"] == f"ingestion_{uuid.UUID(ingestion['id']).hex}"
     assert spec["source"] == {
         "kind": "postgres",
         "host": "db.internal",
@@ -228,7 +228,7 @@ async def test_spec_of_a_claimed_run(
         "password": "s3cret",
         "sslmode": "prefer",
         "db_schema": "public",
-        "tables": pipeline["source"]["tables"],
+        "tables": ingestion["source"]["tables"],
     }
     assert spec["select"] is None
     assert spec["full_refresh"] is False
@@ -245,12 +245,12 @@ async def test_run_of_some_tables(
 ) -> None:
     await create(client)
 
-    unknown = await client.post(f"{PIPELINES}/shop/runs", json={"tables": ["payments"]})
+    unknown = await client.post(f"{INGESTIONS}/shop/runs", json={"tables": ["payments"]})
     run = await queue(client, tables=["customers"])
     spec = (await orchestrator.claimed_spec(run["id"]))["spec"]
 
     assert unknown.status_code == 400
-    assert unknown.json()["detail"] == "Pipeline 'shop' has no table payments"
+    assert unknown.json()["detail"] == "Ingestion 'shop' has no table payments"
     assert run["parameters"] == {"tables": ["customers"], "full_refresh": False}
     assert spec["select"] == ["customers"]
 
@@ -271,14 +271,14 @@ async def test_tables_gone_since_queued_fail_the_spec(
     await create(client)
     run = await queue(client, tables=["customers"])
     await client.patch(
-        f"{PIPELINES}/shop", json={"source": {"kind": "postgres", "tables": TABLES[:1]}}
+        f"{INGESTIONS}/shop", json={"source": {"kind": "postgres", "tables": TABLES[:1]}}
     )
 
     await orchestrator.claim(run["id"])
     response = await orchestrator.spec(run["id"])
 
     assert response.status_code == 422
-    assert response.json()["detail"] == "None of the tables asked for is in the pipeline any more"
+    assert response.json()["detail"] == "None of the tables asked for is in the ingestion any more"
 
 
 async def test_runs_keep_the_runner_name_when_the_slug_changes(
@@ -288,12 +288,12 @@ async def test_runs_keep_the_runner_name_when_the_slug_changes(
     first = await queue(client)
     first_spec = (await orchestrator.claimed_spec(first["id"]))["spec"]
     await orchestrator.finish(first["id"], RunStatus.SUCCEEDED)
-    await client.patch(f"{PIPELINES}/shop", json={"display_name": "Shop DB"})
+    await client.patch(f"{INGESTIONS}/shop", json={"display_name": "Shop DB"})
     second = await queue(client)
 
     second_spec = (await orchestrator.claimed_spec(second["id"]))["spec"]
 
-    assert first_spec["pipeline"] == second_spec["pipeline"]
+    assert first_spec["ingestion"] == second_spec["ingestion"]
 
 
 async def test_finished_run_shows_how_it_went(
@@ -319,14 +319,14 @@ async def test_one_running_and_one_queued_run(
     await create(client)
 
     first = await queue(client)
-    waiting = await client.post(f"{PIPELINES}/shop/runs")
+    waiting = await client.post(f"{INGESTIONS}/shop/runs")
     await orchestrator.claim(first["id"])
-    second = await client.post(f"{PIPELINES}/shop/runs")
-    third = await client.post(f"{PIPELINES}/shop/runs")
-    deleted = await client.delete(f"{PIPELINES}/shop")
+    second = await client.post(f"{INGESTIONS}/shop/runs")
+    third = await client.post(f"{INGESTIONS}/shop/runs")
+    deleted = await client.delete(f"{INGESTIONS}/shop")
 
     assert waiting.status_code == 409
-    assert waiting.json()["detail"] == "Pipeline 'shop' already has a run waiting"
+    assert waiting.json()["detail"] == "Ingestion 'shop' already has a run waiting"
     # Once the first is running, one more may wait its turn.
     assert second.status_code == 202
     assert third.status_code == 409
@@ -344,7 +344,7 @@ async def test_cancel_a_queued_run(client: httpx.AsyncClient) -> None:
     assert cancelled.json()["status"] == "cancelled"
     assert cancelled.json()["finished_at"] is not None
     assert again.status_code == 409
-    # The pipeline is free again.
+    # The ingestion is free again.
     assert (await queue(client))["status"] == "queued"
 
 
@@ -389,8 +389,8 @@ async def test_list_runs_newest_first(client: httpx.AsyncClient) -> None:
         await client.post(f"{RUNS}/{run['id']}/cancel")
         ids.append(run["id"])
 
-    listed = (await client.get(f"{PIPELINES}/shop/runs")).json()
-    limited = (await client.get(f"{PIPELINES}/shop/runs", params={"limit": 1})).json()
+    listed = (await client.get(f"{INGESTIONS}/shop/runs")).json()
+    limited = (await client.get(f"{INGESTIONS}/shop/runs", params={"limit": 1})).json()
 
     assert [r["id"] for r in listed] == ids[::-1]
     assert [r["id"] for r in limited] == ids[-1:]

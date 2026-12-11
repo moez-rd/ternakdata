@@ -8,13 +8,13 @@ from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.connections.models import Connection
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.ingestions.models import Ingestion
+from control_plane.ingestions.schemas import IngestionCreate, IngestionSource, IngestionUpdate
 from control_plane.jobs.models import Job
-from control_plane.pipelines.models import Pipeline
-from control_plane.pipelines.schemas import PipelineCreate, PipelineSource, PipelineUpdate
 from control_plane.projects.models import Project
 from control_plane.runs import queue
 from control_plane.runs.models import Run
-from control_plane.runs.schemas import PipelineRunRequest
+from control_plane.runs.schemas import IngestionRunRequest
 from control_plane.targets.helpers import (
     check_starts_no_job,
     ensure_no_active_run,
@@ -23,10 +23,10 @@ from control_plane.targets.helpers import (
 )
 
 
-class PipelineService:
-    """A project's pipelines and starting their runs, as the caller (`principal`) may use them.
+class IngestionService:
+    """A project's ingestions and starting their runs, as the caller (`principal`) may use them.
 
-    Owners define pipelines. Every member may see them and start runs: a run only
+    Owners define ingestions. Every member may see them and start runs: a run only
     refreshes the tables its owner chose, with the connection its owner set.
     """
 
@@ -34,27 +34,27 @@ class PipelineService:
         self.session = session
         self.principal = principal
 
-    async def list(self, project_slug: str) -> Sequence[Pipeline]:
+    async def list(self, project_slug: str) -> Sequence[Ingestion]:
         project = await self._project(project_slug)
         result = await self.session.scalars(
-            select(Pipeline).where(Pipeline.project_id == project.id).order_by(Pipeline.slug)
+            select(Ingestion).where(Ingestion.project_id == project.id).order_by(Ingestion.slug)
         )
         return result.all()
 
-    async def get(self, project_slug: str, slug: str, *, owner: bool = False) -> Pipeline:
+    async def get(self, project_slug: str, slug: str, *, owner: bool = False) -> Ingestion:
         project = await self._project(project_slug, owner=owner)
-        pipeline = await self.session.scalar(
-            select(Pipeline).where(Pipeline.project_id == project.id, Pipeline.slug == slug)
+        ingestion = await self.session.scalar(
+            select(Ingestion).where(Ingestion.project_id == project.id, Ingestion.slug == slug)
         )
-        if pipeline is None:
-            raise NotFoundError(f"Pipeline '{slug}' not found in project '{project_slug}'")
-        return pipeline
+        if ingestion is None:
+            raise NotFoundError(f"Ingestion '{slug}' not found in project '{project_slug}'")
+        return ingestion
 
-    async def create(self, project_slug: str, data: PipelineCreate) -> Pipeline:
+    async def create(self, project_slug: str, data: IngestionCreate) -> Ingestion:
         project = await self._project(project_slug, owner=True)
         connection = await self._connection(project, data.connection)
         _check_kind(connection, data.source)
-        pipeline = Pipeline(
+        ingestion = Ingestion(
             project_id=project.id,
             slug=data.slug,
             display_name=data.display_name,
@@ -63,7 +63,7 @@ class PipelineService:
             catalog=await find_active_catalog(self.session, project, data.catalog),
             namespace=data.namespace,
         )
-        self.session.add(pipeline)
+        self.session.add(ingestion)
         try:
             await self.session.commit()
         except IntegrityError:
@@ -71,57 +71,57 @@ class PipelineService:
             raise ConflictError(
                 f"Slug '{data.slug}' is already taken in project '{project_slug}'"
             ) from None
-        return pipeline
+        return ingestion
 
-    async def update(self, project_slug: str, slug: str, data: PipelineUpdate) -> Pipeline:
-        pipeline = await self.get(project_slug, slug, owner=True)
-        project = await self.session.get_one(Project, pipeline.project_id)
+    async def update(self, project_slug: str, slug: str, data: IngestionUpdate) -> Ingestion:
+        ingestion = await self.get(project_slug, slug, owner=True)
+        project = await self.session.get_one(Project, ingestion.project_id)
         if data.display_name is not None:
-            pipeline.display_name = data.display_name
+            ingestion.display_name = data.display_name
         if data.connection is not None:
-            pipeline.connection = await self._connection(project, data.connection)
+            ingestion.connection = await self._connection(project, data.connection)
         if data.source is not None:
-            pipeline.source = data.source.model_dump()
-            await self._check_job_tables(pipeline)
-        _check_kind(pipeline.connection, pipeline.source)
+            ingestion.source = data.source.model_dump()
+            await self._check_job_tables(ingestion)
+        _check_kind(ingestion.connection, ingestion.source)
         if data.catalog is not None:
-            pipeline.catalog = await find_active_catalog(self.session, project, data.catalog)
+            ingestion.catalog = await find_active_catalog(self.session, project, data.catalog)
         if data.namespace is not None:
-            pipeline.namespace = data.namespace
-        pipeline.updated_at = func.now()
+            ingestion.namespace = data.namespace
+        ingestion.updated_at = func.now()
         await self.session.commit()
-        return pipeline
+        return ingestion
 
     async def delete(self, project_slug: str, slug: str) -> None:
-        pipeline = await self.get(project_slug, slug, owner=True)
-        await ensure_no_active_run(self.session, pipeline)
-        await check_starts_no_job(self.session, pipeline)
-        await self.session.delete(pipeline)
+        ingestion = await self.get(project_slug, slug, owner=True)
+        await ensure_no_active_run(self.session, ingestion)
+        await check_starts_no_job(self.session, ingestion)
+        await self.session.delete(ingestion)
         await self.session.commit()
 
-    async def start_run(self, project_slug: str, slug: str, request: PipelineRunRequest) -> Run:
-        """Queues a run. The orchestrator starts it once the pipeline's previous run has
+    async def start_run(self, project_slug: str, slug: str, request: IngestionRunRequest) -> Run:
+        """Queues a run. The orchestrator starts it once the ingestion's previous run has
         ended; its status tells how it goes."""
-        pipeline = await self.get(project_slug, slug)
+        ingestion = await self.get(project_slug, slug)
         if request.tables is not None:
-            known = set(pipeline.table_names)
+            known = set(ingestion.table_names)
             unknown = sorted(set(request.tables) - known)
             if unknown:
-                raise InvalidRequestError(f"Pipeline '{slug}' has no table {', '.join(unknown)}")
-        run = Run(target=pipeline, parameters=request.model_dump(exclude_none=True))
+                raise InvalidRequestError(f"Ingestion '{slug}' has no table {', '.join(unknown)}")
+        run = Run(target=ingestion, parameters=request.model_dump(exclude_none=True))
         return await queue.enqueue(
-            self.session, run, already_queued=f"Pipeline '{slug}' already has a run waiting"
+            self.session, run, already_queued=f"Ingestion '{slug}' already has a run waiting"
         )
 
     async def list_runs(self, project_slug: str, slug: str, limit: int) -> Sequence[Run]:
         """The latest runs first."""
-        pipeline = await self.get(project_slug, slug)
-        return await list_target_runs(self.session, pipeline.id, limit)
+        ingestion = await self.get(project_slug, slug)
+        return await list_target_runs(self.session, ingestion.id, limit)
 
-    async def _check_job_tables(self, pipeline: Pipeline) -> None:
-        known = set(pipeline.table_names)
+    async def _check_job_tables(self, ingestion: Ingestion) -> None:
+        known = set(ingestion.table_names)
         jobs = await self.session.scalars(
-            select(Job).where(Job.target_id == pipeline.id).order_by(Job.slug)
+            select(Job).where(Job.target_id == ingestion.id).order_by(Job.slug)
         )
         for job in jobs:
             selected = job.parameters.get("tables")
@@ -130,7 +130,7 @@ class PipelineService:
                 if missing:
                     raise ConflictError(
                         f"Job '{job.slug}' selects table {', '.join(missing)}, "
-                        f"which is no longer in pipeline '{pipeline.slug}'"
+                        f"which is no longer in ingestion '{ingestion.slug}'"
                     )
 
     async def _connection(self, project: Project, slug: str) -> Connection:
@@ -145,7 +145,7 @@ class PipelineService:
         return await find_project(self.session, self.principal, slug, owner=owner)
 
 
-def _check_kind(connection: Connection, source: PipelineSource | dict[str, object]) -> None:
+def _check_kind(connection: Connection, source: IngestionSource | dict[str, object]) -> None:
     kind = source.kind if not isinstance(source, dict) else source["kind"]
     if kind != connection.kind:
         raise InvalidRequestError(

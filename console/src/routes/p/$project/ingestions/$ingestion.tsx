@@ -3,21 +3,21 @@ import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-ro
 import { useState, type FormEvent } from 'react'
 import {
   ApiError,
-  type Pipeline,
-  type PipelineSource,
-  type PipelineTable,
+  type Ingestion,
+  type IngestionSource,
+  type IngestionTable,
   type RestResource,
 } from '@/api/client'
 import { useCanManageProject } from '@/api/members'
 import {
-  pipelineQuery,
+  ingestionQuery,
   runsQuery,
-  useDeletePipeline,
-  useRenamePipeline,
+  useDeleteIngestion,
+  useRenameIngestion,
   useCancelRun,
   useStartRun,
-  useUpdatePipeline,
-} from '@/api/pipelines'
+  useUpdateIngestion,
+} from '@/api/ingestions'
 import { isQueued } from '@/api/runs'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -38,10 +38,10 @@ import { formatDateTime, formatDuration } from '@/lib/format'
 import { resourceProblem } from '@/lib/resources'
 import { sourceNames, tableProblem } from '@/lib/tables'
 
-export const Route = createFileRoute('/p/$project/pipelines/$pipeline')({
+export const Route = createFileRoute('/p/$project/ingestions/$ingestion')({
   loader: async ({ context, params }) => {
     try {
-      await context.queryClient.ensureQueryData(pipelineQuery(params.project, params.pipeline))
+      await context.queryClient.ensureQueryData(ingestionQuery(params.project, params.ingestion))
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
         throw notFound()
@@ -49,8 +49,8 @@ export const Route = createFileRoute('/p/$project/pipelines/$pipeline')({
       throw error
     }
   },
-  notFoundComponent: PipelineNotFound,
-  component: PipelinePage,
+  notFoundComponent: IngestionNotFound,
+  component: IngestionPage,
 })
 
 const MODE_LABELS = {
@@ -59,28 +59,28 @@ const MODE_LABELS = {
   merge: 'merge: changes upserted',
 }
 
-function PipelinePage() {
-  const { project: projectSlug, pipeline: slug } = Route.useParams()
-  const { data: pipeline } = useSuspenseQuery(pipelineQuery(projectSlug, slug))
+function IngestionPage() {
+  const { project: projectSlug, ingestion: slug } = Route.useParams()
+  const { data: ingestion } = useSuspenseQuery(ingestionQuery(projectSlug, slug))
   const navigate = useNavigate()
-  const rename = useRenamePipeline(projectSlug, slug)
-  const remove = useDeletePipeline(projectSlug, slug)
+  const rename = useRenameIngestion(projectSlug, slug)
+  const remove = useDeleteIngestion(projectSlug, slug)
   const canManage = useCanManageProject(projectSlug)
-  const source = pipeline.source
-  const into = `${pipeline.catalog}.${pipeline.namespace}`
+  const source = ingestion.source
+  const into = `${ingestion.catalog}.${ingestion.namespace}`
 
   return (
     <>
       <Card>
-        <h2>{pipeline.display_name}</h2>
+        <h2>{ingestion.display_name}</h2>
         <Details>
           <dt>From</dt>
           <dd>
             <Link
               to="/p/$project/connections/$connection"
-              params={{ project: projectSlug, connection: pipeline.connection }}
+              params={{ project: projectSlug, connection: ingestion.connection }}
             >
-              {pipeline.connection}
+              {ingestion.connection}
             </Link>
             {source.kind === 'postgres' ? (
               <>
@@ -93,13 +93,13 @@ function PipelinePage() {
           <dt>Into</dt>
           <dd>
             <code>
-              {pipeline.catalog}.{pipeline.namespace}
+              {ingestion.catalog}.{ingestion.namespace}
             </code>
           </dd>
           <dt>Created</dt>
-          <dd>{formatDateTime(pipeline.created_at)}</dd>
+          <dd>{formatDateTime(ingestion.created_at)}</dd>
           <dt>Updated</dt>
-          <dd>{formatDateTime(pipeline.updated_at)}</dd>
+          <dd>{formatDateTime(ingestion.updated_at)}</dd>
         </Details>
         {source.kind === 'postgres' ? (
           <TablesTable into={into} tables={source.tables} />
@@ -107,21 +107,21 @@ function PipelinePage() {
           <ResourcesTable into={into} resources={source.resources} />
         )}
       </Card>
-      <RunsCard projectSlug={projectSlug} pipeline={pipeline} />
+      <RunsCard projectSlug={projectSlug} ingestion={ingestion} />
       {canManage && (
         <>
-          <SourceForm projectSlug={projectSlug} pipeline={pipeline} />
-          <DisplayNameForm displayName={pipeline.display_name} rename={rename} />
+          <SourceForm projectSlug={projectSlug} ingestion={ingestion} />
+          <DisplayNameForm displayName={ingestion.display_name} rename={rename} />
           <DeleteForm
-            noun="pipeline"
+            noun="ingestion"
             slug={slug}
             remove={remove}
             onDeleted={() =>
-              navigate({ to: '/p/$project/pipelines', params: { project: projectSlug } })
+              navigate({ to: '/p/$project/ingestions', params: { project: projectSlug } })
             }
           >
             <p>
-              This deletes the pipeline and the history of its runs. The tables it wrote stay
+              This deletes the ingestion and the history of its runs. The tables it wrote stay
               in the catalog.
             </p>
           </DeleteForm>
@@ -131,7 +131,7 @@ function PipelinePage() {
   )
 }
 
-function TablesTable({ into, tables }: { into: string; tables: PipelineTable[] }) {
+function TablesTable({ into, tables }: { into: string; tables: IngestionTable[] }) {
   return (
     <table>
       <thead>
@@ -201,8 +201,8 @@ function ResourcesTable({ into, resources }: { into: string; resources: RestReso
   )
 }
 
-function RunsCard({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pipeline }) {
-  const slug = pipeline.slug
+function RunsCard({ projectSlug, ingestion }: { projectSlug: string; ingestion: Ingestion }) {
+  const slug = ingestion.slug
   // Not in the loader: the page shows without waiting for the history.
   const runs = useQuery(runsQuery(projectSlug, slug))
   const start = useStartRun(projectSlug, slug)
@@ -214,13 +214,13 @@ function RunsCard({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pi
   const shown = runs.data?.find((run) => run.id === picked) ?? runs.data?.[0]
   // Asking which tables to start over, before a full refresh.
   const [refreshing, setRefreshing] = useState<string[] | null>(null)
-  const allNames = sourceNames(pipeline.source)
+  const allNames = sourceNames(ingestion.source)
 
   function startFullRefresh(tables: string[]) {
     start.mutate(
       {
         full_refresh: true,
-        // All of them: the run follows the pipeline's tables as they are when it starts.
+        // All of them: the run follows the ingestion's tables as they are when it starts.
         tables: tables.length === allNames.length ? null : tables,
       },
       {
@@ -341,10 +341,10 @@ function RunsCard({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pi
   )
 }
 
-/** Changes what the pipeline copies: its tables, or its REST API's resources. */
-function SourceForm({ projectSlug, pipeline }: { projectSlug: string; pipeline: Pipeline }) {
-  const update = useUpdatePipeline(projectSlug, pipeline.slug)
-  const [source, setSource] = useState<PipelineSource>(pipeline.source)
+/** Changes what the ingestion copies: its tables, or its REST API's resources. */
+function SourceForm({ projectSlug, ingestion }: { projectSlug: string; ingestion: Ingestion }) {
+  const update = useUpdateIngestion(projectSlug, ingestion.slug)
+  const [source, setSource] = useState<IngestionSource>(ingestion.source)
   // Reading the source needs the connection: only when asked, not on every visit.
   const [editing, setEditing] = useState(false)
   const noun = source.kind === 'postgres' ? 'tables' : 'resources'
@@ -367,7 +367,7 @@ function SourceForm({ projectSlug, pipeline }: { projectSlug: string; pipeline: 
           {source.kind === 'postgres' ? (
             <TablePicker
               projectSlug={projectSlug}
-              connection={pipeline.connection}
+              connection={ingestion.connection}
               schema={source.db_schema}
               value={source.tables}
               onChange={(tables) => setSource({ ...source, tables })}
@@ -375,7 +375,7 @@ function SourceForm({ projectSlug, pipeline }: { projectSlug: string; pipeline: 
           ) : (
             <ResourceEditor
               projectSlug={projectSlug}
-              connection={pipeline.connection}
+              connection={ingestion.connection}
               value={source.resources}
               onChange={(resources) => setSource({ ...source, resources })}
             />
@@ -389,7 +389,7 @@ function SourceForm({ projectSlug, pipeline }: { projectSlug: string; pipeline: 
               type="button"
               variant="quiet"
               onClick={() => {
-                setSource(pipeline.source)
+                setSource(ingestion.source)
                 setEditing(false)
               }}
             >
@@ -413,17 +413,17 @@ function SourceForm({ projectSlug, pipeline }: { projectSlug: string; pipeline: 
 }
 
 
-function PipelineNotFound() {
-  const { project: projectSlug, pipeline: slug } = Route.useParams()
+function IngestionNotFound() {
+  const { project: projectSlug, ingestion: slug } = Route.useParams()
 
   return (
     <Card>
-      <h2>Pipeline not found</h2>
+      <h2>Ingestion not found</h2>
       <p>
-        There is no pipeline with the slug <code>{slug}</code> in this project.
+        There is no ingestion with the slug <code>{slug}</code> in this project.
       </p>
-      <Link to="/p/$project/pipelines" params={{ project: projectSlug }}>
-        Back to pipelines
+      <Link to="/p/$project/ingestions" params={{ project: projectSlug }}>
+        Back to ingestions
       </Link>
     </Card>
   )

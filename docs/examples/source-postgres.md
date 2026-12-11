@@ -1,8 +1,8 @@
 # PostgreSQL Source
 
-A stand-in operational database — a small online shop on its own PostgreSQL 17 server — for testing pipelines, incremental merges and data endpoints. Source files live in [`examples/source-postgres`](https://github.com/moez-rd/ternakdata/tree/main/examples/source-postgres).
+A stand-in operational database — a small online shop on its own PostgreSQL 17 server — for testing ingestions, incremental merges and query endpoints. Source files live in [`examples/source-postgres`](https://github.com/moez-rd/ternakdata/tree/main/examples/source-postgres).
 
-See [Connections & Pipelines](/connections-and-pipelines) and [Queries & Data Endpoints](/queries-and-endpoints) for full feature guides.
+See [Connections & Ingestions](/ingestion), [Query](/query) and [Data sharing](/data-sharing) for full feature guides.
 
 ## What it sets up
 
@@ -35,7 +35,7 @@ Or add `examples/source-postgres/compose.yaml` to `COMPOSE_FILE` in the root `.e
 In a project with an active catalog (for example `lab`):
 
 1. **Connections** → new PostgreSQL connection (host `source-postgres`, port `5432`, database `shop`, user `shop_reader`, password `shop-reader-example`). Both the control plane (**Test connection**, **Show tables**) and the orchestrator (**Run now**) run inside compose and reach `source-postgres:5432` directly.
-2. **Pipelines** → new pipeline into namespace `shop_raw`:
+2. **Ingestions** → new ingestion into namespace `shop_raw`:
 
    | Table | Mode | Primary key | Cursor |
    |---|---|---|---|
@@ -53,9 +53,9 @@ In a project with an active catalog (for example `lab`):
    ORDER BY status
    ```
 
-## Example data endpoint (`customer-orders`)
+## Example query endpoint (`customer-orders`)
 
-Create an endpoint in **Endpoints** with parameters `customer` (`integer`, required) and `since` (`date`, default `2000-01-01`):
+Create an endpoint in **Data sharing** with parameters `customer` (`integer`, required) and `since` (`date`, default `2000-01-01`):
 
 ```sql
 SELECT o.id, o.status, CAST(o.ordered_at AS DATE) AS day,
@@ -66,7 +66,7 @@ GROUP BY o.id, o.status, CAST(o.ordered_at AS DATE)
 ORDER BY o.id
 ```
 
-See [Queries & Data Endpoints](/queries-and-endpoints) and [AI Agents & MCP](/agents-and-mcp) for sharing endpoints and calling them with `tdk_…` tokens.
+See [Data sharing](/data-sharing) and [AI Agents & MCP](/agents-and-mcp) for sharing query endpoints and calling them with `tdk_…` tokens.
 
 ## Simulate new shop activity
 
@@ -76,7 +76,7 @@ See [Queries & Data Endpoints](/queries-and-endpoints) and [AI Agents & MCP](/ag
 docker compose exec source-postgres psql -U postgres -d shop -f /examples/changes.sql
 ```
 
-Run the pipeline again: incremental `merge` writes only the ~1 customer, ~30 orders and ~15 order lines that changed, while `products` reloads via `replace`.
+Run the ingestion again: incremental `merge` writes only the ~1 customer, ~30 orders and ~15 order lines that changed, while `products` reloads via `replace`.
 
 ## Start over
 

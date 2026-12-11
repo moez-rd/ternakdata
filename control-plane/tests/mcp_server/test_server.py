@@ -15,16 +15,16 @@ from control_plane.catalogs.schemas import CatalogCreate
 from control_plane.catalogs.service import CatalogService
 from control_plane.connections.schemas import PostgresConnectionCreate
 from control_plane.connections.service import ConnectionService
-from control_plane.endpoints.schemas import EndpointCreate
-from control_plane.endpoints.service import EndpointService
+from control_plane.ingestions.schemas import IngestionCreate
+from control_plane.ingestions.service import IngestionService
 from control_plane.mcp_server.server import Services, create_mcp_server
-from control_plane.pipelines.schemas import PipelineCreate
-from control_plane.pipelines.service import PipelineService
 from control_plane.projects.schemas import ProjectCreate
 from control_plane.projects.service import ProjectService
 from control_plane.queries.service import QueryService
 from control_plane.runs.models import Run, RunStatus
 from control_plane.sealing import SecretBox
+from control_plane.sharing.schemas import EndpointCreate
+from control_plane.sharing.service import EndpointService
 from tests.conftest import (
     FakeCatalogServer,
     FakeObjectStorage,
@@ -48,7 +48,7 @@ def services(
         projects=ProjectService(session, catalog_server, LOCAL_PRINCIPAL),
         catalogs=CatalogService(session, catalog_server, object_storage, LOCAL_PRINCIPAL),
         queries=QueryService(session, query_engine, LOCAL_PRINCIPAL),
-        pipelines=PipelineService(session, LOCAL_PRINCIPAL),
+        ingestions=IngestionService(session, LOCAL_PRINCIPAL),
         endpoints=EndpointService(session, query_engine, LOCAL_PRINCIPAL, None),
     )
 
@@ -84,7 +84,7 @@ async def call(client: Client, tool: str, **arguments: Any) -> Any:
     return result.structured_content.get("result", result.structured_content)
 
 
-async def test_only_run_pipeline_changes_anything(client: Client) -> None:
+async def test_only_run_ingestion_changes_anything(client: Client) -> None:
     tools = (await client.list_tools()).tools
 
     assert {tool.name for tool in tools} == {
@@ -97,13 +97,13 @@ async def test_only_run_pipeline_changes_anything(client: Client) -> None:
         "list_shared_endpoints",
         "list_endpoints",
         "call_endpoint",
-        "list_pipelines",
-        "run_pipeline",
+        "list_ingestions",
+        "run_ingestion",
         "list_runs",
     }
     for tool in tools:
         assert tool.annotations is not None
-        assert tool.annotations.read_only_hint is (tool.name != "run_pipeline")
+        assert tool.annotations.read_only_hint is (tool.name != "run_ingestion")
         assert tool.annotations.destructive_hint is not True
 
 
@@ -256,7 +256,7 @@ async def test_call_endpoint_never_returns_more_than_its_max(
 
 @pytest.fixture
 async def shop(services: Services, session: AsyncSession, secret_box: SecretBox) -> None:
-    """Pipeline shop: shop's public.orders into prod.shop_raw."""
+    """Ingestion shop: shop's public.orders into prod.shop_raw."""
     connections = ConnectionService(
         session, FakeSourceDatabase(), FakeSourceApi(), secret_box, LOCAL_PRINCIPAL
     )
@@ -271,9 +271,9 @@ async def shop(services: Services, session: AsyncSession, secret_box: SecretBox)
             }
         ),
     )
-    await services.pipelines.create(
+    await services.ingestions.create(
         "sales",
-        PipelineCreate.model_validate(
+        IngestionCreate.model_validate(
             {
                 "slug": "shop",
                 "display_name": "Shop",
@@ -287,8 +287,8 @@ async def shop(services: Services, session: AsyncSession, secret_box: SecretBox)
 
 
 @pytest.mark.usefixtures("shop")
-async def test_list_pipelines(client: Client) -> None:
-    assert await call(client, "list_pipelines", project="sales") == [
+async def test_list_ingestions(client: Client) -> None:
+    assert await call(client, "list_ingestions", project="sales") == [
         {
             "slug": "shop",
             "display_name": "Shop",
@@ -306,8 +306,8 @@ async def test_list_pipelines(client: Client) -> None:
 
 
 @pytest.mark.usefixtures("shop")
-async def test_run_pipeline_and_follow_it(client: Client, session: AsyncSession) -> None:
-    started = await call(client, "run_pipeline", project="sales", pipeline="shop")
+async def test_run_ingestion_and_follow_it(client: Client, session: AsyncSession) -> None:
+    started = await call(client, "run_ingestion", project="sales", ingestion="shop")
     # What the orchestrator does with it.
     await session.execute(
         update(Run)
@@ -320,7 +320,7 @@ async def test_run_pipeline_and_follow_it(client: Client, session: AsyncSession)
         )
     )
     await session.commit()
-    (latest,) = await call(client, "list_runs", project="sales", pipeline="shop")
+    (latest,) = await call(client, "list_runs", project="sales", ingestion="shop")
 
     assert started["status"] == "queued"
     assert (latest["id"], latest["status"]) == (started["id"], "succeeded")
@@ -347,9 +347,9 @@ async def test_run_pipeline_and_follow_it(client: Client, session: AsyncSession)
             "Only queries that read data can run here",
         ),
         (
-            "run_pipeline",
-            {"project": "sales", "pipeline": "nope"},
-            "Pipeline 'nope' not found",
+            "run_ingestion",
+            {"project": "sales", "ingestion": "nope"},
+            "Ingestion 'nope' not found",
         ),
         (
             "call_endpoint",

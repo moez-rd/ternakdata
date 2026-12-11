@@ -6,7 +6,7 @@ import { Icon } from '@/components/Icon'
 import { PageHeader } from '@/components/PageHeader'
 import { buttonStyles } from '@/lib/styles'
 
-export const Route = createFileRoute('/p/$project/endpoints/')({
+export const Route = createFileRoute('/p/$project/sharing/')({
   loader: ({ context, params }) =>
     context.queryClient.ensureQueryData(endpointsQuery(params.project)),
   component: EndpointsPage,
@@ -20,10 +20,10 @@ function EndpointsPage() {
   return (
     <>
       <PageHeader
-        title="Endpoints"
+        title="Data sharing"
         action={
           canManage && (
-            <Link to="/p/$project/endpoints/new" params={{ project: projectSlug }} className={buttonStyles()}>
+            <Link to="/p/$project/sharing/new" params={{ project: projectSlug }} className={buttonStyles()}>
               <Icon name="plus" />
               New endpoint
             </Link>
@@ -55,7 +55,7 @@ function EndpointsPage() {
               <tr key={endpoint.id}>
                 <td>
                   <Link
-                    to="/p/$project/endpoints/$endpoint"
+                    to="/p/$project/sharing/$endpoint"
                     params={{ project: projectSlug, endpoint: endpoint.slug }}
                   >
                     {endpoint.display_name}

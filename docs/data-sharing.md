@@ -1,29 +1,14 @@
-# Queries & Data Endpoints
+# Data sharing
 
-Ternakdata executes all analytical SQL through **Spark Connect** (Apache Spark 4.1 with
-Iceberg SQL extensions). Project members can run ad-hoc queries and call endpoints, while
-project owners publish parameterized queries as **data endpoints** for dashboards, scripts
-and external consumers.
+Data sharing gives data to **consumers**. Today it holds **query endpoints**: project
+owners publish a parameterized `SELECT` query, and the endpoint runs it live against Spark
+on every call, for dashboards, scripts and external consumers. All terms are in the
+[glossary](https://github.com/moez-rd/ternakdata/blob/main/GLOSSARY.md).
 
-## Ad-hoc SQL queries
+A **query endpoint** turns a `SELECT` query with typed `:parameters` into an HTTP `GET`
+URL (and MCP tool target).
 
-Open **Query** inside a project (or call `POST /api/v1/projects/{project}/query` or MCP
-`run_query`):
-
-- **Read-only single statement**: Accepts one `SELECT` or `WITH … SELECT` query. DDL/DML
-  statements (`CREATE`, `INSERT`, `DROP`, …) and multi-statement batches are rejected.
-- **Full table names**: Always reference tables as `catalog.namespace.table` (for example
-  `lab.shop_mart.fct_daily_sales`), using any active catalog of the current project.
-- **Row cap & timeout**: Returns up to `max_rows` rows (1–10,000; default `1,000` in the
-  API, `100` in MCP), with `truncated: true` if more rows matched, and stops queries that
-  exceed `QUERY_TIMEOUT` (default 2 minutes).
-
-## Data endpoints
-
-A **data endpoint** turns a `SELECT` query with typed `:parameters` into an HTTP `GET` URL
-(and MCP tool target) that runs live against Spark on every call.
-
-### Defining parameters
+## Defining parameters
 
 Write placeholders as `:name` in your SQL query (`lowercase_letters_digits_underscores`,
 excluding the reserved query-string names `format` and `limit`):
@@ -53,7 +38,7 @@ SQL text—so parameters cannot inject SQL or stand in for table or column names
 
 A parameter without a `default` is required on every call.
 
-### Calling an endpoint over HTTP
+## Calling a query endpoint over HTTP
 
 ```text
 GET /api/v1/projects/{project}/endpoints/{endpoint}/data?<param>=<value>&limit=<n>&format=<json|csv>
@@ -79,10 +64,10 @@ GET /api/v1/projects/{project}/endpoints/{endpoint}/data?<param>=<value>&limit=<
 - Invalid or missing parameter values return `400 Bad Request` naming the parameter and
   expected type.
 
-### Sharing with external consumers
+## Consumers
 
 All members of the project can call its endpoints. In addition, **project owners** can
-grant **endpoint consumer** access under **Consumers** on the endpoint's page to:
+add **consumers** under **Consumers** on the endpoint's page:
 
 - **People** (by email address), who then see the endpoint under **Shared with me** in the
   console.

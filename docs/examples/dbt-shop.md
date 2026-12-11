@@ -39,6 +39,6 @@ Tests in `_staging.yml` and `_marts.yml` check primary keys, order statuses and 
    ORDER BY order_date DESC
    ```
 
-After running `changes.sql` and refreshing the `shop_raw` pipeline, the next transformation run merges only changed order lines into `fct_order_lines`.
+After running `changes.sql` and refreshing the `shop_raw` ingestion, the next transformation run merges only changed order lines into `fct_order_lines`.
 
 To run the dbt runner standalone without the control plane, see [`runners/dbt`](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt).

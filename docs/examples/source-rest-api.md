@@ -2,7 +2,7 @@
 
 A stand-in for a system that offers its data over a REST API: a small shop in [`server.py`](https://github.com/moez-rd/ternakdata/blob/main/examples/source-rest-api/server.py) (Python standard library only). Source files live in [`examples/source-rest-api`](https://github.com/moez-rd/ternakdata/tree/main/examples/source-rest-api).
 
-Pipelines read it with Ternakdata's REST API connection; see [Connections & Pipelines](/connections-and-pipelines) for all authentication, pagination and nesting options.
+Ingestions read it with Ternakdata's REST API connection; see [Connections & Ingestions](/ingestion) for all authentication, pagination and nesting options.
 
 ## What it serves
 
@@ -45,7 +45,7 @@ In the console, in a project with an active catalog:
 
    **Test connection** should answer "Connected."
 
-2. **Pipelines** → new pipeline from that connection, into a namespace such as `shop_api_raw`, with these resources. **Try** on each card shows its first page.
+2. **Ingestions** → new ingestion from that connection, into a namespace such as `shop_api_raw`, with these resources. **Try** on each card shows its first page.
 
    | Name | Path | Data selector | Mode | Primary key | Pages | Incremental |
    |---|---|---|---|---|---|---|

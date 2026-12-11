@@ -26,7 +26,7 @@ impl Status {
 #[derive(Debug, PartialEq)]
 pub struct Outcome {
     pub status: Status,
-    /// A pipeline's run: rows written per table, once it succeeded.
+    /// An ingestion's run: rows written per table, once it succeeded.
     pub tables: Option<Value>,
     /// A transformation's run: the commit it used, and how each node went.
     pub commit: Option<String>,
@@ -147,7 +147,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_pipeline_records_its_tables_when_it_succeeded() {
+    fn a_ingestion_records_its_tables_when_it_succeeded() {
         let stdout = "noise\n{\"status\": \"succeeded\", \"tables\": [{\"name\": \"orders\", \"rows\": 3}]}\n\n";
 
         let outcome = parse(stdout, Runner::Ingest).unwrap();
@@ -161,7 +161,7 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_pipeline_says_why() {
+    fn a_failed_ingestion_says_why() {
         let stdout = r#"{"status": "failed", "tables": [], "error": "OperationalError: refused"}"#;
 
         let outcome = parse(stdout, Runner::Ingest).unwrap();

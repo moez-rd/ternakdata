@@ -16,15 +16,15 @@ Selector = Annotated[
 ]
 
 
-class PipelineRunRequest(BaseModel):
-    """What one run of a pipeline does."""
+class IngestionRunRequest(BaseModel):
+    """What one run of an ingestion does."""
 
     model_config = ConfigDict(extra="forbid")
 
     tables: list[Identifier] | None = Field(
         default=None,
         min_length=1,
-        description="Copy only these of the pipeline's tables. Unset: all of them",
+        description="Copy only these of the ingestion's tables. Unset: all of them",
     )
     full_refresh: bool = Field(
         default=False,
@@ -71,7 +71,7 @@ class NodeResultRead(BaseModel):
 
 
 class RunRead(BaseModel):
-    """A run of a target (a pipeline or a transformation)."""
+    """A run of a target (an ingestion or a transformation)."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -90,11 +90,11 @@ class RunRead(BaseModel):
     attempt: int = Field(description="1, then 2 for the first retry, and so on")
     not_before: datetime | None = Field(description="A retry waits in the queue until then")
     parameters: dict[str, Any] = Field(
-        description="What the run was asked to do: a PipelineRunRequest or a "
+        description="What the run was asked to do: an IngestionRunRequest or a "
         "TransformationRunRequest"
     )
     tables: list[TableRowsRead] | None = Field(
-        description="A pipeline's run: rows written per table, once it succeeded"
+        description="An ingestion's run: rows written per table, once it succeeded"
     )
     commit_sha: str | None = Field(description="A transformation's run: the commit it used")
     nodes: list[NodeResultRead] | None = Field(

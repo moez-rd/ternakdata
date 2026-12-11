@@ -40,7 +40,7 @@
   <text class="b" x="378" y="246">   to its user by the IdP's issuer and subject.</text>
   <text class="b" x="378" y="274">• Roles: platform admin, project owner,</text>
   <text class="b" x="378" y="292">   project member.</text>
-  <text class="b" x="378" y="320">• Endpoint consumers call only the</text>
+  <text class="b" x="378" y="320">• Consumers call only the</text>
   <text class="b" x="378" y="338">   endpoints shared with them.</text>
   <text class="b" x="378" y="366">• Service account tokens must be for</text>
   <text class="b" x="378" y="384">   <tspan style="font-family:ui-monospace,Consolas,monospace">ternakdata-api</tspan> (OIDC_AUDIENCE).</text>

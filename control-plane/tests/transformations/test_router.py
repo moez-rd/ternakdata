@@ -350,4 +350,4 @@ async def test_runs_report_their_transformation_target(client: httpx.AsyncClient
 
     assert run["target"] == {"kind": "transformation", "slug": "shop"}
     assert (await client.get(f"{TRANSFORMATIONS}/crm/runs")).json() == []
-    assert (await client.get(RUNS, params={"kind": "pipeline", "target": "shop"})).json() == []
+    assert (await client.get(RUNS, params={"kind": "ingestion", "target": "shop"})).json() == []

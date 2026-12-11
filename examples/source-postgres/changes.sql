@@ -1,4 +1,4 @@
--- New activity in the shop, to see what the next pipeline run picks up.
+-- New activity in the shop, to see what the next ingestion run picks up.
 -- Each run: 10 new orders, 20 orders move one status further, one customer moves city.
 -- Safe to run again and again. Run from the repo root:
 --

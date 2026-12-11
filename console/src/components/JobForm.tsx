@@ -3,11 +3,11 @@ import { useId, useState, type FormEvent } from 'react'
 import type {
   AfterTrigger,
   Job,
-  PipelineRunRequest,
+  IngestionRunRequest,
   ScheduleTrigger,
   TransformationRunRequest,
 } from '@/api/client'
-import { pipelinesQuery } from '@/api/pipelines'
+import { ingestionsQuery } from '@/api/ingestions'
 import { transformationsQuery } from '@/api/transformations'
 import {
   BROWSER_TIMEZONE,
@@ -53,12 +53,12 @@ export function JobForm({
   onSubmit: (values: JobValues) => void
   onCancel?: () => void
 }) {
-  const { data: pipelines } = useSuspenseQuery(pipelinesQuery(projectSlug))
+  const { data: ingestions } = useSuspenseQuery(ingestionsQuery(projectSlug))
   const { data: transformations } = useSuspenseQuery(transformationsQuery(projectSlug))
   const targets: { key: TargetKey; label: string }[] = [
-    ...pipelines.map((p) => ({
-      key: targetKey('pipeline', p.slug),
-      label: `Pipeline ${p.display_name} (${p.slug})`,
+    ...ingestions.map((p) => ({
+      key: targetKey('ingestion', p.slug),
+      label: `Ingestion ${p.display_name} (${p.slug})`,
     })),
     ...transformations.map((t) => ({
       key: targetKey('transformation', t.slug),
@@ -67,13 +67,13 @@ export function JobForm({
   ]
   const initialTarget: TargetKey | undefined = job ? targetKeyOf(job.target) : targets[0]?.key
   const parameters = (job?.parameters ?? {}) as Partial<
-    PipelineRunRequest & TransformationRunRequest
+    IngestionRunRequest & TransformationRunRequest
   >
 
   const [displayName, setDisplayName] = useState('')
   const [editedSlug, setEditedSlug] = useState<string | null>(null)
   const [target, setTarget] = useState<TargetKey | undefined>(initialTarget)
-  // A pipeline's tables to copy; null: all of them, as the pipeline has them at each run.
+  // An ingestion's tables to copy; null: all of them, as the ingestion has them at each run.
   const [tables, setTables] = useState<string[] | null>(parameters.tables ?? null)
   const [command, setCommand] = useState<Command>(parameters.command ?? 'build')
   const [select, setSelect] = useState((parameters.select ?? []).join(' '))
@@ -89,7 +89,7 @@ export function JobForm({
             ? { kind: 'schedule', cron: t.cron ?? '', timezone: t.timezone ?? 'UTC' }
             : {
                 kind: 'after',
-                target: t.target ? targetKeyOf(t.target) : (targets[0]?.key ?? ('pipeline:' as TargetKey)),
+                target: t.target ? targetKeyOf(t.target) : (targets[0]?.key ?? ('ingestion:' as TargetKey)),
               },
         )
       : [{ kind: 'schedule', cron: '0 2 * * *', timezone: BROWSER_TIMEZONE }],
@@ -97,14 +97,14 @@ export function JobForm({
   const timezoneList = useId()
   const slug = editedSlug ?? slugify(displayName)
   const picked = target ? parseTargetKey(target) : undefined
-  const pipeline =
-    picked?.kind === 'pipeline' ? pipelines.find((p) => p.slug === picked.slug) : undefined
-  const allTables = pipeline ? sourceNames(pipeline.source) : []
+  const ingestion =
+    picked?.kind === 'ingestion' ? ingestions.find((p) => p.slug === picked.slug) : undefined
+  const allTables = ingestion ? sourceNames(ingestion.source) : []
 
   if (!target || !picked) {
     return (
       <Notice>
-        A job runs a pipeline or a transformation. Create one of those first.
+        A job runs an ingestion or a transformation. Create one of those first.
       </Notice>
     )
   }
@@ -119,8 +119,8 @@ export function JobForm({
     setFullRefresh(false)
   }
 
-  function runParameters(): PipelineRunRequest | TransformationRunRequest {
-    if (picked?.kind === 'pipeline') {
+  function runParameters(): IngestionRunRequest | TransformationRunRequest {
+    if (picked?.kind === 'ingestion') {
       return { tables, full_refresh: fullRefresh }
     }
     return {
@@ -193,14 +193,14 @@ export function JobForm({
       )}
 
       <h3>Each run</h3>
-      {picked.kind === 'pipeline' ? (
+      {picked.kind === 'ingestion' ? (
         <>
           <fieldset>
             <Checkbox
               checked={tables === null}
               onCheckedChange={(checked) => setTables(checked ? null : allTables)}
             >
-              All the pipeline&apos;s tables, as it has them at each run
+              All the ingestion&apos;s tables, as it has them at each run
             </Checkbox>
             {tables !== null &&
               allTables.map((name) => (

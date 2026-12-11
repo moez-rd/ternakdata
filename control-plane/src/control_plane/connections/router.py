@@ -80,7 +80,7 @@ async def list_source_tables(
 async def sample_resource(
     project_slug: str, slug: str, data: SampleRequest, service: ConnectionServiceDep
 ) -> SampleRead:
-    """The first page of a REST API resource, as a pipeline would read it, to try one
+    """The first page of a REST API resource, as an ingestion would read it, to try one
     before saving it. Nothing is saved. 502 with the reason when the API fails."""
     sample = await service.sample(project_slug, slug, data)
     return SampleRead(

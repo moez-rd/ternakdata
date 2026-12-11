@@ -32,7 +32,7 @@ function ConnectionsPage() {
         }
       />
       <p className="text-muted">
-        A connection is how to reach a database to copy data from. Pipelines use them.
+        A connection is how to reach a database to copy data from. Ingestions use them.
       </p>
       {connections.length === 0 ? (
         <p className="text-muted">

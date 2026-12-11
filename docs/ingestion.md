@@ -1,7 +1,7 @@
-# Connections & Pipelines
+# Connections & Ingestions
 
 A **connection** holds the credentials and network settings to reach an external data
-source. A **pipeline** uses a connection to copy selected tables or resources into an
+source. An **ingestion** uses a connection to copy selected tables or resources into an
 Iceberg namespace of a catalog, powered by [dlt](https://dlthub.com/docs).
 
 Each connection has one write-only `secret`: a database password, an API token or a client
@@ -22,8 +22,8 @@ Use a read-only database role granted `SELECT` on the tables you want to copy.
 | `secret` | The user's password |
 | `sslmode` | `disable`, `allow`, `prefer` (default), `require`, `verify-ca` or `verify-full` |
 
-Use **Test connection** to verify connectivity and **Show tables** when building a
-pipeline to inspect schemas, columns and primary keys.
+Use **Test connection** to verify connectivity and **Show tables** when building an
+ingestion to inspect schemas, columns and primary keys.
 
 ### REST API
 
@@ -49,9 +49,9 @@ Supported `auth` types:
 | `basic` | HTTP Basic authentication with `username` and `<secret>` |
 | `oauth2_client_credentials` | Fetches and renews a bearer token from `token_url` with `client_id`, `<secret>` and optional `scope` |
 
-## Pipelines
+## Ingestions
 
-A pipeline writes into one target **catalog** and **namespace**. Table files are written
+An ingestion writes into one target **catalog** and **namespace**. Table files are written
 through Lakekeeper (remote signing) into the catalog's RustFS bucket, while dlt stores its
 incremental cursor state alongside the tables in the same bucket—nothing is kept on the
 runner's local disk between runs.
@@ -64,14 +64,14 @@ runner's local disk between runs.
 | `append` | Appends rows. With a cursor, copies only rows past the last run's cursor; without one, appends every row read |
 | `merge` | Upserts rows by `primary_key`. Requires at least one primary key column |
 
-### PostgreSQL pipeline settings
+### PostgreSQL ingestion settings
 
 - **Schema** (`db_schema`): Source PostgreSQL schema (default `public`).
 - **Tables**: One or more tables, each with its `mode`, `primary_key` (required for
   `merge`; pre-filled from the source table), and optional `cursor` column (for example
   `updated_at` or a monotonically increasing `id`) for incremental reads.
 
-### REST API pipeline resources
+### REST API ingestion resources
 
 Each resource becomes an Iceberg table in the target namespace. Nested JSON objects flatten
 into columns (`address.city` → `address__city`), and nested lists up to `max_nesting`
@@ -110,12 +110,12 @@ receives the parent value in column `_<parent>_<field>` (for example `_orders_id
 can be part of its `primary_key`. Child resources cannot define their own incremental
 cursor.
 
-## Running a pipeline
+## Running an ingestion
 
 When starting a manual run (**Run now**) or configuring a [job](./jobs-and-runs.md), two
 optional parameters customize the run:
 
-- **Table selection** (`tables`): Run only a subset of the pipeline's tables or resources.
+- **Table selection** (`tables`): Run only a subset of the ingestion's tables or resources.
   When a child resource is selected, its parent resource is still read to supply path IDs.
 - **Full refresh** (`full_refresh`): Empties the selected target tables, resets their
   saved cursors, and reloads all rows from scratch while preserving the tables, their

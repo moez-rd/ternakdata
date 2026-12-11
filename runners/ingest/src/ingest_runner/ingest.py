@@ -42,7 +42,7 @@ class PrivateAddressError(Exception):
 
 
 def ingest(spec: RunSpec) -> list[TableResult]:
-    """Runs the pipeline once. Raises when it fails, with dlt's exception."""
+    """Runs the ingestion once. Raises when it fails, with dlt's exception."""
     _configure_dlt(spec.target)
     match spec.source:
         case PostgresSource():
@@ -68,7 +68,7 @@ def ingest(spec: RunSpec) -> list[TableResult]:
     # cursors) from the target, so nothing needs to survive the process.
     with tempfile.TemporaryDirectory(prefix="ternakdata-run-") as work_dir:
         pipeline = dlt.pipeline(
-            pipeline_name=spec.pipeline,
+            pipeline_name=spec.ingestion,
             destination=destination,
             dataset_name=spec.target.namespace,
             pipelines_dir=work_dir,

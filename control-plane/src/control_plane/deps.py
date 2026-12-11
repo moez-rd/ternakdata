@@ -17,11 +17,10 @@ from control_plane.auth.principal import Principal
 from control_plane.catalogs.service import CatalogService
 from control_plane.connections.service import ConnectionService
 from control_plane.db import SessionDep
-from control_plane.endpoints.service import EndpointService
+from control_plane.ingestions.service import IngestionService
 from control_plane.jobs.service import JobService
 from control_plane.mcp_server.server import OpenServices, Services
 from control_plane.members.service import MemberService
-from control_plane.pipelines.service import PipelineService
 from control_plane.ports import (
     CatalogServer,
     ObjectStorage,
@@ -37,6 +36,7 @@ from control_plane.runtime import Runtime
 from control_plane.sealing import SecretBox
 from control_plane.service_accounts.service import ServiceAccountService
 from control_plane.settings import get_settings
+from control_plane.sharing.service import EndpointService
 from control_plane.transformations.service import TransformationService
 from control_plane.users.service import UserService
 
@@ -155,11 +155,11 @@ def get_connection_service(
 ConnectionServiceDep = Annotated[ConnectionService, Depends(get_connection_service)]
 
 
-def get_pipeline_service(session: SessionDep, principal: PrincipalDep) -> PipelineService:
-    return PipelineService(session, principal)
+def get_ingestion_service(session: SessionDep, principal: PrincipalDep) -> IngestionService:
+    return IngestionService(session, principal)
 
 
-PipelineServiceDep = Annotated[PipelineService, Depends(get_pipeline_service)]
+IngestionServiceDep = Annotated[IngestionService, Depends(get_ingestion_service)]
 
 
 def get_transformation_service(
@@ -239,7 +239,7 @@ def services_opener(app: FastAPI) -> OpenServices:
                     session, runtime.catalog_server, runtime.object_storage, principal
                 ),
                 queries=QueryService(session, runtime.query_engine, principal),
-                pipelines=PipelineService(session, principal),
+                ingestions=IngestionService(session, principal),
                 endpoints=EndpointService(session, runtime.query_engine, principal, runtime.issuer),
             )
 

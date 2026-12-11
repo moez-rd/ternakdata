@@ -306,7 +306,7 @@ export interface paths {
         put?: never;
         /**
          * Sample Resource
-         * @description The first page of a REST API resource, as a pipeline would read it, to try one
+         * @description The first page of a REST API resource, as an ingestion would read it, to try one
          *     before saving it. Nothing is saved. 502 with the reason when the API fails.
          */
         post: operations["sample_resource_api_v1_projects__project_slug__connections__slug__sample_post"];
@@ -316,47 +316,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/pipelines": {
+    "/api/v1/projects/{project_slug}/ingestions": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List Pipelines */
-        get: operations["list_pipelines_api_v1_projects__project_slug__pipelines_get"];
+        /** List Ingestions */
+        get: operations["list_ingestions_api_v1_projects__project_slug__ingestions_get"];
         put?: never;
-        /** Create Pipeline */
-        post: operations["create_pipeline_api_v1_projects__project_slug__pipelines_post"];
+        /** Create Ingestion */
+        post: operations["create_ingestion_api_v1_projects__project_slug__ingestions_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/pipelines/{slug}": {
+    "/api/v1/projects/{project_slug}/ingestions/{slug}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get Pipeline */
-        get: operations["get_pipeline_api_v1_projects__project_slug__pipelines__slug__get"];
+        /** Get Ingestion */
+        get: operations["get_ingestion_api_v1_projects__project_slug__ingestions__slug__get"];
         put?: never;
         post?: never;
         /**
-         * Delete Pipeline
-         * @description Deletes the pipeline and its runs. The tables it wrote stay.
+         * Delete Ingestion
+         * @description Deletes the ingestion and its runs. The tables it wrote stay.
          */
-        delete: operations["delete_pipeline_api_v1_projects__project_slug__pipelines__slug__delete"];
+        delete: operations["delete_ingestion_api_v1_projects__project_slug__ingestions__slug__delete"];
         options?: never;
         head?: never;
-        /** Update Pipeline */
-        patch: operations["update_pipeline_api_v1_projects__project_slug__pipelines__slug__patch"];
+        /** Update Ingestion */
+        patch: operations["update_ingestion_api_v1_projects__project_slug__ingestions__slug__patch"];
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/pipelines/{slug}/runs": {
+    "/api/v1/projects/{project_slug}/ingestions/{slug}/runs": {
         parameters: {
             query?: never;
             header?: never;
@@ -367,14 +367,14 @@ export interface paths {
          * List Runs
          * @description The latest runs first.
          */
-        get: operations["list_runs_api_v1_projects__project_slug__pipelines__slug__runs_get"];
+        get: operations["list_runs_api_v1_projects__project_slug__ingestions__slug__runs_get"];
         put?: never;
         /**
          * Start Run
-         * @description Queues a run, of all the pipeline's tables unless the body names some. The
+         * @description Queues a run, of all the ingestion's tables unless the body names some. The
          *     orchestrator starts it; follow it with GET /projects/{project_slug}/runs/{run_id}.
          */
-        post: operations["start_run_api_v1_projects__project_slug__pipelines__slug__runs_post"];
+        post: operations["start_run_api_v1_projects__project_slug__ingestions__slug__runs_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1221,6 +1221,121 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** IngestionCreate */
+        IngestionCreate: {
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Connection
+             * @description Slug of a connection of the project
+             */
+            connection: string;
+            /**
+             * Source
+             * @description What to read, of the connection's kind
+             */
+            source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["RestApiIngestionSource"];
+            /**
+             * Catalog
+             * @description Slug of a catalog of the project, to write to
+             */
+            catalog: string;
+            /**
+             * Namespace
+             * @description Created on the first run if it does not exist
+             */
+            namespace: string;
+        };
+        /** IngestionRead */
+        IngestionRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /** Connection */
+            connection: string;
+            /** Source */
+            source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["RestApiIngestionSource"];
+            /** Catalog */
+            catalog: string;
+            /** Namespace */
+            namespace: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * IngestionRunRequest
+         * @description What one run of an ingestion does.
+         */
+        IngestionRunRequest: {
+            /**
+             * Tables
+             * @description Copy only these of the ingestion's tables. Unset: all of them
+             */
+            tables?: string[] | null;
+            /**
+             * Full Refresh
+             * @description Start the tables over: empty them, forget their cursors and copy every row again
+             * @default false
+             */
+            full_refresh: boolean;
+        };
+        /**
+         * IngestionTable
+         * @description One PostgreSQL table to copy, into a table of the same name in the ingestion's namespace.
+         */
+        IngestionTable: {
+            /** Name */
+            name: string;
+            /**
+             * Mode
+             * @description replace: copy it all each run. append: add rows; with a cursor, only rows past the last run's cursor. merge: upsert rows by primary key
+             * @enum {string}
+             */
+            mode: "replace" | "append" | "merge";
+            /**
+             * Primary Key
+             * @default []
+             */
+            primary_key: string[];
+            /**
+             * Cursor
+             * @description A column that grows when a row is added or changed
+             */
+            cursor?: string | null;
+        };
+        /**
+         * IngestionUpdate
+         * @description Only what is given changes. A new namespace or catalog starts over: the first run
+         *     there copies everything again. A connection of another kind needs a new source.
+         */
+        IngestionUpdate: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Connection */
+            connection?: string | null;
+            /** Source */
+            source?: (components["schemas"]["PostgresIngestionSource"] | components["schemas"]["RestApiIngestionSource"]) | null;
+            /** Catalog */
+            catalog?: string | null;
+            /** Namespace */
+            namespace?: string | null;
+        };
         /** JobCreate */
         JobCreate: {
             /** Slug */
@@ -1231,7 +1346,7 @@ export interface components {
             target: components["schemas"]["TargetRef"];
             /**
              * Parameters
-             * @description What each run does: a PipelineRunRequest for a pipeline, a TransformationRunRequest for a transformation. Unset: what Run now does
+             * @description What each run does: an IngestionRunRequest for an ingestion, a TransformationRunRequest for a transformation. Unset: what Run now does
              * @default {}
              */
             parameters: {
@@ -1306,7 +1421,7 @@ export interface components {
             display_name?: string | null;
             /**
              * Parameters
-             * @description What each run does: a PipelineRunRequest for a pipeline, a TransformationRunRequest for a transformation. Unset: what Run now does
+             * @description What each run does: an IngestionRunRequest for an ingestion, a TransformationRunRequest for a transformation. Unset: what Run now does
              */
             parameters?: {
                 [key: string]: unknown;
@@ -1524,121 +1639,6 @@ export interface components {
          * @enum {string}
          */
         ParameterType: "string" | "integer" | "number" | "boolean" | "date";
-        /** PipelineCreate */
-        PipelineCreate: {
-            /** Slug */
-            slug: string;
-            /** Display Name */
-            display_name: string;
-            /**
-             * Connection
-             * @description Slug of a connection of the project
-             */
-            connection: string;
-            /**
-             * Source
-             * @description What to read, of the connection's kind
-             */
-            source: components["schemas"]["PostgresPipelineSource"] | components["schemas"]["RestApiPipelineSource"];
-            /**
-             * Catalog
-             * @description Slug of a catalog of the project, to write to
-             */
-            catalog: string;
-            /**
-             * Namespace
-             * @description Created on the first run if it does not exist
-             */
-            namespace: string;
-        };
-        /** PipelineRead */
-        PipelineRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Slug */
-            slug: string;
-            /** Display Name */
-            display_name: string;
-            /** Connection */
-            connection: string;
-            /** Source */
-            source: components["schemas"]["PostgresPipelineSource"] | components["schemas"]["RestApiPipelineSource"];
-            /** Catalog */
-            catalog: string;
-            /** Namespace */
-            namespace: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
-        };
-        /**
-         * PipelineRunRequest
-         * @description What one run of a pipeline does.
-         */
-        PipelineRunRequest: {
-            /**
-             * Tables
-             * @description Copy only these of the pipeline's tables. Unset: all of them
-             */
-            tables?: string[] | null;
-            /**
-             * Full Refresh
-             * @description Start the tables over: empty them, forget their cursors and copy every row again
-             * @default false
-             */
-            full_refresh: boolean;
-        };
-        /**
-         * PipelineTable
-         * @description One PostgreSQL table to copy, into a table of the same name in the pipeline's namespace.
-         */
-        PipelineTable: {
-            /** Name */
-            name: string;
-            /**
-             * Mode
-             * @description replace: copy it all each run. append: add rows; with a cursor, only rows past the last run's cursor. merge: upsert rows by primary key
-             * @enum {string}
-             */
-            mode: "replace" | "append" | "merge";
-            /**
-             * Primary Key
-             * @default []
-             */
-            primary_key: string[];
-            /**
-             * Cursor
-             * @description A column that grows when a row is added or changed
-             */
-            cursor?: string | null;
-        };
-        /**
-         * PipelineUpdate
-         * @description Only what is given changes. A new namespace or catalog starts over: the first run
-         *     there copies everything again. A connection of another kind needs a new source.
-         */
-        PipelineUpdate: {
-            /** Display Name */
-            display_name?: string | null;
-            /** Connection */
-            connection?: string | null;
-            /** Source */
-            source?: (components["schemas"]["PostgresPipelineSource"] | components["schemas"]["RestApiPipelineSource"]) | null;
-            /** Catalog */
-            catalog?: string | null;
-            /** Namespace */
-            namespace?: string | null;
-        };
         /** PostgresConnectionCreate */
         PostgresConnectionCreate: {
             /** Slug */
@@ -1686,8 +1686,8 @@ export interface components {
             kind: "postgres";
             settings: components["schemas"]["PostgresSettings"];
         };
-        /** PostgresPipelineSource */
-        PostgresPipelineSource: {
+        /** PostgresIngestionSource */
+        PostgresIngestionSource: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1700,7 +1700,7 @@ export interface components {
              */
             db_schema: string;
             /** Tables */
-            tables: components["schemas"]["PipelineTable"][];
+            tables: components["schemas"]["IngestionTable"][];
         };
         /** PostgresSettings */
         PostgresSettings: {
@@ -1847,8 +1847,8 @@ export interface components {
             kind: "rest_api";
             settings: components["schemas"]["RestApiSettings"];
         };
-        /** RestApiPipelineSource */
-        RestApiPipelineSource: {
+        /** RestApiIngestionSource */
+        RestApiIngestionSource: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1903,7 +1903,7 @@ export interface components {
         };
         /**
          * RestResource
-         * @description One endpoint of a REST API, copied into a table of its name in the pipeline's namespace.
+         * @description One endpoint of a REST API, copied into a table of its name in the ingestion's namespace.
          *     Nested lists in its rows become child tables (orders__items), up to `max_nesting` levels.
          */
         RestResource: {
@@ -1983,7 +1983,7 @@ export interface components {
         };
         /**
          * RunRead
-         * @description A run of a target (a pipeline or a transformation).
+         * @description A run of a target (an ingestion or a transformation).
          */
         RunRead: {
             /**
@@ -2018,14 +2018,14 @@ export interface components {
             not_before: string | null;
             /**
              * Parameters
-             * @description What the run was asked to do: a PipelineRunRequest or a TransformationRunRequest
+             * @description What the run was asked to do: an IngestionRunRequest or a TransformationRunRequest
              */
             parameters: {
                 [key: string]: unknown;
             };
             /**
              * Tables
-             * @description A pipeline's run: rows written per table, once it succeeded
+             * @description An ingestion's run: rows written per table, once it succeeded
              */
             tables: components["schemas"]["TableRowsRead"][] | null;
             /**
@@ -2093,7 +2093,7 @@ export interface components {
         };
         /**
          * SampleRequest
-         * @description A resource to try, as a pipeline would read it. A child resource needs its parent,
+         * @description A resource to try, as an ingestion would read it. A child resource needs its parent,
          *     for the value in its path.
          */
         SampleRequest: {
@@ -2287,7 +2287,7 @@ export interface components {
          * TargetKind
          * @enum {string}
          */
-        TargetKind: "pipeline" | "transformation";
+        TargetKind: "ingestion" | "transformation";
         /**
          * TargetRef
          * @description Identifies a runnable target within a project by its kind and slug.
@@ -3419,7 +3419,7 @@ export interface operations {
             };
         };
     };
-    list_pipelines_api_v1_projects__project_slug__pipelines_get: {
+    list_ingestions_api_v1_projects__project_slug__ingestions_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -3436,7 +3436,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PipelineRead"][];
+                    "application/json": components["schemas"]["IngestionRead"][];
                 };
             };
             /** @description Validation Error */
@@ -3450,7 +3450,7 @@ export interface operations {
             };
         };
     };
-    create_pipeline_api_v1_projects__project_slug__pipelines_post: {
+    create_ingestion_api_v1_projects__project_slug__ingestions_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3461,7 +3461,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PipelineCreate"];
+                "application/json": components["schemas"]["IngestionCreate"];
             };
         };
         responses: {
@@ -3471,7 +3471,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PipelineRead"];
+                    "application/json": components["schemas"]["IngestionRead"];
                 };
             };
             /** @description Validation Error */
@@ -3485,7 +3485,7 @@ export interface operations {
             };
         };
     };
-    get_pipeline_api_v1_projects__project_slug__pipelines__slug__get: {
+    get_ingestion_api_v1_projects__project_slug__ingestions__slug__get: {
         parameters: {
             query?: never;
             header?: never;
@@ -3503,7 +3503,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PipelineRead"];
+                    "application/json": components["schemas"]["IngestionRead"];
                 };
             };
             /** @description Validation Error */
@@ -3517,7 +3517,7 @@ export interface operations {
             };
         };
     };
-    delete_pipeline_api_v1_projects__project_slug__pipelines__slug__delete: {
+    delete_ingestion_api_v1_projects__project_slug__ingestions__slug__delete: {
         parameters: {
             query?: never;
             header?: never;
@@ -3547,7 +3547,7 @@ export interface operations {
             };
         };
     };
-    update_pipeline_api_v1_projects__project_slug__pipelines__slug__patch: {
+    update_ingestion_api_v1_projects__project_slug__ingestions__slug__patch: {
         parameters: {
             query?: never;
             header?: never;
@@ -3559,7 +3559,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PipelineUpdate"];
+                "application/json": components["schemas"]["IngestionUpdate"];
             };
         };
         responses: {
@@ -3569,7 +3569,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PipelineRead"];
+                    "application/json": components["schemas"]["IngestionRead"];
                 };
             };
             /** @description Validation Error */
@@ -3583,7 +3583,7 @@ export interface operations {
             };
         };
     };
-    list_runs_api_v1_projects__project_slug__pipelines__slug__runs_get: {
+    list_runs_api_v1_projects__project_slug__ingestions__slug__runs_get: {
         parameters: {
             query?: {
                 limit?: number;
@@ -3617,7 +3617,7 @@ export interface operations {
             };
         };
     };
-    start_run_api_v1_projects__project_slug__pipelines__slug__runs_post: {
+    start_run_api_v1_projects__project_slug__ingestions__slug__runs_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3629,7 +3629,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["PipelineRunRequest"] | null;
+                "application/json": components["schemas"]["IngestionRunRequest"] | null;
             };
         };
         responses: {

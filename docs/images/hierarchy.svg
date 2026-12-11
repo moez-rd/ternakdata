@@ -49,7 +49,7 @@
   <rect class="chip" x="452" y="70" width="98" height="26" rx="6"/>
   <text class="b" x="501" y="88" text-anchor="middle">connections</text>
   <rect class="chip" x="554" y="70" width="98" height="26" rx="6"/>
-  <text class="b" x="603" y="88" text-anchor="middle">pipelines</text>
+  <text class="b" x="603" y="88" text-anchor="middle">ingestions</text>
   <rect class="chip" x="350" y="104" width="98" height="26" rx="6"/>
   <text class="b" x="399" y="122" text-anchor="middle">transformations</text>
   <rect class="chip" x="452" y="104" width="98" height="26" rx="6"/>
@@ -60,7 +60,7 @@
   <text class="b" x="350" y="194">its own bucket in RustFS</text>
   <text class="m" x="350" y="214">ternakdata-&lt;catalog id&gt;</text>
 
-  <text class="b" x="350" y="294">pipelines write into one;</text>
+  <text class="b" x="350" y="294">ingestions write into one;</text>
   <text class="b" x="350" y="314">dbt models land in one</text>
 
   <text class="b" x="350" y="394">columns, partitions, snapshots</text>

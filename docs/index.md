@@ -17,18 +17,18 @@ features:
   - title: Projects & Catalogs
     details: Isolate work into projects with dedicated Iceberg catalogs, buckets and role-based access.
     link: /projects-and-catalogs
-  - title: Ingest Pipelines
+  - title: Ingestions
     details: Copy PostgreSQL tables and REST API resources into Iceberg with replace, append or incremental merge.
-    link: /connections-and-pipelines
+    link: /ingestion
   - title: dbt Transformations
     details: Run dbt projects straight from Git on Spark Connect to build staging views, marts and data tests.
     link: /transformations
   - title: Jobs & Schedules
-    details: Run pipelines and transformations on cron schedules or after upstream runs succeed, with retries.
+    details: Run ingestions and transformations on cron schedules or after upstream runs succeed, with retries.
     link: /jobs-and-runs
-  - title: SQL & Data Endpoints
-    details: Query tables with Spark SQL in the console or publish parameterized JSON and CSV endpoints.
-    link: /queries-and-endpoints
+  - title: Query & Data sharing
+    details: Query tables with Spark SQL in the console or publish parameterized JSON and CSV query endpoints.
+    link: /data-sharing
   - title: AI Agents & MCP
     details: Issue scoped service account tokens for applications and AI agents over REST or MCP.
     link: /agents-and-mcp

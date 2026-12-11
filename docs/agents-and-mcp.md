@@ -8,7 +8,7 @@ giving AI agents, dashboards and backend scripts least-privilege access.
 
 A **service account** is a non-human user identity with a unique lowercase name (for
 example `finance-dashboard` or `analyst-agent`). It holds project memberships or
-[endpoint consumer](./queries-and-endpoints.md#sharing-with-external-consumers) grants just
+[consumer](./data-sharing.md#consumers) grants just
 like a person, and authenticates with either—or both—of two token types:
 
 | Token kind | Issued by | Best when |
@@ -64,8 +64,8 @@ exposing `/mcp` under a custom domain behind a reverse proxy, add that hostname 
 
 ## Available MCP tools
 
-Every tool runs with the caller's exact permissions. Only `run_pipeline` triggers work;
-no MCP tool can alter schemas, connections, pipelines, endpoints or access grants.
+Every tool runs with the caller's exact permissions. Only `run_ingestion` triggers work;
+no MCP tool can alter schemas, connections, ingestions, endpoints or access grants.
 
 | Tool | Access needed | What it does |
 |---|---|---|
@@ -75,20 +75,20 @@ no MCP tool can alter schemas, connections, pipelines, endpoints or access grant
 | `list_tables` | Member | Lists tables directly inside a namespace |
 | `describe_table` | Member | Returns columns, partitioning, properties and latest Iceberg snapshot |
 | `run_query` | Member | Executes one read-only Spark SQL query (`SELECT` / `WITH … SELECT`), up to `max_rows` (default `100`, max `10,000`) |
-| `list_endpoints` | Member | Lists data endpoints defined in a project |
-| `list_shared_endpoints` | Consumer or member | Lists data endpoints explicitly shared with the caller across any project |
-| `call_endpoint` | Consumer or member | Calls a data endpoint with typed JSON `parameters` and optional `max_rows` |
-| `list_pipelines` | Member | Lists pipelines in a project, their sources and target `catalog.namespace` |
-| `run_pipeline` | Member | Queues a pipeline run to refresh its tables; returns the queued run ID immediately |
-| `list_runs` | Member | Lists a pipeline's latest runs (`queued`, `running`, `succeeded`, `failed`) and rows written |
+| `list_endpoints` | Member | Lists query endpoints defined in a project |
+| `list_shared_endpoints` | Consumer or member | Lists query endpoints explicitly shared with the caller across any project |
+| `call_endpoint` | Consumer or member | Calls a query endpoint with typed JSON `parameters` and optional `max_rows` |
+| `list_ingestions` | Member | Lists ingestions in a project, their sources and target `catalog.namespace` |
+| `run_ingestion` | Member | Queues an ingestion run to refresh its tables; returns the queued run ID immediately |
+| `list_runs` | Member | Lists an ingestion's latest runs (`queued`, `running`, `succeeded`, `failed`) and rows written |
 
 ### Recommended agent patterns
 
-- **Restricted business assistant (endpoint consumer)**: Create a service account, do
-  *not* add it as a project member, and share only curated data endpoints with it. The
+- **Restricted business assistant (consumer)**: Create a service account, do
+  *not* add it as a project member, and share only curated query endpoints with it. The
   agent calls `list_shared_endpoints` and `call_endpoint` with typed parameters and cannot
   run arbitrary SQL or inspect raw tables.
 - **Data analyst agent (project member)**: Add the service account as a project member so
   it can discover schemas (`list_catalogs` → `list_namespaces` → `list_tables` →
   `describe_table`), run ad-hoc Spark SQL (`run_query`), and trigger refreshes
-  (`run_pipeline` → `list_runs`).
+  (`run_ingestion` → `list_runs`).

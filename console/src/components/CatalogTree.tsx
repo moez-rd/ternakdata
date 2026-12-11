@@ -25,7 +25,7 @@ export function CatalogTree({ projectSlug, catalog }: { projectSlug: string; cat
   if (top.data.length === 0) {
     return (
       <p className="text-muted">
-        No namespaces yet. A pipeline creates its namespace on its first run;{' '}
+        No namespaces yet. An ingestion creates its namespace on its first run;{' '}
         <code>CREATE NAMESPACE</code> in a query does too.
       </p>
     )

@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/Card'
 import { EndpointForm } from '@/components/EndpointForm'
 import { PageHeader } from '@/components/PageHeader'
 
-export const Route = createFileRoute('/p/$project/endpoints/new')({
+export const Route = createFileRoute('/p/$project/sharing/new')({
   // The catalogs its query may read.
   loader: ({ context, params }) =>
     context.queryClient.ensureQueryData(catalogsQuery(params.project)),
@@ -22,7 +22,7 @@ function NewEndpointPage() {
     <>
       <PageHeader
         back={
-          <Link to="/p/$project/endpoints" params={{ project: projectSlug }}>
+          <Link to="/p/$project/sharing" params={{ project: projectSlug }}>
             Endpoints
           </Link>
         }
@@ -49,12 +49,12 @@ function CreateEndpointForm({ projectSlug }: { projectSlug: string }) {
         pending={create.isPending}
         error={create.error}
         submitLabel="Create endpoint"
-        onCancel={() => navigate({ to: '/p/$project/endpoints', params: { project: projectSlug } })}
+        onCancel={() => navigate({ to: '/p/$project/sharing', params: { project: projectSlug } })}
         onSubmit={(values) =>
           create.mutate(values, {
             onSuccess: (endpoint) =>
               navigate({
-                to: '/p/$project/endpoints/$endpoint',
+                to: '/p/$project/sharing/$endpoint',
                 params: { project: projectSlug, endpoint: endpoint.slug },
               }),
           })

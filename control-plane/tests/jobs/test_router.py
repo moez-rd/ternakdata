@@ -18,20 +18,20 @@ JOBS = f"{PROJECT}/jobs"
 NIGHTLY = {
     "slug": "nightly",
     "display_name": "Nightly",
-    "target": {"kind": "pipeline", "slug": "shop"},
+    "target": {"kind": "ingestion", "slug": "shop"},
     "triggers": [{"kind": "schedule", "cron": "0 2 * * *", "timezone": "Asia/Jakarta"}],
 }
 MART = {
     "slug": "mart",
     "display_name": "Mart",
     "target": {"kind": "transformation", "slug": "mart"},
-    "triggers": [{"kind": "after", "target": {"kind": "pipeline", "slug": "shop"}}],
+    "triggers": [{"kind": "after", "target": {"kind": "ingestion", "slug": "shop"}}],
 }
 
 
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) -> None:
-    """Project sales with catalog lab, pipeline shop (tables orders and customers) and
+    """Project sales with catalog lab, ingestion shop (tables orders and customers) and
     transformation mart."""
     await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
     await client.post(f"{PROJECT}/catalogs", json={"slug": "lab", "display_name": "Lab"})
@@ -46,7 +46,7 @@ async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) ->
         },
     )
     response = await client.post(
-        f"{PROJECT}/pipelines",
+        f"{PROJECT}/ingestions",
         json={
             "slug": "shop",
             "display_name": "Shop",
@@ -96,7 +96,7 @@ async def test_create(client: httpx.AsyncClient) -> None:
     assert {k: v for k, v in job.items() if k not in ("id", "created_at", "updated_at")} == {
         "slug": "nightly",
         "display_name": "Nightly",
-        "target": {"kind": "pipeline", "slug": "shop"},
+        "target": {"kind": "ingestion", "slug": "shop"},
         "parameters": {"full_refresh": False},
         "retries": 2,
         "retry_delay_seconds": 60,
@@ -119,7 +119,7 @@ async def test_list_and_get(client: httpx.AsyncClient) -> None:
 
     assert [j["slug"] for j in (await client.get(JOBS)).json()] == ["mart", "nightly"]
     assert (await client.get(f"{JOBS}/mart")).json()["triggers"][0]["target"] == {
-        "kind": "pipeline",
+        "kind": "ingestion",
         "slug": "shop",
     }
     assert (await client.get(f"{JOBS}/nope")).status_code == 404
@@ -184,17 +184,17 @@ async def test_invalid_fields_are_rejected(client: httpx.AsyncClient, change: di
     ("change", "message"),
     [
         (
-            {"target": {"kind": "pipeline", "slug": "crm"}},
-            "Project 'sales' has no pipeline 'crm'",
+            {"target": {"kind": "ingestion", "slug": "crm"}},
+            "Project 'sales' has no ingestion 'crm'",
         ),
         (
             {"triggers": [{"kind": "after", "target": {"kind": "transformation", "slug": "crm"}}]},
             "Project 'sales' has no transformation 'crm'",
         ),
-        ({"parameters": {"tables": ["payments"]}}, "Pipeline 'shop' has no table payments"),
+        ({"parameters": {"tables": ["payments"]}}, "Ingestion 'shop' has no table payments"),
         (
             {"parameters": {"command": "run"}},
-            "Not valid parameters for Pipeline 'shop': command: Extra inputs are not permitted",
+            "Not valid parameters for Ingestion 'shop': command: Extra inputs are not permitted",
         ),
         (
             {"triggers": [{"kind": "schedule", "cron": "@daily"}] * 2},
@@ -235,12 +235,12 @@ async def test_duplicate_slug_is_a_conflict(client: httpx.AsyncClient) -> None:
 
 async def test_a_target_cannot_start_itself(client: httpx.AsyncClient) -> None:
     job = NIGHTLY | {
-        "triggers": [{"kind": "after", "target": {"kind": "pipeline", "slug": "shop"}}]
+        "triggers": [{"kind": "after", "target": {"kind": "ingestion", "slug": "shop"}}]
     }
 
     assert await refused(client, job) == (
         400,
-        "These triggers would start one another in a loop: Pipeline 'shop' → Pipeline 'shop'",
+        "These triggers would start one another in a loop: Ingestion 'shop' → Ingestion 'shop'",
     )
 
 
@@ -253,7 +253,7 @@ async def test_triggers_cannot_loop(client: httpx.AsyncClient) -> None:
     assert await refused(client, job) == (
         400,
         "These triggers would start one another in a loop: "
-        "Transformation 'mart' → Pipeline 'shop' → Transformation 'mart'",
+        "Transformation 'mart' → Ingestion 'shop' → Transformation 'mart'",
     )
 
 
@@ -321,7 +321,7 @@ async def test_the_target_is_fixed(client: httpx.AsyncClient) -> None:
     await create(client, NIGHTLY)
 
     response = await client.patch(
-        f"{JOBS}/nightly", json={"target": {"kind": "pipeline", "slug": "other"}}
+        f"{JOBS}/nightly", json={"target": {"kind": "ingestion", "slug": "other"}}
     )
 
     assert response.status_code == 422
@@ -382,7 +382,7 @@ async def test_run_a_job_now(client: httpx.AsyncClient) -> None:
             "parameters",
         )
     } == {
-        "target": {"kind": "pipeline", "slug": "shop"},
+        "target": {"kind": "ingestion", "slug": "shop"},
         "status": "queued",
         "job_id": job["id"],
         "cause": "manual",
@@ -393,7 +393,7 @@ async def test_run_a_job_now(client: httpx.AsyncClient) -> None:
     }
     assert (again.status_code, again.json()["detail"]) == (
         409,
-        "Pipeline 'shop' already has a run waiting",
+        "Ingestion 'shop' already has a run waiting",
     )
     assert [r["id"] for r in runs] == [run["id"]]
 
@@ -401,7 +401,7 @@ async def test_run_a_job_now(client: httpx.AsyncClient) -> None:
 async def test_runs_of_the_target_itself_belong_to_no_job(client: httpx.AsyncClient) -> None:
     await create(client, NIGHTLY)
 
-    run = (await client.post(f"{PROJECT}/pipelines/shop/runs")).json()
+    run = (await client.post(f"{PROJECT}/ingestions/shop/runs")).json()
 
     assert (run["job_id"], run["cause"], run["attempt"]) == (None, "manual", 1)
     assert (await client.get(f"{JOBS}/nightly/runs")).json() == []
@@ -413,11 +413,11 @@ async def test_runs_of_the_target_itself_belong_to_no_job(client: httpx.AsyncCli
 async def test_a_target_that_starts_jobs_cannot_be_deleted(client: httpx.AsyncClient) -> None:
     await create(client, MART)
 
-    response = await client.delete(f"{PROJECT}/pipelines/shop")
+    response = await client.delete(f"{PROJECT}/ingestions/shop")
 
     assert (response.status_code, response.json()["detail"]) == (
         409,
-        "Pipeline 'shop' starts jobs mart: remove their after triggers on it first",
+        "Ingestion 'shop' starts jobs mart: remove their after triggers on it first",
     )
 
 

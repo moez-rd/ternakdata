@@ -15,14 +15,13 @@ from control_plane.connections import router as connections
 from control_plane.console import mount_console
 from control_plane.db import create_engine_and_sessions
 from control_plane.deps import services_opener
-from control_plane.endpoints import router as endpoints
 from control_plane.errors import register_error_handlers
+from control_plane.ingestions import router as ingestions
 from control_plane.jobs import router as jobs
 from control_plane.lakekeeper.client import LakekeeperClient, S3Storage
 from control_plane.mcp_server.server import create_mcp_server, mount_mcp
 from control_plane.members import router as members
 from control_plane.orchestrators import router as orchestrators
-from control_plane.pipelines import router as pipelines
 from control_plane.projects import router as projects
 from control_plane.queries import router as queries
 from control_plane.runs import internal
@@ -33,6 +32,7 @@ from control_plane.s3.client import S3ObjectStorage, create_s3_client
 from control_plane.sealing import SecretBox
 from control_plane.service_accounts import router as service_accounts
 from control_plane.settings import Settings, get_settings
+from control_plane.sharing import router as sharing
 from control_plane.sources.postgres import PostgresSources
 from control_plane.sources.rest_api import RestApiSources
 from control_plane.spark.engine import SparkConnectEngine
@@ -150,12 +150,12 @@ def create_app(
     app.include_router(catalogs.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(queries.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(connections.router, prefix="/api/v1", dependencies=signed_in)
-    app.include_router(pipelines.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(ingestions.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(transformations.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(jobs.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(runs.router, prefix="/api/v1", dependencies=signed_in)
-    app.include_router(endpoints.router, prefix="/api/v1", dependencies=signed_in)
-    app.include_router(endpoints.shared_router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(sharing.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(sharing.shared_router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(orchestrators.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(members.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(users.router, prefix="/api/v1", dependencies=signed_in)

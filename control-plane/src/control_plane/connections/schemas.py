@@ -161,7 +161,7 @@ class SourceTableRead(BaseModel):
 
 
 class SampleRequest(BaseModel):
-    """A resource to try, as a pipeline would read it. A child resource needs its parent,
+    """A resource to try, as an ingestion would read it. A child resource needs its parent,
     for the value in its path."""
 
     model_config = ConfigDict(extra="forbid")

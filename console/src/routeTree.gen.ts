@@ -28,15 +28,15 @@ import { Route as PProjectCatalogsNewRouteImport } from './routes/p/$project/cat
 import { Route as PProjectConnectionsIndexRouteImport } from './routes/p/$project/connections/index'
 import { Route as PProjectConnectionsConnectionRouteImport } from './routes/p/$project/connections/$connection'
 import { Route as PProjectConnectionsNewRouteImport } from './routes/p/$project/connections/new'
-import { Route as PProjectEndpointsIndexRouteImport } from './routes/p/$project/endpoints/index'
-import { Route as PProjectEndpointsEndpointRouteImport } from './routes/p/$project/endpoints/$endpoint'
-import { Route as PProjectEndpointsNewRouteImport } from './routes/p/$project/endpoints/new'
+import { Route as PProjectIngestionsIndexRouteImport } from './routes/p/$project/ingestions/index'
+import { Route as PProjectIngestionsIngestionRouteImport } from './routes/p/$project/ingestions/$ingestion'
+import { Route as PProjectIngestionsNewRouteImport } from './routes/p/$project/ingestions/new'
 import { Route as PProjectJobsIndexRouteImport } from './routes/p/$project/jobs/index'
 import { Route as PProjectJobsJobRouteImport } from './routes/p/$project/jobs/$job'
 import { Route as PProjectJobsNewRouteImport } from './routes/p/$project/jobs/new'
-import { Route as PProjectPipelinesIndexRouteImport } from './routes/p/$project/pipelines/index'
-import { Route as PProjectPipelinesPipelineRouteImport } from './routes/p/$project/pipelines/$pipeline'
-import { Route as PProjectPipelinesNewRouteImport } from './routes/p/$project/pipelines/new'
+import { Route as PProjectSharingIndexRouteImport } from './routes/p/$project/sharing/index'
+import { Route as PProjectSharingEndpointRouteImport } from './routes/p/$project/sharing/$endpoint'
+import { Route as PProjectSharingNewRouteImport } from './routes/p/$project/sharing/new'
 import { Route as PProjectTransformationsIndexRouteImport } from './routes/p/$project/transformations/index'
 import { Route as PProjectTransformationsTransformationRouteImport } from './routes/p/$project/transformations/$transformation'
 import { Route as PProjectTransformationsNewRouteImport } from './routes/p/$project/transformations/new'
@@ -140,20 +140,20 @@ const PProjectConnectionsNewRoute = PProjectConnectionsNewRouteImport.update({
   path: '/connections/new',
   getParentRoute: () => PProjectRouteRoute,
 } as any)
-const PProjectEndpointsIndexRoute = PProjectEndpointsIndexRouteImport.update({
-  id: '/endpoints/',
-  path: '/endpoints/',
+const PProjectIngestionsIndexRoute = PProjectIngestionsIndexRouteImport.update({
+  id: '/ingestions/',
+  path: '/ingestions/',
   getParentRoute: () => PProjectRouteRoute,
 } as any)
-const PProjectEndpointsEndpointRoute =
-  PProjectEndpointsEndpointRouteImport.update({
-    id: '/endpoints/$endpoint',
-    path: '/endpoints/$endpoint',
+const PProjectIngestionsIngestionRoute =
+  PProjectIngestionsIngestionRouteImport.update({
+    id: '/ingestions/$ingestion',
+    path: '/ingestions/$ingestion',
     getParentRoute: () => PProjectRouteRoute,
   } as any)
-const PProjectEndpointsNewRoute = PProjectEndpointsNewRouteImport.update({
-  id: '/endpoints/new',
-  path: '/endpoints/new',
+const PProjectIngestionsNewRoute = PProjectIngestionsNewRouteImport.update({
+  id: '/ingestions/new',
+  path: '/ingestions/new',
   getParentRoute: () => PProjectRouteRoute,
 } as any)
 const PProjectJobsIndexRoute = PProjectJobsIndexRouteImport.update({
@@ -171,20 +171,19 @@ const PProjectJobsNewRoute = PProjectJobsNewRouteImport.update({
   path: '/jobs/new',
   getParentRoute: () => PProjectRouteRoute,
 } as any)
-const PProjectPipelinesIndexRoute = PProjectPipelinesIndexRouteImport.update({
-  id: '/pipelines/',
-  path: '/pipelines/',
+const PProjectSharingIndexRoute = PProjectSharingIndexRouteImport.update({
+  id: '/sharing/',
+  path: '/sharing/',
   getParentRoute: () => PProjectRouteRoute,
 } as any)
-const PProjectPipelinesPipelineRoute =
-  PProjectPipelinesPipelineRouteImport.update({
-    id: '/pipelines/$pipeline',
-    path: '/pipelines/$pipeline',
-    getParentRoute: () => PProjectRouteRoute,
-  } as any)
-const PProjectPipelinesNewRoute = PProjectPipelinesNewRouteImport.update({
-  id: '/pipelines/new',
-  path: '/pipelines/new',
+const PProjectSharingEndpointRoute = PProjectSharingEndpointRouteImport.update({
+  id: '/sharing/$endpoint',
+  path: '/sharing/$endpoint',
+  getParentRoute: () => PProjectRouteRoute,
+} as any)
+const PProjectSharingNewRoute = PProjectSharingNewRouteImport.update({
+  id: '/sharing/new',
+  path: '/sharing/new',
   getParentRoute: () => PProjectRouteRoute,
 } as any)
 const PProjectTransformationsIndexRoute =
@@ -236,19 +235,19 @@ export interface FileRoutesByFullPath {
   '/p/$project/catalogs/new': typeof PProjectCatalogsNewRoute
   '/p/$project/connections/$connection': typeof PProjectConnectionsConnectionRoute
   '/p/$project/connections/new': typeof PProjectConnectionsNewRoute
-  '/p/$project/endpoints/$endpoint': typeof PProjectEndpointsEndpointRoute
-  '/p/$project/endpoints/new': typeof PProjectEndpointsNewRoute
+  '/p/$project/ingestions/$ingestion': typeof PProjectIngestionsIngestionRoute
+  '/p/$project/ingestions/new': typeof PProjectIngestionsNewRoute
   '/p/$project/jobs/$job': typeof PProjectJobsJobRoute
   '/p/$project/jobs/new': typeof PProjectJobsNewRoute
-  '/p/$project/pipelines/$pipeline': typeof PProjectPipelinesPipelineRoute
-  '/p/$project/pipelines/new': typeof PProjectPipelinesNewRoute
+  '/p/$project/sharing/$endpoint': typeof PProjectSharingEndpointRoute
+  '/p/$project/sharing/new': typeof PProjectSharingNewRoute
   '/p/$project/transformations/$transformation': typeof PProjectTransformationsTransformationRoute
   '/p/$project/transformations/new': typeof PProjectTransformationsNewRoute
   '/p/$project/catalogs/': typeof PProjectCatalogsIndexRoute
   '/p/$project/connections/': typeof PProjectConnectionsIndexRoute
-  '/p/$project/endpoints/': typeof PProjectEndpointsIndexRoute
+  '/p/$project/ingestions/': typeof PProjectIngestionsIndexRoute
   '/p/$project/jobs/': typeof PProjectJobsIndexRoute
-  '/p/$project/pipelines/': typeof PProjectPipelinesIndexRoute
+  '/p/$project/sharing/': typeof PProjectSharingIndexRoute
   '/p/$project/transformations/': typeof PProjectTransformationsIndexRoute
   '/p/$project/catalogs/$catalog/': typeof PProjectCatalogsCatalogIndexRoute
   '/p/$project/catalogs/$catalog/tables/$': typeof PProjectCatalogsCatalogTablesSplatRoute
@@ -270,19 +269,19 @@ export interface FileRoutesByTo {
   '/p/$project/catalogs/new': typeof PProjectCatalogsNewRoute
   '/p/$project/connections/$connection': typeof PProjectConnectionsConnectionRoute
   '/p/$project/connections/new': typeof PProjectConnectionsNewRoute
-  '/p/$project/endpoints/$endpoint': typeof PProjectEndpointsEndpointRoute
-  '/p/$project/endpoints/new': typeof PProjectEndpointsNewRoute
+  '/p/$project/ingestions/$ingestion': typeof PProjectIngestionsIngestionRoute
+  '/p/$project/ingestions/new': typeof PProjectIngestionsNewRoute
   '/p/$project/jobs/$job': typeof PProjectJobsJobRoute
   '/p/$project/jobs/new': typeof PProjectJobsNewRoute
-  '/p/$project/pipelines/$pipeline': typeof PProjectPipelinesPipelineRoute
-  '/p/$project/pipelines/new': typeof PProjectPipelinesNewRoute
+  '/p/$project/sharing/$endpoint': typeof PProjectSharingEndpointRoute
+  '/p/$project/sharing/new': typeof PProjectSharingNewRoute
   '/p/$project/transformations/$transformation': typeof PProjectTransformationsTransformationRoute
   '/p/$project/transformations/new': typeof PProjectTransformationsNewRoute
   '/p/$project/catalogs': typeof PProjectCatalogsIndexRoute
   '/p/$project/connections': typeof PProjectConnectionsIndexRoute
-  '/p/$project/endpoints': typeof PProjectEndpointsIndexRoute
+  '/p/$project/ingestions': typeof PProjectIngestionsIndexRoute
   '/p/$project/jobs': typeof PProjectJobsIndexRoute
-  '/p/$project/pipelines': typeof PProjectPipelinesIndexRoute
+  '/p/$project/sharing': typeof PProjectSharingIndexRoute
   '/p/$project/transformations': typeof PProjectTransformationsIndexRoute
   '/p/$project/catalogs/$catalog': typeof PProjectCatalogsCatalogIndexRoute
   '/p/$project/catalogs/$catalog/tables/$': typeof PProjectCatalogsCatalogTablesSplatRoute
@@ -306,19 +305,19 @@ export interface FileRoutesById {
   '/p/$project/catalogs/new': typeof PProjectCatalogsNewRoute
   '/p/$project/connections/$connection': typeof PProjectConnectionsConnectionRoute
   '/p/$project/connections/new': typeof PProjectConnectionsNewRoute
-  '/p/$project/endpoints/$endpoint': typeof PProjectEndpointsEndpointRoute
-  '/p/$project/endpoints/new': typeof PProjectEndpointsNewRoute
+  '/p/$project/ingestions/$ingestion': typeof PProjectIngestionsIngestionRoute
+  '/p/$project/ingestions/new': typeof PProjectIngestionsNewRoute
   '/p/$project/jobs/$job': typeof PProjectJobsJobRoute
   '/p/$project/jobs/new': typeof PProjectJobsNewRoute
-  '/p/$project/pipelines/$pipeline': typeof PProjectPipelinesPipelineRoute
-  '/p/$project/pipelines/new': typeof PProjectPipelinesNewRoute
+  '/p/$project/sharing/$endpoint': typeof PProjectSharingEndpointRoute
+  '/p/$project/sharing/new': typeof PProjectSharingNewRoute
   '/p/$project/transformations/$transformation': typeof PProjectTransformationsTransformationRoute
   '/p/$project/transformations/new': typeof PProjectTransformationsNewRoute
   '/p/$project/catalogs/': typeof PProjectCatalogsIndexRoute
   '/p/$project/connections/': typeof PProjectConnectionsIndexRoute
-  '/p/$project/endpoints/': typeof PProjectEndpointsIndexRoute
+  '/p/$project/ingestions/': typeof PProjectIngestionsIndexRoute
   '/p/$project/jobs/': typeof PProjectJobsIndexRoute
-  '/p/$project/pipelines/': typeof PProjectPipelinesIndexRoute
+  '/p/$project/sharing/': typeof PProjectSharingIndexRoute
   '/p/$project/transformations/': typeof PProjectTransformationsIndexRoute
   '/p/$project/catalogs/$catalog/': typeof PProjectCatalogsCatalogIndexRoute
   '/p/$project/catalogs/$catalog/tables/$': typeof PProjectCatalogsCatalogTablesSplatRoute
@@ -343,19 +342,19 @@ export interface FileRouteTypes {
     | '/p/$project/catalogs/new'
     | '/p/$project/connections/$connection'
     | '/p/$project/connections/new'
-    | '/p/$project/endpoints/$endpoint'
-    | '/p/$project/endpoints/new'
+    | '/p/$project/ingestions/$ingestion'
+    | '/p/$project/ingestions/new'
     | '/p/$project/jobs/$job'
     | '/p/$project/jobs/new'
-    | '/p/$project/pipelines/$pipeline'
-    | '/p/$project/pipelines/new'
+    | '/p/$project/sharing/$endpoint'
+    | '/p/$project/sharing/new'
     | '/p/$project/transformations/$transformation'
     | '/p/$project/transformations/new'
     | '/p/$project/catalogs/'
     | '/p/$project/connections/'
-    | '/p/$project/endpoints/'
+    | '/p/$project/ingestions/'
     | '/p/$project/jobs/'
-    | '/p/$project/pipelines/'
+    | '/p/$project/sharing/'
     | '/p/$project/transformations/'
     | '/p/$project/catalogs/$catalog/'
     | '/p/$project/catalogs/$catalog/tables/$'
@@ -377,19 +376,19 @@ export interface FileRouteTypes {
     | '/p/$project/catalogs/new'
     | '/p/$project/connections/$connection'
     | '/p/$project/connections/new'
-    | '/p/$project/endpoints/$endpoint'
-    | '/p/$project/endpoints/new'
+    | '/p/$project/ingestions/$ingestion'
+    | '/p/$project/ingestions/new'
     | '/p/$project/jobs/$job'
     | '/p/$project/jobs/new'
-    | '/p/$project/pipelines/$pipeline'
-    | '/p/$project/pipelines/new'
+    | '/p/$project/sharing/$endpoint'
+    | '/p/$project/sharing/new'
     | '/p/$project/transformations/$transformation'
     | '/p/$project/transformations/new'
     | '/p/$project/catalogs'
     | '/p/$project/connections'
-    | '/p/$project/endpoints'
+    | '/p/$project/ingestions'
     | '/p/$project/jobs'
-    | '/p/$project/pipelines'
+    | '/p/$project/sharing'
     | '/p/$project/transformations'
     | '/p/$project/catalogs/$catalog'
     | '/p/$project/catalogs/$catalog/tables/$'
@@ -412,19 +411,19 @@ export interface FileRouteTypes {
     | '/p/$project/catalogs/new'
     | '/p/$project/connections/$connection'
     | '/p/$project/connections/new'
-    | '/p/$project/endpoints/$endpoint'
-    | '/p/$project/endpoints/new'
+    | '/p/$project/ingestions/$ingestion'
+    | '/p/$project/ingestions/new'
     | '/p/$project/jobs/$job'
     | '/p/$project/jobs/new'
-    | '/p/$project/pipelines/$pipeline'
-    | '/p/$project/pipelines/new'
+    | '/p/$project/sharing/$endpoint'
+    | '/p/$project/sharing/new'
     | '/p/$project/transformations/$transformation'
     | '/p/$project/transformations/new'
     | '/p/$project/catalogs/'
     | '/p/$project/connections/'
-    | '/p/$project/endpoints/'
+    | '/p/$project/ingestions/'
     | '/p/$project/jobs/'
-    | '/p/$project/pipelines/'
+    | '/p/$project/sharing/'
     | '/p/$project/transformations/'
     | '/p/$project/catalogs/$catalog/'
     | '/p/$project/catalogs/$catalog/tables/$'
@@ -578,25 +577,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PProjectConnectionsNewRouteImport
       parentRoute: typeof PProjectRouteRoute
     }
-    '/p/$project/endpoints/': {
-      id: '/p/$project/endpoints/'
-      path: '/endpoints'
-      fullPath: '/p/$project/endpoints/'
-      preLoaderRoute: typeof PProjectEndpointsIndexRouteImport
+    '/p/$project/ingestions/': {
+      id: '/p/$project/ingestions/'
+      path: '/ingestions'
+      fullPath: '/p/$project/ingestions/'
+      preLoaderRoute: typeof PProjectIngestionsIndexRouteImport
       parentRoute: typeof PProjectRouteRoute
     }
-    '/p/$project/endpoints/$endpoint': {
-      id: '/p/$project/endpoints/$endpoint'
-      path: '/endpoints/$endpoint'
-      fullPath: '/p/$project/endpoints/$endpoint'
-      preLoaderRoute: typeof PProjectEndpointsEndpointRouteImport
+    '/p/$project/ingestions/$ingestion': {
+      id: '/p/$project/ingestions/$ingestion'
+      path: '/ingestions/$ingestion'
+      fullPath: '/p/$project/ingestions/$ingestion'
+      preLoaderRoute: typeof PProjectIngestionsIngestionRouteImport
       parentRoute: typeof PProjectRouteRoute
     }
-    '/p/$project/endpoints/new': {
-      id: '/p/$project/endpoints/new'
-      path: '/endpoints/new'
-      fullPath: '/p/$project/endpoints/new'
-      preLoaderRoute: typeof PProjectEndpointsNewRouteImport
+    '/p/$project/ingestions/new': {
+      id: '/p/$project/ingestions/new'
+      path: '/ingestions/new'
+      fullPath: '/p/$project/ingestions/new'
+      preLoaderRoute: typeof PProjectIngestionsNewRouteImport
       parentRoute: typeof PProjectRouteRoute
     }
     '/p/$project/jobs/': {
@@ -620,25 +619,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PProjectJobsNewRouteImport
       parentRoute: typeof PProjectRouteRoute
     }
-    '/p/$project/pipelines/': {
-      id: '/p/$project/pipelines/'
-      path: '/pipelines'
-      fullPath: '/p/$project/pipelines/'
-      preLoaderRoute: typeof PProjectPipelinesIndexRouteImport
+    '/p/$project/sharing/': {
+      id: '/p/$project/sharing/'
+      path: '/sharing'
+      fullPath: '/p/$project/sharing/'
+      preLoaderRoute: typeof PProjectSharingIndexRouteImport
       parentRoute: typeof PProjectRouteRoute
     }
-    '/p/$project/pipelines/$pipeline': {
-      id: '/p/$project/pipelines/$pipeline'
-      path: '/pipelines/$pipeline'
-      fullPath: '/p/$project/pipelines/$pipeline'
-      preLoaderRoute: typeof PProjectPipelinesPipelineRouteImport
+    '/p/$project/sharing/$endpoint': {
+      id: '/p/$project/sharing/$endpoint'
+      path: '/sharing/$endpoint'
+      fullPath: '/p/$project/sharing/$endpoint'
+      preLoaderRoute: typeof PProjectSharingEndpointRouteImport
       parentRoute: typeof PProjectRouteRoute
     }
-    '/p/$project/pipelines/new': {
-      id: '/p/$project/pipelines/new'
-      path: '/pipelines/new'
-      fullPath: '/p/$project/pipelines/new'
-      preLoaderRoute: typeof PProjectPipelinesNewRouteImport
+    '/p/$project/sharing/new': {
+      id: '/p/$project/sharing/new'
+      path: '/sharing/new'
+      fullPath: '/p/$project/sharing/new'
+      preLoaderRoute: typeof PProjectSharingNewRouteImport
       parentRoute: typeof PProjectRouteRoute
     }
     '/p/$project/transformations/': {
@@ -687,19 +686,19 @@ interface PProjectRouteRouteChildren {
   PProjectCatalogsNewRoute: typeof PProjectCatalogsNewRoute
   PProjectConnectionsConnectionRoute: typeof PProjectConnectionsConnectionRoute
   PProjectConnectionsNewRoute: typeof PProjectConnectionsNewRoute
-  PProjectEndpointsEndpointRoute: typeof PProjectEndpointsEndpointRoute
-  PProjectEndpointsNewRoute: typeof PProjectEndpointsNewRoute
+  PProjectIngestionsIngestionRoute: typeof PProjectIngestionsIngestionRoute
+  PProjectIngestionsNewRoute: typeof PProjectIngestionsNewRoute
   PProjectJobsJobRoute: typeof PProjectJobsJobRoute
   PProjectJobsNewRoute: typeof PProjectJobsNewRoute
-  PProjectPipelinesPipelineRoute: typeof PProjectPipelinesPipelineRoute
-  PProjectPipelinesNewRoute: typeof PProjectPipelinesNewRoute
+  PProjectSharingEndpointRoute: typeof PProjectSharingEndpointRoute
+  PProjectSharingNewRoute: typeof PProjectSharingNewRoute
   PProjectTransformationsTransformationRoute: typeof PProjectTransformationsTransformationRoute
   PProjectTransformationsNewRoute: typeof PProjectTransformationsNewRoute
   PProjectCatalogsIndexRoute: typeof PProjectCatalogsIndexRoute
   PProjectConnectionsIndexRoute: typeof PProjectConnectionsIndexRoute
-  PProjectEndpointsIndexRoute: typeof PProjectEndpointsIndexRoute
+  PProjectIngestionsIndexRoute: typeof PProjectIngestionsIndexRoute
   PProjectJobsIndexRoute: typeof PProjectJobsIndexRoute
-  PProjectPipelinesIndexRoute: typeof PProjectPipelinesIndexRoute
+  PProjectSharingIndexRoute: typeof PProjectSharingIndexRoute
   PProjectTransformationsIndexRoute: typeof PProjectTransformationsIndexRoute
   PProjectCatalogsCatalogIndexRoute: typeof PProjectCatalogsCatalogIndexRoute
   PProjectCatalogsCatalogTablesSplatRoute: typeof PProjectCatalogsCatalogTablesSplatRoute
@@ -713,20 +712,20 @@ const PProjectRouteRouteChildren: PProjectRouteRouteChildren = {
   PProjectCatalogsNewRoute: PProjectCatalogsNewRoute,
   PProjectConnectionsConnectionRoute: PProjectConnectionsConnectionRoute,
   PProjectConnectionsNewRoute: PProjectConnectionsNewRoute,
-  PProjectEndpointsEndpointRoute: PProjectEndpointsEndpointRoute,
-  PProjectEndpointsNewRoute: PProjectEndpointsNewRoute,
+  PProjectIngestionsIngestionRoute: PProjectIngestionsIngestionRoute,
+  PProjectIngestionsNewRoute: PProjectIngestionsNewRoute,
   PProjectJobsJobRoute: PProjectJobsJobRoute,
   PProjectJobsNewRoute: PProjectJobsNewRoute,
-  PProjectPipelinesPipelineRoute: PProjectPipelinesPipelineRoute,
-  PProjectPipelinesNewRoute: PProjectPipelinesNewRoute,
+  PProjectSharingEndpointRoute: PProjectSharingEndpointRoute,
+  PProjectSharingNewRoute: PProjectSharingNewRoute,
   PProjectTransformationsTransformationRoute:
     PProjectTransformationsTransformationRoute,
   PProjectTransformationsNewRoute: PProjectTransformationsNewRoute,
   PProjectCatalogsIndexRoute: PProjectCatalogsIndexRoute,
   PProjectConnectionsIndexRoute: PProjectConnectionsIndexRoute,
-  PProjectEndpointsIndexRoute: PProjectEndpointsIndexRoute,
+  PProjectIngestionsIndexRoute: PProjectIngestionsIndexRoute,
   PProjectJobsIndexRoute: PProjectJobsIndexRoute,
-  PProjectPipelinesIndexRoute: PProjectPipelinesIndexRoute,
+  PProjectSharingIndexRoute: PProjectSharingIndexRoute,
   PProjectTransformationsIndexRoute: PProjectTransformationsIndexRoute,
   PProjectCatalogsCatalogIndexRoute: PProjectCatalogsCatalogIndexRoute,
   PProjectCatalogsCatalogTablesSplatRoute:

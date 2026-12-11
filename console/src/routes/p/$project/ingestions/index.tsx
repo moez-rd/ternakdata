@@ -1,43 +1,43 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useCanManageProject } from '@/api/members'
-import { pipelinesQuery } from '@/api/pipelines'
+import { ingestionsQuery } from '@/api/ingestions'
 import { Icon } from '@/components/Icon'
 import { PageHeader } from '@/components/PageHeader'
 import { buttonStyles } from '@/lib/styles'
 import { sourceNames } from '@/lib/tables'
 
-export const Route = createFileRoute('/p/$project/pipelines/')({
+export const Route = createFileRoute('/p/$project/ingestions/')({
   loader: ({ context, params }) =>
-    context.queryClient.ensureQueryData(pipelinesQuery(params.project)),
-  component: PipelinesPage,
+    context.queryClient.ensureQueryData(ingestionsQuery(params.project)),
+  component: IngestionsPage,
 })
 
-function PipelinesPage() {
+function IngestionsPage() {
   const { project: projectSlug } = Route.useParams()
-  const { data: pipelines } = useSuspenseQuery(pipelinesQuery(projectSlug))
+  const { data: ingestions } = useSuspenseQuery(ingestionsQuery(projectSlug))
   const canManage = useCanManageProject(projectSlug)
 
   return (
     <>
       <PageHeader
-        title="Pipelines"
+        title="Ingestions"
         action={
           canManage && (
-            <Link to="/p/$project/pipelines/new" params={{ project: projectSlug }} className={buttonStyles()}>
+            <Link to="/p/$project/ingestions/new" params={{ project: projectSlug }} className={buttonStyles()}>
               <Icon name="plus" />
-              New pipeline
+              New ingestion
             </Link>
           )
         }
       />
       <p className="text-muted">
-        A pipeline copies tables from a connection's database into a namespace of a catalog.
+        An ingestion copies tables from a connection's database into a namespace of a catalog.
         Every member can run it; the owners decide what it copies.
       </p>
-      {pipelines.length === 0 ? (
+      {ingestions.length === 0 ? (
         <p className="text-muted">
-          No pipelines yet
+          No ingestions yet
           {canManage ? '.' : '. The project owners create them.'}
         </p>
       ) : (
@@ -51,29 +51,29 @@ function PipelinesPage() {
             </tr>
           </thead>
           <tbody>
-            {pipelines.map((pipeline) => (
-              <tr key={pipeline.id}>
+            {ingestions.map((ingestion) => (
+              <tr key={ingestion.id}>
                 <td>
                   <Link
-                    to="/p/$project/pipelines/$pipeline"
-                    params={{ project: projectSlug, pipeline: pipeline.slug }}
+                    to="/p/$project/ingestions/$ingestion"
+                    params={{ project: projectSlug, ingestion: ingestion.slug }}
                   >
-                    {pipeline.display_name}
+                    {ingestion.display_name}
                   </Link>
                 </td>
                 <td>
                   <code>
-                    {pipeline.source.kind === 'postgres'
-                      ? `${pipeline.connection}.${pipeline.source.db_schema}`
-                      : pipeline.connection}
+                    {ingestion.source.kind === 'postgres'
+                      ? `${ingestion.connection}.${ingestion.source.db_schema}`
+                      : ingestion.connection}
                   </code>
                 </td>
                 <td>
                   <code>
-                    {pipeline.catalog}.{pipeline.namespace}
+                    {ingestion.catalog}.{ingestion.namespace}
                   </code>
                 </td>
-                <td>{sourceNames(pipeline.source).join(', ')}</td>
+                <td>{sourceNames(ingestion.source).join(', ')}</td>
               </tr>
             ))}
           </tbody>

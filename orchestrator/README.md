@@ -20,7 +20,7 @@ the control plane at `CONTROL_PLANE_URL` (`http://control-plane:8000` by default
 
 1. The control plane adds a run, `queued`, and notifies the `runs_queued` channel. So
    does the orchestrator, for the runs of jobs.
-2. The orchestrator claims the oldest queued run whose target (a pipeline or a
+2. The orchestrator claims the oldest queued run whose target (an ingestion or a
    transformation) has no run going, and that may start now (a retry waits its delay):
    it becomes `running`, held by this orchestrator with a lease of 60 seconds. Besides
    the notification, it looks every 5 seconds.

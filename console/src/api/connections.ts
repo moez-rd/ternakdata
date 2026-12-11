@@ -155,7 +155,7 @@ export function useTestConnection(project: string, slug: string) {
 }
 
 /**
- * The first page of a REST API resource, as a pipeline would read it. Nothing is saved. A
+ * The first page of a REST API resource, as an ingestion would read it. Nothing is saved. A
  * child resource is tried with the first row of its parent.
  */
 export function useSampleResource(project: string, slug: string) {

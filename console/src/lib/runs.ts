@@ -1,7 +1,7 @@
-import type { PipelineRunRequest, Run, RunCause, TransformationRunRequest } from '@/api/client'
+import type { IngestionRunRequest, Run, RunCause, TransformationRunRequest } from '@/api/client'
 
 /** What a run, or each run of a job, does, in a few words: "orders, customers · full
- * refresh", "dbt run --select tag:daily". Empty for a plain run of a whole pipeline. */
+ * refresh", "dbt run --select tag:daily". Empty for a plain run of a whole ingestion. */
 export function describeParameters(parameters: Record<string, unknown>): string {
   if ('command' in parameters) {
     const request = parameters as TransformationRunRequest
@@ -17,7 +17,7 @@ export function describeParameters(parameters: Record<string, unknown>): string 
     }
     return words.join(' ')
   }
-  const request = parameters as PipelineRunRequest
+  const request = parameters as IngestionRunRequest
   const words = []
   if (request.tables) {
     words.push(request.tables.join(', '))

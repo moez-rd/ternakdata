@@ -1,7 +1,7 @@
 # Quickstart
 
 Run Ternakdata locally and walk through one full flow: ingest a PostgreSQL database into
-Iceberg, query it with Spark SQL, and publish a parameterized data endpoint.
+Iceberg, query it with Spark SQL, and publish a parameterized query endpoint.
 
 ## Prerequisites
 
@@ -53,7 +53,7 @@ for its schema details and how to simulate incremental changes with `changes.sql
    | User | `shop_reader` |
    | Password | `shop-reader-example` |
 
-2. Open **Pipelines** → **New pipeline**:
+2. Open **Ingestions** → **New ingestion**:
    - **Connection**: `shop-db`
    - **Into catalog**: `lab`, **Namespace**: `shop_raw`
    - Pick the four tables:
@@ -81,9 +81,9 @@ ORDER BY status
 
 Tables are always addressed in full: `catalog.namespace.table`.
 
-## 5. Publish a data endpoint
+## 5. Publish a query endpoint
 
-1. Open **Endpoints** → **New endpoint**, name it `Customer orders` (`customer-orders`),
+1. Open **Data sharing** → **New endpoint**, name it `Customer orders` (`customer-orders`),
    with this query:
 
    ```sql
@@ -113,6 +113,6 @@ Tables are always addressed in full: `catalog.namespace.table`.
 ## Next steps
 
 - Transform the raw tables with dbt: [Transformations](./transformations.md)
-- Schedule pipelines and dbt models: [Jobs & Runs](./jobs-and-runs.md)
+- Schedule ingestions and dbt models: [Jobs & Runs](./jobs-and-runs.md)
 - Connect AI agents over MCP or create service account tokens: [AI Agents & MCP](./agents-and-mcp.md)
 - Enable login with Keycloak or your own OIDC provider: [Authentication & Users](./authentication.md)

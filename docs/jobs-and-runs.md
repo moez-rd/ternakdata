@@ -1,6 +1,6 @@
 # Jobs & Runs
 
-A **run** is one execution of a **target** (a pipeline or a transformation). A **job**
+A **run** is one execution of a **target** (an ingestion or a transformation). A **job**
 automates a target with preset run parameters, firing on cron schedules, after upstream
 targets succeed, and retrying failed runs.
 
@@ -8,7 +8,7 @@ targets succeed, and retrying failed runs.
 
 ## Concurrency and queueing rules
 
-- **One active run per target**: A pipeline or transformation never runs twice at the same
+- **One active run per target**: An ingestion or transformation never runs twice at the same
   time, even across multiple orchestrator replicas.
 - **At most one waiting run per target**: If a target is already `running` and one run is
   already `queued`, additional requests coalesce into that waiting run rather than piling
@@ -22,7 +22,7 @@ targets succeed, and retrying failed runs.
 |---|---|
 | `queued` | Waiting for an orchestrator slot and for its target to be free (and past `not_before` on a retry) |
 | `running` | Claimed by an orchestrator with a 60-second lease, renewed every 20 seconds. Live `stderr` streams into the run log (up to 5 MB) |
-| `succeeded` | Completed with exit code `0`. Records row counts per table (pipelines) or commit SHA and node results (transformations) |
+| `succeeded` | Completed with exit code `0`. Records row counts per table (ingestions) or commit SHA and node results (transformations) |
 | `failed` | Exited non-zero, could not start (for example an undecryptable secret), hit `RUN_TIMEOUT_SECONDS`, or lost its orchestrator lease |
 | `cancelled` | Stopped by a user before or during execution |
 
@@ -39,12 +39,12 @@ targets succeed, and retrying failed runs.
 
 ## Jobs
 
-A job binds to either one pipeline or one transformation (fixed at creation) and defines:
+A job binds to either one ingestion or one transformation (fixed at creation) and defines:
 
 | Field | Description |
 |---|---|
-| `target` | Target to execute (`{"kind": "pipeline" \| "transformation", "slug": "…"}`) |
-| `parameters` | Run parameters passed to every run of this job (`tables` / `full_refresh` for pipelines; `command` / `select` / `exclude` / `full_refresh` for transformations) |
+| `target` | Target to execute (`{"kind": "ingestion" \| "transformation", "slug": "…"}`) |
+| `parameters` | Run parameters passed to every run of this job (`tables` / `full_refresh` for ingestions; `command` / `select` / `exclude` / `full_refresh` for transformations) |
 | `triggers` | Up to 20 `schedule` and/or `after` triggers |
 | `retries` | Number of automatic retry attempts after a `failed` run (`0`–`10`, default `0`). Cancelled runs are never retried |
 | `retry_delay_seconds` | Delay before a retry run may start (`0`–`86400`, default `60`) |
@@ -63,9 +63,9 @@ Runs the job on a 5-field cron expression evaluated in an IANA time zone:
 
 ### `after` triggers
 
-Chains pipelines and transformations into a DAG within a project:
+Chains ingestions and transformations into a DAG within a project:
 
-- Watches another pipeline or transformation in the same project.
+- Watches another ingestion or transformation in the same project.
 - Whenever **any** run of that upstream target finishes `succeeded` (whether started
   manually with **Run now** or by another job), every enabled job with an `after` trigger
   on it queues a run (`cause = after`).

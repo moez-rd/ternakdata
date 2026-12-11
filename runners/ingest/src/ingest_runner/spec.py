@@ -271,8 +271,8 @@ class Storage(Strict):
 
 class RunSpec(Strict):
     # Names the dlt pipeline. Its state (the cursors) is kept in the target under this
-    # name, so it must stay the same for every run of one pipeline.
-    pipeline: Identifier
+    # name, so it must stay the same for every run of one ingestion.
+    ingestion: Identifier
     source: Source
     # Copy only these of the source's tables or resources. None: all of them.
     select: list[str] | None = None

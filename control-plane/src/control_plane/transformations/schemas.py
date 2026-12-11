@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr
 
-from control_plane.pipelines.schemas import Identifier, Reference
+from control_plane.ingestions.schemas import Identifier, Reference
 from control_plane.projects.schemas import DisplayName, Slug
 from control_plane.transformations.models import Transformation
 

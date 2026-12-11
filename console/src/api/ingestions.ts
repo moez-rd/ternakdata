@@ -2,30 +2,30 @@ import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@ta
 import {
   api,
   unwrap,
-  type Pipeline,
-  type PipelineCreate,
-  type PipelineRunRequest,
-  type PipelineUpdate,
+  type Ingestion,
+  type IngestionCreate,
+  type IngestionRunRequest,
+  type IngestionUpdate,
 } from '@/api/client'
 import { cancelRun, isActive, replaceRun } from '@/api/runs'
 
-export const pipelinesQuery = (project: string) =>
+export const ingestionsQuery = (project: string) =>
   queryOptions({
-    queryKey: ['projects', project, 'pipelines'],
+    queryKey: ['projects', project, 'ingestions'],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/pipelines', {
+        api.GET('/api/v1/projects/{project_slug}/ingestions', {
           params: { path: { project_slug: project } },
         }),
       ),
   })
 
-export const pipelineQuery = (project: string, slug: string) =>
+export const ingestionQuery = (project: string, slug: string) =>
   queryOptions({
-    queryKey: ['projects', project, 'pipelines', slug],
+    queryKey: ['projects', project, 'ingestions', slug],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/pipelines/{slug}', {
+        api.GET('/api/v1/projects/{project_slug}/ingestions/{slug}', {
           params: { path: { project_slug: project, slug } },
         }),
       ),
@@ -34,80 +34,80 @@ export const pipelineQuery = (project: string, slug: string) =>
 /** The latest runs. Polls while one of them is still queued or running. */
 export const runsQuery = (project: string, slug: string) =>
   queryOptions({
-    queryKey: ['projects', project, 'pipelines', slug, 'runs'],
+    queryKey: ['projects', project, 'ingestions', slug, 'runs'],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/pipelines/{slug}/runs', {
+        api.GET('/api/v1/projects/{project_slug}/ingestions/{slug}/runs', {
           params: { path: { project_slug: project, slug }, query: { limit: 20 } },
         }),
       ),
     refetchInterval: (query) => (query.state.data?.some(isActive) ? 2000 : false),
   })
 
-function saved(queryClient: QueryClient, project: string, pipeline: Pipeline) {
-  queryClient.setQueryData(pipelineQuery(project, pipeline.slug).queryKey, pipeline)
-  return queryClient.invalidateQueries({ queryKey: pipelinesQuery(project).queryKey, exact: true })
+function saved(queryClient: QueryClient, project: string, ingestion: Ingestion) {
+  queryClient.setQueryData(ingestionQuery(project, ingestion.slug).queryKey, ingestion)
+  return queryClient.invalidateQueries({ queryKey: ingestionsQuery(project).queryKey, exact: true })
 }
 
-export function useCreatePipeline(project: string) {
+export function useCreateIngestion(project: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: PipelineCreate) =>
+    mutationFn: (body: IngestionCreate) =>
       unwrap(
-        api.POST('/api/v1/projects/{project_slug}/pipelines', {
+        api.POST('/api/v1/projects/{project_slug}/ingestions', {
           params: { path: { project_slug: project } },
           body,
         }),
       ),
-    onSuccess: (pipeline) => saved(queryClient, project, pipeline),
+    onSuccess: (ingestion) => saved(queryClient, project, ingestion),
   })
 }
 
-export function useUpdatePipeline(project: string, slug: string) {
+export function useUpdateIngestion(project: string, slug: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: PipelineUpdate) =>
+    mutationFn: (body: IngestionUpdate) =>
       unwrap(
-        api.PATCH('/api/v1/projects/{project_slug}/pipelines/{slug}', {
+        api.PATCH('/api/v1/projects/{project_slug}/ingestions/{slug}', {
           params: { path: { project_slug: project, slug } },
           body,
         }),
       ),
-    onSuccess: (pipeline) => saved(queryClient, project, pipeline),
+    onSuccess: (ingestion) => saved(queryClient, project, ingestion),
   })
 }
 
 /** For DisplayNameForm: an update of the display name alone. */
-export function useRenamePipeline(project: string, slug: string) {
+export function useRenameIngestion(project: string, slug: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (displayName: string) =>
       unwrap(
-        api.PATCH('/api/v1/projects/{project_slug}/pipelines/{slug}', {
+        api.PATCH('/api/v1/projects/{project_slug}/ingestions/{slug}', {
           params: { path: { project_slug: project, slug } },
           body: { display_name: displayName },
         }),
       ),
-    onSuccess: (pipeline) => saved(queryClient, project, pipeline),
+    onSuccess: (ingestion) => saved(queryClient, project, ingestion),
   })
 }
 
-export function useDeletePipeline(project: string, slug: string) {
+export function useDeleteIngestion(project: string, slug: string) {
   const queryClient = useQueryClient()
   // Takes the typed slug, as DeleteForm passes it, but the API asks for no confirmation.
   return useMutation<void, Error, string>({
     mutationFn: () =>
       unwrap(
-        api.DELETE('/api/v1/projects/{project_slug}/pipelines/{slug}', {
+        api.DELETE('/api/v1/projects/{project_slug}/ingestions/{slug}', {
           params: { path: { project_slug: project, slug } },
         }),
       ),
     onSuccess: () => {
-      queryClient.setQueryData(pipelinesQuery(project).queryKey, (pipelines) =>
-        pipelines?.filter((pipeline) => pipeline.slug !== slug),
+      queryClient.setQueryData(ingestionsQuery(project).queryKey, (ingestions) =>
+        ingestions?.filter((ingestion) => ingestion.slug !== slug),
       )
       return queryClient.invalidateQueries({
-        queryKey: pipelinesQuery(project).queryKey,
+        queryKey: ingestionsQuery(project).queryKey,
         exact: true,
       })
     },
@@ -117,9 +117,9 @@ export function useDeletePipeline(project: string, slug: string) {
 export function useStartRun(project: string, slug: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body?: PipelineRunRequest) =>
+    mutationFn: (body?: IngestionRunRequest) =>
       unwrap(
-        api.POST('/api/v1/projects/{project_slug}/pipelines/{slug}/runs', {
+        api.POST('/api/v1/projects/{project_slug}/ingestions/{slug}/runs', {
           params: { path: { project_slug: project, slug } },
           body,
         }),

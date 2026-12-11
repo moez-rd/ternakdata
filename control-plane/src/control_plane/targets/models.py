@@ -20,15 +20,15 @@ from control_plane.projects.models import SLUG_PATTERN
 
 
 class TargetKind(StrEnum):
-    PIPELINE = "pipeline"
+    INGESTION = "ingestion"
     TRANSFORMATION = "transformation"
 
 
 class Target(Base):
-    """Something the orchestrator can run and a job can schedule: a pipeline or a
+    """Something the orchestrator can run and a job can schedule: an ingestion or a
     transformation.
 
-    Concrete target tables (`pipelines`, `transformations`) join 1:1 on `(id, project_id)`,
+    Concrete target tables (`ingestions`, `transformations`) join 1:1 on `(id, project_id)`,
     so runs, jobs and triggers point to a single non-null `target_id` enforced within the
     same project.
     """
@@ -80,7 +80,7 @@ class Target(Base):
 
     @property
     def label(self) -> str:
-        """Human-readable label such as "Pipeline 'shop'"."""
+        """Human-readable label such as "Ingestion 'shop'"."""
         return f"{self.kind.value.capitalize()} '{self.slug}'"
 
     @property

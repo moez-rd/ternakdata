@@ -20,7 +20,7 @@ from control_plane.projects.models import SLUG_PATTERN
 
 
 class Endpoint(Base):
-    """A data endpoint: a query of the project, fixed by its members, that its consumers
+    """A query endpoint: a query of the project, fixed by its members, that its consumers
     call over HTTP with values for its parameters, and get the rows of as JSON or CSV.
 
     Consumers need not be members of the project: an endpoint is all they see of it.

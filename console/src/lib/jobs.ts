@@ -4,14 +4,14 @@ import type {
   JobCreate,
   JobTrigger,
   JobUpdate,
-  PipelineRunRequest,
+  IngestionRunRequest,
   ScheduleTrigger,
   TargetKind,
   TargetRef,
   TransformationRunRequest,
 } from '@/api/client'
 
-/** A target as a form picks it: "pipeline:shop" or "transformation:shop". */
+/** A target as a form picks it: "ingestion:shop" or "transformation:shop". */
 export type TargetKey = `${TargetKind}:${string}`
 
 export function targetKey(kind: TargetKind, slug: string): TargetKey {
@@ -33,7 +33,7 @@ export const BROWSER_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 /** The time zones a schedule may name, for suggestions. */
 export const TIMEZONES = ['UTC', ...Intl.supportedValuesOf('timeZone').filter((z) => z !== 'UTC')]
 
-/** "0 2 * * * in Asia/Jakarta", "after pipeline shop". */
+/** "0 2 * * * in Asia/Jakarta", "after ingestion shop". */
 export function describeTrigger(trigger: JobTrigger): string {
   if (trigger.kind === 'schedule') {
     return `${trigger.cron} in ${trigger.timezone}`
@@ -61,7 +61,7 @@ export type JobValues = {
   display_name: string
   slug: string
   target: TargetKey
-  parameters: PipelineRunRequest | TransformationRunRequest
+  parameters: IngestionRunRequest | TransformationRunRequest
   retries: number
   retry_delay_seconds: number
   enabled: boolean

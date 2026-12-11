@@ -180,7 +180,7 @@ class RestCursor(BaseModel):
 
 
 class RestResource(BaseModel):
-    """One endpoint of a REST API, copied into a table of its name in the pipeline's namespace.
+    """One endpoint of a REST API, copied into a table of its name in the ingestion's namespace.
     Nested lists in its rows become child tables (orders__items), up to `max_nesting` levels.
     """
 

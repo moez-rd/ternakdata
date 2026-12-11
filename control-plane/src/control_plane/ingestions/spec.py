@@ -1,27 +1,27 @@
 from typing import Any, assert_never
 
-from control_plane.pipelines.models import Pipeline
+from control_plane.ingestions.models import Ingestion
 from control_plane.ports import Login, PostgresLogin, RestApiLogin
 from control_plane.runs.environment import RunEnvironment
 
 
-def pipeline_spec(
-    pipeline: Pipeline,
+def ingestion_spec(
+    ingestion: Ingestion,
     login: Login,
     environment: RunEnvironment,
     catalog_auth: dict[str, Any] | None,
 ) -> dict[str, Any]:
     """The ingest runner's RunSpec (runners/ingest/src/ingest_runner/spec.py) for one run.
     Holds secrets."""
-    catalog = pipeline.catalog
+    catalog = ingestion.catalog
     return {
-        "pipeline": pipeline.runner_name,
-        "source": _source(pipeline, login, environment),
+        "ingestion": ingestion.runner_name,
+        "source": _source(ingestion, login, environment),
         "target": {
             "catalog_uri": environment.catalog_uri,
             # Lakekeeper finds a warehouse by its project and name.
             "warehouse": f"{catalog.project_id}/{catalog.slug}",
-            "namespace": pipeline.namespace,
+            "namespace": ingestion.namespace,
             "bucket": catalog.bucket,
             "auth": catalog_auth,
         },
@@ -34,7 +34,7 @@ def pipeline_spec(
     }
 
 
-def _source(pipeline: Pipeline, login: Login, environment: RunEnvironment) -> dict[str, Any]:
+def _source(ingestion: Ingestion, login: Login, environment: RunEnvironment) -> dict[str, Any]:
     match login:
         case PostgresLogin():
             return {
@@ -45,8 +45,8 @@ def _source(pipeline: Pipeline, login: Login, environment: RunEnvironment) -> di
                 "user": login.user,
                 "password": login.password,
                 "sslmode": login.sslmode,
-                "db_schema": pipeline.source["db_schema"],
-                "tables": pipeline.source["tables"],
+                "db_schema": ingestion.source["db_schema"],
+                "tables": ingestion.source["tables"],
             }
         case RestApiLogin():
             return {
@@ -56,7 +56,7 @@ def _source(pipeline: Pipeline, login: Login, environment: RunEnvironment) -> di
                 "secret": login.secret,
                 "headers": dict(login.headers),
                 "allow_private": environment.allow_private_sources,
-                "resources": pipeline.source["resources"],
+                "resources": ingestion.source["resources"],
             }
         case _:
             assert_never(login)

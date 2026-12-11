@@ -5,7 +5,7 @@ Three roles:
 - platform admin (a flag on the user): registers users, manages service accounts and
   tokens, creates and deletes projects, and may do everything in every project;
 - project owner: manages the project's members, settings, catalogs, connections,
-  pipelines, transformations, jobs and endpoints (including sharing endpoints);
+  ingestions, transformations, jobs and endpoints (including sharing endpoints);
 - project member: explores catalogs and tables, runs SQL queries, calls the project's
   endpoints, views definitions, and starts and cancels runs.
 

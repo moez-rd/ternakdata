@@ -97,7 +97,7 @@ function ConnectionPage() {
             }
           >
             <p>
-              This deletes the connection and its saved secret. Pipelines that use it must be
+              This deletes the connection and its saved secret. Ingestions that use it must be
               deleted, or changed to use another connection, first.
             </p>
           </DeleteForm>

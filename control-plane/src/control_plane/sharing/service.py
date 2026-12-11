@@ -10,8 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog, CatalogStatus
-from control_plane.endpoints.models import Endpoint, EndpointConsumer
-from control_plane.endpoints.schemas import (
+from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.ports import QueryArg, QueryCatalog, QueryEngine, QueryResult
+from control_plane.projects.models import Project
+from control_plane.queries.statements import QueryNotAllowedError, check_query, query_parameters
+from control_plane.sharing.models import Endpoint, EndpointConsumer
+from control_plane.sharing.schemas import (
     ConsumerAdd,
     ConsumerRead,
     EndpointCreate,
@@ -20,16 +24,12 @@ from control_plane.endpoints.schemas import (
     SharedEndpointRead,
     parse_value,
 )
-from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
-from control_plane.ports import QueryArg, QueryCatalog, QueryEngine, QueryResult
-from control_plane.projects.models import Project
-from control_plane.queries.statements import QueryNotAllowedError, check_query, query_parameters
 from control_plane.users.models import User
 from control_plane.users.service import find_or_register
 
 
 class EndpointService:
-    """Data endpoints: parameterized queries a project publishes for others to call.
+    """Query endpoints: parameterized queries a project publishes for others to call.
 
     Owners define a project's endpoints and say who else may call one, its consumers, as
     that hands the endpoint's data to people outside the project. Every member may see and

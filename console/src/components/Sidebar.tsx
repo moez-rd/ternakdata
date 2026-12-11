@@ -27,11 +27,11 @@ const NAV_GROUP_CLASS =
 const SWITCHABLE_SECTIONS = [
   'catalogs',
   'query',
-  'endpoints',
   'connections',
-  'pipelines',
+  'ingestions',
   'transformations',
   'jobs',
+  'sharing',
   'members',
 ] as const
 
@@ -275,19 +275,15 @@ function ProjectNav({ slug }: { slug: string }) {
           <Icon name="query" />
           Query
         </Link>
-        <Link to="/p/$project/endpoints" params={params}>
-          <Icon name="endpoints" />
-          Endpoints
-        </Link>
       </NavGroup>
-      <NavGroup label="Load and transform">
+      <NavGroup label="Build">
         <Link to="/p/$project/connections" params={params}>
           <Icon name="connections" />
           Connections
         </Link>
-        <Link to="/p/$project/pipelines" params={params}>
-          <Icon name="pipelines" />
-          Pipelines
+        <Link to="/p/$project/ingestions" params={params}>
+          <Icon name="ingestions" />
+          Ingestions
         </Link>
         <Link to="/p/$project/transformations" params={params}>
           <Icon name="transformations" />
@@ -298,6 +294,12 @@ function ProjectNav({ slug }: { slug: string }) {
           Jobs
         </Link>
       </NavGroup>
+      <div className={NAV_GROUP_CLASS}>
+        <Link to="/p/$project/sharing" params={params}>
+          <Icon name="sharing" />
+          Data sharing
+        </Link>
+      </div>
       <NavGroup label="Project">
         <Link to="/p/$project/members" params={params}>
           <Icon name="members" />

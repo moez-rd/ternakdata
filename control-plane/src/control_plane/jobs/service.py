@@ -11,13 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.ingestions.models import Ingestion
 from control_plane.jobs.models import Job, JobTrigger, TriggerKind
 from control_plane.jobs.schemas import JobCreate, JobUpdate, ScheduleTrigger, Trigger
-from control_plane.pipelines.models import Pipeline
 from control_plane.projects.models import Project
 from control_plane.runs import queue
 from control_plane.runs.models import Run, RunCause, RunStatus
-from control_plane.runs.schemas import PipelineRunRequest, TransformationRunRequest
+from control_plane.runs.schemas import IngestionRunRequest, TransformationRunRequest
 from control_plane.targets.models import Target
 from control_plane.targets.schemas import TargetRef
 from control_plane.transformations.models import Transformation
@@ -243,13 +243,13 @@ def _parameters(target: Target, parameters: dict[str, Any]) -> dict[str, Any]:
     """The parameters checked for the target, as its run requests take them."""
     try:
         match target:
-            case Pipeline() as pipeline:
-                request = PipelineRunRequest.model_validate(parameters)
-                known = set(pipeline.table_names)
+            case Ingestion() as ingestion:
+                request = IngestionRunRequest.model_validate(parameters)
+                known = set(ingestion.table_names)
                 unknown = sorted(set(request.tables or []) - known)
                 if unknown:
                     raise InvalidRequestError(
-                        f"Pipeline '{pipeline.slug}' has no table {', '.join(unknown)}"
+                        f"Ingestion '{ingestion.slug}' has no table {', '.join(unknown)}"
                     )
                 return request.model_dump(exclude_none=True)
             case Transformation():

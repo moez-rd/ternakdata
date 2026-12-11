@@ -1,6 +1,6 @@
 # Ingest runner
 
-Runs a pipeline of Ternakdata: copies PostgreSQL tables (dlt's `sql_database`) or
+Runs an ingestion of Ternakdata: copies PostgreSQL tables (dlt's `sql_database`) or
 REST API resources (dlt's `rest_api`) into Iceberg tables of a catalog, with
 [dlt](https://dlthub.com/docs), through the Iceberg REST catalog (Lakekeeper). Transformations have a runner of their own: [`runners/dbt`](../dbt).
 
@@ -20,7 +20,7 @@ uv --directory runners/ingest run ingest-runner < spec.json
 
 ```json
 {
-  "pipeline": "p_01a24b26",
+  "ingestion": "p_01a24b26",
   "source": {
     "kind": "postgres",
     "host": "source-postgres",

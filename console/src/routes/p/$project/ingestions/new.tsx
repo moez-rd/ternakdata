@@ -2,10 +2,10 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { catalogsQuery } from '@/api/catalogs'
-import type { PipelineSource, PipelineTable, RestResource } from '@/api/client'
+import type { IngestionSource, IngestionTable, RestResource } from '@/api/client'
 import { connectionsQuery } from '@/api/connections'
 import { useCanManageProject } from '@/api/members'
-import { useCreatePipeline } from '@/api/pipelines'
+import { useCreateIngestion } from '@/api/ingestions'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ErrorMessage } from '@/components/ErrorMessage'
@@ -19,16 +19,16 @@ import { newResource, resourceProblem } from '@/lib/resources'
 import { buttonStyles } from '@/lib/styles'
 import { tableProblem } from '@/lib/tables'
 
-export const Route = createFileRoute('/p/$project/pipelines/new')({
+export const Route = createFileRoute('/p/$project/ingestions/new')({
   loader: ({ context, params }) =>
     Promise.all([
       context.queryClient.ensureQueryData(connectionsQuery(params.project)),
       context.queryClient.ensureQueryData(catalogsQuery(params.project)),
     ]),
-  component: NewPipelinePage,
+  component: NewIngestionPage,
 })
 
-function NewPipelinePage() {
+function NewIngestionPage() {
   const { project: projectSlug } = Route.useParams()
   const canManage = useCanManageProject(projectSlug)
 
@@ -36,16 +36,16 @@ function NewPipelinePage() {
     <>
       <PageHeader
         back={
-          <Link to="/p/$project/pipelines" params={{ project: projectSlug }}>
-            Pipelines
+          <Link to="/p/$project/ingestions" params={{ project: projectSlug }}>
+            Ingestions
           </Link>
         }
-        title="New pipeline"
+        title="New ingestion"
       />
       {canManage ? (
-        <CreatePipelineForm projectSlug={projectSlug} />
+        <CreateIngestionForm projectSlug={projectSlug} />
       ) : (
-        <p className="text-muted">Only the project owners create pipelines.</p>
+        <p className="text-muted">Only the project owners create ingestions.</p>
       )}
     </>
   )
@@ -54,12 +54,12 @@ function NewPipelinePage() {
 /** A SQL identifier, as the API accepts for schemas and namespaces. */
 const IDENTIFIER_PATTERN = '[A-Za-z_][A-Za-z0-9_]*'
 
-function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
+function CreateIngestionForm({ projectSlug }: { projectSlug: string }) {
   const navigate = useNavigate()
   const { data: connections } = useSuspenseQuery(connectionsQuery(projectSlug))
   const { data: catalogs } = useSuspenseQuery(catalogsQuery(projectSlug))
   const activeCatalogs = catalogs.filter((catalog) => catalog.status === 'active')
-  const createPipeline = useCreatePipeline(projectSlug)
+  const createIngestion = useCreateIngestion(projectSlug)
   const [displayName, setDisplayName] = useState('')
   const [editedSlug, setEditedSlug] = useState<string | null>(null)
   const [connection, setConnection] = useState(connections[0]?.slug ?? '')
@@ -68,11 +68,11 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
   const [schema, setSchema] = useState(schemaInput)
   const [catalog, setCatalog] = useState(activeCatalogs[0]?.slug ?? '')
   const [namespace, setNamespace] = useState('')
-  const [tables, setTables] = useState<PipelineTable[]>([])
+  const [tables, setTables] = useState<IngestionTable[]>([])
   const [resources, setResources] = useState<RestResource[]>(() => [newResource()])
   const slug = editedSlug ?? slugify(displayName)
   const isRestApi = connections.find((c) => c.slug === connection)?.kind === 'rest_api'
-  const source: PipelineSource = isRestApi
+  const source: IngestionSource = isRestApi
     ? { kind: 'rest_api', resources }
     : { kind: 'postgres', db_schema: schema, tables }
   const incomplete = isRestApi
@@ -83,7 +83,7 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
     return (
       <Card>
         <Notice className="mb-0">
-          A pipeline needs a{' '}
+          An ingestion needs a{' '}
           <Link to="/p/$project/connections" params={{ project: projectSlug }}>
             connection
           </Link>{' '}
@@ -99,7 +99,7 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    createPipeline.mutate(
+    createIngestion.mutate(
       {
         slug,
         display_name: displayName,
@@ -109,10 +109,10 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
         namespace,
       },
       {
-        onSuccess: (pipeline) =>
+        onSuccess: (ingestion) =>
           navigate({
-            to: '/p/$project/pipelines/$pipeline',
-            params: { project: projectSlug, pipeline: pipeline.slug },
+            to: '/p/$project/ingestions/$ingestion',
+            params: { project: projectSlug, ingestion: ingestion.slug },
           }),
       },
     )
@@ -227,10 +227,10 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
           />
         </fieldset>
       )}
-      <ErrorMessage error={createPipeline.error} />
+      <ErrorMessage error={createIngestion.error} />
       <div className="mb-2 flex items-center gap-4">
-        <Button type="submit" disabled={createPipeline.isPending || incomplete}>
-          {createPipeline.isPending ? 'Saving…' : 'Create pipeline'}
+        <Button type="submit" disabled={createIngestion.isPending || incomplete}>
+          {createIngestion.isPending ? 'Saving…' : 'Create ingestion'}
         </Button>
         <CancelLink projectSlug={projectSlug} />
       </div>
@@ -241,7 +241,7 @@ function CreatePipelineForm({ projectSlug }: { projectSlug: string }) {
 function CancelLink({ projectSlug }: { projectSlug: string }) {
   return (
     <Link
-      to="/p/$project/pipelines"
+      to="/p/$project/ingestions"
       params={{ project: projectSlug }}
       className={buttonStyles('quiet')}
     >

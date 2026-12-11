@@ -35,7 +35,7 @@ def _load_runner_spec(module_name: str, relative_path: str) -> ModuleType:
 
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient) -> None:
-    """Project sales with catalog lab, pipeline shop and transformation shop."""
+    """Project sales with catalog lab, ingestion shop and transformation shop."""
     await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
     await client.post(f"{PROJECT}/catalogs", json={"slug": "lab", "display_name": "Lab"})
     await client.post(
@@ -49,7 +49,7 @@ async def sales(client: httpx.AsyncClient) -> None:
         },
     )
     await client.post(
-        f"{PROJECT}/pipelines",
+        f"{PROJECT}/ingestions",
         json={
             "slug": "shop",
             "display_name": "Shop",
@@ -95,7 +95,7 @@ def sign_in_as_control_plane(
 async def test_only_the_orchestrator_gets_specs(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator, token: str | None
 ) -> None:
-    run_id = await queue(client, "pipelines")
+    run_id = await queue(client, "ingestions")
     await orchestrator.claim(run_id)
 
     response = await orchestrator.spec(run_id, token=token)
@@ -106,7 +106,7 @@ async def test_only_the_orchestrator_gets_specs(
 async def test_no_specs_without_an_internal_token(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run_id = await queue(client, "pipelines")
+    run_id = await queue(client, "ingestions")
     await orchestrator.claim(run_id)
     monkeypatch.setattr(get_settings(), "internal_token", None)
 
@@ -130,7 +130,7 @@ async def test_not_in_the_api_docs(client: httpx.AsyncClient) -> None:
 @pytest.mark.parametrize(
     ("kind", "error"),
     [
-        ("pipelines", "The secret of connection 'shop' cannot be decrypted: enter it again"),
+        ("ingestions", "The secret of connection 'shop' cannot be decrypted: enter it again"),
         (
             "transformations",
             "The access token of transformation 'shop' cannot be decrypted: enter it again",
@@ -157,7 +157,7 @@ async def test_ingest_runner_signs_in_as_the_control_plane(
     orchestrator: FakeOrchestrator,
 ) -> None:
     sign_in_as_control_plane(app, token_scope="lk", token_endpoint="http://idp:8080/token")
-    run_id = await queue(client, "pipelines")
+    run_id = await queue(client, "ingestions")
 
     spec = (await orchestrator.claimed_spec(run_id))["spec"]
 
@@ -188,13 +188,13 @@ async def test_spark_signs_in_as_the_control_plane(
     }
 
 
-async def test_postgres_pipeline_spec_matches_ingest_runner_contract(
+async def test_postgres_ingestion_spec_matches_ingest_runner_contract(
     client: httpx.AsyncClient, app: FastAPI, orchestrator: FakeOrchestrator
 ) -> None:
     ingest_spec = _load_runner_spec("_contract_ingest_spec", "ingest/src/ingest_runner/spec.py")
     sign_in_as_control_plane(app, token_endpoint="http://keycloak:8080/token")
     queued = await client.post(
-        f"{PROJECT}/pipelines/shop/runs",
+        f"{PROJECT}/ingestions/shop/runs",
         json={"tables": ["orders"], "full_refresh": True},
     )
 
@@ -206,7 +206,7 @@ async def test_postgres_pipeline_spec_matches_ingest_runner_contract(
     assert parsed.source.kind == "postgres"
 
 
-async def test_rest_api_pipeline_spec_matches_ingest_runner_contract(
+async def test_rest_api_ingestion_spec_matches_ingest_runner_contract(
     client: httpx.AsyncClient, app: FastAPI, orchestrator: FakeOrchestrator
 ) -> None:
     ingest_spec = _load_runner_spec("_contract_ingest_spec", "ingest/src/ingest_runner/spec.py")
@@ -231,7 +231,7 @@ async def test_rest_api_pipeline_spec_matches_ingest_runner_contract(
         },
     )
     await client.post(
-        f"{PROJECT}/pipelines",
+        f"{PROJECT}/ingestions",
         json={
             "slug": "shop-api",
             "display_name": "Shop API",
@@ -265,7 +265,7 @@ async def test_rest_api_pipeline_spec_matches_ingest_runner_contract(
             },
         },
     )
-    queued = await client.post(f"{PROJECT}/pipelines/shop-api/runs")
+    queued = await client.post(f"{PROJECT}/ingestions/shop-api/runs")
 
     body = await orchestrator.claimed_spec(queued.json()["id"])
     parsed = ingest_spec.RunSpec.model_validate(body["spec"])

@@ -1,0 +1,46 @@
+# Glossary
+
+The words Ternakdata uses, one meaning each. Use them in code, docs, the console and
+commit messages. Where the code lives is in [docs/architecture.md](docs/architecture.md).
+
+## Organizing
+
+| Term | Meaning |
+| --- | --- |
+| Project | The top container. Has its own members, catalogs, connections, ingestions, transformations, jobs and shares of data |
+| Catalog | A set of Iceberg namespaces in a project, kept in its own storage bucket |
+| Namespace | A group of tables in a catalog |
+| Table | An Iceberg table in a namespace |
+| Platform admin | Creates projects and registers users |
+| Owner | A project member who manages the project and its resources |
+| Member | A person or service account that works in a project |
+| Service account | A non-human identity with its own tokens, for apps, jobs and AI agents |
+
+## Building
+
+| Term | Meaning |
+| --- | --- |
+| Connection | How to reach an external system: settings and one write-only secret. Belongs to a project and is shared by everything that needs it |
+| Ingestion | Copies data from a connection into a catalog namespace |
+| Transformation | Builds tables from tables with dbt, from code in Git |
+| Target | What a job or run runs: an ingestion or a transformation |
+| Job | Runs a target on a schedule or after another target succeeds, with retries |
+| Run | One execution of a target |
+
+## Sharing
+
+| Term | Meaning |
+| --- | --- |
+| Data sharing | The feature for giving data to consumers |
+| Query endpoint | A fixed `SELECT` query with typed parameters, called over HTTP or as an MCP tool |
+| Consumer | A person or service account that may call a query endpoint without being a project member |
+
+## Not built yet
+
+| Term | Meaning |
+| --- | --- |
+| Share | A set of objects (query endpoints now, tables later) and its consumers, read over one or more protocols. Today a query endpoint is shared on its own |
+| Protocol | How a consumer reads a share: HTTP now, Postgres and Iceberg REST later |
+| Kind | The variant of a connection, transformation or protocol, served by one module in a registry |
+| Capability | What a connector can do beyond checking its connection: list objects, sample, read incrementally, merge |
+| Code source | Where a transformation's code lives: Git now, a workspace later |

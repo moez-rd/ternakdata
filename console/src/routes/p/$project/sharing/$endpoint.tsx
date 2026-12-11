@@ -26,7 +26,7 @@ import { useWhoFields } from '@/components/WhoFields'
 import { typeLabel } from '@/lib/endpoints'
 import { formatDateTime } from '@/lib/format'
 
-export const Route = createFileRoute('/p/$project/endpoints/$endpoint')({
+export const Route = createFileRoute('/p/$project/sharing/$endpoint')({
   loader: async ({ context, params }) => {
     try {
       await Promise.all([
@@ -75,7 +75,7 @@ function EndpointPage() {
             remove={remove}
             onDeleted={() =>
               navigate({
-                to: '/p/$project/endpoints',
+                to: '/p/$project/sharing',
                 params: { project: projectSlug },
               })
             }
@@ -271,7 +271,7 @@ function EndpointNotFound() {
       <p>
         There is no endpoint with the slug <code>{slug}</code> in this project.
       </p>
-      <Link to="/p/$project/endpoints" params={{ project: projectSlug }}>
+      <Link to="/p/$project/sharing" params={{ project: projectSlug }}>
         Back to endpoints
       </Link>
     </Card>

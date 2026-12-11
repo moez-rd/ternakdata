@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
-from control_plane.pipelines.models import Pipeline
+from control_plane.ingestions.models import Ingestion
 from control_plane.projects.schemas import DisplayName, Slug
 from control_plane.sources.types import (
     MODE_DESCRIPTION,
@@ -41,15 +41,15 @@ __all__ = [
     "PLACEHOLDER",
     "PageNumberPaginator",
     "Paginator",
-    "PipelineCreate",
-    "PipelineRead",
-    "PipelineSource",
-    "PipelineTable",
-    "PipelineUpdate",
-    "PostgresPipelineSource",
+    "IngestionCreate",
+    "IngestionRead",
+    "IngestionSource",
+    "IngestionTable",
+    "IngestionUpdate",
+    "PostgresIngestionSource",
     "QueryName",
     "Reference",
-    "RestApiPipelineSource",
+    "RestApiIngestionSource",
     "RestCursor",
     "RestResource",
     "SinglePagePaginator",
@@ -60,8 +60,8 @@ __all__ = [
 Reference = Annotated[str, Field(min_length=1, max_length=40)]
 
 
-class PipelineTable(BaseModel):
-    """One PostgreSQL table to copy, into a table of the same name in the pipeline's namespace."""
+class IngestionTable(BaseModel):
+    """One PostgreSQL table to copy, into a table of the same name in the ingestion's namespace."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -74,7 +74,7 @@ class PipelineTable(BaseModel):
 
     @model_validator(mode="after")
     def _check_mode(self) -> Self:
-        # The same rules as the runner's: a pipeline that saves runs.
+        # The same rules as the runner's: an ingestion that saves runs.
         if self.mode == "merge" and not self.primary_key:
             raise ValueError(f"table {self.name}: merge needs a primary_key")
         if self.mode == "merge" and self.cursor is None:
@@ -84,12 +84,12 @@ class PipelineTable(BaseModel):
         return self
 
 
-class PostgresPipelineSource(BaseModel):
+class PostgresIngestionSource(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     kind: Literal["postgres"] = "postgres"
     db_schema: Identifier = Field(default="public", description="The PostgreSQL schema")
-    tables: Annotated[list[PipelineTable], Field(min_length=1, max_length=100)]
+    tables: Annotated[list[IngestionTable], Field(min_length=1, max_length=100)]
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -97,7 +97,7 @@ class PostgresPipelineSource(BaseModel):
         return self
 
 
-class RestApiPipelineSource(BaseModel):
+class RestApiIngestionSource(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     kind: Literal["rest_api"] = "rest_api"
@@ -114,7 +114,7 @@ class RestApiPipelineSource(BaseModel):
             if parent is None or parent is resource:
                 raise ValueError(
                     f"resource {resource.name}: its path names {resource.parent[0]}, which is "
-                    "not another resource of the pipeline"
+                    "not another resource of the ingestion"
                 )
             if parent.parent is not None:
                 raise ValueError(
@@ -124,8 +124,8 @@ class RestApiPipelineSource(BaseModel):
         return self
 
 
-PipelineSource = Annotated[
-    PostgresPipelineSource | RestApiPipelineSource, Field(discriminator="kind")
+IngestionSource = Annotated[
+    PostgresIngestionSource | RestApiIngestionSource, Field(discriminator="kind")
 ]
 
 
@@ -134,18 +134,18 @@ def _unique(names: list[str], noun: str) -> None:
         raise ValueError(f"each {noun} may be listed once")
 
 
-class PipelineCreate(BaseModel):
+class IngestionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     slug: Slug
     display_name: DisplayName
     connection: Reference = Field(description="Slug of a connection of the project")
-    source: PipelineSource = Field(description="What to read, of the connection's kind")
+    source: IngestionSource = Field(description="What to read, of the connection's kind")
     catalog: Reference = Field(description="Slug of a catalog of the project, to write to")
     namespace: Identifier = Field(description="Created on the first run if it does not exist")
 
 
-class PipelineUpdate(BaseModel):
+class IngestionUpdate(BaseModel):
     """Only what is given changes. A new namespace or catalog starts over: the first run
     there copies everything again. A connection of another kind needs a new source."""
 
@@ -153,35 +153,35 @@ class PipelineUpdate(BaseModel):
 
     display_name: DisplayName | None = None
     connection: Reference | None = None
-    source: PipelineSource | None = None
+    source: IngestionSource | None = None
     catalog: Reference | None = None
     namespace: Identifier | None = None
 
 
-_PIPELINE_SOURCE: TypeAdapter[PipelineSource] = TypeAdapter(PipelineSource)
+_INGESTION_SOURCE: TypeAdapter[IngestionSource] = TypeAdapter(IngestionSource)
 
 
-class PipelineRead(BaseModel):
+class IngestionRead(BaseModel):
     id: UUID
     slug: str
     display_name: str
     connection: str
-    source: PipelineSource
+    source: IngestionSource
     catalog: str
     namespace: str
     created_at: datetime
     updated_at: datetime
 
     @classmethod
-    def of(cls, pipeline: Pipeline) -> Self:
+    def of(cls, ingestion: Ingestion) -> Self:
         return cls(
-            id=pipeline.id,
-            slug=pipeline.slug,
-            display_name=pipeline.display_name,
-            connection=pipeline.connection.slug,
-            source=_PIPELINE_SOURCE.validate_python(pipeline.source),
-            catalog=pipeline.catalog.slug,
-            namespace=pipeline.namespace,
-            created_at=pipeline.created_at,
-            updated_at=pipeline.updated_at,
+            id=ingestion.id,
+            slug=ingestion.slug,
+            display_name=ingestion.display_name,
+            connection=ingestion.connection.slug,
+            source=_INGESTION_SOURCE.validate_python(ingestion.source),
+            catalog=ingestion.catalog.slug,
+            namespace=ingestion.namespace,
+            created_at=ingestion.created_at,
+            updated_at=ingestion.updated_at,
         )

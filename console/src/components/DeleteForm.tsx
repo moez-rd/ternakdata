@@ -29,7 +29,7 @@ export function DeleteForm({
     | 'project'
     | 'catalog'
     | 'connection'
-    | 'pipeline'
+    | 'ingestion'
     | 'transformation'
     | 'job'
     | 'endpoint'

@@ -1,4 +1,4 @@
-"""Pipelines that read a REST API."""
+"""Ingestions that read a REST API."""
 
 from dataclasses import replace
 from typing import Any
@@ -11,7 +11,7 @@ from tests.conftest import RUN_ENVIRONMENT, FakeOrchestrator
 pytestmark = pytest.mark.anyio
 
 PROJECT = "/api/v1/projects/sales"
-PIPELINES = f"{PROJECT}/pipelines"
+INGESTIONS = f"{PROJECT}/ingestions"
 ORDERS = {
     "name": "orders",
     "path": "orders",
@@ -62,7 +62,7 @@ async def sales(client: httpx.AsyncClient) -> None:
 
 
 async def create(client: httpx.AsyncClient, **change: Any) -> httpx.Response:
-    return await client.post(PIPELINES, json=SHOP | change)
+    return await client.post(INGESTIONS, json=SHOP | change)
 
 
 async def test_create(client: httpx.AsyncClient) -> None:
@@ -106,7 +106,7 @@ async def test_the_source_matches_the_connection(client: httpx.AsyncClient) -> N
     wrong_source = await create(client, source=tables)
     wrong_connection = await create(client, connection="pg-db")
     await create(client)
-    changed = await client.patch(f"{PIPELINES}/shop", json={"connection": "pg-db"})
+    changed = await client.patch(f"{INGESTIONS}/shop", json={"connection": "pg-db"})
 
     assert wrong_source.status_code == 400
     assert wrong_connection.status_code == 400
@@ -120,7 +120,7 @@ async def test_spec_of_a_run(
     app.state.runtime = replace(
         app.state.runtime, run_environment=replace(RUN_ENVIRONMENT, allow_private_sources=True)
     )
-    queued = await client.post(f"{PIPELINES}/shop/runs", json={"tables": ["orders"]})
+    queued = await client.post(f"{INGESTIONS}/shop/runs", json={"tables": ["orders"]})
 
     spec = (await orchestrator.claimed_spec(queued.json()["id"]))["spec"]
 
@@ -140,6 +140,6 @@ async def test_spec_of_a_run(
 async def test_a_run_of_a_resource_it_does_not_have(client: httpx.AsyncClient) -> None:
     await create(client)
 
-    response = await client.post(f"{PIPELINES}/shop/runs", json={"tables": ["payments"]})
+    response = await client.post(f"{INGESTIONS}/shop/runs", json={"tables": ["payments"]})
 
     assert response.status_code == 400

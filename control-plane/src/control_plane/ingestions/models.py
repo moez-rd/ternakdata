@@ -9,17 +9,17 @@ from control_plane.connections.models import Connection
 from control_plane.targets.models import Target, TargetKind
 
 
-class Pipeline(Target):
+class Ingestion(Target):
     """What to copy from a connection's source, how, and into which namespace."""
 
-    __tablename__ = "pipelines"
+    __tablename__ = "ingestions"
     __table_args__ = (
         ForeignKeyConstraint(
             ["id", "project_id"],
             ["targets.id", "targets.project_id"],
             ondelete="CASCADE",
         ),
-        # RESTRICT: a connection cannot be deleted while a pipeline reads with it.
+        # RESTRICT: a connection cannot be deleted while an ingestion reads with it.
         ForeignKeyConstraint(
             ["project_id", "connection_id"],
             ["connections.project_id", "connections.id"],
@@ -27,7 +27,7 @@ class Pipeline(Target):
         ),
     )
     __mapper_args__ = {
-        "polymorphic_identity": TargetKind.PIPELINE,
+        "polymorphic_identity": TargetKind.INGESTION,
         "polymorphic_load": "selectin",
         "eager_defaults": True,
     }
@@ -35,14 +35,14 @@ class Pipeline(Target):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     project_id: Mapped[uuid.UUID] = mapped_column()
     connection_id: Mapped[uuid.UUID] = mapped_column(index=True)
-    # What to read, as PipelineSource says for the connection's kind: a PostgreSQL schema
+    # What to read, as IngestionSource says for the connection's kind: a PostgreSQL schema
     # and its tables, or a REST API's resources.
     source: Mapped[dict[str, Any]] = mapped_column(JSONB)
 
     connection: Mapped[Connection] = relationship(
         lazy="joined",
         foreign_keys=[connection_id],
-        primaryjoin="Pipeline.connection_id == Connection.id",
+        primaryjoin="Ingestion.connection_id == Connection.id",
     )
 
     @property

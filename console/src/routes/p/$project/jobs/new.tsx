@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useCreateJob } from '@/api/jobs'
 import { useCanManageProject } from '@/api/members'
-import { pipelinesQuery } from '@/api/pipelines'
+import { ingestionsQuery } from '@/api/ingestions'
 import { transformationsQuery } from '@/api/transformations'
 import { Card } from '@/components/ui/Card'
 import { JobForm } from '@/components/JobForm'
@@ -12,7 +12,7 @@ export const Route = createFileRoute('/p/$project/jobs/new')({
   // What a job can run.
   loader: ({ context, params }) =>
     Promise.all([
-      context.queryClient.ensureQueryData(pipelinesQuery(params.project)),
+      context.queryClient.ensureQueryData(ingestionsQuery(params.project)),
       context.queryClient.ensureQueryData(transformationsQuery(params.project)),
     ]),
   component: NewJobPage,

@@ -32,7 +32,7 @@ export function resourceProblem(resource: RestResource, all: RestResource[]): st
   if (parent !== null) {
     const found = all.find((other) => other.name === parent)
     if (!found || found === resource || parentOf(found) !== null) {
-      return `${parent} is not a top-level resource of this pipeline`
+      return `${parent} is not a top-level resource of this ingestion`
     }
   }
   return null

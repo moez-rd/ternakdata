@@ -1,9 +1,9 @@
 """MCP server: lets AI agents explore projects, catalogs, namespaces and tables, query
-the data, call data endpoints, and refresh data by running pipelines.
+the data, call query endpoints, and refresh data by running ingestions.
 
 Served at /mcp on the control plane's port (Streamable HTTP). The tools call the same
 services as the REST API, as their caller: an agent sees only the projects its identity
-is a member of, and the endpoints shared with it. Only run_pipeline changes anything.
+is a member of, and the endpoints shared with it. Only run_ingestion changes anything.
 With an IdP configured, every request needs a bearer token from it (see `CallerGuard`).
 """
 
@@ -27,19 +27,19 @@ from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
 from control_plane.catalogs.schemas import TableDescription
 from control_plane.catalogs.service import CatalogService
-from control_plane.endpoints.models import Endpoint
-from control_plane.endpoints.schemas import EndpointParameter, SharedEndpointRead
-from control_plane.endpoints.service import EndpointService
 from control_plane.errors import AppError
-from control_plane.pipelines.models import Pipeline
-from control_plane.pipelines.schemas import PipelineSource
-from control_plane.pipelines.service import PipelineService
+from control_plane.ingestions.models import Ingestion
+from control_plane.ingestions.schemas import IngestionSource
+from control_plane.ingestions.service import IngestionService
 from control_plane.ports import QueryResult
 from control_plane.projects.service import ProjectService
 from control_plane.queries.schemas import MAX_ROWS
 from control_plane.queries.service import QueryService
 from control_plane.runs.models import Run
-from control_plane.runs.schemas import PipelineRunRequest, TableRowsRead
+from control_plane.runs.schemas import IngestionRunRequest, TableRowsRead
+from control_plane.sharing.models import Endpoint
+from control_plane.sharing.schemas import EndpointParameter, SharedEndpointRead
+from control_plane.sharing.service import EndpointService
 
 MCP_PATH = "/mcp"
 # RFC 9728: tells MCP clients which IdP issues tokens for this server.
@@ -55,22 +55,22 @@ Start with list_projects, then list_catalogs, list_namespaces and list_tables to
 data, and describe_table for a table's columns, partitioning and latest snapshot.
 run_query runs one Spark SQL query on a project's catalogs.
 
-A data endpoint is a fixed query a project publishes, with named parameters, for its
+A query endpoint is a fixed query a project publishes, with named parameters, for its
 members and for the people and service accounts it is shared with. list_shared_endpoints shows the
 endpoints shared with you, list_endpoints those of a project you are a member of, and
 call_endpoint runs one with values for its parameters. To read data of a project you are
 not a member of, endpoints are the only way.
 
-A pipeline copies tables from a source database into a namespace of a catalog.
-list_pipelines shows them; run_pipeline queues a run, which the orchestrator starts:
+An ingestion copies tables from a source database into a namespace of a catalog.
+list_ingestions shows them; run_ingestion queues a run, which the orchestrator starts:
 follow it with list_runs until its status is succeeded, failed or cancelled. No tool changes
-settings, pipelines, endpoints or connections.
+settings, ingestions, endpoints or connections.
 """
 
 # Tools that only read, and only from this platform.
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
-# Refreshes tables a pipeline writes: adds or replaces rows, never deletes a table.
-RUNS_PIPELINE = ToolAnnotations(
+# Refreshes tables an ingestion writes: adds or replaces rows, never deletes a table.
+RUNS_INGESTION = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
 )
 
@@ -80,7 +80,7 @@ class Services:
     projects: ProjectService
     catalogs: CatalogService
     queries: QueryService
-    pipelines: PipelineService
+    ingestions: IngestionService
     endpoints: EndpointService
 
 
@@ -91,7 +91,7 @@ Caller = Callable[[Context], Principal]
 
 ProjectSlug = Annotated[str, Field(description="Project slug, from list_projects")]
 CatalogSlug = Annotated[str, Field(description="Catalog slug, from list_catalogs")]
-PipelineSlug = Annotated[str, Field(description="Pipeline slug, from list_pipelines")]
+IngestionSlug = Annotated[str, Field(description="Ingestion slug, from list_ingestions")]
 EndpointSlug = Annotated[
     str, Field(description="Endpoint slug, from list_endpoints or list_shared_endpoints")
 ]
@@ -143,11 +143,11 @@ class EndpointSummary(BaseModel):
     max_rows: int = Field(description="The most rows one call returns")
 
 
-class PipelineSummary(BaseModel):
+class IngestionSummary(BaseModel):
     slug: str
     display_name: str
     connection: str = Field(description="The connection it reads with")
-    source: PipelineSource = Field(description="What it reads: tables, or a REST API's resources")
+    source: IngestionSource = Field(description="What it reads: tables, or a REST API's resources")
     target: str = Field(description="catalog.namespace the tables are written to, in SQL")
 
 
@@ -257,7 +257,7 @@ def create_mcp_server(
 
     @server.tool(annotations=READ_ONLY)
     async def list_shared_endpoints(ctx: Context) -> list[EndpointSummary]:
-        """List the data endpoints shared with you, in projects you may not be a member of."""
+        """List the query endpoints shared with you, in projects you may not be a member of."""
         with _app_errors():
             async with open_services(caller(ctx)) as services:
                 shared = await services.endpoints.shared()
@@ -265,7 +265,7 @@ def create_mcp_server(
 
     @server.tool(annotations=READ_ONLY)
     async def list_endpoints(project: ProjectSlug, ctx: Context) -> list[EndpointSummary]:
-        """List the data endpoints of a project you are a member of."""
+        """List the query endpoints of a project you are a member of."""
         with _app_errors():
             async with open_services(caller(ctx)) as services:
                 endpoints = await services.endpoints.list(project)
@@ -289,7 +289,7 @@ def create_mcp_server(
         *,
         ctx: Context,
     ) -> QueryOutput:
-        """Call a data endpoint: run its query with your values for its parameters, and
+        """Call a query endpoint: run its query with your values for its parameters, and
         return its first rows."""
         values = [(name, _text(value)) for name, value in (parameters or {}).items()]
         with _app_errors():
@@ -298,36 +298,36 @@ def create_mcp_server(
         return _output(result)
 
     @server.tool(annotations=READ_ONLY)
-    async def list_pipelines(project: ProjectSlug, ctx: Context) -> list[PipelineSummary]:
-        """List the pipelines of a project: what each copies, from where to where."""
+    async def list_ingestions(project: ProjectSlug, ctx: Context) -> list[IngestionSummary]:
+        """List the ingestions of a project: what each copies, from where to where."""
         with _app_errors():
             async with open_services(caller(ctx)) as services:
-                pipelines = await services.pipelines.list(project)
-        return [_pipeline(p) for p in pipelines]
+                ingestions = await services.ingestions.list(project)
+        return [_ingestion(p) for p in ingestions]
 
-    @server.tool(annotations=RUNS_PIPELINE)
-    async def run_pipeline(
-        project: ProjectSlug, pipeline: PipelineSlug, ctx: Context
+    @server.tool(annotations=RUNS_INGESTION)
+    async def run_ingestion(
+        project: ProjectSlug, ingestion: IngestionSlug, ctx: Context
     ) -> RunSummary:
-        """Queue a run of a pipeline, to refresh the tables it writes. Returns at once: the
-        orchestrator starts the run when the pipeline is free, so follow it with list_runs."""
+        """Queue a run of an ingestion, to refresh the tables it writes. Returns at once: the
+        orchestrator starts the run when the ingestion is free, so follow it with list_runs."""
         with _app_errors():
             async with open_services(caller(ctx)) as services:
-                run = await services.pipelines.start_run(project, pipeline, PipelineRunRequest())
+                run = await services.ingestions.start_run(project, ingestion, IngestionRunRequest())
         return _run(run)
 
     @server.tool(annotations=READ_ONLY)
     async def list_runs(
         project: ProjectSlug,
-        pipeline: PipelineSlug,
+        ingestion: IngestionSlug,
         limit: Annotated[int, Field(ge=1, le=100, description="Runs to return")] = 5,
         *,
         ctx: Context,
     ) -> list[RunSummary]:
-        """List a pipeline's latest runs, newest first: their status, rows written, errors."""
+        """List an ingestion's latest runs, newest first: their status, rows written, errors."""
         with _app_errors():
             async with open_services(caller(ctx)) as services:
-                runs = await services.pipelines.list_runs(project, pipeline, limit)
+                runs = await services.ingestions.list_runs(project, ingestion, limit)
         return [_run(r) for r in runs]
 
     return server
@@ -482,13 +482,13 @@ def _endpoint(project: str, endpoint: Endpoint) -> EndpointSummary:
     )
 
 
-def _pipeline(pipeline: Pipeline) -> PipelineSummary:
-    return PipelineSummary(
-        slug=pipeline.slug,
-        display_name=pipeline.display_name,
-        connection=pipeline.connection.slug,
-        source=TypeAdapter(PipelineSource).validate_python(pipeline.source),
-        target=f"{pipeline.catalog.slug}.{pipeline.namespace}",
+def _ingestion(ingestion: Ingestion) -> IngestionSummary:
+    return IngestionSummary(
+        slug=ingestion.slug,
+        display_name=ingestion.display_name,
+        connection=ingestion.connection.slug,
+        source=TypeAdapter(IngestionSource).validate_python(ingestion.source),
+        target=f"{ingestion.catalog.slug}.{ingestion.namespace}",
     )
 
 

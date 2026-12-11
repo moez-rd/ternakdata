@@ -8,23 +8,23 @@ from control_plane.catalogs.schemas import CatalogCreate, CatalogUpdate
 from control_plane.catalogs.service import CatalogService
 from control_plane.connections.schemas import ConnectionUpdate, PostgresConnectionCreate
 from control_plane.connections.service import ConnectionService
-from control_plane.endpoints.schemas import ConsumerAdd, EndpointCreate, EndpointUpdate
-from control_plane.endpoints.service import EndpointService
 from control_plane.errors import ConflictError, ForbiddenError, NotFoundError
+from control_plane.ingestions.schemas import IngestionCreate, IngestionUpdate
+from control_plane.ingestions.service import IngestionService
 from control_plane.jobs.schemas import JobCreate, JobUpdate
 from control_plane.jobs.service import JobService
 from control_plane.members.models import ProjectRole
 from control_plane.members.schemas import MemberAdd, MemberUpdate
 from control_plane.members.service import MemberService
-from control_plane.pipelines.schemas import PipelineCreate, PipelineUpdate
-from control_plane.pipelines.service import PipelineService
 from control_plane.projects.schemas import ProjectCreate, ProjectUpdate
 from control_plane.projects.service import ProjectService
 from control_plane.queries.service import QueryService
 from control_plane.runs.models import RunStatus
-from control_plane.runs.schemas import PipelineRunRequest, TransformationRunRequest
+from control_plane.runs.schemas import IngestionRunRequest, TransformationRunRequest
 from control_plane.runs.service import RunService
 from control_plane.sealing import SecretBox
+from control_plane.sharing.schemas import ConsumerAdd, EndpointCreate, EndpointUpdate
+from control_plane.sharing.service import EndpointService
 from control_plane.targets.models import TargetKind
 from control_plane.targets.schemas import TargetRef
 from control_plane.transformations.schemas import TransformationCreate, TransformationUpdate
@@ -104,8 +104,8 @@ class Actors:
             self.session, self.source_database, self.source_api, self.secret_box, principal
         )
 
-    def pipelines(self, principal: Principal) -> PipelineService:
-        return PipelineService(self.session, principal)
+    def ingestions(self, principal: Principal) -> IngestionService:
+        return IngestionService(self.session, principal)
 
     def transformations(self, principal: Principal) -> TransformationService:
         return TransformationService(self.session, self.secret_box, principal)
@@ -243,9 +243,9 @@ async def test_members_see_connections_but_cannot_use_them(actors: Actors) -> No
     assert actors.source_database.logins == []
 
 
-# --- Pipelines --------------------------------------------------------------------------
+# --- Ingestions --------------------------------------------------------------------------
 
-SHOP_PIPELINE = PipelineCreate.model_validate(
+SHOP_INGESTION = IngestionCreate.model_validate(
     {
         "slug": "shop",
         "display_name": "Shop",
@@ -257,35 +257,35 @@ SHOP_PIPELINE = PipelineCreate.model_validate(
 )
 
 
-async def test_only_owners_define_pipelines(actors: Actors) -> None:
+async def test_only_owners_define_ingestions(actors: Actors) -> None:
     await actors.connections(actors.users["olivia"]).create("sales", SHOP)
-    max_ = actors.pipelines(actors.users["max"])
+    max_ = actors.ingestions(actors.users["max"])
 
     with pytest.raises(ForbiddenError):
-        await max_.create("sales", SHOP_PIPELINE)
-    await actors.pipelines(actors.users["olivia"]).create("sales", SHOP_PIPELINE)
+        await max_.create("sales", SHOP_INGESTION)
+    await actors.ingestions(actors.users["olivia"]).create("sales", SHOP_INGESTION)
     with pytest.raises(ForbiddenError):
-        await max_.update("sales", "shop", PipelineUpdate(namespace="other"))
+        await max_.update("sales", "shop", IngestionUpdate(namespace="other"))
     with pytest.raises(ForbiddenError):
         await max_.delete("sales", "shop")
 
 
-async def test_members_run_pipelines(actors: Actors) -> None:
+async def test_members_run_ingestions(actors: Actors) -> None:
     await actors.connections(actors.users["olivia"]).create("sales", SHOP)
-    await actors.pipelines(actors.users["olivia"]).create("sales", SHOP_PIPELINE)
-    max_ = actors.pipelines(actors.users["max"])
+    await actors.ingestions(actors.users["olivia"]).create("sales", SHOP_INGESTION)
+    max_ = actors.ingestions(actors.users["max"])
     max_runs = actors.runs(actors.users["max"])
 
-    run = await max_.start_run("sales", "shop", PipelineRunRequest())
+    run = await max_.start_run("sales", "shop", IngestionRunRequest())
     cancelled = await max_runs.cancel("sales", run.id)
 
     assert [p.slug for p in await max_.list("sales")] == ["shop"]
     assert [r.id for r in await max_.list_runs("sales", "shop", 5)] == [run.id]
     assert cancelled.status == RunStatus.CANCELLED
-    nina = actors.pipelines(actors.users["nina"])
+    nina = actors.ingestions(actors.users["nina"])
     nina_runs = actors.runs(actors.users["nina"])
     with pytest.raises(NotFoundError):
-        await nina.start_run("sales", "shop", PipelineRunRequest())
+        await nina.start_run("sales", "shop", IngestionRunRequest())
     with pytest.raises(NotFoundError):
         await nina_runs.logs("sales", run.id, after=0, limit=10)
 

@@ -52,7 +52,7 @@ Errors return standard HTTP status codes with a JSON `detail` message:
 | `GET, PATCH, DELETE /api/v1/service-accounts/{account_id}` | Platform admin | Inspect, update or delete a service account |
 | `GET, POST /api/v1/service-accounts/{account_id}/tokens` | Platform admin | List tokens or issue a new `tdk_…` token |
 | `DELETE /api/v1/service-accounts/{account_id}/tokens/{token_id}` | Platform admin | Revoke a token immediately |
-| `GET /api/v1/endpoints` | Any signed-in | List data endpoints explicitly shared with the caller |
+| `GET /api/v1/endpoints` | Any signed-in | List query endpoints explicitly shared with the caller |
 
 ### Projects, members & catalogs
 
@@ -76,7 +76,7 @@ Errors return standard HTTP status codes with a JSON `detail` message:
 | `GET /api/v1/projects/{project}/catalogs/{slug}/tables` | Member | List tables in `?namespace=a.b` |
 | `GET /api/v1/projects/{project}/catalogs/{slug}/tables/{table}` | Member | Describe table schema, partitioning and current snapshot (`?namespace=a.b`) |
 
-### Connections, pipelines, transformations, jobs & runs
+### Connections, ingestions, transformations, jobs & runs
 
 | Method & Path | Role | Purpose |
 |---|---|---|
@@ -87,11 +87,11 @@ Errors return standard HTTP status codes with a JSON `detail` message:
 | `POST /api/v1/projects/{project}/connections/{slug}/test` | Owner | Test connectivity to the source |
 | `GET /api/v1/projects/{project}/connections/{slug}/tables` | Owner | Discover tables, columns and primary keys of a PostgreSQL source (`?schema=public`) |
 | `POST /api/v1/projects/{project}/connections/{slug}/sample` | Owner | Fetch a preview page from a REST API resource |
-| `GET /api/v1/projects/{project}/pipelines` | Member | List pipelines |
-| `POST /api/v1/projects/{project}/pipelines` | Owner | Create a pipeline |
-| `GET /api/v1/projects/{project}/pipelines/{slug}` | Member | Inspect a pipeline |
-| `PATCH, DELETE /api/v1/projects/{project}/pipelines/{slug}` | Owner | Update or delete a pipeline |
-| `GET, POST /api/v1/projects/{project}/pipelines/{slug}/runs` | Member | List runs or queue a pipeline run (`202 Accepted`) |
+| `GET /api/v1/projects/{project}/ingestions` | Member | List ingestions |
+| `POST /api/v1/projects/{project}/ingestions` | Owner | Create an ingestion |
+| `GET /api/v1/projects/{project}/ingestions/{slug}` | Member | Inspect an ingestion |
+| `PATCH, DELETE /api/v1/projects/{project}/ingestions/{slug}` | Owner | Update or delete an ingestion |
+| `GET, POST /api/v1/projects/{project}/ingestions/{slug}/runs` | Member | List runs or queue an ingestion run (`202 Accepted`) |
 | `GET /api/v1/projects/{project}/transformations` | Member | List dbt transformations |
 | `POST /api/v1/projects/{project}/transformations` | Owner | Create a dbt transformation |
 | `GET /api/v1/projects/{project}/transformations/{slug}` | Member | Inspect a transformation |
@@ -107,13 +107,13 @@ Errors return standard HTTP status codes with a JSON `detail` message:
 | `POST /api/v1/projects/{project}/runs/{run_id}/cancel` | Member | Request cancellation of a queued or running run |
 | `GET /api/v1/projects/{project}/runs/{run_id}/logs` | Member | Stream incremental log chunks (`?after=<seq>`) |
 
-### Queries & data endpoints
+### Query & data sharing
 
 | Method & Path | Role | Purpose |
 |---|---|---|
 | `POST /api/v1/projects/{project}/query` | Member | Execute a read-only Spark SQL query (`{"sql": "…", "max_rows": 1000}`) |
-| `GET /api/v1/projects/{project}/endpoints` | Member | List parameterized data endpoints |
-| `POST /api/v1/projects/{project}/endpoints` | Owner | Create a parameterized data endpoint |
+| `GET /api/v1/projects/{project}/endpoints` | Member | List parameterized query endpoints |
+| `POST /api/v1/projects/{project}/endpoints` | Owner | Create a parameterized query endpoint |
 | `GET /api/v1/projects/{project}/endpoints/{slug}` | Member | Inspect an endpoint and its SQL query |
 | `PATCH, DELETE /api/v1/projects/{project}/endpoints/{slug}` | Owner | Update or delete an endpoint |
 | `GET /api/v1/projects/{project}/endpoints/{slug}/consumers` | Member | List external consumers granted access to the endpoint |
