@@ -9,4 +9,5 @@
 **/.ruff_cache
 **/node_modules
 console/dist
-docs/.vitepress
+docs/build
+docs/.docusaurus

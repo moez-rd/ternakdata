@@ -1,0 +1,30 @@
+/* Brand blue, the console's accent; shades for Infima's hover and active states. */
+:root {
+  --ifm-color-primary: #0076a4;
+  --ifm-color-primary-dark: #006a94;
+  --ifm-color-primary-darker: #00648b;
+  --ifm-color-primary-darkest: #005373;
+  --ifm-color-primary-light: #1a84ad;
+  --ifm-color-primary-lighter: #268bb2;
+  --ifm-color-primary-lightest: #4d9fbf;
+  --ifm-navbar-item-padding-horizontal: 0.6rem;
+}
+
+[data-theme="dark"] {
+  --ifm-color-primary: #4cbbe6;
+  --ifm-color-primary-dark: #44a8cf;
+  --ifm-color-primary-darker: #419fc4;
+  --ifm-color-primary-darkest: #3583a1;
+  --ifm-color-primary-light: #5ec2e9;
+  --ifm-color-primary-lighter: #67c6ea;
+  --ifm-color-primary-lightest: #82cfee;
+}
+
+.navbar__logo {
+  height: 1.75rem;
+}
+
+.markdown img[src$=".svg"] {
+  border-radius: 8px;
+  border: 1px solid var(--ifm-color-emphasis-300);
+}

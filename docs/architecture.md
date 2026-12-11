@@ -94,7 +94,7 @@ runners/           ingest/ and dbt/
 packages/          connectors/: one folder per kind of connection, shared by the control plane and the ingest runner
 examples/          an IdP (Keycloak), a PostgreSQL and a REST API source, a dbt project
 scripts/           setup-env: creates the .env files
-docs/              this page
+docs/              these pages (Markdown) and the Docusaurus site: docusaurus.config.ts, sidebars.ts, src/ (home page, theme), public/ (logo)
 ```
 
 Commands are in the root [package.json](https://github.com/moez-rd/ternakdata/blob/main/package.json): `bun run setup-env`

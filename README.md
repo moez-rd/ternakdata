@@ -41,7 +41,7 @@ and some data to work with:
 
 ## Learn more
 
-- [Documentation](https://moez-rd.github.io/ternakdata/) ([source](docs/index.md)): quickstart, guides, administration and REST API reference.
+- [Documentation](https://moez-rd.github.io/ternakdata/) ([source](docs/)): quickstart, guides, administration and REST API reference.
 - [docs/architecture.md](docs/architecture.md): the parts, the data hierarchy, runs, access.
 - [CONTRIBUTING.md](CONTRIBUTING.md): rules for changing the code.
 

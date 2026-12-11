@@ -5,7 +5,7 @@ APIs into [Apache Iceberg](https://iceberg.apache.org) tables, transforms them w
 [dbt](https://docs.getdbt.com) on Spark, schedules and chains runs, and serves the results
 to people, applications and AI agents.
 
-::: warning Project status: unstable
+:::warning[Project status: unstable]
 Ternakdata is under active development. APIs, configuration and database schemas may make
 breaking changes at any time.
 :::

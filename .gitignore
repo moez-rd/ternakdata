@@ -19,8 +19,8 @@ htmlcov/
 node_modules/
 dist/
 dist-ssr/
-**/.vitepress/cache/
-**/.vitepress/.temp/
+docs/build/
+docs/.docusaurus/
 *.tsbuildinfo
 
 # Rust (orchestrator) and dbt artifacts (example project)

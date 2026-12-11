@@ -10,7 +10,7 @@ bun run setup-env --check    # verify .env is complete (exits 1 if not)
 bun run setup-env --force    # regenerate .env and secrets (requires docker compose down -v)
 ```
 
-::: tip PostgreSQL volume passwords
+:::tip[PostgreSQL volume passwords]
 PostgreSQL applies `*_PASSWORD` values only when the `postgres-data` volume is first
 initialized. After `bun run setup-env --force`, wipe volumes with `docker compose down -v`.
 :::
