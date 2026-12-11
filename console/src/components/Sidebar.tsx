@@ -8,6 +8,7 @@ import { projectsQuery } from '@/api/projects'
 import { pickDefaultProject, saveLastProject } from '@/lib/lastProject'
 import { buttonStyles } from '@/lib/styles'
 import { Icon } from '@/components/Icon'
+import { Logo } from '@/components/Logo'
 import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/Button'
 import {
@@ -88,16 +89,16 @@ export function Sidebar() {
           <Link
             to="/p/$project"
             params={{ project: activeProject.slug }}
-            className="font-bold text-text no-underline hover:no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+            className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
-            Ternakdata
+            <Logo />
           </Link>
         ) : (
           <Link
             to="/projects"
-            className="font-bold text-text no-underline hover:no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+            className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
-            Ternakdata
+            <Logo />
           </Link>
         )}
         <Button

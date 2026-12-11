@@ -1,4 +1,9 @@
-# Ternakdata
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/public/brand/logo-dark.svg">
+    <img alt="Ternakdata" src="docs/public/brand/logo.svg" height="48">
+  </picture>
+</h1>
 
 [![License](https://img.shields.io/github/license/moez-rd/ternakdata)](LICENSE) [![Status: unstable](https://img.shields.io/badge/status-unstable-orange)](CONTRIBUTING.md) [![Lakehouse: Iceberg · Spark 4.1](https://img.shields.io/badge/lakehouse-Iceberg_%C2%B7_Spark_4.1-blue)](docs/architecture.md#components) [![Built with: Python 3.15 · Rust · React 19](https://img.shields.io/badge/built_with-Python_3.15_%C2%B7_Rust_%C2%B7_React_19-informational)](docs/architecture.md#components)
 

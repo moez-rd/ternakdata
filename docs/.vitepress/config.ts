@@ -6,8 +6,10 @@ export default defineConfig({
   base: "/ternakdata/",
   cleanUrls: true,
   lastUpdated: true,
-  head: [["link", { rel: "icon", type: "image/svg+xml", href: "/ternakdata/favicon.svg" }]],
+  head: [["link", { rel: "icon", type: "image/svg+xml", href: "/ternakdata/brand/mark.svg" }]],
   themeConfig: {
+    logo: { light: "/brand/logo.svg", dark: "/brand/logo-dark.svg", alt: "Ternakdata" },
+    siteTitle: false,
     nav: [
       { text: "Guide", link: "/overview" },
       { text: "Admin", link: "/authentication" },
