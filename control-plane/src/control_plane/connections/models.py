@@ -1,12 +1,10 @@
 import uuid
 from datetime import datetime
-from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
-    Enum,
     ForeignKey,
     LargeBinary,
     String,
@@ -20,13 +18,8 @@ from control_plane.db import Base
 from control_plane.projects.models import SLUG_PATTERN
 
 
-class ConnectionKind(StrEnum):
-    POSTGRES = "postgres"
-    REST_API = "rest_api"
-
-
 class Connection(Base):
-    """How to reach a source of data: a PostgreSQL database or a REST API. Belongs to a project."""
+    """How to reach an external system, as its connector says. Belongs to a project."""
 
     __tablename__ = "connections"
     __table_args__ = (
@@ -41,20 +34,13 @@ class Connection(Base):
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
     slug: Mapped[str] = mapped_column(String(40))
     display_name: Mapped[str] = mapped_column(String(100))
-    kind: Mapped[ConnectionKind] = mapped_column(
-        Enum(
-            ConnectionKind,
-            name="kind",
-            native_enum=False,
-            create_constraint=True,
-            length=20,
-            values_callable=lambda kinds: [k.value for k in kinds],
-        )
-    )
-    # What is not secret, as the kind's schema says (PostgresSettings, RestApiSettings).
+    # The connector, a key of ternakdata_connectors.registry.CONNECTORS. The API takes only
+    # those, so the database does not list them: a new connector needs no migration.
+    kind: Mapped[str] = mapped_column(String(40))
+    # What is not secret, as the connector's Settings say.
     settings: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    # What is, sealed with SecretBox and bound to this row's id: {"secret"}, as the kind
-    # takes it (a password; a token, API key or client secret; "" without auth).
+    # What is, sealed with SecretBox and bound to this row's id: {"secret"}, as the
+    # connector takes it (a password; a token, API key or client secret; "" without one).
     sealed_secrets: Mapped[bytes] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

@@ -107,10 +107,15 @@ async def test_the_source_matches_the_connection(client: httpx.AsyncClient) -> N
     wrong_connection = await create(client, connection="pg-db")
     await create(client)
     changed = await client.patch(f"{INGESTIONS}/shop", json={"connection": "pg-db"})
+    both = await client.patch(f"{INGESTIONS}/shop", json={"connection": "pg-db", "source": tables})
 
     assert wrong_source.status_code == 400
     assert wrong_connection.status_code == 400
     assert changed.status_code == 400
+    assert both.status_code == 200
+    assert both.json()["source"] == tables | {"db_schema": "public"} | {
+        "tables": [{"name": "orders", "mode": "replace", "primary_key": [], "cursor": None}]
+    }
 
 
 async def test_spec_of_a_run(
@@ -124,16 +129,14 @@ async def test_spec_of_a_run(
 
     spec = (await orchestrator.claimed_spec(queued.json()["id"]))["spec"]
 
-    source = spec["source"]
-    assert {k: v for k, v in source.items() if k != "resources"} == {
-        "kind": "rest_api",
+    assert (spec["kind"], spec["secret"], spec["allow_private"]) == ("rest_api", "t0ken", True)
+    assert spec["settings"] == {
         "base_url": "https://api.example.com/v1",
         "auth": {"type": "bearer"},
-        "secret": "t0ken",
         "headers": {"Accept": "application/json"},
-        "allow_private": True,
+        "check_path": None,
     }
-    assert [r["name"] for r in source["resources"]] == ["orders", "order_items"]
+    assert [r["name"] for r in spec["source"]["resources"]] == ["orders", "order_items"]
     assert spec["select"] == ["orders"]
 
 

@@ -1,19 +1,19 @@
 """Output ports: the outside systems the services drive, described from their side.
 
-Adapters: lakekeeper/client.py implements CatalogServer, s3/client.py ObjectStorage,
-spark/engine.py QueryEngine, sources/postgres.py SourceDatabase and sources/rest_api.py
-SourceApi. deps.py picks the adapters; tests use in-memory fakes.
+Adapters: lakekeeper/client.py implements CatalogServer, s3/client.py ObjectStorage and
+spark/engine.py QueryEngine. deps.py picks the adapters; tests use in-memory fakes. A
+connection reaches its system through its connector's Probe (ternakdata_connectors), which
+Runtime.probes holds the same way.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Protocol
+from typing import Protocol
 from uuid import UUID
 
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError, UpstreamError
-from control_plane.sources.types import RestAuth, RestResource
 
 
 class CatalogServerError(UpstreamError):
@@ -191,88 +191,4 @@ class QueryEngine(Protocol):
         Raises QueryFailedError when the engine rejects the query or it takes too long,
         and QueryEngineError when the engine cannot be reached.
         """
-        ...
-
-
-class SourceError(UpstreamError):
-    """A source database could not be reached or refused us. The message is safe to show."""
-
-
-@dataclass(frozen=True)
-class PostgresLogin:
-    """How to connect to a user's PostgreSQL database."""
-
-    host: str
-    port: int
-    database: str
-    user: str
-    password: str = field(repr=False)
-    sslmode: str
-
-
-@dataclass(frozen=True)
-class SourceColumn:
-    name: str
-    type: str  # as the source database writes it, e.g. "numeric(12,2)"
-    nullable: bool
-
-
-@dataclass(frozen=True)
-class SourceTable:
-    name: str
-    columns: Sequence[SourceColumn]
-    primary_key: Sequence[str]  # column names, in key order; empty without a primary key
-
-
-class SourceDatabase(Protocol):
-    """Databases users connect to as a source of data (PostgreSQL)."""
-
-    async def check(self, login: PostgresLogin) -> None:
-        """Connects and disconnects. Raises SourceError when that fails."""
-        ...
-
-    async def list_tables(self, login: PostgresLogin, schema: str) -> list[SourceTable]:
-        """The tables in `schema` the login may read, by name. Raises SourceError."""
-        ...
-
-
-@dataclass(frozen=True)
-class RestApiLogin:
-    """How to call a user's REST API: RestApiSettings, with the secret."""
-
-    base_url: str
-    auth: RestAuth
-    headers: Mapping[str, str]
-    check_path: str | None
-    secret: str | None = field(repr=False)
-
-
-# How to reach a connection's source, as its kind says. Match on it with assert_never, so
-# a new kind is a type error wherever it is not handled yet.
-Login = PostgresLogin | RestApiLogin
-
-
-@dataclass(frozen=True)
-class Sample:
-    """The first page of a REST resource."""
-
-    url: str  # without the secret
-    data_selector: str | None  # where the rows were found; None: the body itself
-    rows: Sequence[Mapping[str, Any]]  # the first few
-    row_count: int  # on the page
-
-
-class SourceApi(Protocol):
-    """REST APIs users connect to as a source of data. Calls only public addresses, unless
-    the deployment allows private ones (ALLOW_PRIVATE_SOURCES)."""
-
-    async def check(self, login: RestApiLogin) -> None:
-        """Signs in, and calls the check path when there is one. Raises SourceError."""
-        ...
-
-    async def sample(
-        self, login: RestApiLogin, resource: RestResource, parent: RestResource | None
-    ) -> Sample:
-        """The first page of `resource`; for a child resource, of the first row of `parent`.
-        Raises SourceError."""
         ...

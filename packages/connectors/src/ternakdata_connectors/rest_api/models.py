@@ -1,13 +1,11 @@
-"""Shared domain types for external data sources (identifiers, REST authentication,
-pagination and resource definitions), used across ports, adapters and API schemas."""
-
 import re
 from typing import Annotated, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
-# A plain SQL identifier, as the runner accepts it for schemas, tables and columns.
-Identifier = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$", max_length=63)]
+from ternakdata_connectors.base import Settings, Source
+from ternakdata_connectors.types import MODE_DESCRIPTION, Identifier, Mode, unique
+
 # Where a value is in a JSON object or response, as dots: "data", "meta.next", "user.id".
 JsonPath = Annotated[str, Field(pattern=r"^[A-Za-z0-9_$-]+(\.[A-Za-z0-9_$-]+)*$", max_length=200)]
 HttpUrl = Annotated[str, Field(pattern=r"^https?://[^\s/?#]+[^\s]*$", max_length=500)]
@@ -25,55 +23,44 @@ def _relative(path: str) -> str:
 # A path under a base URL, such as "v1/orders". It cannot leave the API.
 UrlPath = Annotated[str, Field(pattern=r"^\S*$", max_length=500), AfterValidator(_relative)]
 QueryName = Annotated[str, Field(pattern=r"^[A-Za-z0-9_.\[\]-]+$", max_length=100)]
-Mode = Literal["replace", "append", "merge"]
-MODE_DESCRIPTION = (
-    "replace: copy it all each run. append: add rows; with a cursor, only rows past the last "
-    "run's cursor. merge: upsert rows by primary key"
-)
 # {parent.field} in a child resource's path: a top-level field of each row of the parent
 # resource. The child's rows get it as the column _<parent>_<field>.
 PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
 PARENT_FIELD = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z_0-9_]*)$")
 
 
-class NoAuth(BaseModel):
+class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+
+class NoAuth(Strict):
     type: Literal["none"] = "none"
 
 
-class BearerAuth(BaseModel):
+class BearerAuth(Strict):
     """Authorization: Bearer <secret>."""
-
-    model_config = ConfigDict(extra="forbid")
 
     type: Literal["bearer"] = "bearer"
 
 
-class ApiKeyAuth(BaseModel):
+class ApiKeyAuth(Strict):
     """The secret as a header or a query parameter of every request."""
-
-    model_config = ConfigDict(extra="forbid")
 
     type: Literal["api_key"] = "api_key"
     name: HeaderName = "X-API-Key"
     location: Literal["header", "query"] = "header"
 
 
-class BasicAuth(BaseModel):
+class BasicAuth(Strict):
     """HTTP basic: this user, and the secret as the password."""
-
-    model_config = ConfigDict(extra="forbid")
 
     type: Literal["basic"] = "basic"
     username: Annotated[str, Field(min_length=1, max_length=200)]
 
 
-class OAuth2ClientCredentials(BaseModel):
+class OAuth2ClientCredentials(Strict):
     """A token from `token_url` with this client and the secret as the client secret,
     renewed when it runs out."""
-
-    model_config = ConfigDict(extra="forbid")
 
     type: Literal["oauth2_client_credentials"] = "oauth2_client_credentials"
     token_url: HttpUrl
@@ -87,40 +74,48 @@ RestAuth = Annotated[
 ]
 
 
-class AutoPaginator(BaseModel):
-    """The runner finds out how the API pages, from its first answer."""
+class RestApiSettings(Settings):
+    base_url: HttpUrl = Field(description="Resource paths are under it")
+    auth: RestAuth = Field(default_factory=NoAuth)
+    headers: dict[HeaderName, HeaderValue] = Field(
+        default={}, max_length=20, description="Sent with every request. Not for secrets"
+    )
+    check_path: UrlPath | None = Field(
+        default=None,
+        description="A path that answers 2xx when the API can be used, to test the connection",
+    )
 
-    model_config = ConfigDict(extra="forbid")
+    def needs_secret(self) -> bool:
+        return self.auth.type != "none"
+
+    def keeps_secret(self, old: Self) -> bool:
+        return self.auth.type == old.auth.type
+
+
+class AutoPaginator(Strict):
+    """The runner finds out how the API pages, from its first answer."""
 
     type: Literal["auto"] = "auto"
 
 
-class SinglePagePaginator(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class SinglePagePaginator(Strict):
     type: Literal["single_page"] = "single_page"
 
 
-class JsonLinkPaginator(BaseModel):
+class JsonLinkPaginator(Strict):
     """The next page's URL is in the body."""
-
-    model_config = ConfigDict(extra="forbid")
 
     type: Literal["json_link"] = "json_link"
     next_url_path: JsonPath = "next"
 
 
-class HeaderLinkPaginator(BaseModel):
+class HeaderLinkPaginator(Strict):
     """The next page's URL is in the Link header (rel="next")."""
-
-    model_config = ConfigDict(extra="forbid")
 
     type: Literal["header_link"] = "header_link"
 
 
-class OffsetPaginator(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class OffsetPaginator(Strict):
     type: Literal["offset"] = "offset"
     limit: int = Field(default=100, ge=1, le=10_000, description="Rows per page")
     offset_param: QueryName = "offset"
@@ -132,9 +127,7 @@ class OffsetPaginator(BaseModel):
     )
 
 
-class PageNumberPaginator(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class PageNumberPaginator(Strict):
     type: Literal["page_number"] = "page_number"
     page_param: QueryName = "page"
     base_page: int = Field(default=1, ge=0, le=1, description="The first page's number")
@@ -145,10 +138,8 @@ class PageNumberPaginator(BaseModel):
     )
 
 
-class CursorPaginator(BaseModel):
+class CursorPaginator(Strict):
     """The body holds a token for the next page, to send back as a query parameter."""
-
-    model_config = ConfigDict(extra="forbid")
 
     type: Literal["cursor"] = "cursor"
     cursor_path: JsonPath = "cursors.next"
@@ -167,10 +158,8 @@ Paginator = Annotated[
 ]
 
 
-class RestCursor(BaseModel):
+class RestCursor(Strict):
     """How a run asks only for what changed since the last run."""
-
-    model_config = ConfigDict(extra="forbid")
 
     field: JsonPath = Field(description="A field of each row that grows, such as updated_at")
     param: QueryName = Field(description="The query parameter to send its last value in")
@@ -179,12 +168,10 @@ class RestCursor(BaseModel):
     )
 
 
-class RestResource(BaseModel):
+class RestResource(Strict):
     """One endpoint of a REST API, copied into a table of its name in the ingestion's namespace.
     Nested lists in its rows become child tables (orders__items), up to `max_nesting` levels.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     name: Identifier
     path: Annotated[UrlPath, Field(min_length=1)] = Field(
@@ -219,7 +206,6 @@ class RestResource(BaseModel):
 
     @model_validator(mode="after")
     def _check(self) -> Self:
-        # The same rules as the runner's.
         placeholders = PLACEHOLDER.findall(self.path)
         if len(placeholders) > 1 or any(not PARENT_FIELD.match(p) for p in placeholders):
             raise ValueError(
@@ -240,3 +226,31 @@ class RestResource(BaseModel):
         if self.cursor is not None and self.cursor.param in self.params:
             raise ValueError(f"resource {self.name}: {self.cursor.param} is the cursor's param")
         return self
+
+
+class RestApiSource(Source):
+    resources: Annotated[list[RestResource], Field(min_length=1, max_length=50)]
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        unique(self.table_names, "resource")
+        by_name = {resource.name: resource for resource in self.resources}
+        for resource in self.resources:
+            if resource.parent is None:
+                continue
+            parent = by_name.get(resource.parent[0])
+            if parent is None or parent is resource:
+                raise ValueError(
+                    f"resource {resource.name}: its path names {resource.parent[0]}, which is "
+                    "not another resource of the ingestion"
+                )
+            if parent.parent is not None:
+                raise ValueError(
+                    f"resource {resource.name}: its parent {parent.name} is a child resource "
+                    "itself; one level only"
+                )
+        return self
+
+    @property
+    def table_names(self) -> list[str]:
+        return [resource.name for resource in self.resources]

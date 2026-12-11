@@ -1,7 +1,7 @@
-"""SourceApi for REST APIs, with httpx: the Test and Try of a REST connection.
+"""Checks a REST API connection and tries its resources, with httpx.
 
-Asks the way the ingest runner (dlt's rest_api source) does, so what works here works in a
-run: the same auth, the first page's parameters, and the same rules for finding the rows.
+Asks the way the reader (dlt's rest_api source) does, so what works here works in a run:
+the same auth, the first page's parameters, and the same rules for finding the rows.
 """
 
 import base64
@@ -13,13 +13,14 @@ from typing import Any
 import anyio
 import httpx
 
-from control_plane.ports import RestApiLogin, Sample, SourceError
-from control_plane.sources.types import (
+from ternakdata_connectors.base import Probe, Sample, SourceError
+from ternakdata_connectors.rest_api.models import (
     PLACEHOLDER,
     ApiKeyAuth,
     BasicAuth,
     BearerAuth,
     OAuth2ClientCredentials,
+    RestApiSettings,
     RestResource,
 )
 
@@ -27,78 +28,84 @@ TIMEOUT = 15
 SAMPLE_ROWS = 20
 
 
-class RestApiSources:
+class RestApiProbe(Probe[RestApiSettings]):
     def __init__(
         self, allow_private: bool = False, transport: httpx.AsyncBaseTransport | None = None
     ) -> None:
         self.allow_private = allow_private
         self.transport = transport  # tests hand in a MockTransport
 
-    async def check(self, login: RestApiLogin) -> None:
+    async def check(self, settings: RestApiSettings, secret: str | None) -> None:
         async with self._client() as client:
-            headers, params = await self._auth(client, login)
-            if login.check_path is None:
+            headers, params = await self._auth(client, settings, secret)
+            if settings.check_path is None:
                 # Any answer will do: the host is there and we got a token if one is needed.
-                await self._get(client, _url(login.base_url, ""), headers, params, any_status=True)
+                await self._get(
+                    client, _url(settings.base_url, ""), headers, params, any_status=True
+                )
                 return
-            await self._get(client, _url(login.base_url, login.check_path), headers, params)
+            await self._get(client, _url(settings.base_url, settings.check_path), headers, params)
 
     async def sample(
-        self, login: RestApiLogin, resource: RestResource, parent: RestResource | None
+        self,
+        settings: RestApiSettings,
+        secret: str | None,
+        resource: RestResource,
+        parent: RestResource | None,
     ) -> Sample:
         async with self._client() as client:
-            headers, params = await self._auth(client, login)
+            headers, params = await self._auth(client, settings, secret)
             path = resource.path
             if resource.parent is not None:
                 if parent is None:
                     raise SourceError(f"Resource {resource.name} needs its parent to be tried")
-                first = await self._page(client, login, parent, parent.path, headers, params)
+                first = await self._page(client, settings, parent, parent.path, headers, params)
                 if not first.rows:
                     raise SourceError(f"{parent.name} has no rows to try {resource.name} with")
                 value = _pick(first.rows[0], resource.parent[1])
                 if value is None:
                     raise SourceError(f"The first row of {parent.name} has no {resource.parent[1]}")
                 path = PLACEHOLDER.sub(str(value), path)
-                sample = await self._page(client, login, resource, path, headers, params)
+                sample = await self._page(client, settings, resource, path, headers, params)
                 # As the runner writes them: tied to the parent's row.
                 key = f"_{parent.name}_{resource.parent[1]}"
                 return replace(sample, rows=[{**row, key: value} for row in sample.rows])
-            return await self._page(client, login, resource, path, headers, params)
+            return await self._page(client, settings, resource, path, headers, params)
 
     async def _page(
         self,
         client: httpx.AsyncClient,
-        login: RestApiLogin,
+        settings: RestApiSettings,
         resource: RestResource,
         path: str,
         headers: dict[str, str],
         params: dict[str, str],
     ) -> Sample:
         query = {**resource.params, **_first_page(resource), **params}
-        response = await self._get(client, _url(login.base_url, path), headers, query)
+        response = await self._get(client, _url(settings.base_url, path), headers, query)
         try:
             body = response.json()
         except json.JSONDecodeError:
             kind = response.headers.get("content-type", "no content type")
-            url = _shown(response.request.url, login)
+            url = _shown(response.request.url, settings)
             raise SourceError(f"{url} did not answer JSON ({kind})") from None
         selector, rows = _rows(body, resource.data_selector)
         return Sample(
-            url=_shown(response.request.url, login),
+            url=_shown(response.request.url, settings),
             data_selector=selector,
             rows=rows[:SAMPLE_ROWS],
             row_count=len(rows),
         )
 
     async def _auth(
-        self, client: httpx.AsyncClient, login: RestApiLogin
+        self, client: httpx.AsyncClient, settings: RestApiSettings, secret: str | None
     ) -> tuple[dict[str, str], dict[str, str]]:
         """The headers and query parameters of every request: the connection's own, and its
         auth's."""
-        headers = dict(login.headers)
+        headers = dict(settings.headers)
         params: dict[str, str] = {}
-        secret = login.secret or ""
-        match login.auth:
+        secret = secret or ""
+        match settings.auth:
             case BearerAuth():
                 headers["Authorization"] = f"Bearer {secret}"
             case ApiKeyAuth(name=name, location="query"):
@@ -230,10 +237,10 @@ def _pick(value: Any, path: str) -> Any:
     return value
 
 
-def _shown(url: httpx.URL, login: RestApiLogin) -> str:
+def _shown(url: httpx.URL, settings: RestApiSettings) -> str:
     """The URL as users may see it: an API key in the query is hidden."""
-    if isinstance(login.auth, ApiKeyAuth) and login.auth.location == "query":
-        url = url.copy_set_param(login.auth.name, "***")
+    if isinstance(settings.auth, ApiKeyAuth) and settings.auth.location == "query":
+        url = url.copy_set_param(settings.auth.name, "***")
     return str(url)
 
 

@@ -2,7 +2,9 @@
 
 Runs an ingestion of Ternakdata: copies PostgreSQL tables (dlt's `sql_database`) or
 REST API resources (dlt's `rest_api`) into Iceberg tables of a catalog, with
-[dlt](https://dlthub.com/docs), through the Iceberg REST catalog (Lakekeeper). Transformations have a runner of their own: [`runners/dbt`](../dbt).
+[dlt](https://dlthub.com/docs), through the Iceberg REST catalog (Lakekeeper). Reading a
+source is its connector's `read.py`, in [`packages/connectors`](../../packages/connectors)
+(see [Connectors](../../docs/architecture.md#connectors)). Transformations have a runner of their own: [`runners/dbt`](../dbt).
 
 One process runs one run. The [orchestrator](../../orchestrator) starts it, writes the
 run spec (JSON) the control plane made to its stdin, and reads the result from its
@@ -16,25 +18,30 @@ uv --directory runners/ingest run ingest-runner < spec.json
 
 ## Run spec
 
-`src/ingest_runner/spec.py` (`RunSpec`) is the contract. An example, with placeholders:
+`src/ingest_runner/spec.py` (`RunSpec`) is the contract. `kind` picks the connector, and
+`settings` and `source` are that connector's models (`models.py`). An example, with
+placeholders:
 
 ```json
 {
   "ingestion": "p_01a24b26",
-  "source": {
-    "kind": "postgres",
+  "kind": "postgres",
+  "settings": {
     "host": "source-postgres",
     "port": 5432,
     "database": "shop",
     "user": "shop_reader",
-    "password": "…",
-    "sslmode": "prefer",
+    "sslmode": "prefer"
+  },
+  "secret": "…",
+  "source": {
     "db_schema": "public",
     "tables": [
       {"name": "customers", "mode": "replace"},
       {"name": "orders", "mode": "merge", "primary_key": ["id"], "cursor": "updated_at"}
     ]
   },
+  "allow_private": false,
   "select": null,
   "target": {
     "catalog_uri": "http://lakekeeper:8181/catalog",
@@ -55,18 +62,23 @@ uv --directory runners/ingest run ingest-runner < spec.json
 
 A spec holds secrets: never commit one.
 
-`select` names the tables (or resources) this run copies; `null` copies all of them.
+| Field | Means |
+|---|---|
+| `secret` | The connection's secret: for PostgreSQL the password; `null` when its settings need none |
+| `allow_private` | Whether a REST API's requests, redirects and next-page links may go to private addresses (127.0.0.1, 10.x, ...). The control plane sets it from `ALLOW_PRIVATE_SOURCES` |
+| `select` | The tables (or resources) this run copies; `null` copies all of them |
 
 ### REST API source
 
 ```json
-"source": {
-  "kind": "rest_api",
+"kind": "rest_api",
+"settings": {
   "base_url": "http://source-rest-api:8000/v1",
   "auth": {"type": "bearer"},
-  "secret": "…",
-  "headers": {"Accept": "application/json"},
-  "allow_private": false,
+  "headers": {"Accept": "application/json"}
+},
+"secret": "…",
+"source": {
   "resources": [
     {
       "name": "orders",
@@ -85,9 +97,8 @@ A spec holds secrets: never commit one.
 | Field | Means |
 |---|---|
 | `auth.type` | `none`, `bearer`, `api_key` (`name`, `location`: header or query), `basic` (`username`), `oauth2_client_credentials` (`token_url`, `client_id`, `scope`). `secret` is the token, key, password or client secret |
-| `allow_private` | Whether requests, redirects and next-page links may go to private addresses (127.0.0.1, 10.x, ...). The control plane sets it from `ALLOW_PRIVATE_SOURCES` |
 | `data_selector` | Where the rows are in the body, as dots. Absent: dlt finds them |
-| `paginator.type` | `auto` (default), `single_page`, `json_link`, `header_link`, `offset`, `page_number`, `cursor`; fields as in `spec.py` |
+| `paginator.type` | `auto` (default), `single_page`, `json_link`, `header_link`, `offset`, `page_number`, `cursor`; fields as in the connector's `rest_api/models.py` |
 | `params` | Query parameters sent with every request |
 | `cursor` | Each row's `field` that grows; its last value goes in the query parameter `param`, `initial_value` on the first run |
 | `max_nesting` | Nested lists that become child tables (`orders__lines`), 0 to 3, default 1. Deeper ones stay as JSON text |

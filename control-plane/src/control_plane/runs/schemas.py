@@ -5,8 +5,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from control_plane.runs.models import RunCause, RunStatus
-from control_plane.sources.types import Identifier
 from control_plane.targets.schemas import TargetRef
+from ternakdata_connectors.types import Identifier
 
 # A dbt node selector, as dbt's --select and --exclude take them: "fct_sales",
 # "+fct_sales", "tag:nightly", "path:models/mart", "a,b" (both). Never starting with "-",

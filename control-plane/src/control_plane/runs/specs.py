@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
-from control_plane.connections.service import login_of
+from control_plane.connections.service import secret_of
 from control_plane.errors import AppError, UnreadableSecretError
 from control_plane.ingestions.models import Ingestion
 from control_plane.ingestions.spec import ingestion_spec
@@ -56,9 +56,9 @@ async def _ingestion(
     ingestion: Ingestion, run: Run, secret_box: SecretBox, environment: RunEnvironment
 ) -> dict[str, Any]:
     _check_active(ingestion.catalog)
-    login = login_of(ingestion.connection, secret_box)
+    secret = secret_of(ingestion.connection, secret_box)
     auth = await _catalog_auth(environment)
-    spec = ingestion_spec(ingestion, login, environment, auth)
+    spec = ingestion_spec(ingestion, secret, environment, auth)
     request = IngestionRunRequest.model_validate(run.parameters)
     spec["full_refresh"] = request.full_refresh
     spec["select"] = None

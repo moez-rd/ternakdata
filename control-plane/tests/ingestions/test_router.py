@@ -219,17 +219,15 @@ async def test_spec_of_a_claimed_run(
     assert body["runner"] == "ingest"
     spec = body["spec"]
     assert spec["ingestion"] == f"ingestion_{uuid.UUID(ingestion['id']).hex}"
-    assert spec["source"] == {
-        "kind": "postgres",
+    assert (spec["kind"], spec["secret"], spec["allow_private"]) == ("postgres", "s3cret", False)
+    assert spec["settings"] == {
         "host": "db.internal",
         "port": 5432,
         "database": "shop",
         "user": "reader",
-        "password": "s3cret",
         "sslmode": "prefer",
-        "db_schema": "public",
-        "tables": ingestion["source"]["tables"],
     }
+    assert spec["source"] == {"db_schema": "public", "tables": ingestion["source"]["tables"]}
     assert spec["select"] is None
     assert spec["full_refresh"] is False
     target = spec["target"]

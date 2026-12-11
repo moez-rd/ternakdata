@@ -21,6 +21,8 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Term | Meaning |
 | --- | --- |
 | Connection | How to reach an external system: settings and one write-only secret. Belongs to a project and is shared by everything that needs it |
+| Kind | The variant of a connection, transformation or protocol, served by one module in a registry |
+| Connector | The module that serves one kind of connection: its settings, how to check and look inside it, how to read it |
 | Ingestion | Copies data from a connection into a catalog namespace |
 | Transformation | Builds tables from tables with dbt, from code in Git |
 | Target | What a job or run runs: an ingestion or a transformation |
@@ -41,6 +43,5 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | --- | --- |
 | Share | A set of objects (query endpoints now, tables later) and its consumers, read over one or more protocols. Today a query endpoint is shared on its own |
 | Protocol | How a consumer reads a share: HTTP now, Postgres and Iceberg REST later |
-| Kind | The variant of a connection, transformation or protocol, served by one module in a registry |
 | Capability | What a connector can do beyond checking its connection: list objects, sample, read incrementally, merge |
 | Code source | Where a transformation's code lives: Git now, a workspace later |

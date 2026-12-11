@@ -1,4 +1,4 @@
-import type { IngestionTable, SourceTable } from '@/api/client'
+import type { PostgresTable, SourceTable } from '@/api/client'
 import { useSourceTables } from '@/api/connections'
 import { suggestTable, tableProblem } from '@/lib/tables'
 import { Button } from '@/components/ui/Button'
@@ -7,7 +7,7 @@ import { ErrorMessage } from '@/components/ErrorMessage'
 import { Notice } from '@/components/ui/Notice'
 import { Select } from '@/components/ui/Select'
 
-type Mode = IngestionTable['mode']
+type Mode = PostgresTable['mode']
 
 const MODES: { value: Mode; label: string }[] = [
   { value: 'replace', label: 'replace: copy it all' },
@@ -29,8 +29,8 @@ export function TablePicker({
   projectSlug: string
   connection: string
   schema: string
-  value: IngestionTable[]
-  onChange: (tables: IngestionTable[]) => void
+  value: PostgresTable[]
+  onChange: (tables: PostgresTable[]) => void
 }) {
   const ready = connection !== '' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(schema)
   const source = useSourceTables(projectSlug, connection, schema, ready)
@@ -41,7 +41,7 @@ export function TablePicker({
     )
   }
 
-  function change(name: string, change: Partial<IngestionTable>) {
+  function change(name: string, change: Partial<PostgresTable>) {
     onChange(value.map((chosen) => (chosen.name === name ? { ...chosen, ...change } : chosen)))
   }
 

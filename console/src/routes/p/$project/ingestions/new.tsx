@@ -2,7 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { catalogsQuery } from '@/api/catalogs'
-import type { IngestionSource, IngestionTable, RestResource } from '@/api/client'
+import type { IngestionSource, PostgresTable, RestResource } from '@/api/client'
 import { connectionsQuery } from '@/api/connections'
 import { useCanManageProject } from '@/api/members'
 import { useCreateIngestion } from '@/api/ingestions'
@@ -68,7 +68,7 @@ function CreateIngestionForm({ projectSlug }: { projectSlug: string }) {
   const [schema, setSchema] = useState(schemaInput)
   const [catalog, setCatalog] = useState(activeCatalogs[0]?.slug ?? '')
   const [namespace, setNamespace] = useState('')
-  const [tables, setTables] = useState<IngestionTable[]>([])
+  const [tables, setTables] = useState<PostgresTable[]>([])
   const [resources, setResources] = useState<RestResource[]>(() => [newResource()])
   const slug = editedSlug ?? slugify(displayName)
   const isRestApi = connections.find((c) => c.slug === connection)?.kind === 'rest_api'

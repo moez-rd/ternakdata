@@ -109,18 +109,7 @@ def upgrade() -> None:
         sa.Column("project_id", sa.Uuid(), nullable=False),
         sa.Column("slug", sa.String(length=40), nullable=False),
         sa.Column("display_name", sa.String(length=100), nullable=False),
-        sa.Column(
-            "kind",
-            sa.Enum(
-                "postgres",
-                "rest_api",
-                name="kind",
-                native_enum=False,
-                create_constraint=True,
-                length=20,
-            ),
-            nullable=False,
-        ),
+        sa.Column("kind", sa.String(length=40), nullable=False),
         sa.Column("settings", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("sealed_secrets", sa.LargeBinary(), nullable=False),
         sa.Column(

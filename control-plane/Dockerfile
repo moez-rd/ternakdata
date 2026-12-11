@@ -20,8 +20,12 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never
 
 WORKDIR /opt/ternakdata/control-plane
+# Dependencies first, so code changes reuse their layer. packages/connectors is a path
+# dependency: installed with the code, not the dependencies.
+COPY packages/connectors/pyproject.toml ../packages/connectors/
 COPY control-plane/pyproject.toml control-plane/uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project --no-cache
+RUN uv sync --frozen --no-dev --no-install-project --no-install-package ternakdata-connectors --no-cache
+COPY packages/connectors/src ../packages/connectors/src
 COPY control-plane/README.md ./
 COPY control-plane/src ./src
 RUN uv sync --frozen --no-dev --no-editable --no-cache

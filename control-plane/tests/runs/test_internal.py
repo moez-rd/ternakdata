@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -199,11 +200,12 @@ async def test_postgres_ingestion_spec_matches_ingest_runner_contract(
     )
 
     body = await orchestrator.claimed_spec(queued.json()["id"])
-    parsed = ingest_spec.RunSpec.model_validate(body["spec"])
+    parsed = ingest_spec.parse_spec(json.dumps(body["spec"]))
 
     assert body["runner"] == "ingest"
     assert (parsed.select, parsed.full_refresh) == (["orders"], True)
-    assert parsed.source.kind == "postgres"
+    assert parsed.kind == "postgres"
+    assert parsed.secret.get_secret_value() == "s3cret"
 
 
 async def test_rest_api_ingestion_spec_matches_ingest_runner_contract(
@@ -268,11 +270,11 @@ async def test_rest_api_ingestion_spec_matches_ingest_runner_contract(
     queued = await client.post(f"{PROJECT}/ingestions/shop-api/runs")
 
     body = await orchestrator.claimed_spec(queued.json()["id"])
-    parsed = ingest_spec.RunSpec.model_validate(body["spec"])
+    parsed = ingest_spec.parse_spec(json.dumps(body["spec"]))
 
     assert body["runner"] == "ingest"
-    assert parsed.source.kind == "rest_api"
-    assert parsed.source.allow_private is True
+    assert parsed.kind == "rest_api"
+    assert parsed.allow_private is True
     assert parsed.names == ["orders", "order_items"]
 
 

@@ -1,0 +1,38 @@
+[project]
+name = "ternakdata-connectors"
+version = "0.1.0"
+description = "Ternakdata connectors: one folder per kind of connection, with its models, its probe (control plane) and its reader (ingest runner)"
+license = "Apache-2.0"
+requires-python = ">=3.15"
+dependencies = [
+    "pydantic>=2.14.4",
+]
+
+[project.optional-dependencies]
+# What the control plane needs to check a connection and look inside it.
+probe = [
+    "anyio>=4.16.0",
+    "asyncpg>=0.32.0",
+    "httpx>=0.29.0",
+]
+# What the ingest runner needs to read a source. Only read.py modules import it.
+read = [
+    "dlt[sql-database]==1.33.0",
+    "psycopg[binary]>=3.3.9",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib"]
+
+[dependency-groups]
+dev = [
+    "ternakdata-connectors[probe,read]",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+    "ty>=1.2.0",
+]

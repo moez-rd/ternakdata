@@ -48,7 +48,9 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
-          cache-dependency-glob: control-plane/uv.lock
+          cache-dependency-glob: |
+            control-plane/uv.lock
+            packages/connectors/pyproject.toml
       - run: uv run scripts/setup-env.py
       - run: uv --directory control-plane sync --frozen
       - run: uv --directory control-plane run ruff check
@@ -57,6 +59,37 @@ jobs:
       - run: uv --directory control-plane run pytest
         env:
           DATABASE_URL: postgresql+asyncpg://ternakdata:test-password@127.0.0.1:5432/ternakdata
+
+  connectors:
+    name: Connectors
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ternakdata
+          POSTGRES_PASSWORD: test-password
+          POSTGRES_DB: ternakdata
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ternakdata -d ternakdata"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: packages/connectors/uv.lock
+      - run: uv --directory packages/connectors sync --frozen
+      - run: uv --directory packages/connectors run ruff check
+      - run: uv --directory packages/connectors run ruff format --check
+      - run: uv --directory packages/connectors run ty check --config-file ../../ty.toml
+      - run: uv --directory packages/connectors run pytest
+        env:
+          DATABASE_URL: postgresql://ternakdata:test-password@127.0.0.1:5432/ternakdata
 
   runners:
     name: Runner (${{ matrix.runner }})
@@ -70,7 +103,9 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
-          cache-dependency-glob: runners/${{ matrix.runner }}/uv.lock
+          cache-dependency-glob: |
+            runners/${{ matrix.runner }}/uv.lock
+            packages/connectors/pyproject.toml
       - run: uv --directory runners/${{ matrix.runner }} sync --frozen
       - run: uv --directory runners/${{ matrix.runner }} run ruff check
       - run: uv --directory runners/${{ matrix.runner }} run ruff format --check

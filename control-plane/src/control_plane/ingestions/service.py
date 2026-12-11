@@ -9,7 +9,7 @@ from control_plane.auth.principal import Principal
 from control_plane.connections.models import Connection
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
 from control_plane.ingestions.models import Ingestion
-from control_plane.ingestions.schemas import IngestionCreate, IngestionSource, IngestionUpdate
+from control_plane.ingestions.schemas import IngestionCreate, IngestionUpdate, stored
 from control_plane.jobs.models import Job
 from control_plane.projects.models import Project
 from control_plane.runs import queue
@@ -53,13 +53,13 @@ class IngestionService:
     async def create(self, project_slug: str, data: IngestionCreate) -> Ingestion:
         project = await self._project(project_slug, owner=True)
         connection = await self._connection(project, data.connection)
-        _check_kind(connection, data.source)
+        _check_kind(connection, data.source.kind)
         ingestion = Ingestion(
             project_id=project.id,
             slug=data.slug,
             display_name=data.display_name,
             connection=connection,
-            source=data.source.model_dump(),
+            source=stored(data.source),
             catalog=await find_active_catalog(self.session, project, data.catalog),
             namespace=data.namespace,
         )
@@ -79,11 +79,14 @@ class IngestionService:
         if data.display_name is not None:
             ingestion.display_name = data.display_name
         if data.connection is not None:
-            ingestion.connection = await self._connection(project, data.connection)
+            connection = await self._connection(project, data.connection)
+            if data.source is None:
+                _check_kind(connection, ingestion.connection.kind)
+            ingestion.connection = connection
         if data.source is not None:
-            ingestion.source = data.source.model_dump()
+            _check_kind(ingestion.connection, data.source.kind)
+            ingestion.source = stored(data.source)
             await self._check_job_tables(ingestion)
-        _check_kind(ingestion.connection, ingestion.source)
         if data.catalog is not None:
             ingestion.catalog = await find_active_catalog(self.session, project, data.catalog)
         if data.namespace is not None:
@@ -145,8 +148,8 @@ class IngestionService:
         return await find_project(self.session, self.principal, slug, owner=owner)
 
 
-def _check_kind(connection: Connection, source: IngestionSource | dict[str, object]) -> None:
-    kind = source.kind if not isinstance(source, dict) else source["kind"]
+def _check_kind(connection: Connection, kind: str) -> None:
+    """The source, of `kind`, must be what the connection's connector reads."""
     if kind != connection.kind:
         raise InvalidRequestError(
             f"Connection '{connection.slug}' is {connection.kind}: the source must be too"

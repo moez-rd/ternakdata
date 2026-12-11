@@ -33,11 +33,11 @@ from control_plane.sealing import SecretBox
 from control_plane.service_accounts import router as service_accounts
 from control_plane.settings import Settings, get_settings
 from control_plane.sharing import router as sharing
-from control_plane.sources.postgres import PostgresSources
-from control_plane.sources.rest_api import RestApiSources
 from control_plane.spark.engine import SparkConnectEngine
 from control_plane.transformations import router as transformations
 from control_plane.users import router as users
+from ternakdata_connectors.base import Options
+from ternakdata_connectors.registry import probes
 
 logger = logging.getLogger(__name__)
 
@@ -116,10 +116,7 @@ def create_app(
                             lakekeeper_auth.token if lakekeeper_auth is not None else None
                         ),
                     ),
-                    source_database=PostgresSources(),
-                    source_api=RestApiSources(
-                        allow_private=resolved_settings.allow_private_sources
-                    ),
+                    probes=probes(Options(allow_private=resolved_settings.allow_private_sources)),
                     run_environment=RunEnvironment(
                         catalog_uri=internal_catalog_uri,
                         storage_endpoint=s3_endpoint_internal,

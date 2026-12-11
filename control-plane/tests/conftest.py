@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import AsyncGenerator, Generator, Mapping, Sequence
 from contextlib import nullcontext
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -24,17 +25,11 @@ from control_plane.ports import (
     Column,
     Namespace,
     ObjectStorageError,
-    PostgresLogin,
     QueryArg,
     QueryCatalog,
     QueryResult,
-    RestApiLogin,
     ResultColumn,
-    Sample,
     Snapshot,
-    SourceColumn,
-    SourceError,
-    SourceTable,
     Table,
 )
 from control_plane.runs.environment import RunEnvironment
@@ -42,6 +37,7 @@ from control_plane.runs.models import Run, RunLog, RunStatus
 from control_plane.runtime import Runtime
 from control_plane.sealing import SecretBox
 from control_plane.settings import get_settings
+from ternakdata_connectors.base import Probe, Sample, SourceColumn, SourceError, SourceTable
 
 
 def make_table(namespace: Namespace = ("bronze",), name: str = "orders") -> Table:
@@ -189,14 +185,38 @@ class FakeQueryEngine:
         return self.result
 
 
-class FakeSourceDatabase:
-    """SourceDatabase that keeps every login it gets and answers with `tables`.
+@dataclass(frozen=True)
+class Login:
+    """What a fake probe was called with: a connection's settings, and its secret."""
 
-    Set `error` to a message to make it fail as an unreachable database would.
+    settings: Any
+    secret: str | None = field(repr=False)
+
+
+class FakeProbe(Probe[Any]):
+    """A connector's probe that keeps every login it gets.
+
+    Set `error` to a message to make it fail as an unreachable system would.
     """
 
     def __init__(self) -> None:
-        self.logins: list[PostgresLogin] = []
+        self.logins: list[Login] = []
+        self.error: str | None = None
+
+    async def check(self, settings: Any, secret: str | None) -> None:
+        self._connect(settings, secret)
+
+    def _connect(self, settings: Any, secret: str | None) -> None:
+        self.logins.append(Login(settings, secret))
+        if self.error is not None:
+            raise SourceError(self.error)
+
+
+class FakePostgresProbe(FakeProbe):
+    """Lists `tables`, in the public schema only."""
+
+    def __init__(self) -> None:
+        super().__init__()
         self.tables = [
             SourceTable(
                 name="orders",
@@ -207,48 +227,33 @@ class FakeSourceDatabase:
                 primary_key=["id"],
             )
         ]
-        self.error: str | None = None
 
-    async def check(self, login: PostgresLogin) -> None:
-        self._connect(login)
-
-    async def list_tables(self, login: PostgresLogin, schema: str) -> list[SourceTable]:
-        self._connect(login)
+    async def list_tables(
+        self, settings: Any, secret: str | None, schema: str
+    ) -> list[SourceTable]:
+        self._connect(settings, secret)
         return self.tables if schema == "public" else []
 
-    def _connect(self, login: PostgresLogin) -> None:
-        self.logins.append(login)
-        if self.error is not None:
-            raise SourceError(self.error)
 
-
-class FakeSourceApi:
-    """SourceApi that keeps every login it gets, and answers a sample with `rows`.
-
-    Set `error` to a message to make it fail as an unreachable API would.
-    """
+class FakeRestApiProbe(FakeProbe):
+    """Answers a sample with `rows`."""
 
     def __init__(self) -> None:
-        self.logins: list[RestApiLogin] = []
+        super().__init__()
         self.rows: list[dict[str, Any]] = [{"id": 1, "total": 9.5}]
-        self.error: str | None = None
 
-    async def check(self, login: RestApiLogin) -> None:
-        self._call(login)
-
-    async def sample(self, login: RestApiLogin, resource: Any, parent: Any) -> Sample:
-        self._call(login)
+    async def sample(self, settings: Any, secret: str | None, resource: Any, parent: Any) -> Sample:
+        self._connect(settings, secret)
         return Sample(
-            url=f"{login.base_url}/{resource.path}",
+            url=f"{settings.base_url}/{resource.path}",
             data_selector=resource.data_selector,
             rows=self.rows,
             row_count=len(self.rows),
         )
 
-    def _call(self, login: RestApiLogin) -> None:
-        self.logins.append(login)
-        if self.error is not None:
-            raise SourceError(self.error)
+
+def fake_probes() -> dict[str, Probe[Any]]:
+    return {"postgres": FakePostgresProbe(), "rest_api": FakeRestApiProbe()}
 
 
 INTERNAL_TOKEN = "test-internal-token"
@@ -326,13 +331,13 @@ def query_engine() -> FakeQueryEngine:
 
 
 @pytest.fixture
-def source_database() -> FakeSourceDatabase:
-    return FakeSourceDatabase()
+def postgres_probe() -> FakePostgresProbe:
+    return FakePostgresProbe()
 
 
 @pytest.fixture
-def source_api() -> FakeSourceApi:
-    return FakeSourceApi()
+def rest_api_probe() -> FakeRestApiProbe:
+    return FakeRestApiProbe()
 
 
 @pytest.fixture
@@ -421,8 +426,8 @@ def app(
     catalog_server: FakeCatalogServer,
     object_storage: FakeObjectStorage,
     query_engine: FakeQueryEngine,
-    source_database: FakeSourceDatabase,
-    source_api: FakeSourceApi,
+    postgres_probe: FakePostgresProbe,
+    rest_api_probe: FakeRestApiProbe,
     secret_box: SecretBox,
     authenticator: Authenticator,
     monkeypatch: pytest.MonkeyPatch,
@@ -435,8 +440,7 @@ def app(
         catalog_server=catalog_server,
         object_storage=object_storage,
         query_engine=query_engine,
-        source_database=source_database,
-        source_api=source_api,
+        probes={"postgres": postgres_probe, "rest_api": rest_api_probe},
         run_environment=RUN_ENVIRONMENT,
     )
     monkeypatch.setattr(get_settings(), "internal_token", SecretStr(INTERNAL_TOKEN))

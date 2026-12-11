@@ -7,13 +7,14 @@ from typing import Any
 
 import pytest
 from mcp import Client
+from pydantic import TypeAdapter
 from sqlalchemy import func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
 from control_plane.catalogs.schemas import CatalogCreate
 from control_plane.catalogs.service import CatalogService
-from control_plane.connections.schemas import PostgresConnectionCreate
+from control_plane.connections.schemas import ConnectionCreate
 from control_plane.connections.service import ConnectionService
 from control_plane.ingestions.schemas import IngestionCreate
 from control_plane.ingestions.service import IngestionService
@@ -29,8 +30,7 @@ from tests.conftest import (
     FakeCatalogServer,
     FakeObjectStorage,
     FakeQueryEngine,
-    FakeSourceApi,
-    FakeSourceDatabase,
+    fake_probes,
     make_table,
 )
 
@@ -257,14 +257,13 @@ async def test_call_endpoint_never_returns_more_than_its_max(
 @pytest.fixture
 async def shop(services: Services, session: AsyncSession, secret_box: SecretBox) -> None:
     """Ingestion shop: shop's public.orders into prod.shop_raw."""
-    connections = ConnectionService(
-        session, FakeSourceDatabase(), FakeSourceApi(), secret_box, LOCAL_PRINCIPAL
-    )
+    connections = ConnectionService(session, fake_probes(), secret_box, LOCAL_PRINCIPAL)
     await connections.create(
         "sales",
-        PostgresConnectionCreate.model_validate(
+        TypeAdapter(ConnectionCreate).validate_python(
             {
                 "slug": "shop",
+                "kind": "postgres",
                 "display_name": "Shop",
                 "settings": {"host": "db", "database": "shop", "user": "reader"},
                 "secret": "s3cret",

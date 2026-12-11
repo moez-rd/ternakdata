@@ -1296,30 +1296,6 @@ export interface components {
             full_refresh: boolean;
         };
         /**
-         * IngestionTable
-         * @description One PostgreSQL table to copy, into a table of the same name in the ingestion's namespace.
-         */
-        IngestionTable: {
-            /** Name */
-            name: string;
-            /**
-             * Mode
-             * @description replace: copy it all each run. append: add rows; with a cursor, only rows past the last run's cursor. merge: upsert rows by primary key
-             * @enum {string}
-             */
-            mode: "replace" | "append" | "merge";
-            /**
-             * Primary Key
-             * @default []
-             */
-            primary_key: string[];
-            /**
-             * Cursor
-             * @description A column that grows when a row is added or changed
-             */
-            cursor?: string | null;
-        };
-        /**
          * IngestionUpdate
          * @description Only what is given changes. A new namespace or catalog starts over: the first run
          *     there copies everything again. A connection of another kind needs a new source.
@@ -1670,6 +1646,12 @@ export interface components {
             /** Display Name */
             display_name: string;
             /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "postgres";
+            settings: components["schemas"]["PostgresSettings"];
+            /**
              * Created At
              * Format: date-time
              */
@@ -1679,20 +1661,9 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "postgres";
-            settings: components["schemas"]["PostgresSettings"];
         };
         /** PostgresIngestionSource */
         PostgresIngestionSource: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "postgres";
             /**
              * Db Schema
              * @description The PostgreSQL schema
@@ -1700,7 +1671,12 @@ export interface components {
              */
             db_schema: string;
             /** Tables */
-            tables: components["schemas"]["IngestionTable"][];
+            tables: components["schemas"]["PostgresTable"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "postgres";
         };
         /** PostgresSettings */
         PostgresSettings: {
@@ -1722,6 +1698,30 @@ export interface components {
              * @enum {string}
              */
             sslmode: "disable" | "allow" | "prefer" | "require" | "verify-ca" | "verify-full";
+        };
+        /**
+         * PostgresTable
+         * @description One table to copy, into a table of the same name in the ingestion's namespace.
+         */
+        PostgresTable: {
+            /** Name */
+            name: string;
+            /**
+             * Mode
+             * @description replace: copy it all each run. append: add rows; with a cursor, only rows past the last run's cursor. merge: upsert rows by primary key
+             * @enum {string}
+             */
+            mode: "replace" | "append" | "merge";
+            /**
+             * Primary Key
+             * @default []
+             */
+            primary_key: string[];
+            /**
+             * Cursor
+             * @description A column that grows when a row is added or changed
+             */
+            cursor?: string | null;
         };
         /** ProjectAccess */
         ProjectAccess: {
@@ -1831,6 +1831,12 @@ export interface components {
             /** Display Name */
             display_name: string;
             /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "rest_api";
+            settings: components["schemas"]["RestApiSettings"];
+            /**
              * Created At
              * Format: date-time
              */
@@ -1840,22 +1846,16 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "rest_api";
-            settings: components["schemas"]["RestApiSettings"];
         };
         /** RestApiIngestionSource */
         RestApiIngestionSource: {
+            /** Resources */
+            resources: components["schemas"]["RestResource"][];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "rest_api";
-            /** Resources */
-            resources: components["schemas"]["RestResource"][];
         };
         /** RestApiSettings */
         RestApiSettings: {

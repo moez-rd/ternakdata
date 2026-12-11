@@ -11,8 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.connections.models import Connection
 from control_plane.deps import get_secret_box
 from control_plane.sealing import SecretBox
-from control_plane.sources.types import BasicAuth
-from tests.conftest import FakeSourceApi
+from ternakdata_connectors.rest_api.models import BasicAuth
+from tests.conftest import FakeRestApiProbe
 
 pytestmark = pytest.mark.anyio
 
@@ -90,7 +90,7 @@ async def test_invalid_settings_are_rejected(client: httpx.AsyncClient, settings
 
 
 async def test_without_auth_there_is_no_secret(
-    client: httpx.AsyncClient, source_api: FakeSourceApi
+    client: httpx.AsyncClient, rest_api_probe: FakeRestApiProbe
 ) -> None:
     settings = {"base_url": "https://api.example.com"}
 
@@ -99,11 +99,11 @@ async def test_without_auth_there_is_no_secret(
 
     assert response.status_code == 201
     assert response.json()["settings"]["auth"] == {"type": "none"}
-    assert source_api.logins[-1].secret is None
+    assert rest_api_probe.logins[-1].secret is None
 
 
 async def test_update_keeps_the_secret_for_the_same_auth(
-    client: httpx.AsyncClient, source_api: FakeSourceApi
+    client: httpx.AsyncClient, rest_api_probe: FakeRestApiProbe
 ) -> None:
     await create(client)
     settings = SETTINGS | {"base_url": "https://api.example.com/v2"}
@@ -112,12 +112,12 @@ async def test_update_keeps_the_secret_for_the_same_auth(
     await client.post(f"{CONNECTIONS}/shop-api/test")
 
     assert response.status_code == 200
-    login = source_api.logins[-1]
-    assert (login.base_url, login.secret) == ("https://api.example.com/v2", "t0ken")
+    login = rest_api_probe.logins[-1]
+    assert (login.settings.base_url, login.secret) == ("https://api.example.com/v2", "t0ken")
 
 
 async def test_changing_the_auth_needs_its_secret(
-    client: httpx.AsyncClient, source_api: FakeSourceApi
+    client: httpx.AsyncClient, rest_api_probe: FakeRestApiProbe
 ) -> None:
     await create(client)
     basic = SETTINGS | {"auth": {"type": "basic", "username": "me"}}
@@ -128,7 +128,7 @@ async def test_changing_the_auth_needs_its_secret(
 
     assert refused.status_code == 400
     assert done.status_code == 200
-    assert (source_api.logins[-1].auth, source_api.logins[-1].secret) == (
+    assert (rest_api_probe.logins[-1].settings.auth, rest_api_probe.logins[-1].secret) == (
         BasicAuth(username="me"),
         "pa55",
     )
@@ -143,22 +143,24 @@ async def test_settings_stay_of_the_connections_kind(client: httpx.AsyncClient) 
     assert response.status_code == 400
 
 
-async def test_test_calls_the_api(client: httpx.AsyncClient, source_api: FakeSourceApi) -> None:
+async def test_test_calls_the_api(
+    client: httpx.AsyncClient, rest_api_probe: FakeRestApiProbe
+) -> None:
     await create(client)
 
     ok = await client.post(f"{CONNECTIONS}/shop-api/test")
-    source_api.error = "GET https://api.example.com/v1/me answered 401: bad token"
+    rest_api_probe.error = "GET https://api.example.com/v1/me answered 401: bad token"
     failed = await client.post(f"{CONNECTIONS}/shop-api/test")
 
     assert ok.status_code == 204
-    login = source_api.logins[0]
-    assert (login.base_url, login.check_path, login.secret) == (
+    login = rest_api_probe.logins[0]
+    assert (login.settings.base_url, login.settings.check_path, login.secret) == (
         "https://api.example.com/v1",
         "me",
         "t0ken",
     )
     assert "t0ken" not in repr(login)
-    assert (failed.status_code, failed.json()["detail"]) == (502, source_api.error)
+    assert (failed.status_code, failed.json()["detail"]) == (502, rest_api_probe.error)
 
 
 async def test_a_rest_api_has_no_tables(client: httpx.AsyncClient) -> None:
@@ -190,7 +192,8 @@ async def test_a_child_is_tried_with_its_parent(client: httpx.AsyncClient) -> No
         f"{CONNECTIONS}/shop-api/sample", json={"resource": items, "parent": ORDERS}
     )
 
-    assert alone.status_code == 400
+    assert alone.status_code == 422
+    assert "send it as the parent" in alone.text
     assert with_parent.status_code == 200
 
 
@@ -212,7 +215,7 @@ async def test_postgres_connections_have_no_sample(client: httpx.AsyncClient) ->
 
 
 async def test_undecryptable_secret_returns_conflict_until_replaced(
-    client: httpx.AsyncClient, app: FastAPI, source_api: FakeSourceApi
+    client: httpx.AsyncClient, app: FastAPI, rest_api_probe: FakeRestApiProbe
 ) -> None:
     await create(client)
     other_key = SecretBox("another-test-key-that-is-long-enough")
@@ -234,4 +237,4 @@ async def test_undecryptable_secret_returns_conflict_until_replaced(
 
     assert replaced.status_code == 200
     assert retested.status_code == 204
-    assert source_api.logins[-1].secret == "fresh-t0ken"
+    assert rest_api_probe.logins[-1].secret == "fresh-t0ken"

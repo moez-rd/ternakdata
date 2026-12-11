@@ -373,10 +373,10 @@ name = "ingest-runner"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "dlt", extra = ["pyiceberg", "sql-database"] },
-    { name = "psycopg", extra = ["binary"] },
+    { name = "dlt", extra = ["pyiceberg"] },
     { name = "pydantic" },
     { name = "s3fs" },
+    { name = "ternakdata-connectors", extra = ["read"] },
 ]
 
 [package.dev-dependencies]
@@ -388,10 +388,10 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "dlt", extras = ["pyiceberg", "sql-database"], specifier = "==1.33.0" },
-    { name = "psycopg", extras = ["binary"], specifier = ">=3.3.9" },
+    { name = "dlt", extras = ["pyiceberg"], specifier = "==1.33.0" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "s3fs", specifier = ">=2026.9.0" },
+    { name = "ternakdata-connectors", extras = ["read"], editable = "../../packages/connectors" },
 ]
 
 [package.metadata.requires-dev]
@@ -1163,6 +1163,39 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/82/9e/497c1c8ebe5a5b5d1d4a7511aea22c0bb1a97e3170d98abdef0e1b34265a/tenacity-9.2.1.tar.gz", hash = "sha256:a606b5c808d0cded4a359d5b9932d867ff2a6a6b64d37350260fd01bbdf83839", size = 58261, upload-time = "2026-10-07T12:13:01.633Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d6/26/1ff2b0721ac66a3ec5b1402b333110b352ab0a8724052ac279a7b82d40c4/tenacity-9.2.1-py3-none-any.whl", hash = "sha256:9e56f17539296baab7beabb08b92f6ee3d7be92d8be72d763360677c2ad6580e", size = 32310, upload-time = "2026-10-07T12:13:00.102Z" },
+]
+
+[[package]]
+name = "ternakdata-connectors"
+version = "0.1.0"
+source = { editable = "../../packages/connectors" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.optional-dependencies]
+read = [
+    { name = "dlt", extra = ["sql-database"] },
+    { name = "psycopg", extra = ["binary"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "anyio", marker = "extra == 'probe'", specifier = ">=4.16.0" },
+    { name = "asyncpg", marker = "extra == 'probe'", specifier = ">=0.32.0" },
+    { name = "dlt", extras = ["sql-database"], marker = "extra == 'read'", specifier = "==1.33.0" },
+    { name = "httpx", marker = "extra == 'probe'", specifier = ">=0.29.0" },
+    { name = "psycopg", extras = ["binary"], marker = "extra == 'read'", specifier = ">=3.3.9" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+]
+provides-extras = ["probe", "read"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=9.2.0" },
+    { name = "ruff", specifier = ">=0.17.6" },
+    { name = "ternakdata-connectors", extras = ["probe", "read"] },
+    { name = "ty", specifier = ">=1.2.0" },
 ]
 
 [[package]]

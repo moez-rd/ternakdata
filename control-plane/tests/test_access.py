@@ -1,12 +1,13 @@
 """The access rules (control_plane.access), as every service applies them."""
 
 import pytest
+from pydantic import TypeAdapter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Identity, Principal
 from control_plane.catalogs.schemas import CatalogCreate, CatalogUpdate
 from control_plane.catalogs.service import CatalogService
-from control_plane.connections.schemas import ConnectionUpdate, PostgresConnectionCreate
+from control_plane.connections.schemas import ConnectionCreate, ConnectionUpdate
 from control_plane.connections.service import ConnectionService
 from control_plane.errors import ConflictError, ForbiddenError, NotFoundError
 from control_plane.ingestions.schemas import IngestionCreate, IngestionUpdate
@@ -36,9 +37,9 @@ from control_plane.users.service import UserService
 from tests.conftest import (
     FakeCatalogServer,
     FakeObjectStorage,
+    FakePostgresProbe,
     FakeQueryEngine,
-    FakeSourceApi,
-    FakeSourceDatabase,
+    FakeRestApiProbe,
 )
 
 pytestmark = pytest.mark.anyio
@@ -71,8 +72,8 @@ class Actors:
         self.catalog_server = catalog_server
         self.object_storage = object_storage
         self.query_engine = FakeQueryEngine()
-        self.source_database = FakeSourceDatabase()
-        self.source_api = FakeSourceApi()
+        self.postgres_probe = FakePostgresProbe()
+        self.probes = {"postgres": self.postgres_probe, "rest_api": FakeRestApiProbe()}
         self.secret_box = SecretBox("a-test-key-that-is-long-enough-to-use")
         self.users: dict[str, Principal] = {}
 
@@ -100,9 +101,7 @@ class Actors:
         return QueryService(self.session, self.query_engine, principal)
 
     def connections(self, principal: Principal) -> ConnectionService:
-        return ConnectionService(
-            self.session, self.source_database, self.source_api, self.secret_box, principal
-        )
+        return ConnectionService(self.session, self.probes, self.secret_box, principal)
 
     def ingestions(self, principal: Principal) -> IngestionService:
         return IngestionService(self.session, principal)
@@ -206,9 +205,10 @@ async def test_only_owners_manage_catalogs(actors: Actors) -> None:
 
 # --- Connections ------------------------------------------------------------------------
 
-SHOP = PostgresConnectionCreate.model_validate(
+SHOP: ConnectionCreate = TypeAdapter(ConnectionCreate).validate_python(
     {
         "slug": "shop",
+        "kind": "postgres",
         "display_name": "Shop",
         "settings": {"host": "db.internal", "database": "shop", "user": "reader"},
         "secret": "s3cret",
@@ -240,7 +240,7 @@ async def test_members_see_connections_but_cannot_use_them(actors: Actors) -> No
         await max_.list_tables("sales", "shop", "public")
     with pytest.raises(NotFoundError):
         await actors.connections(actors.users["nina"]).list("sales")
-    assert actors.source_database.logins == []
+    assert actors.postgres_probe.logins == []
 
 
 # --- Ingestions --------------------------------------------------------------------------

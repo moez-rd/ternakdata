@@ -1,10 +1,11 @@
-"""SourceDatabase for PostgreSQL, with asyncpg."""
+"""Checks a PostgreSQL connection and lists its tables, with asyncpg."""
 
 import ssl
 
 import asyncpg
 
-from control_plane.ports import PostgresLogin, SourceColumn, SourceError, SourceTable
+from ternakdata_connectors.base import Probe, SourceColumn, SourceError, SourceTable
+from ternakdata_connectors.postgres.models import PostgresSettings
 
 # Seconds to wait for the database to accept a connection.
 CONNECT_TIMEOUT = 10
@@ -28,13 +29,15 @@ ORDER BY c.relname, a.attnum
 """
 
 
-class PostgresSources:
-    async def check(self, login: PostgresLogin) -> None:
-        connection = await _connect(login)
+class PostgresProbe(Probe[PostgresSettings]):
+    async def check(self, settings: PostgresSettings, secret: str | None) -> None:
+        connection = await _connect(settings, secret)
         await connection.close()
 
-    async def list_tables(self, login: PostgresLogin, schema: str) -> list[SourceTable]:
-        connection = await _connect(login)
+    async def list_tables(
+        self, settings: PostgresSettings, secret: str | None, schema: str
+    ) -> list[SourceTable]:
+        connection = await _connect(settings, secret)
         try:
             rows = await connection.fetch(TABLES_SQL, schema)
         except asyncpg.PostgresError as exc:
@@ -57,16 +60,16 @@ class PostgresSources:
         ]
 
 
-async def _connect(login: PostgresLogin) -> asyncpg.Connection:
-    where = f"{login.host}:{login.port}"
+async def _connect(settings: PostgresSettings, password: str | None) -> asyncpg.Connection:
+    where = f"{settings.host}:{settings.port}"
     try:
         return await asyncpg.connect(
-            host=login.host,
-            port=login.port,
-            user=login.user,
-            password=login.password,
-            database=login.database,
-            ssl=login.sslmode,
+            host=settings.host,
+            port=settings.port,
+            user=settings.user,
+            password=password,
+            database=settings.database,
+            ssl=settings.sslmode,
             timeout=CONNECT_TIMEOUT,
         )
     except TimeoutError:
@@ -74,7 +77,7 @@ async def _connect(login: PostgresLogin) -> asyncpg.Connection:
     except asyncpg.InvalidPasswordError:
         raise SourceError(f"{where} refused the user name or password") from None
     except asyncpg.InvalidCatalogNameError:
-        raise SourceError(f"{where} has no database '{login.database}'") from None
+        raise SourceError(f"{where} has no database '{settings.database}'") from None
     except asyncpg.PostgresError as exc:
         raise SourceError(f"{where} refused the connection: {exc}") from None
     except ssl.SSLError as exc:

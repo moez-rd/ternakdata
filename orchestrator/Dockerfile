@@ -20,8 +20,11 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never
 
 WORKDIR /opt/ternakdata/runners/ingest
+# packages/connectors is a path dependency: installed with the code, not the dependencies.
+COPY packages/connectors/pyproject.toml ../../packages/connectors/
 COPY runners/ingest/pyproject.toml runners/ingest/uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project --no-cache
+RUN uv sync --frozen --no-dev --no-install-project --no-install-package ternakdata-connectors --no-cache
+COPY packages/connectors/src ../../packages/connectors/src
 COPY runners/ingest/README.md ./
 COPY runners/ingest/src ./src
 RUN uv sync --frozen --no-dev --no-editable --no-cache

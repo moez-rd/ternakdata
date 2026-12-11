@@ -1,6 +1,8 @@
 """Long-lived resources and output port adapters owned by an application's lifespan."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 import httpx
 
@@ -10,11 +12,10 @@ from control_plane.ports import (
     CatalogServer,
     ObjectStorage,
     QueryEngine,
-    SourceApi,
-    SourceDatabase,
 )
 from control_plane.runs.environment import RunEnvironment
 from control_plane.sealing import SecretBox
+from ternakdata_connectors.base import Probe
 
 
 @dataclass(frozen=True)
@@ -31,8 +32,8 @@ class Runtime:
     catalog_server: CatalogServer
     object_storage: ObjectStorage
     query_engine: QueryEngine
-    source_database: SourceDatabase
-    source_api: SourceApi
+    # One per connector, by kind.
+    probes: Mapping[str, Probe[Any]]
     run_environment: RunEnvironment
     lakekeeper_http: httpx.AsyncClient | None = None
 

@@ -25,8 +25,9 @@ The whole stack runs from [compose.yaml](https://github.com/moez-rd/ternakdata/b
 the backing services, the control plane (with the built console bundled into its image),
 and the orchestrator (with the ingest and dbt runners bundled into its image). Published
 ports bind to `127.0.0.1` by default. The control plane reaches the other parts through
-ports in `control_plane/ports.py` (`CatalogServer`, `ObjectStorage`, `QueryEngine`,
-`SourceDatabase`), implemented in `lakekeeper/`, `s3/`, `spark/` and `sources/`.
+ports in `control_plane/ports.py` (`CatalogServer`, `ObjectStorage`, `QueryEngine`),
+implemented in `lakekeeper/`, `s3/` and `spark/`, and reaches a connection's system through
+its [connector](#connectors).
 
 ## Data hierarchy
 
@@ -90,6 +91,7 @@ control-plane/     src/control_plane/<feature>/ (models, schemas, service, route
 console/           src/routes/ (pages), src/api/ (typed client), src/components/
 orchestrator/      the Rust orchestrator and its Dockerfile (bundles the runners)
 runners/           ingest/ and dbt/
+packages/          connectors/: one folder per kind of connection, shared by the control plane and the ingest runner
 examples/          an IdP (Keycloak), a PostgreSQL and a REST API source, a dbt project
 scripts/           setup-env: creates the .env files
 docs/              this page
@@ -99,16 +101,25 @@ Commands are in the root [package.json](https://github.com/moez-rd/ternakdata/bl
 creates `.env`, and `docker compose up -d` (or `bun run up`) starts the stack and runs
 database migrations.
 
-## Source kinds
+## Connectors
 
-A connection's **kind** (`ConnectionKind`: `postgres`, `rest_api`) says how its source is
-reached. Each kind has its own settings schema, a `Login` in `ports.py`, an adapter in
-`control-plane/src/control_plane/sources/` and a source in the runner's spec. Every kind
-keeps one sealed `secret`.
+A connection's **kind** (`postgres`, `rest_api`) names its **connector**: a folder of
+[`packages/connectors`](https://github.com/moez-rd/ternakdata/tree/main/packages/connectors)
+(`ternakdata-connectors`). The control plane and the ingest runner install it as a path
+dependency.
 
-Code branches on a kind with `match` and `assert_never`, so a new kind is a type error
-wherever it is not handled yet: `ty` points at each place in the control plane and the
-runner, and `tsc` at the console, which narrows on `connection.kind`.
+| File | Holds | Used by |
+|---|---|---|
+| `models.py` | `Settings` (how to reach the system), `Source` (what an ingestion reads) | both |
+| `probe.py` | `Probe`: check a connection, list its tables, sample a resource | control plane (`probe` extra: asyncpg, httpx) |
+| `read.py` | The dlt source for a run | ingest runner (`read` extra: dlt) |
+| `__init__.py` | The `Connector`: kind, title, models, secret, and lazy imports of the two above | `registry.py` |
+
+`registry.py` lists every connector by kind, and nothing else branches on a kind. The API
+unions (`ConnectionCreate`, `ConnectionRead`, `IngestionSource`) and the runner's `RunSpec`
+are built from it, one variant per kind, told apart by `kind`. Each connection keeps one
+sealed secret; its `Settings` say whether it needs one. Adding a connector is a folder
+and a line in `CONNECTORS`; the console still narrows on `connection.kind` itself.
 
 ## Known gaps
 
@@ -117,7 +128,7 @@ runner, and `tsc` at the console, which narrows on `connection.kind`.
   authentication at all. Both are safe only while bound to `127.0.0.1`.
 - **No alerts** when a run fails.
 - **No Iceberg maintenance**: snapshots, small files and orphan files pile up.
-- **Two source kinds**: PostgreSQL, and REST APIs that answer JSON to GET.
+- **Two connectors**: PostgreSQL, and REST APIs that answer JSON to GET.
 
 ## Deliberately deferred
 

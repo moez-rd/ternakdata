@@ -1,0 +1,50 @@
+import subprocess
+import sys
+from typing import Any
+
+import pytest
+from pydantic import BaseModel, TypeAdapter, ValidationError
+
+from ternakdata_connectors.base import Options
+from ternakdata_connectors.registry import CONNECTORS, connector, probes, variants
+
+
+def test_every_connector_is_listed_by_its_kind() -> None:
+    assert all(kind == c.kind for kind, c in CONNECTORS.items())
+    assert connector("rest_api").name == "RestApi"
+    with pytest.raises(KeyError, match="mysql"):
+        connector("mysql")
+
+
+def test_the_registry_loads_neither_dlt_nor_probe_dependencies() -> None:
+    # In a fresh interpreter: the control plane has no dlt, the runner no asyncpg or httpx.
+    code = (
+        "import sys; import ternakdata_connectors.registry; "
+        "print(sorted(m for m in ('dlt', 'asyncpg', 'httpx') if m in sys.modules))"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+
+    assert done.stdout.strip() == "[]"
+
+
+def test_probes_are_built_per_kind() -> None:
+    assert set(probes(Options())) == set(CONNECTORS)
+
+
+class Envelope(BaseModel):
+    kind: str
+
+
+def test_variants_are_told_apart_by_kind() -> None:
+    union = TypeAdapter[Any](
+        variants(lambda c: Envelope, "Envelope", lambda c: {"settings": (c.settings, ...)})
+    )
+
+    parsed = union.validate_python(
+        {"kind": "postgres", "settings": {"host": "db", "database": "d", "user": "u"}}
+    )
+
+    assert type(parsed).__name__ == "PostgresEnvelope"
+    assert isinstance(parsed, Envelope)
+    with pytest.raises(ValidationError, match="base_url"):
+        union.validate_python({"kind": "rest_api", "settings": {"host": "db"}})

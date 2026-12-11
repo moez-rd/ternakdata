@@ -19,7 +19,7 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
-from pydantic import BaseModel, Field, TypeAdapter
+from pydantic import BaseModel, Field
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -29,7 +29,7 @@ from control_plane.catalogs.schemas import TableDescription
 from control_plane.catalogs.service import CatalogService
 from control_plane.errors import AppError
 from control_plane.ingestions.models import Ingestion
-from control_plane.ingestions.schemas import IngestionSource
+from control_plane.ingestions.schemas import IngestionSource, source_of
 from control_plane.ingestions.service import IngestionService
 from control_plane.ports import QueryResult
 from control_plane.projects.service import ProjectService
@@ -487,7 +487,7 @@ def _ingestion(ingestion: Ingestion) -> IngestionSummary:
         slug=ingestion.slug,
         display_name=ingestion.display_name,
         connection=ingestion.connection.slug,
-        source=TypeAdapter(IngestionSource).validate_python(ingestion.source),
+        source=source_of(ingestion),
         target=f"{ingestion.catalog.slug}.{ingestion.namespace}",
     )
 

@@ -22,6 +22,9 @@
     "control-plane:migration-status": "uv --directory control-plane run alembic current",
     "control-plane:check": "uv --directory control-plane run ruff check && uv --directory control-plane run ruff format --check && uv --directory control-plane run ty check --config-file ../ty.toml",
 
+    "connectors:test": "uv --directory packages/connectors run pytest",
+    "connectors:check": "uv --directory packages/connectors run ruff check && uv --directory packages/connectors run ruff format --check && uv --directory packages/connectors run ty check --config-file ../../ty.toml",
+
     "ingest-runner:test": "uv --directory runners/ingest run pytest",
     "ingest-runner:check": "uv --directory runners/ingest run ruff check && uv --directory runners/ingest run ruff format --check && uv --directory runners/ingest run ty check --config-file ../../ty.toml",
 
@@ -41,7 +44,7 @@
     "docs:build": "bun run --cwd docs build",
     "docs:preview": "bun run --cwd docs preview",
 
-    "check": "bun run scripts:check && bun run control-plane:check && bun run ingest-runner:check && bun run dbt-runner:check && bun run orchestrator:check && bun run console:lint && bun run console:build && bun run docs:build"
+    "check": "bun run scripts:check && bun run control-plane:check && bun run connectors:check && bun run ingest-runner:check && bun run dbt-runner:check && bun run orchestrator:check && bun run console:lint && bun run console:build && bun run docs:build"
   },
   "workspaces": [
     "console",

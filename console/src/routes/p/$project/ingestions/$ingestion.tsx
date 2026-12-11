@@ -5,7 +5,7 @@ import {
   ApiError,
   type Ingestion,
   type IngestionSource,
-  type IngestionTable,
+  type PostgresTable,
   type RestResource,
 } from '@/api/client'
 import { useCanManageProject } from '@/api/members'
@@ -131,7 +131,7 @@ function IngestionPage() {
   )
 }
 
-function TablesTable({ into, tables }: { into: string; tables: IngestionTable[] }) {
+function TablesTable({ into, tables }: { into: string; tables: PostgresTable[] }) {
   return (
     <table>
       <thead>

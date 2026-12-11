@@ -5,9 +5,9 @@ Tests populate `app.state.runtime` with fakes or override individual dependencie
 `app.dependency_overrides`.
 """
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Any
 
 import httpx
 from fastapi import Depends, FastAPI, Request
@@ -25,8 +25,6 @@ from control_plane.ports import (
     CatalogServer,
     ObjectStorage,
     QueryEngine,
-    SourceApi,
-    SourceDatabase,
 )
 from control_plane.projects.service import ProjectService
 from control_plane.queries.service import QueryService
@@ -39,6 +37,7 @@ from control_plane.settings import get_settings
 from control_plane.sharing.service import EndpointService
 from control_plane.transformations.service import TransformationService
 from control_plane.users.service import UserService
+from ternakdata_connectors.base import Probe
 
 
 def get_runtime(request: Request) -> Runtime:
@@ -76,18 +75,11 @@ def get_query_engine(runtime: RuntimeDep) -> QueryEngine:
 QueryEngineDep = Annotated[QueryEngine, Depends(get_query_engine)]
 
 
-def get_source_database(runtime: RuntimeDep) -> SourceDatabase:
-    return runtime.source_database
+def get_probes(runtime: RuntimeDep) -> Mapping[str, Probe[Any]]:
+    return runtime.probes
 
 
-SourceDatabaseDep = Annotated[SourceDatabase, Depends(get_source_database)]
-
-
-def get_source_api(runtime: RuntimeDep) -> SourceApi:
-    return runtime.source_api
-
-
-SourceApiDep = Annotated[SourceApi, Depends(get_source_api)]
+ProbesDep = Annotated[Mapping[str, Probe[Any]], Depends(get_probes)]
 
 
 def get_secret_box(runtime: RuntimeDep) -> SecretBox:
@@ -144,12 +136,11 @@ QueryServiceDep = Annotated[QueryService, Depends(get_query_service)]
 
 def get_connection_service(
     session: SessionDep,
-    sources: SourceDatabaseDep,
-    apis: SourceApiDep,
+    probes: ProbesDep,
     secret_box: SecretBoxDep,
     principal: PrincipalDep,
 ) -> ConnectionService:
-    return ConnectionService(session, sources, apis, secret_box, principal)
+    return ConnectionService(session, probes, secret_box, principal)
 
 
 ConnectionServiceDep = Annotated[ConnectionService, Depends(get_connection_service)]

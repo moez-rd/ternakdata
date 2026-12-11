@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.connections.models import Connection
 from control_plane.deps import get_secret_box
 from control_plane.sealing import SecretBox
-from tests.conftest import FakeSourceDatabase
+from tests.conftest import FakePostgresProbe
 
 pytestmark = pytest.mark.anyio
 
@@ -92,7 +92,7 @@ async def test_invalid_body_is_rejected(client: httpx.AsyncClient, change: dict)
 
 
 async def test_update_keeps_what_is_not_given(
-    client: httpx.AsyncClient, source_database: FakeSourceDatabase
+    client: httpx.AsyncClient, postgres_probe: FakePostgresProbe
 ) -> None:
     await client.post(CONNECTIONS, json=SHOP)
 
@@ -102,11 +102,11 @@ async def test_update_keeps_what_is_not_given(
     assert response.status_code == 200
     assert response.json()["display_name"] == "Shop DB"
     assert response.json()["settings"]["host"] == "db.internal"
-    assert source_database.logins[-1].password == "s3cret"
+    assert postgres_probe.logins[-1].secret == "s3cret"
 
 
 async def test_update_replaces_settings_and_secret(
-    client: httpx.AsyncClient, source_database: FakeSourceDatabase
+    client: httpx.AsyncClient, postgres_probe: FakePostgresProbe
 ) -> None:
     await client.post(CONNECTIONS, json=SHOP)
     settings = {"host": "db2", "port": 6432, "database": "shop", "user": "reader2"}
@@ -114,8 +114,13 @@ async def test_update_replaces_settings_and_secret(
     await client.patch(f"{CONNECTIONS}/shop", json={"settings": settings, "secret": "new"})
     await client.post(f"{CONNECTIONS}/shop/test")
 
-    login = source_database.logins[-1]
-    assert (login.host, login.port, login.user, login.password) == ("db2", 6432, "reader2", "new")
+    login = postgres_probe.logins[-1]
+    assert (login.settings.host, login.settings.port, login.settings.user, login.secret) == (
+        "db2",
+        6432,
+        "reader2",
+        "new",
+    )
 
 
 async def test_delete(client: httpx.AsyncClient) -> None:
@@ -126,15 +131,21 @@ async def test_delete(client: httpx.AsyncClient) -> None:
 
 
 async def test_test_connects_with_the_saved_login(
-    client: httpx.AsyncClient, source_database: FakeSourceDatabase
+    client: httpx.AsyncClient, postgres_probe: FakePostgresProbe
 ) -> None:
     await client.post(CONNECTIONS, json=SHOP)
 
     response = await client.post(f"{CONNECTIONS}/shop/test")
 
     assert response.status_code == 204
-    (login,) = source_database.logins
-    assert (login.host, login.port, login.database, login.user, login.password) == (
+    (login,) = postgres_probe.logins
+    assert (
+        login.settings.host,
+        login.settings.port,
+        login.settings.database,
+        login.settings.user,
+        login.secret,
+    ) == (
         "db.internal",
         5432,
         "shop",
@@ -145,10 +156,10 @@ async def test_test_connects_with_the_saved_login(
 
 
 async def test_failed_test_says_why(
-    client: httpx.AsyncClient, source_database: FakeSourceDatabase
+    client: httpx.AsyncClient, postgres_probe: FakePostgresProbe
 ) -> None:
     await client.post(CONNECTIONS, json=SHOP)
-    source_database.error = "db.internal:5432 refused the user name or password"
+    postgres_probe.error = "db.internal:5432 refused the user name or password"
 
     response = await client.post(f"{CONNECTIONS}/shop/test")
 
@@ -195,7 +206,7 @@ async def test_deleting_the_project_deletes_its_connections(
 
 
 async def test_undecryptable_secret_returns_conflict_until_replaced(
-    client: httpx.AsyncClient, app: FastAPI, source_database: FakeSourceDatabase
+    client: httpx.AsyncClient, app: FastAPI, postgres_probe: FakePostgresProbe
 ) -> None:
     await client.post(CONNECTIONS, json=SHOP)
     other_key = SecretBox("another-test-key-that-is-long-enough")
@@ -213,4 +224,4 @@ async def test_undecryptable_secret_returns_conflict_until_replaced(
 
     assert replaced.status_code == 200
     assert retested.status_code == 204
-    assert source_database.logins[-1].password == "fresh"
+    assert postgres_probe.logins[-1].secret == "fresh"

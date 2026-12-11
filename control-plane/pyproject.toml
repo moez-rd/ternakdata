@@ -21,12 +21,16 @@ dependencies = [
     "pyspark-client==4.1.4",
     "sqlalchemy[asyncio]>=2.1.10",
     "sqlglot>=30.38.0",
+    "ternakdata-connectors[probe]",
     "uvicorn[standard]>=0.55.0",
 ]
 
 [build-system]
 requires = ["uv_build>=0.13.0,<0.14.0"]
 build-backend = "uv_build"
+
+[tool.uv.sources]
+ternakdata-connectors = { path = "../packages/connectors", editable = true }
 
 [dependency-groups]
 dev = [
