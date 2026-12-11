@@ -1,5 +1,7 @@
 import type { RestApiSettings, RestAuth } from '@/api/client'
+import { SecretField } from '@/components/SecretField'
 import { KeyValueFields } from '@/components/KeyValueFields'
+import type { SettingsFieldsProps } from '@/connectors/types'
 import { Select } from '@/components/ui/Select'
 
 const AUTH_TYPES: { value: RestAuth['type']; label: string }[] = [
@@ -23,8 +25,60 @@ function newAuth(type: RestAuth['type']): RestAuth {
   }
 }
 
-/** Where a REST API is and how to sign in to it. The secret has a field of its own. */
-export function RestApiFields({
+/** What a REST API connection's secret is, for each way to sign in. */
+const SECRET_LABELS: Record<RestAuth['type'], string> = {
+  none: 'Secret',
+  bearer: 'Token',
+  api_key: 'API key',
+  basic: 'Password',
+  oauth2_client_credentials: 'Client secret',
+}
+
+/** A REST API connection's settings, and the secret its way to sign in takes. */
+export function RestApiSettingsFields({
+  settings,
+  onChange,
+  secret,
+  onSecretChange,
+  saved,
+}: SettingsFieldsProps) {
+  const current = settings as RestApiSettings
+  const authType = current.auth?.type ?? 'none'
+  const savedType = saved ? ((saved as RestApiSettings).auth?.type ?? 'none') : null
+  // Another way to sign in needs its own secret; the same one keeps the saved secret.
+  const needsSecret = authType !== 'none' && authType !== savedType
+  const label = SECRET_LABELS[authType]
+
+  return (
+    <>
+      <RestApiFields
+        settings={current}
+        onChange={(next) => {
+          if ((next.auth?.type ?? 'none') === 'none') {
+            onSecretChange('')
+          }
+          onChange(next)
+        }}
+      />
+      {authType !== 'none' && (
+        <SecretField
+          label={needsSecret ? label : `New ${label.toLowerCase()}`}
+          required={needsSecret}
+          value={secret}
+          onChange={onSecretChange}
+          hint={
+            needsSecret
+              ? 'Stored encrypted. It is never shown again; you can replace it later.'
+              : 'Leave empty to keep the saved one.'
+          }
+        />
+      )}
+    </>
+  )
+}
+
+/** Where a REST API is and how to sign in to it. */
+function RestApiFields({
   settings,
   onChange,
 }: {

@@ -1,5 +1,5 @@
 import re
-from typing import Annotated, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
@@ -84,6 +84,9 @@ class RestApiSettings(Settings):
         default=None,
         description="A path that answers 2xx when the API can be used, to test the connection",
     )
+
+    def address(self) -> str:
+        return self.base_url
 
     def needs_secret(self) -> bool:
         return self.auth.type != "none"
@@ -229,6 +232,8 @@ class RestResource(Strict):
 
 
 class RestApiSource(Source):
+    items_field: ClassVar[str] = "resources"
+
     resources: Annotated[list[RestResource], Field(min_length=1, max_length=50)]
 
     @model_validator(mode="after")
@@ -250,7 +255,3 @@ class RestApiSource(Source):
                     "itself; one level only"
                 )
         return self
-
-    @property
-    def table_names(self) -> list[str]:
-        return [resource.name for resource in self.resources]

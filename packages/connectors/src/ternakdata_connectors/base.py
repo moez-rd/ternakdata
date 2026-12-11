@@ -1,22 +1,33 @@
 """What a connector is: its models, its probe for the control plane, and its reader for the
 ingest runner. Each kind of connection is one connector, in a folder of its own."""
 
+import operator
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Self, get_args
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 if TYPE_CHECKING:
     from dlt.sources import DltSource
+
+# What a connector can do. check: connect and sign in (every connector). list_objects: list
+# the tables it may read, with their columns and keys. sample: read the first page of one
+# item. incremental: read only what changed since the last run (an item's `cursor`). merge:
+# upsert rows by primary key (an item's `mode`).
+Capability = Literal["check", "list_objects", "sample", "incremental", "merge"]
 
 
 class Settings(BaseModel):
     """How to reach the external system, without the secret: a connection's settings."""
 
     model_config = ConfigDict(extra="forbid")
+
+    @abstractmethod
+    def address(self) -> str:
+        """Where the system is, as people write it: host:port/database, a base URL."""
 
     def needs_secret(self) -> bool:
         """Whether the connection has a secret with these settings."""
@@ -28,20 +39,47 @@ class Settings(BaseModel):
 
 
 class Source(BaseModel):
-    """What an ingestion reads through a connection. Each item becomes a table."""
+    """What an ingestion reads through a connection: a list of items (tables, resources), each
+    copied into the table of its name, and what they share (such as a schema)."""
 
     model_config = ConfigDict(extra="forbid")
 
+    # The field that lists the items: models that each have a `name`.
+    items_field: ClassVar[str]
+    # The field that list_objects lists within, such as a PostgreSQL schema. None: no such field.
+    scope_field: ClassVar[str | None] = None
+
     @property
-    @abstractmethod
     def table_names(self) -> list[str]:
         """The tables a run writes, one per item, in order."""
+        return [item.name for item in getattr(self, self.items_field)]
+
+    @classmethod
+    def item_model(cls) -> type[BaseModel]:
+        """The model of one item."""
+        (item,) = get_args(cls.model_fields[cls.items_field].annotation)
+        return item
+
+    @classmethod
+    def scope(cls, value: str | None) -> Any:
+        """`value` as the scope field takes it, or the field's default when None. Raises
+        ValidationError for a value it does not take."""
+        if cls.scope_field is None:
+            return None
+        field = cls.model_fields[cls.scope_field]
+        if value is None:
+            return field.get_default(call_default_factory=True)
+        # Annotated[type, *constraints], built from values.
+        constrained: Any = operator.getitem(Annotated, (field.annotation, *field.metadata))
+        adapter = TypeAdapter[Any](constrained)
+        return adapter.validate_python(value)
 
 
 @dataclass(frozen=True)
 class Secret:
     """What a connection's one secret is."""
 
+    label: str  # its field's name in the console, such as Password
     description: str
     # False: only some settings need one, as Settings.needs_secret says.
     always: bool = True
@@ -63,6 +101,11 @@ class UnsupportedError(Exception):
     """The connector cannot do this."""
 
 
+class RequestError(Exception):
+    """What was asked does not fit the connector, such as a child resource without its parent.
+    The message is safe to show."""
+
+
 @dataclass(frozen=True)
 class SourceColumn:
     name: str
@@ -71,7 +114,9 @@ class SourceColumn:
 
 
 @dataclass(frozen=True)
-class SourceTable:
+class SourceObject:
+    """A table the connection may read, as list_objects finds it."""
+
     name: str
     columns: Sequence[SourceColumn]
     primary_key: Sequence[str]  # column names, in key order; empty without a primary key
@@ -88,19 +133,25 @@ class Sample:
 
 
 class Probe[S: Settings](ABC):
-    """What the control plane does with a connection, without dlt. Raises SourceError when the
-    system fails, and UnsupportedError for what the connector cannot do."""
+    """What the control plane does with a connection, without dlt: one method per capability
+    it has (check, list_objects, sample). Raises SourceError when the system fails,
+    RequestError for a request that does not fit, and UnsupportedError for what the connector
+    cannot do."""
 
     @abstractmethod
-    async def check(self, settings: S, secret: str | None) -> None:
+    async def check(self, settings: S, secret: str | None, /) -> None:
         """Connects and signs in."""
 
-    async def list_tables(self, settings: S, secret: str | None, schema: str) -> list[SourceTable]:
-        """The tables in `schema` the connection may read, by name."""
-        raise UnsupportedError("list tables")
+    async def list_objects(
+        self, settings: S, secret: str | None, scope: Any, /
+    ) -> list[SourceObject]:
+        """The objects the connection may read, within `scope` (as the source's scope field
+        takes it), by name."""
+        raise UnsupportedError("list objects")
 
-    async def sample(self, settings: S, secret: str | None, resource: Any, parent: Any) -> Sample:
-        """The first page of `resource`; for a child resource, of the first row of `parent`."""
+    async def sample(self, settings: S, secret: str | None, item: Any, parent: Any, /) -> Sample:
+        """The first page of `item` (of the source's item model); for a child item, of the
+        first row of `parent`."""
         raise UnsupportedError("sample")
 
 
@@ -113,10 +164,16 @@ class Connector[S: Settings, R: Source]:
     settings: type[S]
     source: type[R]
     secret: Secret
+    # What it can do. The API and the console offer only these actions and controls.
+    capabilities: frozenset[Capability]
     # Builds the probe. Imports the probe module, and its dependencies, only when called.
     probe: Callable[[Options], Probe[S]]
     # Builds the dlt source that reads `source`. Imports dlt only when called.
     read: Callable[[S, str | None, R, Options], DltSource]
+
+    def __post_init__(self) -> None:
+        if "check" not in self.capabilities:
+            raise ValueError(f"Connector {self.kind} lacks the check capability")
 
     @property
     def name(self) -> str:

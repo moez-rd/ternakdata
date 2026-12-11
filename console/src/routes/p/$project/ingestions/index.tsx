@@ -5,7 +5,6 @@ import { ingestionsQuery } from '@/api/ingestions'
 import { Icon } from '@/components/Icon'
 import { PageHeader } from '@/components/PageHeader'
 import { buttonStyles } from '@/lib/styles'
-import { sourceNames } from '@/lib/tables'
 
 export const Route = createFileRoute('/p/$project/ingestions/')({
   loader: ({ context, params }) =>
@@ -62,18 +61,14 @@ function IngestionsPage() {
                   </Link>
                 </td>
                 <td>
-                  <code>
-                    {ingestion.source.kind === 'postgres'
-                      ? `${ingestion.connection}.${ingestion.source.db_schema}`
-                      : ingestion.connection}
-                  </code>
+                  <code>{ingestion.connection}</code>
                 </td>
                 <td>
                   <code>
                     {ingestion.catalog}.{ingestion.namespace}
                   </code>
                 </td>
-                <td>{sourceNames(ingestion.source).join(', ')}</td>
+                <td>{ingestion.tables.join(', ')}</td>
               </tr>
             ))}
           </tbody>

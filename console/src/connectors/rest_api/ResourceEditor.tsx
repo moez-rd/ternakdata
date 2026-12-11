@@ -1,7 +1,10 @@
 import { useState } from 'react'
-import type { Paginator, RestResource, Sample } from '@/api/client'
-import { useSampleResource } from '@/api/connections'
-import { newPaginator, newResource, parentOf, resourceProblem } from '@/lib/resources'
+import type { Connector, Paginator, RestResource, Sample } from '@/api/client'
+import { useSampleItem } from '@/api/connections'
+import { can } from '@/api/connectors'
+import { newPaginator, newResource, parentOf, resourceProblem } from '@/connectors/rest_api/resources'
+import type { SourceFieldsProps } from '@/connectors/types'
+import { modeOptions } from '@/lib/modes'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Checkbox } from '@/components/ui/Checkbox'
@@ -10,14 +13,6 @@ import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
 import { KeyValueFields } from '@/components/KeyValueFields'
 import { Select } from '@/components/ui/Select'
-
-type Mode = RestResource['mode']
-
-const MODES: { value: Mode; label: string }[] = [
-  { value: 'replace', label: 'replace: copy it all' },
-  { value: 'append', label: 'append: add rows' },
-  { value: 'merge', label: 'merge: upsert changes' },
-]
 
 const PAGINATORS: { value: Paginator['type']; label: string }[] = [
   { value: 'auto', label: 'Detect it' },
@@ -39,16 +34,14 @@ const JSON_PATH_PATTERN = '[A-Za-z0-9_$\\-]+(\\.[A-Za-z0-9_$\\-]+)*'
  * its rows land. Owners can try each one against the API before saving.
  */
 export function ResourceEditor({
+  connector,
   projectSlug,
   connection,
-  value,
-  onChange,
-}: {
-  projectSlug: string
-  connection: string
-  value: RestResource[]
-  onChange: (resources: RestResource[]) => void
-}) {
+  source,
+  onChange: onSourceChange,
+}: SourceFieldsProps) {
+  const value = (source.resources ?? []) as RestResource[]
+  const onChange = (resources: RestResource[]) => onSourceChange({ ...source, resources })
   // Keys that follow the cards when one is removed, as their names may be blank or repeated.
   const [keys, setKeys] = useState(() => value.map(() => crypto.randomUUID()))
 
@@ -57,6 +50,7 @@ export function ResourceEditor({
       {value.map((resource, index) => (
         <ResourceCard
           key={keys[index]}
+          connector={connector}
           projectSlug={projectSlug}
           connection={connection}
           resource={resource}
@@ -83,6 +77,7 @@ export function ResourceEditor({
 }
 
 function ResourceCard({
+  connector,
   projectSlug,
   connection,
   resource,
@@ -90,6 +85,7 @@ function ResourceCard({
   onChange,
   onRemove,
 }: {
+  connector: Connector
   projectSlug: string
   connection: string
   resource: RestResource
@@ -101,7 +97,8 @@ function ResourceCard({
   const [primaryKey, setPrimaryKey] = useState(resource.primary_key.join(', '))
   const parent = parentOf(resource)
   const problem = resource.name ? resourceProblem(resource, all) : null
-  const incremental = resource.mode !== 'replace' && parent === null
+  const incremental =
+    can(connector, 'incremental') && resource.mode !== 'replace' && parent === null
 
   return (
     <Card as="fieldset">
@@ -162,7 +159,7 @@ function ResourceCard({
         <Select
           value={resource.mode}
           onValueChange={(mode) => set(mode === 'replace' ? { mode, cursor: null } : { mode })}
-          options={MODES}
+          options={modeOptions(connector.capabilities)}
         />
       </label>
       <label>
@@ -217,13 +214,15 @@ function ResourceCard({
         </CollapsiblePanel>
       </Collapsible>
       {problem && <p className="text-danger">{problem}</p>}
-      <TryResource
-        projectSlug={projectSlug}
-        connection={connection}
-        resource={resource}
-        parent={all.find((other) => other.name === parent) ?? null}
-        onSelector={(data_selector) => set({ data_selector })}
-      />
+      {can(connector, 'sample') && (
+        <TryResource
+          projectSlug={projectSlug}
+          connection={connection}
+          resource={resource}
+          parent={all.find((other) => other.name === parent) ?? null}
+          onSelector={(data_selector) => set({ data_selector })}
+        />
+      )}
       <Button type="button" variant="quiet" onClick={onRemove}>
         Remove resource
       </Button>
@@ -465,7 +464,7 @@ function TryResource({
   parent: RestResource | null
   onSelector: (selector: string) => void
 }) {
-  const sample = useSampleResource(projectSlug, connection)
+  const sample = useSampleItem(projectSlug, connection)
   const ready = resource.name !== '' && resource.path !== ''
   const found = sample.data?.data_selector
 
@@ -476,7 +475,7 @@ function TryResource({
           type="button"
           variant="quiet"
           disabled={!ready || sample.isPending}
-          onClick={() => sample.mutate({ resource, parent })}
+          onClick={() => sample.mutate({ item: resource, parent })}
         >
           {sample.isPending ? 'Calling…' : 'Try'}
         </Button>

@@ -163,16 +163,19 @@ async def test_test_calls_the_api(
     assert (failed.status_code, failed.json()["detail"]) == (502, rest_api_probe.error)
 
 
-async def test_a_rest_api_has_no_tables(client: httpx.AsyncClient) -> None:
+async def test_a_rest_api_lists_no_objects(client: httpx.AsyncClient) -> None:
     await create(client)
 
-    assert (await client.get(f"{CONNECTIONS}/shop-api/tables")).status_code == 400
+    response = await client.get(f"{CONNECTIONS}/shop-api/objects")
+
+    assert response.status_code == 400
+    assert "lacks the list_objects capability" in response.text
 
 
 async def test_sample(client: httpx.AsyncClient) -> None:
     await create(client)
 
-    response = await client.post(f"{CONNECTIONS}/shop-api/sample", json={"resource": ORDERS})
+    response = await client.post(f"{CONNECTIONS}/shop-api/sample", json={"item": ORDERS})
 
     assert response.status_code == 200
     assert response.json() == {
@@ -187,12 +190,12 @@ async def test_a_child_is_tried_with_its_parent(client: httpx.AsyncClient) -> No
     await create(client)
     items = {"name": "items", "path": "orders/{orders.id}/items", "mode": "append"}
 
-    alone = await client.post(f"{CONNECTIONS}/shop-api/sample", json={"resource": items})
+    alone = await client.post(f"{CONNECTIONS}/shop-api/sample", json={"item": items})
     with_parent = await client.post(
-        f"{CONNECTIONS}/shop-api/sample", json={"resource": items, "parent": ORDERS}
+        f"{CONNECTIONS}/shop-api/sample", json={"item": items, "parent": ORDERS}
     )
 
-    assert alone.status_code == 422
+    assert alone.status_code == 400
     assert "send it as the parent" in alone.text
     assert with_parent.status_code == 200
 
@@ -209,7 +212,7 @@ async def test_postgres_connections_have_no_sample(client: httpx.AsyncClient) ->
         },
     )
 
-    response = await client.post(f"{CONNECTIONS}/pg-db/sample", json={"resource": ORDERS})
+    response = await client.post(f"{CONNECTIONS}/pg-db/sample", json={"item": ORDERS})
 
     assert response.status_code == 400
 
@@ -222,7 +225,7 @@ async def test_undecryptable_secret_returns_conflict_until_replaced(
     app.dependency_overrides[get_secret_box] = lambda: other_key
 
     tested = await client.post(f"{CONNECTIONS}/shop-api/test")
-    sampled = await client.post(f"{CONNECTIONS}/shop-api/sample", json={"resource": ORDERS})
+    sampled = await client.post(f"{CONNECTIONS}/shop-api/sample", json={"item": ORDERS})
     renamed = await client.patch(f"{CONNECTIONS}/shop-api", json={"display_name": "Renamed"})
 
     expected = {"detail": "The secret of connection 'shop-api' cannot be decrypted: enter it again"}

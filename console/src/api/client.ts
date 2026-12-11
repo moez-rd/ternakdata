@@ -21,23 +21,24 @@ export type TokenCreate = components['schemas']['TokenCreate']
 export type QueryRun = components['schemas']['QueryRun']
 export type QueryResult = components['schemas']['QueryResultRead']
 export type TableDescription = components['schemas']['TableDescription']
+// One variant per connector, as the API declares them.
 export type Connection =
-  components['schemas']['PostgresConnectionRead'] | components['schemas']['RestApiConnectionRead']
-export type ConnectionKind = Connection['kind']
-export type ConnectionCreate =
-  | components['schemas']['PostgresConnectionCreate']
-  | components['schemas']['RestApiConnectionCreate']
+  paths['/api/v1/projects/{project_slug}/connections/{slug}']['get']['responses'][200]['content']['application/json']
+export type ConnectionCreate = NonNullable<
+  paths['/api/v1/projects/{project_slug}/connections']['post']['requestBody']
+>['content']['application/json']
 export type ConnectionUpdate = components['schemas']['ConnectionUpdate']
-export type PostgresSettings = components['schemas']['PostgresSettings']
 export type RestApiSettings = components['schemas']['RestApiSettings']
 export type RestAuth = NonNullable<RestApiSettings['auth']>
-export type SourceTable = components['schemas']['SourceTableRead']
+export type SourceObject = components['schemas']['SourceObjectRead']
 export type Sample = components['schemas']['SampleRead']
+export type SampleRequest = components['schemas']['SampleRequest']
+export type Connector = components['schemas']['ConnectorRead']
+export type Capability = Connector['capabilities'][number]
 export type Ingestion = components['schemas']['IngestionRead']
 export type IngestionCreate = components['schemas']['IngestionCreate']
 export type IngestionUpdate = components['schemas']['IngestionUpdate']
 export type IngestionSource = Ingestion['source']
-export type PostgresTable = components['schemas']['PostgresTable']
 export type RestResource = components['schemas']['RestResource']
 export type Paginator = NonNullable<RestResource['paginator']>
 export type Run = components['schemas']['RunRead']

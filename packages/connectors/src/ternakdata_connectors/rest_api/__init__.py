@@ -29,9 +29,11 @@ REST_API = Connector(
     settings=RestApiSettings,
     source=RestApiSource,
     secret=Secret(
+        "Secret",
         "The token, API key, password or client secret, as auth says. None without auth",
         always=False,
     ),
+    capabilities=frozenset({"check", "sample", "incremental", "merge"}),
     probe=_probe,
     read=_read,
 )

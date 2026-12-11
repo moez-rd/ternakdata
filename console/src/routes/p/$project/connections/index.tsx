@@ -1,21 +1,25 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { connectionsQuery, KIND_LABELS } from '@/api/connections'
+import { connectionsQuery } from '@/api/connections'
+import { connectorsQuery } from '@/api/connectors'
 import { useCanManageProject } from '@/api/members'
 import { Icon } from '@/components/Icon'
 import { PageHeader } from '@/components/PageHeader'
-import { formatSource } from '@/lib/format'
 import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/p/$project/connections/')({
   loader: ({ context, params }) =>
-    context.queryClient.ensureQueryData(connectionsQuery(params.project)),
+    Promise.all([
+      context.queryClient.ensureQueryData(connectionsQuery(params.project)),
+      context.queryClient.ensureQueryData(connectorsQuery),
+    ]),
   component: ConnectionsPage,
 })
 
 function ConnectionsPage() {
   const { project: projectSlug } = Route.useParams()
   const { data: connections } = useSuspenseQuery(connectionsQuery(projectSlug))
+  const { data: connectors } = useSuspenseQuery(connectorsQuery)
   const canManage = useCanManageProject(projectSlug)
 
   return (
@@ -32,7 +36,7 @@ function ConnectionsPage() {
         }
       />
       <p className="text-muted">
-        A connection is how to reach a database to copy data from. Ingestions use them.
+        A connection is how to reach a system to copy data from, such as a database or an API. Ingestions use them.
       </p>
       {connections.length === 0 ? (
         <p className="text-muted">
@@ -63,9 +67,9 @@ function ConnectionsPage() {
                 <td>
                   <code>{connection.slug}</code>
                 </td>
-                <td>{KIND_LABELS[connection.kind]}</td>
+                <td>{connectors.find((c) => c.kind === connection.kind)?.title ?? connection.kind}</td>
                 <td>
-                  <code>{formatSource(connection)}</code>
+                  <code>{connection.address}</code>
                 </td>
               </tr>
             ))}

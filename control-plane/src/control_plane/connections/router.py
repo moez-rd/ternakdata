@@ -10,8 +10,7 @@ from control_plane.connections.schemas import (
     ConnectionUpdate,
     SampleRead,
     SampleRequest,
-    SchemaName,
-    SourceTableRead,
+    SourceObjectRead,
 )
 from control_plane.deps import ConnectionServiceDep
 
@@ -59,29 +58,38 @@ async def delete_connection(project_slug: str, slug: str, service: ConnectionSer
 
 @router.post("/{slug}/test", status_code=status.HTTP_204_NO_CONTENT)
 async def test_connection(project_slug: str, slug: str, service: ConnectionServiceDep) -> None:
-    """Connects with the saved settings and secret: for a REST API, signs in and calls its
+    """Connects with the saved settings and secret, and signs in: for a REST API, calls its
     check path. 502 with the reason when that fails."""
     await service.test(project_slug, slug)
 
 
-@router.get("/{slug}/tables")
-async def list_source_tables(
+@router.get("/{slug}/objects")
+async def list_source_objects(
     project_slug: str,
     slug: str,
     service: ConnectionServiceDep,
-    schema: Annotated[SchemaName, Query(description="The PostgreSQL schema")] = "public",
-) -> list[SourceTableRead]:
-    """The tables in the schema that the connection's user may read. PostgreSQL only."""
-    tables = await service.list_tables(project_slug, slug, schema)
-    return [SourceTableRead.model_validate(t) for t in tables]
+    scope: Annotated[
+        str | None,
+        Query(
+            max_length=200,
+            description="Where to list, as the source's scope field takes it, such as a "
+            "PostgreSQL schema. Default: that field's default",
+        ),
+    ] = None,
+) -> list[SourceObjectRead]:
+    """The tables the connection may read, with their columns and primary keys. For kinds
+    with the list_objects capability."""
+    objects = await service.list_objects(project_slug, slug, scope)
+    return [SourceObjectRead.model_validate(o) for o in objects]
 
 
 @router.post("/{slug}/sample")
-async def sample_resource(
+async def sample_item(
     project_slug: str, slug: str, data: SampleRequest, service: ConnectionServiceDep
 ) -> SampleRead:
-    """The first page of a REST API resource, as an ingestion would read it, to try one
-    before saving it. Nothing is saved. 502 with the reason when the API fails."""
+    """The first page of an item, as an ingestion would read it, to try one before saving
+    it. For kinds with the sample capability. Nothing is saved. 502 with the reason when the
+    system fails."""
     sample = await service.sample(project_slug, slug, data)
     return SampleRead(
         url=sample.url,

@@ -1,0 +1,321 @@
+import { useState, type FormEvent, type ReactNode } from 'react'
+import type { Connector, SourceObject } from '@/api/client'
+import { useSourceObjects } from '@/api/connections'
+import { can } from '@/api/connectors'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { Checkbox } from '@/components/ui/Checkbox'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { Notice } from '@/components/ui/Notice'
+import { Select } from '@/components/ui/Select'
+import { suggestItem, type Item } from '@/lib/items'
+import { itemSchema, titleOf, unwrapNullable, type JsonSchema, type Values } from '@/lib/jsonSchema'
+import { modeOptions } from '@/lib/modes'
+
+/**
+ * Picks the objects (tables) of a connection to copy, and how, for connectors with the
+ * list_objects capability. Reads them live from the system, within the source's scope (such
+ * as a schema), so only owners can use it: it uses the connection's secret.
+ */
+export function ObjectPicker({
+  projectSlug,
+  connection,
+  connector,
+  source,
+  onChange,
+}: {
+  projectSlug: string
+  connection: string
+  connector: Connector
+  source: Values
+  onChange: (source: Values) => void
+}) {
+  const itemsField = connector.source_items
+  const scopeField = connector.source_scope
+  const scope = scopeField ? String(source[scopeField] ?? '') : undefined
+  const item = itemSchema(connector.source_schema as JsonSchema, itemsField)
+  const properties = item.properties ?? {}
+  const chosen = (source[itemsField] ?? []) as Item[]
+  const objects = useSourceObjects(projectSlug, connection, scope, connection !== '' && scope !== '')
+  const incremental = can(connector, 'incremental') && 'cursor' in properties
+
+  const setItems = (items: Item[]) => onChange({ ...source, [itemsField]: items })
+  const change = (name: string, change: Partial<Item>) =>
+    setItems(chosen.map((it) => (it.name === name ? { ...it, ...change } : it)))
+
+  function toggle(object: SourceObject, on: boolean) {
+    setItems(
+      on
+        ? [...chosen, suggestItem(object, item, connector.capabilities)]
+        : chosen.filter((it) => it.name !== object.name),
+    )
+  }
+
+  let listed: ReactNode
+  if (connection === '' || scope === '') {
+    listed = <p className="text-muted">Choose a connection to see its tables.</p>
+  } else if (objects.isPending) {
+    listed = <p className="text-muted">Reading the tables…</p>
+  } else if (objects.isError) {
+    listed = <ErrorMessage error={objects.error} />
+  } else {
+    // Items chosen before that the source no longer has (or the user may no longer read).
+    const missing = chosen.filter((it) => !objects.data.some((o) => o.name === it.name))
+    listed = (
+      <>
+        {objects.data.length === 0 && (
+          <p className="text-muted">No tables here that the connection's user may read.</p>
+        )}
+        {objects.data.length > 0 && (
+          <table>
+            <thead>
+              <tr>
+                <th>Copy</th>
+                <th>Table</th>
+                {'mode' in properties && <th>Mode</th>}
+                {'primary_key' in properties && <th>Primary key</th>}
+                {incremental && <th>Cursor</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {objects.data.map((object) => {
+                const picked = chosen.find((it) => it.name === object.name)
+                return (
+                  <tr key={object.name}>
+                    <td>
+                      <Checkbox
+                        aria-label={`Copy ${object.name}`}
+                        checked={picked !== undefined}
+                        onCheckedChange={(checked) => toggle(object, checked)}
+                      />
+                    </td>
+                    <td>
+                      <code>{object.name}</code>
+                    </td>
+                    {'mode' in properties && (
+                      <td>
+                        <Select
+                          aria-label={`Mode of ${object.name}`}
+                          disabled={!picked}
+                          value={picked?.mode ?? 'replace'}
+                          onValueChange={(mode) =>
+                            change(
+                              object.name,
+                              mode === 'replace' && incremental ? { mode, cursor: null } : { mode },
+                            )
+                          }
+                          options={modeOptions(connector.capabilities)}
+                        />
+                      </td>
+                    )}
+                    {'primary_key' in properties && (
+                      <td>
+                        {object.primary_key.length > 0 ? (
+                          <code>{object.primary_key.join(', ')}</code>
+                        ) : (
+                          <span className="text-muted">none</span>
+                        )}
+                      </td>
+                    )}
+                    {incremental && (
+                      <td>
+                        <Select
+                          aria-label={`Cursor of ${object.name}`}
+                          disabled={!picked || picked.mode === 'replace'}
+                          value={typeof picked?.cursor === 'string' ? picked.cursor : ''}
+                          onValueChange={(cursor) => change(object.name, { cursor: cursor || null })}
+                          options={[
+                            { value: '', label: 'none' },
+                            ...object.columns.map((column) => ({
+                              value: column.name,
+                              label: `${column.name} (${column.type})`,
+                            })),
+                          ]}
+                        />
+                      </td>
+                    )}
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        )}
+        {missing.length > 0 && (
+          <Notice>
+            <p>
+              Not found, or not readable by the connection's user:{' '}
+              {missing.map((it) => it.name).join(', ')}. Runs fail while the ingestion lists
+              them.
+            </p>
+            <Button
+              type="button"
+              variant="quiet"
+              onClick={() => setItems(chosen.filter((it) => !missing.includes(it)))}
+            >
+              Remove them
+            </Button>
+          </Notice>
+        )}
+        {incremental && (
+          <p className="text-muted">
+            A cursor is a column that grows when a row is added or changed, such as{' '}
+            <code>updated_at</code>: each run then copies only rows past the last run's cursor.
+          </p>
+        )}
+      </>
+    )
+  }
+
+  return (
+    <>
+      {scopeField && (
+        <ScopeInput
+          connector={connector}
+          value={scope ?? ''}
+          reading={objects.isFetching}
+          onShow={(next) => {
+            if (next === scope) {
+              void objects.refetch()
+            } else {
+              // Another scope has other tables.
+              onChange({ ...source, [scopeField]: next, [itemsField]: [] })
+            }
+          }}
+        />
+      )}
+      {listed}
+    </>
+  )
+}
+
+/**
+ * The tables a connection may read, with their columns and primary keys, read live from the
+ * system. For connectors with the list_objects capability.
+ */
+export function ObjectBrowser({
+  projectSlug,
+  connection,
+  connector,
+}: {
+  projectSlug: string
+  connection: string
+  connector: Connector
+}) {
+  // The scope to list: set when asked, so typing does not query each letter.
+  const [shown, setShown] = useState<string | null>(connector.source_scope ? null : '')
+  const objects = useSourceObjects(projectSlug, connection, shown || undefined, shown !== null)
+
+  return (
+    <Card>
+      <h2>Tables</h2>
+      {connector.source_scope ? (
+        <ScopeInput
+          connector={connector}
+          value={scopeDefault(connector)}
+          reading={objects.isFetching}
+          onShow={(next) => {
+            setShown(next)
+            if (next === shown) {
+              void objects.refetch()
+            }
+          }}
+        />
+      ) : null}
+      <ErrorMessage error={objects.error} />
+      {objects.data &&
+        (objects.data.length === 0 ? (
+          <p className="text-muted">No tables here that this user may read.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Table</th>
+                <th>Columns</th>
+                <th>Primary key</th>
+              </tr>
+            </thead>
+            <tbody>
+              {objects.data.map((object) => (
+                <tr key={object.name}>
+                  <td>
+                    <code>{object.name}</code>
+                  </td>
+                  <td>
+                    {object.columns.map((column, index) => (
+                      <span key={column.name}>
+                        {index > 0 && ', '}
+                        <code>{column.name}</code> <span className="text-muted">{column.type}</span>
+                      </span>
+                    ))}
+                  </td>
+                  <td>
+                    {object.primary_key.length > 0 ? (
+                      <code>{object.primary_key.join(', ')}</code>
+                    ) : (
+                      <span className="text-muted">none</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ))}
+    </Card>
+  )
+}
+
+/** The source's scope field (such as a schema) and Show tables, which lists within it. */
+function ScopeInput({
+  connector,
+  value,
+  reading,
+  onShow,
+}: {
+  connector: Connector
+  value: string
+  reading: boolean
+  onShow: (scope: string) => void
+}) {
+  const [input, setInput] = useState(value)
+  const field = scopeSchema(connector)
+
+  function show(event: FormEvent) {
+    event.preventDefault()
+    onShow(input)
+  }
+
+  return (
+    <div className="mb-2 flex items-center gap-4">
+      <label className="m-0 flex-row items-center gap-2">
+        {titleOf(connector.source_scope ?? '', field)}
+        <input
+          required
+          pattern={field.pattern}
+          maxLength={field.maxLength}
+          value={input}
+          onChange={(event) => setInput(event.target.value)}
+          onKeyDown={(event) => {
+            // Inside a form, Enter would save it: list the tables instead.
+            if (event.key === 'Enter') {
+              show(event)
+            }
+          }}
+        />
+      </label>
+      <Button type="button" disabled={reading || input === ''} onClick={show}>
+        {reading ? 'Reading…' : 'Show tables'}
+      </Button>
+    </div>
+  )
+}
+
+function scopeSchema(connector: Connector): JsonSchema {
+  const source = connector.source_schema as JsonSchema
+  const field = source.properties?.[connector.source_scope ?? '']
+  return field ? unwrapNullable(field, source).schema : {}
+}
+
+function scopeDefault(connector: Connector): string {
+  const value = scopeSchema(connector).default
+  return typeof value === 'string' ? value : ''
+}

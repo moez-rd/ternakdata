@@ -88,7 +88,7 @@ To anyone who is not a member, a project does not exist (404).
 compose.yaml       PostgreSQL, Lakekeeper, RustFS, Spark Connect, control plane (+ console), orchestrator
 deploy/compose/    database init scripts, the Spark image
 control-plane/     src/control_plane/<feature>/ (models, schemas, service, router), migrations/, tests/, Dockerfile (bundles the console)
-console/           src/routes/ (pages), src/api/ (typed client), src/components/
+console/           src/routes/ (pages), src/api/ (typed client), src/components/, src/connectors/ (per-kind form overrides)
 orchestrator/      the Rust orchestrator and its Dockerfile (bundles the runners)
 runners/           ingest/ and dbt/
 packages/          connectors/: one folder per kind of connection, shared by the control plane and the ingest runner
@@ -110,16 +110,29 @@ dependency.
 
 | File | Holds | Used by |
 |---|---|---|
-| `models.py` | `Settings` (how to reach the system), `Source` (what an ingestion reads) | both |
-| `probe.py` | `Probe`: check a connection, list its tables, sample a resource | control plane (`probe` extra: asyncpg, httpx) |
+| `models.py` | `Settings` (how to reach the system, and its `address`), `Source` (what an ingestion reads: a list of items, each copied into a table) | both |
+| `probe.py` | `Probe`: one method per capability (`check`, `list_objects`, `sample`) | control plane (`probe` extra: asyncpg, httpx) |
 | `read.py` | The dlt source for a run | ingest runner (`read` extra: dlt) |
-| `__init__.py` | The `Connector`: kind, title, models, secret, and lazy imports of the two above | `registry.py` |
+| `__init__.py` | The `Connector`: kind, title, models, secret, capabilities, and lazy imports of the two above | `registry.py` |
 
 `registry.py` lists every connector by kind, and nothing else branches on a kind. The API
 unions (`ConnectionCreate`, `ConnectionRead`, `IngestionSource`) and the runner's `RunSpec`
 are built from it, one variant per kind, told apart by `kind`. Each connection keeps one
-sealed secret; its `Settings` say whether it needs one. Adding a connector is a folder
-and a line in `CONNECTORS`; the console still narrows on `connection.kind` itself.
+sealed secret; its `Settings` say whether it needs one.
+
+A connector's **capabilities** say what it can do beyond `check`: `list_objects`, `sample`,
+`incremental` (an item's `cursor`) and `merge` (the `merge` mode). Contract tests in
+`tests/test_registry.py` hold the probe and the item models to them. A `Source` names the
+field that lists its items (`items_field`) and, for `list_objects`, the field it lists within
+(`scope_field`, such as `db_schema`).
+
+The console asks `GET /api/v1/connectors` for each kind's capabilities and the JSON Schemas
+of its `Settings` and `Source`. `SchemaForm.tsx` renders the forms from those schemas, and
+buttons and controls (Show tables, Try, cursors, merge) appear from capabilities, never from
+kind names. A connector whose forms need more registers an override in
+`console/src/connectors/index.ts`, as `rest_api/` does for its auth and resources. Adding a
+connector is a folder and a line in `CONNECTORS`; the console needs code only for an
+override.
 
 ## Known gaps
 

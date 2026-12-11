@@ -16,11 +16,14 @@ from control_plane.errors import ConflictError, InvalidRequestError, NotFoundErr
 from control_plane.projects.models import Project
 from control_plane.sealing import SecretBox
 from ternakdata_connectors.base import (
+    Capability,
+    Connector,
     Probe,
+    RequestError,
     Sample,
     Settings,
     SourceError,
-    SourceTable,
+    SourceObject,
     UnsupportedError,
 )
 from ternakdata_connectors.registry import connector
@@ -132,16 +135,31 @@ class ConnectionService:
         async with self._probing(connection) as (probe, settings, secret):
             await probe.check(settings, secret)
 
-    async def list_tables(self, project_slug: str, slug: str, schema: str) -> Sequence[SourceTable]:
+    async def list_objects(
+        self, project_slug: str, slug: str, scope: str | None
+    ) -> Sequence[SourceObject]:
+        """The tables the connection may read, within `scope` (such as a schema), or the
+        default scope when None."""
         connection = await self.get(project_slug, slug, owner=True)
+        kind = _capable(connection, "list_objects")
+        try:
+            checked = kind.source.scope(scope)
+        except ValidationError as exc:
+            raise InvalidRequestError(f"Not a scope of {kind.title}: {_reasons(exc)}") from None
         async with self._probing(connection) as (probe, settings, secret):
-            return await probe.list_tables(settings, secret, schema)
+            return await probe.list_objects(settings, secret, checked)
 
     async def sample(self, project_slug: str, slug: str, data: SampleRequest) -> Sample:
-        """The first page of a resource, as an ingestion would read it. Nothing is saved."""
+        """The first page of an item, as an ingestion would read it. Nothing is saved."""
         connection = await self.get(project_slug, slug, owner=True)
+        item_model = _capable(connection, "sample").source.item_model()
+        try:
+            item = item_model.model_validate(data.item)
+            parent = None if data.parent is None else item_model.model_validate(data.parent)
+        except ValidationError as exc:
+            raise InvalidRequestError(f"Not an item to try: {_reasons(exc)}") from None
         async with self._probing(connection) as (probe, settings, secret):
-            return await probe.sample(settings, secret, data.resource, data.parent)
+            return await probe.sample(settings, secret, item, parent)
 
     @asynccontextmanager
     async def _probing(
@@ -155,6 +173,8 @@ class ConnectionService:
             yield self.probes[connection.kind], settings, secret
         except SourceError as exc:
             raise UpstreamError(str(exc)) from None
+        except RequestError as exc:
+            raise InvalidRequestError(str(exc)) from None
         except UnsupportedError as exc:
             raise InvalidRequestError(
                 f"Connection '{connection.slug}' is {connection.kind}: it cannot {exc}"
@@ -191,3 +211,14 @@ def secret_of(connection: Connection, secret_box: SecretBox) -> str | None:
         f"The secret of connection '{connection.slug}'",
     )
     return secrets["secret"] or None
+
+
+def _capable(connection: Connection, capability: Capability) -> Connector[Any, Any]:
+    """The connection's connector. Raises InvalidRequestError unless it has `capability`."""
+    kind = connector(connection.kind)
+    if capability not in kind.capabilities:
+        raise InvalidRequestError(
+            f"Connection '{connection.slug}' is {kind.title}, which lacks the {capability} "
+            "capability"
+        )
+    return kind

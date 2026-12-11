@@ -68,8 +68,8 @@ async def test_check(login: Login) -> None:
     await PostgresProbe().check(*login)
 
 
-async def test_list_tables(login: Login, schema: str) -> None:
-    tables = {t.name: t for t in await PostgresProbe().list_tables(*login, schema)}
+async def test_list_objects(login: Login, schema: str) -> None:
+    tables = {t.name: t for t in await PostgresProbe().list_objects(*login, schema)}
 
     projects = tables["projects"]
     assert [c.name for c in projects.columns][:3] == ["id", "slug", "display_name"]
@@ -81,7 +81,7 @@ async def test_list_tables(login: Login, schema: str) -> None:
 
 
 async def test_unknown_schema_has_no_tables(login: Login) -> None:
-    assert await PostgresProbe().list_tables(*login, "no_such_schema") == []
+    assert await PostgresProbe().list_objects(*login, "no_such_schema") == []
 
 
 @pytest.mark.parametrize(

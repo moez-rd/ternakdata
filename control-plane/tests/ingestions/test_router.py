@@ -83,6 +83,7 @@ async def test_create(client: httpx.AsyncClient) -> None:
             {"name": "customers", "mode": "replace", "primary_key": [], "cursor": None},
         ],
     }
+    assert ingestion["tables"] == ["orders", "customers"]
 
 
 async def test_list_and_get(client: httpx.AsyncClient) -> None:

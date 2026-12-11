@@ -29,7 +29,8 @@ POSTGRES = Connector(
     settings=PostgresSettings,
     source=PostgresSource,
     # Use a user that may only read, on the tables to copy.
-    secret=Secret("The user's password"),
+    secret=Secret("Password", "The user's password"),
+    capabilities=frozenset({"check", "list_objects", "incremental", "merge"}),
     probe=_probe,
     read=_read,
 )

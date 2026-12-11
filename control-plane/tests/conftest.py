@@ -37,7 +37,14 @@ from control_plane.runs.models import Run, RunLog, RunStatus
 from control_plane.runtime import Runtime
 from control_plane.sealing import SecretBox
 from control_plane.settings import get_settings
-from ternakdata_connectors.base import Probe, Sample, SourceColumn, SourceError, SourceTable
+from ternakdata_connectors.base import (
+    Probe,
+    RequestError,
+    Sample,
+    SourceColumn,
+    SourceError,
+    SourceObject,
+)
 
 
 def make_table(namespace: Namespace = ("bronze",), name: str = "orders") -> Table:
@@ -218,7 +225,7 @@ class FakePostgresProbe(FakeProbe):
     def __init__(self) -> None:
         super().__init__()
         self.tables = [
-            SourceTable(
+            SourceObject(
                 name="orders",
                 columns=[
                     SourceColumn("id", "bigint", nullable=False),
@@ -228,15 +235,15 @@ class FakePostgresProbe(FakeProbe):
             )
         ]
 
-    async def list_tables(
-        self, settings: Any, secret: str | None, schema: str
-    ) -> list[SourceTable]:
+    async def list_objects(
+        self, settings: Any, secret: str | None, scope: str
+    ) -> list[SourceObject]:
         self._connect(settings, secret)
-        return self.tables if schema == "public" else []
+        return self.tables if scope == "public" else []
 
 
 class FakeRestApiProbe(FakeProbe):
-    """Answers a sample with `rows`."""
+    """Answers a sample with `rows`. A child resource needs its parent, as the real one says."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -244,6 +251,8 @@ class FakeRestApiProbe(FakeProbe):
 
     async def sample(self, settings: Any, secret: str | None, resource: Any, parent: Any) -> Sample:
         self._connect(settings, secret)
+        if resource.parent is not None and parent is None:
+            raise RequestError(f"Resource {resource.name} needs its parent: send it as the parent")
         return Sample(
             url=f"{settings.base_url}/{resource.path}",
             data_selector=resource.data_selector,

@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 import pytest
 
-from ternakdata_connectors.base import SourceError
+from ternakdata_connectors.base import RequestError, SourceError
 from ternakdata_connectors.rest_api.models import RestApiSettings, RestResource
 from ternakdata_connectors.rest_api.probe import RestApiProbe, check_public
 
@@ -273,3 +273,14 @@ async def test_the_guard_checks_redirects() -> None:
             *login(base_url="https://8.8.8.8", check_path="me")
         )
     assert len(api.requests) == 1
+
+
+async def test_a_child_needs_its_parent() -> None:
+    api = Api(answer([]))
+    items = resource(name="items", path="orders/{orders.id}/items", mode="append")
+
+    with pytest.raises(RequestError, match="send it as the parent"):
+        await api.probe().sample(*login(), items, None)
+    with pytest.raises(RequestError, match="reads from orders"):
+        await api.probe().sample(*login(), items, resource(name="customers"))
+    assert api.requests == []

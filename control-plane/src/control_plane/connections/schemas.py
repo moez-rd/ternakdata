@@ -1,17 +1,14 @@
 from datetime import datetime
-from typing import TYPE_CHECKING, Annotated, Any, Self
+from typing import TYPE_CHECKING, Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, PlainValidator, SecretStr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PlainValidator, SecretStr, computed_field
 
 from control_plane.projects.schemas import DisplayName, Slug
 from ternakdata_connectors.base import Settings
 from ternakdata_connectors.registry import CONNECTORS, any_of, variants
-from ternakdata_connectors.rest_api.models import RestResource
 
 Secret = Annotated[SecretStr, Field(max_length=5000)]
-# A PostgreSQL schema name, as the runner accepts it.
-SchemaName = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$", max_length=63)]
 
 
 class ConnectionCreateBase(BaseModel):
@@ -37,6 +34,11 @@ class ConnectionReadBase(BaseModel):
     settings: Settings
     created_at: datetime
     updated_at: datetime
+
+    @computed_field(description="Where the system is: host:port/database, a base URL")
+    @property
+    def address(self) -> str:
+        return self.settings.address()
 
 
 if TYPE_CHECKING:
@@ -67,7 +69,7 @@ else:
 
 def _object(value: Any) -> dict[str, Any]:
     if not isinstance(value, dict):
-        raise ValueError("Settings are an object")
+        raise ValueError("Expected an object")
     return value
 
 
@@ -96,7 +98,9 @@ class SourceColumnRead(BaseModel):
     nullable: bool
 
 
-class SourceTableRead(BaseModel):
+class SourceObjectRead(BaseModel):
+    """A table the connection may read."""
+
     model_config = ConfigDict(from_attributes=True)
 
     name: str
@@ -104,27 +108,32 @@ class SourceTableRead(BaseModel):
     primary_key: list[str] = Field(description="Empty when the table has no primary key")
 
 
+def _items() -> Any:
+    """Any item of a connector that samples, for the API schema."""
+    return any_of(
+        [c.source.item_model() for c in CONNECTORS.values() if "sample" in c.capabilities]
+    )
+
+
+Item = Annotated[
+    dict[str, Any],
+    PlainValidator(_object, json_schema_input_type=_items()),
+    Field(description="An item of the connection's kind, such as a REST API resource"),
+]
+
+
 class SampleRequest(BaseModel):
-    """A resource to try, as an ingestion would read it. A child resource needs its parent,
-    for the value in its path."""
+    """An item to try, as an ingestion would read it. A child item, such as a REST API
+    resource with {orders.id} in its path, needs its parent."""
 
     model_config = ConfigDict(extra="forbid")
 
-    resource: RestResource
-    parent: RestResource | None = None
-
-    @model_validator(mode="after")
-    def _check_parent(self) -> Self:
-        wanted = self.resource.parent
-        if wanted is not None and (self.parent is None or self.parent.name != wanted[0]):
-            raise ValueError(
-                f"Resource {self.resource.name} reads from {wanted[0]}: send it as the parent"
-            )
-        return self
+    item: Item
+    parent: Item | None = None
 
 
 class SampleRead(BaseModel):
-    """The first page of a resource. Nothing is saved."""
+    """The first page of an item. Nothing is saved."""
 
     url: str = Field(description="What was asked, without the secret")
     data_selector: str | None = Field(description="Where the rows were found; None: the body")

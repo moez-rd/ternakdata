@@ -80,13 +80,14 @@ Errors return standard HTTP status codes with a JSON `detail` message:
 
 | Method & Path | Role | Purpose |
 |---|---|---|
-| `GET /api/v1/projects/{project}/connections` | Member | List `postgres` / `rest_api` connections |
-| `POST /api/v1/projects/{project}/connections` | Owner | Create a `postgres` / `rest_api` connection |
+| `GET /api/v1/connectors` | Any signed-in | Kinds of connection: capabilities and the JSON Schemas of their settings and source |
+| `GET /api/v1/projects/{project}/connections` | Member | List connections |
+| `POST /api/v1/projects/{project}/connections` | Owner | Create a connection of a kind |
 | `GET /api/v1/projects/{project}/connections/{slug}` | Member | Inspect a connection (without secrets) |
 | `PATCH, DELETE /api/v1/projects/{project}/connections/{slug}` | Owner | Update or delete a connection |
 | `POST /api/v1/projects/{project}/connections/{slug}/test` | Owner | Test connectivity to the source |
-| `GET /api/v1/projects/{project}/connections/{slug}/tables` | Owner | Discover tables, columns and primary keys of a PostgreSQL source (`?schema=public`) |
-| `POST /api/v1/projects/{project}/connections/{slug}/sample` | Owner | Fetch a preview page from a REST API resource |
+| `GET /api/v1/projects/{project}/connections/{slug}/objects` | Owner | Tables, columns and primary keys, within `?scope=` (a PostgreSQL schema). Kinds with `list_objects` |
+| `POST /api/v1/projects/{project}/connections/{slug}/sample` | Owner | The first page of an `item` (a REST API resource; a child one with its `parent`). Kinds with `sample` |
 | `GET /api/v1/projects/{project}/ingestions` | Member | List ingestions |
 | `POST /api/v1/projects/{project}/ingestions` | Owner | Create an ingestion |
 | `GET /api/v1/projects/{project}/ingestions/{slug}` | Member | Inspect an ingestion |

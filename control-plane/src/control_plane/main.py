@@ -12,6 +12,7 @@ from control_plane.auth.deps import get_principal
 from control_plane.auth.oidc import OidcClient
 from control_plane.catalogs import router as catalogs
 from control_plane.connections import router as connections
+from control_plane.connectors import router as connectors
 from control_plane.console import mount_console
 from control_plane.db import create_engine_and_sessions
 from control_plane.deps import services_opener
@@ -146,6 +147,7 @@ def create_app(
     app.include_router(projects.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(catalogs.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(queries.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(connectors.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(connections.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(ingestions.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(transformations.router, prefix="/api/v1", dependencies=signed_in)

@@ -1,0 +1,26 @@
+/**
+ * REST API forms: its auth is a choice of shapes with a secret label of each, and its
+ * resources are edited and tried one card each, which the generated forms cannot do.
+ */
+import type { RestResource } from '@/api/client'
+import { ResourceEditor } from '@/connectors/rest_api/ResourceEditor'
+import { ResourcesTable } from '@/connectors/rest_api/ResourcesTable'
+import { newResource, resourceProblem } from '@/connectors/rest_api/resources'
+import { RestApiSettingsDetails } from '@/connectors/rest_api/SettingsDetails'
+import { RestApiSettingsFields } from '@/connectors/rest_api/SettingsFields'
+import type { ConnectorOverride } from '@/connectors/types'
+
+export const restApi: ConnectorOverride = {
+  SettingsFields: RestApiSettingsFields,
+  SettingsDetails: RestApiSettingsDetails,
+  SourceFields: ResourceEditor,
+  ItemsTable: ResourcesTable,
+  newSource: () => ({ resources: [newResource()] }),
+  sourceProblem: (source) => {
+    const resources = (source.resources ?? []) as RestResource[]
+    if (resources.length === 0) {
+      return 'add a resource'
+    }
+    return resources.map((r) => resourceProblem(r, resources)).find((p) => p !== null) ?? null
+  },
+}

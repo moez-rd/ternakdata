@@ -10,45 +10,9 @@ import {
   unwrap,
   type Connection,
   type ConnectionCreate,
-  type ConnectionKind,
   type ConnectionUpdate,
-  type PostgresSettings,
-  type RestApiSettings,
-  type RestAuth,
-  type RestResource,
+  type SampleRequest,
 } from '@/api/client'
-
-/** A new PostgreSQL connection's settings, with the API's defaults. */
-export const EMPTY_SETTINGS: PostgresSettings = {
-  host: '',
-  port: 5432,
-  database: '',
-  user: '',
-  sslmode: 'prefer',
-}
-
-/** A new REST API connection's settings. */
-export const EMPTY_REST_API_SETTINGS: RestApiSettings = {
-  base_url: '',
-  auth: { type: 'none' },
-  headers: {},
-  check_path: null,
-}
-
-/** What a REST API connection's secret is, for each way to sign in. */
-export const SECRET_LABELS: Record<RestAuth['type'], string> = {
-  none: 'Secret',
-  bearer: 'Token',
-  api_key: 'API key',
-  basic: 'Password',
-  oauth2_client_credentials: 'Client secret',
-}
-
-/** What each kind of connection reads from, as people call it. */
-export const KIND_LABELS: Record<ConnectionKind, string> = {
-  postgres: 'PostgreSQL',
-  rest_api: 'REST API',
-}
 
 export const connectionsQuery = (project: string) =>
   queryOptions({
@@ -73,16 +37,22 @@ export const connectionQuery = (project: string, slug: string) =>
   })
 
 /**
- * The tables in a schema of the connection's database, read live from it. Only owners may
- * (it uses the connection's secret), so this runs when `enabled`, not in a loader.
+ * The tables the connection may read, within `scope` (such as a schema), read live from the
+ * system. Only owners may (it uses the connection's secret), so this runs when `enabled`, not
+ * in a loader.
  */
-export function useSourceTables(project: string, slug: string, schema: string, enabled: boolean) {
+export function useSourceObjects(
+  project: string,
+  slug: string,
+  scope: string | undefined,
+  enabled: boolean,
+) {
   return useQuery({
-    queryKey: ['projects', project, 'connections', slug, 'tables', schema],
+    queryKey: ['projects', project, 'connections', slug, 'objects', scope],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/connections/{slug}/tables', {
-          params: { path: { project_slug: project, slug }, query: { schema } },
+        api.GET('/api/v1/projects/{project_slug}/connections/{slug}/objects', {
+          params: { path: { project_slug: project, slug }, query: { scope } },
         }),
       ),
     enabled,
@@ -155,12 +125,12 @@ export function useTestConnection(project: string, slug: string) {
 }
 
 /**
- * The first page of a REST API resource, as an ingestion would read it. Nothing is saved. A
- * child resource is tried with the first row of its parent.
+ * The first page of an item, as an ingestion would read it. Nothing is saved. A child item,
+ * such as a REST API resource under another, is tried with the first row of its parent.
  */
-export function useSampleResource(project: string, slug: string) {
+export function useSampleItem(project: string, slug: string) {
   return useMutation({
-    mutationFn: (body: { resource: RestResource; parent: RestResource | null }) =>
+    mutationFn: (body: SampleRequest) =>
       unwrap(
         api.POST('/api/v1/projects/{project_slug}/connections/{slug}/sample', {
           params: { path: { project_slug: project, slug } },

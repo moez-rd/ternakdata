@@ -217,6 +217,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connectors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Connectors
+         * @description Every kind of connection, with what it can do and the JSON Schemas of its settings and
+         *     source.
+         */
+        get: operations["list_connectors_api_v1_connectors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_slug}/connections": {
         parameters: {
             query?: never;
@@ -265,7 +286,7 @@ export interface paths {
         put?: never;
         /**
          * Test Connection
-         * @description Connects with the saved settings and secret: for a REST API, signs in and calls its
+         * @description Connects with the saved settings and secret, and signs in: for a REST API, calls its
          *     check path. 502 with the reason when that fails.
          */
         post: operations["test_connection_api_v1_projects__project_slug__connections__slug__test_post"];
@@ -275,7 +296,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/connections/{slug}/tables": {
+    "/api/v1/projects/{project_slug}/connections/{slug}/objects": {
         parameters: {
             query?: never;
             header?: never;
@@ -283,10 +304,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Source Tables
-         * @description The tables in the schema that the connection's user may read. PostgreSQL only.
+         * List Source Objects
+         * @description The tables the connection may read, with their columns and primary keys. For kinds
+         *     with the list_objects capability.
          */
-        get: operations["list_source_tables_api_v1_projects__project_slug__connections__slug__tables_get"];
+        get: operations["list_source_objects_api_v1_projects__project_slug__connections__slug__objects_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -305,11 +327,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Sample Resource
-         * @description The first page of a REST API resource, as an ingestion would read it, to try one
-         *     before saving it. Nothing is saved. 502 with the reason when the API fails.
+         * Sample Item
+         * @description The first page of an item, as an ingestion would read it, to try one before saving
+         *     it. For kinds with the sample capability. Nothing is saved. 502 with the reason when the
+         *     system fails.
          */
-        post: operations["sample_resource_api_v1_projects__project_slug__connections__slug__sample_post"];
+        post: operations["sample_item_api_v1_projects__project_slug__connections__slug__sample_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1030,6 +1053,43 @@ export interface components {
              */
             secret?: string | null;
         };
+        /** ConnectorRead */
+        ConnectorRead: {
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+            /**
+             * Capabilities
+             * @description What it can do. Offer only these actions and controls
+             */
+            capabilities: ("check" | "list_objects" | "sample" | "incremental" | "merge")[];
+            secret: components["schemas"]["SecretRead"];
+            /**
+             * Settings Schema
+             * @description The JSON Schema of its settings
+             */
+            settings_schema: {
+                [key: string]: unknown;
+            };
+            /**
+             * Source Schema
+             * @description The JSON Schema of what an ingestion reads through it
+             */
+            source_schema: {
+                [key: string]: unknown;
+            };
+            /**
+             * Source Items
+             * @description The source field that lists its items, each copied into the table of its name
+             */
+            source_items: string;
+            /**
+             * Source Scope
+             * @description The source field that listing objects lists within, such as a schema
+             */
+            source_scope: string | null;
+        };
         /** ConsumerAdd */
         ConsumerAdd: {
             /** Email */
@@ -1263,6 +1323,11 @@ export interface components {
             connection: string;
             /** Source */
             source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["RestApiIngestionSource"];
+            /**
+             * Tables
+             * @description The tables it writes, one per item of its source
+             */
+            tables: string[];
             /** Catalog */
             catalog: string;
             /** Namespace */
@@ -1661,11 +1726,16 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /**
+             * Address
+             * @description Where the system is: host:port/database, a base URL
+             */
+            readonly address: string;
         };
         /** PostgresIngestionSource */
         PostgresIngestionSource: {
             /**
-             * Db Schema
+             * Schema
              * @description The PostgreSQL schema
              * @default public
              */
@@ -1680,7 +1750,10 @@ export interface components {
         };
         /** PostgresSettings */
         PostgresSettings: {
-            /** Host */
+            /**
+             * Host
+             * @description As the control plane and the runner reach it
+             */
             host: string;
             /**
              * Port
@@ -1689,10 +1762,13 @@ export interface components {
             port: number;
             /** Database */
             database: string;
-            /** User */
+            /**
+             * User
+             * @description Best one that may only read the tables to copy
+             */
             user: string;
             /**
-             * Sslmode
+             * TLS (sslmode)
              * @description As libpq's sslmode. verify-full checks the server's certificate and name
              * @default prefer
              * @enum {string}
@@ -1704,7 +1780,7 @@ export interface components {
          * @description One table to copy, into a table of the same name in the ingestion's namespace.
          */
         PostgresTable: {
-            /** Name */
+            /** Table */
             name: string;
             /**
              * Mode
@@ -1713,7 +1789,7 @@ export interface components {
              */
             mode: "replace" | "append" | "merge";
             /**
-             * Primary Key
+             * Primary key
              * @default []
              */
             primary_key: string[];
@@ -1846,6 +1922,11 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /**
+             * Address
+             * @description Where the system is: host:port/database, a base URL
+             */
+            readonly address: string;
         };
         /** RestApiIngestionSource */
         RestApiIngestionSource: {
@@ -2065,7 +2146,7 @@ export interface components {
         RunStatus: "queued" | "running" | "succeeded" | "failed" | "cancelled";
         /**
          * SampleRead
-         * @description The first page of a resource. Nothing is saved.
+         * @description The first page of an item. Nothing is saved.
          */
         SampleRead: {
             /**
@@ -2093,11 +2174,16 @@ export interface components {
         };
         /**
          * SampleRequest
-         * @description A resource to try, as an ingestion would read it. A child resource needs its parent,
-         *     for the value in its path.
+         * @description An item to try, as an ingestion would read it. A child item, such as a REST API
+         *     resource with {orders.id} in its path, needs its parent.
          */
         SampleRequest: {
-            resource: components["schemas"]["RestResource"];
+            /**
+             * Item
+             * @description An item of the connection's kind, such as a REST API resource
+             */
+            item: components["schemas"]["RestResource"];
+            /** Parent */
             parent?: components["schemas"]["RestResource"] | null;
         };
         /**
@@ -2122,6 +2208,21 @@ export interface components {
              * @default UTC
              */
             timezone: string;
+        };
+        /** SecretRead */
+        SecretRead: {
+            /**
+             * Label
+             * @description Its field's name in a form, such as Password
+             */
+            label: string;
+            /** Description */
+            description: string;
+            /**
+             * Always
+             * @description False: only some settings take one
+             */
+            always: boolean;
         };
         /** ServiceAccountCreate */
         ServiceAccountCreate: {
@@ -2237,8 +2338,11 @@ export interface components {
             /** Nullable */
             nullable: boolean;
         };
-        /** SourceTableRead */
-        SourceTableRead: {
+        /**
+         * SourceObjectRead
+         * @description A table the connection may read.
+         */
+        SourceObjectRead: {
             /** Name */
             name: string;
             /** Columns */
@@ -3154,6 +3258,26 @@ export interface operations {
             };
         };
     };
+    list_connectors_api_v1_connectors_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorRead"][];
+                };
+            };
+        };
+    };
     list_connections_api_v1_projects__project_slug__connections_get: {
         parameters: {
             query?: never;
@@ -3348,11 +3472,11 @@ export interface operations {
             };
         };
     };
-    list_source_tables_api_v1_projects__project_slug__connections__slug__tables_get: {
+    list_source_objects_api_v1_projects__project_slug__connections__slug__objects_get: {
         parameters: {
             query?: {
-                /** @description The PostgreSQL schema */
-                schema?: string;
+                /** @description Where to list, as the source's scope field takes it, such as a PostgreSQL schema. Default: that field's default */
+                scope?: string | null;
             };
             header?: never;
             path: {
@@ -3369,7 +3493,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SourceTableRead"][];
+                    "application/json": components["schemas"]["SourceObjectRead"][];
                 };
             };
             /** @description Validation Error */
@@ -3383,7 +3507,7 @@ export interface operations {
             };
         };
     };
-    sample_resource_api_v1_projects__project_slug__connections__slug__sample_post: {
+    sample_item_api_v1_projects__project_slug__connections__slug__sample_post: {
         parameters: {
             query?: never;
             header?: never;

@@ -4,7 +4,7 @@ import ssl
 
 import asyncpg
 
-from ternakdata_connectors.base import Probe, SourceColumn, SourceError, SourceTable
+from ternakdata_connectors.base import Probe, SourceColumn, SourceError, SourceObject
 from ternakdata_connectors.postgres.models import PostgresSettings
 
 # Seconds to wait for the database to accept a connection.
@@ -34,12 +34,13 @@ class PostgresProbe(Probe[PostgresSettings]):
         connection = await _connect(settings, secret)
         await connection.close()
 
-    async def list_tables(
-        self, settings: PostgresSettings, secret: str | None, schema: str
-    ) -> list[SourceTable]:
+    async def list_objects(
+        self, settings: PostgresSettings, secret: str | None, scope: str
+    ) -> list[SourceObject]:
+        """The tables of the schema `scope`."""
         connection = await _connect(settings, secret)
         try:
-            rows = await connection.fetch(TABLES_SQL, schema)
+            rows = await connection.fetch(TABLES_SQL, scope)
         except asyncpg.PostgresError as exc:
             raise SourceError(f"Could not list the tables: {exc}") from exc
         finally:
@@ -55,7 +56,7 @@ class PostgresProbe(Probe[PostgresSettings]):
             if row["key_position"] is not None:
                 keys.setdefault(name, []).append((row["key_position"], row["column_name"]))
         return [
-            SourceTable(name, table_columns, [column for _, column in sorted(keys.get(name, []))])
+            SourceObject(name, table_columns, [column for _, column in sorted(keys.get(name, []))])
             for name, table_columns in columns.items()
         ]
 

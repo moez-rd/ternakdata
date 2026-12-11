@@ -19,7 +19,6 @@ import {
   type TargetKey,
 } from '@/lib/jobs'
 import { SLUG_PATTERN, slugify } from '@/lib/slug'
-import { sourceNames } from '@/lib/tables'
 import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { ErrorMessage } from '@/components/ErrorMessage'
@@ -99,7 +98,7 @@ export function JobForm({
   const picked = target ? parseTargetKey(target) : undefined
   const ingestion =
     picked?.kind === 'ingestion' ? ingestions.find((p) => p.slug === picked.slug) : undefined
-  const allTables = ingestion ? sourceNames(ingestion.source) : []
+  const allTables = ingestion?.tables ?? []
 
   if (!target || !picked) {
     return (

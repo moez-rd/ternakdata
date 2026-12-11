@@ -40,6 +40,7 @@ async def test_create(client: httpx.AsyncClient) -> None:
         "user": "reader",
         "sslmode": "prefer",
     }
+    assert body["address"] == "db.internal:5432/shop"
     assert "secret" not in body and "s3cret" not in response.text
 
 
@@ -167,10 +168,10 @@ async def test_failed_test_says_why(
     assert response.json() == {"detail": "db.internal:5432 refused the user name or password"}
 
 
-async def test_list_tables(client: httpx.AsyncClient) -> None:
+async def test_list_objects(client: httpx.AsyncClient) -> None:
     await client.post(CONNECTIONS, json=SHOP)
 
-    response = await client.get(f"{CONNECTIONS}/shop/tables")
+    response = await client.get(f"{CONNECTIONS}/shop/objects")
 
     assert response.status_code == 200
     assert response.json() == [
@@ -183,15 +184,16 @@ async def test_list_tables(client: httpx.AsyncClient) -> None:
             "primary_key": ["id"],
         }
     ]
-    assert (await client.get(f"{CONNECTIONS}/shop/tables?schema=sales")).json() == []
+    assert (await client.get(f"{CONNECTIONS}/shop/objects?scope=sales")).json() == []
 
 
-async def test_schema_name_is_checked(client: httpx.AsyncClient) -> None:
+async def test_the_scope_is_checked_as_the_source_takes_it(client: httpx.AsyncClient) -> None:
     await client.post(CONNECTIONS, json=SHOP)
 
-    response = await client.get(f"{CONNECTIONS}/shop/tables", params={"schema": "x; drop"})
+    response = await client.get(f"{CONNECTIONS}/shop/objects", params={"scope": "x; drop"})
 
-    assert response.status_code == 422
+    assert response.status_code == 400
+    assert "Not a scope of PostgreSQL" in response.text
 
 
 async def test_deleting_the_project_deletes_its_connections(
@@ -213,7 +215,7 @@ async def test_undecryptable_secret_returns_conflict_until_replaced(
     app.dependency_overrides[get_secret_box] = lambda: other_key
 
     tested = await client.post(f"{CONNECTIONS}/shop/test")
-    listed = await client.get(f"{CONNECTIONS}/shop/tables")
+    listed = await client.get(f"{CONNECTIONS}/shop/objects")
 
     expected = {"detail": "The secret of connection 'shop' cannot be decrypted: enter it again"}
     assert (tested.status_code, tested.json()) == (409, expected)

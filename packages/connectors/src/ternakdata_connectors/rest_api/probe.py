@@ -13,7 +13,7 @@ from typing import Any
 import anyio
 import httpx
 
-from ternakdata_connectors.base import Probe, Sample, SourceError
+from ternakdata_connectors.base import Probe, RequestError, Sample, SourceError
 from ternakdata_connectors.rest_api.models import (
     PLACEHOLDER,
     ApiKeyAuth,
@@ -57,8 +57,11 @@ class RestApiProbe(Probe[RestApiSettings]):
             headers, params = await self._auth(client, settings, secret)
             path = resource.path
             if resource.parent is not None:
-                if parent is None:
-                    raise SourceError(f"Resource {resource.name} needs its parent to be tried")
+                if parent is None or parent.name != resource.parent[0]:
+                    raise RequestError(
+                        f"Resource {resource.name} reads from {resource.parent[0]}: "
+                        "send it as the parent"
+                    )
                 first = await self._page(client, settings, parent, parent.path, headers, params)
                 if not first.rows:
                     raise SourceError(f"{parent.name} has no rows to try {resource.name} with")

@@ -1,24 +1,22 @@
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import type { ConnectionCreate } from '@/api/client'
-import {
-  EMPTY_REST_API_SETTINGS,
-  EMPTY_SETTINGS,
-  SECRET_LABELS,
-  useCreateConnection,
-} from '@/api/connections'
+import type { ConnectionCreate, Connector } from '@/api/client'
+import { useCreateConnection } from '@/api/connections'
+import { connectorsQuery } from '@/api/connectors'
 import { useCanManageProject } from '@/api/members'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { ConnectionFields } from '@/components/ConnectionFields'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { PageHeader } from '@/components/PageHeader'
-import { PostgresFields } from '@/components/PostgresFields'
 import { RadioGroup, RadioItem } from '@/components/ui/RadioGroup'
-import { RestApiFields } from '@/components/RestApiFields'
+import { initial, type JsonSchema, type Values } from '@/lib/jsonSchema'
 import { SLUG_PATTERN, slugify } from '@/lib/slug'
 import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/p/$project/connections/new')({
+  loader: ({ context }) => context.queryClient.ensureQueryData(connectorsQuery),
   component: NewConnectionPage,
 })
 
@@ -47,25 +45,26 @@ function NewConnectionPage() {
 
 function CreateConnectionForm({ projectSlug }: { projectSlug: string }) {
   const navigate = useNavigate()
+  const { data: connectors } = useSuspenseQuery(connectorsQuery)
   const createConnection = useCreateConnection(projectSlug)
   const [displayName, setDisplayName] = useState('')
   const [editedSlug, setEditedSlug] = useState<string | null>(null)
-  const [kind, setKind] = useState<ConnectionCreate['kind']>('postgres')
-  const [settings, setSettings] = useState(EMPTY_SETTINGS)
-  const [apiSettings, setApiSettings] = useState(EMPTY_REST_API_SETTINGS)
-  const [password, setPassword] = useState('')
+  const [kind, setKind] = useState(connectors[0].kind)
+  const connector = connectors.find((c) => c.kind === kind) ?? connectors[0]
+  const [settings, setSettings] = useState(() => newSettings(connector))
   const [secret, setSecret] = useState('')
   const slug = editedSlug ?? slugify(displayName)
-  const authType = apiSettings.auth?.type ?? 'none'
+
+  function onKindChange(next: string) {
+    setKind(next)
+    setSettings(newSettings(connectors.find((c) => c.kind === next) ?? connector))
+    setSecret('')
+  }
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const named = { slug, display_name: displayName }
-    const body: ConnectionCreate =
-      kind === 'postgres'
-        ? { ...named, kind, settings, secret: password }
-        : { ...named, kind, settings: apiSettings, secret: authType === 'none' ? null : secret }
-    createConnection.mutate(body, {
+    const body = { slug, display_name: displayName, kind, settings, secret: secret || null }
+    createConnection.mutate(body as ConnectionCreate, {
       onSuccess: (connection) =>
         navigate({
           to: '/p/$project/connections/$connection',
@@ -100,24 +99,23 @@ function CreateConnectionForm({ projectSlug }: { projectSlug: string }) {
       </label>
       <fieldset>
         <legend className="mb-2 font-medium">Reads from</legend>
-        <RadioGroup value={kind} onValueChange={setKind}>
-          <RadioItem value="postgres">A PostgreSQL database</RadioItem>
-          <RadioItem value="rest_api">A REST API that answers JSON</RadioItem>
+        <RadioGroup value={kind} onValueChange={onKindChange}>
+          {connectors.map((c) => (
+            <RadioItem key={c.kind} value={c.kind}>
+              {c.title}
+            </RadioItem>
+          ))}
         </RadioGroup>
       </fieldset>
-      {kind === 'postgres' ? (
-        <>
-          <PostgresFields settings={settings} onChange={setSettings} />
-          <SecretField label="Password" value={password} onChange={setPassword} />
-        </>
-      ) : (
-        <>
-          <RestApiFields settings={apiSettings} onChange={setApiSettings} />
-          {authType !== 'none' && (
-            <SecretField label={SECRET_LABELS[authType]} value={secret} onChange={setSecret} />
-          )}
-        </>
-      )}
+      <ConnectionFields
+        key={kind}
+        connector={connector}
+        settings={settings}
+        onChange={setSettings}
+        secret={secret}
+        onSecretChange={setSecret}
+        saved={null}
+      />
       <ErrorMessage error={createConnection.error} />
       <div className="mb-2 flex items-center gap-4">
         <Button type="submit" disabled={createConnection.isPending}>
@@ -129,23 +127,8 @@ function CreateConnectionForm({ projectSlug }: { projectSlug: string }) {
   )
 }
 
-function SecretField(props: { label: string; value: string; onChange: (value: string) => void }) {
-  return (
-    <label>
-      {props.label}
-      <input
-        required
-        type="password"
-        autoComplete="new-password"
-        maxLength={5000}
-        value={props.value}
-        onChange={(event) => props.onChange(event.target.value)}
-      />
-      <small className="text-muted">
-        Stored encrypted. It is never shown again; you can replace it later.
-      </small>
-    </label>
-  )
+function newSettings(connector: Connector): Values {
+  return initial(connector.settings_schema as JsonSchema) as Values
 }
 
 function CancelLink({ projectSlug }: { projectSlug: string }) {

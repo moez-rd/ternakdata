@@ -65,6 +65,7 @@ class IngestionRead(BaseModel):
     display_name: str
     connection: str
     source: IngestionSource
+    tables: list[str] = Field(description="The tables it writes, one per item of its source")
     catalog: str
     namespace: str
     created_at: datetime
@@ -72,12 +73,14 @@ class IngestionRead(BaseModel):
 
     @classmethod
     def of(cls, ingestion: Ingestion) -> Self:
+        source = source_of(ingestion)
         return cls(
             id=ingestion.id,
             slug=ingestion.slug,
             display_name=ingestion.display_name,
             connection=ingestion.connection.slug,
-            source=source_of(ingestion),
+            source=source,
+            tables=source.table_names,
             catalog=ingestion.catalog.slug,
             namespace=ingestion.namespace,
             created_at=ingestion.created_at,

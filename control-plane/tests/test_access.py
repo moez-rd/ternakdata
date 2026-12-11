@@ -237,7 +237,7 @@ async def test_members_see_connections_but_cannot_use_them(actors: Actors) -> No
     with pytest.raises(ForbiddenError):
         await max_.test("sales", "shop")
     with pytest.raises(ForbiddenError):
-        await max_.list_tables("sales", "shop", "public")
+        await max_.list_objects("sales", "shop", "public")
     with pytest.raises(NotFoundError):
         await actors.connections(actors.users["nina"]).list("sales")
     assert actors.postgres_probe.logins == []

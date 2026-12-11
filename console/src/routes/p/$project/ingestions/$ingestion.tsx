@@ -1,13 +1,8 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import {
-  ApiError,
-  type Ingestion,
-  type IngestionSource,
-  type PostgresTable,
-  type RestResource,
-} from '@/api/client'
+import { ApiError, type Connector, type Ingestion, type IngestionSource } from '@/api/client'
+import { connectorsQuery, useConnector } from '@/api/connectors'
 import { useCanManageProject } from '@/api/members'
 import {
   ingestionQuery,
@@ -29,19 +24,21 @@ import { ErrorMessage } from '@/components/ErrorMessage'
 import { FullRefreshNotice } from '@/components/FullRefreshNotice'
 import { Icon } from '@/components/Icon'
 import { NoOrchestrator } from '@/components/NoOrchestrator'
-import { ResourceEditor } from '@/components/ResourceEditor'
 import { RunLog } from '@/components/RunLog'
 import { RunOrigin } from '@/components/RunOrigin'
 import { RunStatusCell } from '@/components/RunStatusCell'
-import { TablePicker } from '@/components/TablePicker'
+import { ItemsTable, SourceDetails, SourceFields } from '@/components/SourceFields'
 import { formatDateTime, formatDuration } from '@/lib/format'
-import { resourceProblem } from '@/lib/resources'
-import { sourceNames, tableProblem } from '@/lib/tables'
+import { titleOf, type JsonSchema, type Values } from '@/lib/jsonSchema'
+import { sourceProblem } from '@/lib/sources'
 
 export const Route = createFileRoute('/p/$project/ingestions/$ingestion')({
   loader: async ({ context, params }) => {
     try {
-      await context.queryClient.ensureQueryData(ingestionQuery(params.project, params.ingestion))
+      await Promise.all([
+        context.queryClient.ensureQueryData(ingestionQuery(params.project, params.ingestion)),
+        context.queryClient.ensureQueryData(connectorsQuery),
+      ])
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
         throw notFound()
@@ -53,12 +50,6 @@ export const Route = createFileRoute('/p/$project/ingestions/$ingestion')({
   component: IngestionPage,
 })
 
-const MODE_LABELS = {
-  replace: 'replace: copied whole',
-  append: 'append: rows added',
-  merge: 'merge: changes upserted',
-}
-
 function IngestionPage() {
   const { project: projectSlug, ingestion: slug } = Route.useParams()
   const { data: ingestion } = useSuspenseQuery(ingestionQuery(projectSlug, slug))
@@ -66,7 +57,8 @@ function IngestionPage() {
   const rename = useRenameIngestion(projectSlug, slug)
   const remove = useDeleteIngestion(projectSlug, slug)
   const canManage = useCanManageProject(projectSlug)
-  const source = ingestion.source
+  const connector = useConnector(ingestion.source.kind)
+  const source = ingestion.source as Values
   const into = `${ingestion.catalog}.${ingestion.namespace}`
 
   return (
@@ -82,14 +74,10 @@ function IngestionPage() {
             >
               {ingestion.connection}
             </Link>
-            {source.kind === 'postgres' ? (
-              <>
-                , schema <code>{source.db_schema}</code>
-              </>
-            ) : (
-              ', a REST API'
-            )}
+            {' '}
+            ({connector.title})
           </dd>
+          <SourceDetails connector={connector} source={source} />
           <dt>Into</dt>
           <dd>
             <code>
@@ -101,16 +89,12 @@ function IngestionPage() {
           <dt>Updated</dt>
           <dd>{formatDateTime(ingestion.updated_at)}</dd>
         </Details>
-        {source.kind === 'postgres' ? (
-          <TablesTable into={into} tables={source.tables} />
-        ) : (
-          <ResourcesTable into={into} resources={source.resources} />
-        )}
+        <ItemsTable connector={connector} source={source} into={into} />
       </Card>
       <RunsCard projectSlug={projectSlug} ingestion={ingestion} />
       {canManage && (
         <>
-          <SourceForm projectSlug={projectSlug} ingestion={ingestion} />
+          <SourceForm projectSlug={projectSlug} ingestion={ingestion} connector={connector} />
           <DisplayNameForm displayName={ingestion.display_name} rename={rename} />
           <DeleteForm
             noun="ingestion"
@@ -131,76 +115,6 @@ function IngestionPage() {
   )
 }
 
-function TablesTable({ into, tables }: { into: string; tables: PostgresTable[] }) {
-  return (
-    <table>
-      <thead>
-        <tr>
-          <th>Table</th>
-          <th>Mode</th>
-          <th>Primary key</th>
-          <th>Cursor</th>
-        </tr>
-      </thead>
-      <tbody>
-        {tables.map((table) => (
-          <tr key={table.name}>
-            <td>
-              <code>
-                {into}.{table.name}
-              </code>
-            </td>
-            <td>{MODE_LABELS[table.mode]}</td>
-            <td>{table.primary_key.length > 0 ? table.primary_key.join(', ') : '—'}</td>
-            <td>{table.cursor ?? '—'}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
-}
-
-function ResourcesTable({ into, resources }: { into: string; resources: RestResource[] }) {
-  return (
-    <table>
-      <thead>
-        <tr>
-          <th>Table</th>
-          <th>Path</th>
-          <th>Mode</th>
-          <th>Primary key</th>
-          <th>Cursor</th>
-        </tr>
-      </thead>
-      <tbody>
-        {resources.map((resource) => (
-          <tr key={resource.name}>
-            <td>
-              <code>
-                {into}.{resource.name}
-              </code>
-            </td>
-            <td>
-              <code className="wrap-anywhere">{resource.path}</code>
-            </td>
-            <td>{MODE_LABELS[resource.mode]}</td>
-            <td>{resource.primary_key.length > 0 ? resource.primary_key.join(', ') : '—'}</td>
-            <td>
-              {resource.cursor ? (
-                <>
-                  {resource.cursor.field} as <code>{resource.cursor.param}</code>
-                </>
-              ) : (
-                '—'
-              )}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
-}
-
 function RunsCard({ projectSlug, ingestion }: { projectSlug: string; ingestion: Ingestion }) {
   const slug = ingestion.slug
   // Not in the loader: the page shows without waiting for the history.
@@ -214,7 +128,7 @@ function RunsCard({ projectSlug, ingestion }: { projectSlug: string; ingestion: 
   const shown = runs.data?.find((run) => run.id === picked) ?? runs.data?.[0]
   // Asking which tables to start over, before a full refresh.
   const [refreshing, setRefreshing] = useState<string[] | null>(null)
-  const allNames = sourceNames(ingestion.source)
+  const allNames = ingestion.tables
 
   function startFullRefresh(tables: string[]) {
     start.mutate(
@@ -341,55 +255,59 @@ function RunsCard({ projectSlug, ingestion }: { projectSlug: string; ingestion: 
   )
 }
 
-/** Changes what the ingestion copies: its tables, or its REST API's resources. */
-function SourceForm({ projectSlug, ingestion }: { projectSlug: string; ingestion: Ingestion }) {
+/** Changes what the ingestion copies: its items (tables, resources) and how. */
+function SourceForm({
+  projectSlug,
+  ingestion,
+  connector,
+}: {
+  projectSlug: string
+  ingestion: Ingestion
+  connector: Connector
+}) {
   const update = useUpdateIngestion(projectSlug, ingestion.slug)
-  const [source, setSource] = useState<IngestionSource>(ingestion.source)
+  const { kind, ...saved } = ingestion.source
+  const [source, setSource] = useState<Values>(saved)
   // Reading the source needs the connection: only when asked, not on every visit.
   const [editing, setEditing] = useState(false)
-  const noun = source.kind === 'postgres' ? 'tables' : 'resources'
-  const incomplete =
-    source.kind === 'postgres'
-      ? source.tables.length === 0 || source.tables.some((t) => tableProblem(t) !== null)
-      : source.resources.length === 0 ||
-        source.resources.some((r) => resourceProblem(r, source.resources) !== null)
+  const schema = connector.source_schema as JsonSchema
+  const noun = titleOf(
+    connector.source_items,
+    schema.properties?.[connector.source_items] ?? {},
+  ).toLowerCase()
+  const problem = sourceProblem(connector, source)
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    update.mutate({ source }, { onSuccess: () => setEditing(false) })
+    update.mutate(
+      { source: { ...source, kind } as IngestionSource },
+      { onSuccess: () => setEditing(false) },
+    )
   }
 
   return (
     <Card as="form" onSubmit={onSubmit}>
-      <h2>{source.kind === 'postgres' ? 'Tables to copy' : 'Resources to copy'}</h2>
+      <h2>Change what it copies</h2>
       {editing ? (
         <>
-          {source.kind === 'postgres' ? (
-            <TablePicker
-              projectSlug={projectSlug}
-              connection={ingestion.connection}
-              schema={source.db_schema}
-              value={source.tables}
-              onChange={(tables) => setSource({ ...source, tables })}
-            />
-          ) : (
-            <ResourceEditor
-              projectSlug={projectSlug}
-              connection={ingestion.connection}
-              value={source.resources}
-              onChange={(resources) => setSource({ ...source, resources })}
-            />
-          )}
+          <SourceFields
+            connector={connector}
+            projectSlug={projectSlug}
+            connection={ingestion.connection}
+            source={source}
+            onChange={setSource}
+          />
           <ErrorMessage error={update.error} />
           <div className="mb-2 flex items-center gap-4">
-            <Button type="submit" disabled={update.isPending || incomplete}>
+            <Button type="submit" disabled={update.isPending || problem !== null}>
               {update.isPending ? 'Saving…' : `Save ${noun}`}
             </Button>
+            {problem && <span className="text-muted">To save: {problem}.</span>}
             <Button
               type="button"
               variant="quiet"
               onClick={() => {
-                setSource(ingestion.source)
+                setSource(saved)
                 setEditing(false)
               }}
             >

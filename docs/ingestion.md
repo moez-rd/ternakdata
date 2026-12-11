@@ -4,11 +4,26 @@ A **connection** holds the credentials and network settings to reach an external
 source. An **ingestion** uses a connection to copy selected tables or resources into an
 Iceberg namespace of a catalog, powered by [dlt](https://dlthub.com/docs).
 
-Each connection has one write-only `secret`: a database password, an API token or a client
-secret, as its kind takes it. Secrets are encrypted at rest with `SECRETS_ENCRYPTION_KEY`. Once saved, a secret can be replaced but never read back; logs
-and error messages redact it automatically.
+Each connection has a **kind**, served by a connector, and one write-only `secret`: a
+database password, an API token or a client secret, as its kind takes it. Secrets are encrypted at rest with
+`SECRETS_ENCRYPTION_KEY`. Once saved, a secret can be replaced but never read back; logs and
+error messages redact it automatically.
 
 ## Connections
+
+What the console and the API offer for a connection depends on its connector's
+**capabilities**:
+
+| Capability | Offers | PostgreSQL | REST API |
+|---|---|---|---|
+| `check` | **Test connection**: connect and sign in | yes | yes |
+| `list_objects` | **Show tables**: the tables it may read, with columns and primary keys | yes | |
+| `sample` | **Try**: the first page of a resource, before saving it | | yes |
+| `incremental` | A `cursor`, to copy only what changed since the last run | yes | yes |
+| `merge` | The `merge` mode | yes | yes |
+
+`GET /api/v1/connectors` lists each kind with its capabilities and the JSON Schemas of its
+settings and source; the console builds its forms from them.
 
 ### PostgreSQL
 
@@ -22,8 +37,8 @@ Use a read-only database role granted `SELECT` on the tables you want to copy.
 | `secret` | The user's password |
 | `sslmode` | `disable`, `allow`, `prefer` (default), `require`, `verify-ca` or `verify-full` |
 
-Use **Test connection** to verify connectivity and **Show tables** when building an
-ingestion to inspect schemas, columns and primary keys.
+Use **Show tables**, on the connection or when building an ingestion, to see the tables of a
+schema with their columns and primary keys.
 
 ### REST API
 
