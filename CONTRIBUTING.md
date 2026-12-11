@@ -17,6 +17,30 @@ Write every document (READMEs, docs, examples, comments) to be dense, short, cle
 - Describe what is there now. Keep each fact in one place and link to it from elsewhere.
 - Leave out what the code, the config or `--help` already shows.
 
+## Adding a connector
+
+A connector is one folder and one registry line. Start from
+[`_template`](packages/connectors/src/ternakdata_connectors/_template/README.md), which
+holds the steps. You touch five places:
+
+| Place | What |
+|---|---|
+| `packages/connectors/src/ternakdata_connectors/<kind>/` | The connector, copied from `_template`, and its `tests/<kind>/live.py` |
+| `packages/connectors/src/ternakdata_connectors/registry.py` | One line in `CONNECTORS` |
+| `examples/source-<kind>/` | A source to try it on, with a README.md (dashes for underscores) |
+| `docs/connectors/<kind>.md` | Its page: capabilities, connection fields, ingestion fields |
+| `console/src/connectors/<kind>/` | Only if the generated form is not enough |
+
+The connector is complete when `bun run connectors:test` and `bun run connectors:check` pass.
+The contract tests (`packages/connectors/tests/contract/`) run for every registered
+connector against its example, and fail with what is missing. They check that:
+
+- settings and source round-trip through JSON;
+- `check` accepts the example and refuses a wrong secret, in a message without any secret;
+- `list_objects` and `sample` work where the connector declares them;
+- `read` loads a table of the example;
+- the example folder, the docs page and `live.py` exist.
+
 ## Project status: unstable
 
 This project is **unstable**. The owner is still its only user, so there is no data or installation belonging to anyone else to protect.

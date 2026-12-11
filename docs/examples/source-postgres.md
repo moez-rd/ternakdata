@@ -2,7 +2,7 @@
 
 A stand-in operational database — a small online shop on its own PostgreSQL 17 server — for testing ingestions, incremental merges and query endpoints. Source files live in [`examples/source-postgres`](https://github.com/moez-rd/ternakdata/tree/main/examples/source-postgres).
 
-See [Connections & Ingestions](/ingestion), [Query](/query) and [Data sharing](/data-sharing) for full feature guides.
+See [Connections & Ingestions](/ingestion), [PostgreSQL](/connectors/postgres), [Query](/query) and [Data sharing](/data-sharing) for full feature guides.
 
 ## What it sets up
 

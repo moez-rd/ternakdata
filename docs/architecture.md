@@ -91,10 +91,10 @@ control-plane/     src/control_plane/<feature>/ (models, schemas, service, route
 console/           src/routes/ (pages), src/api/ (typed client), src/components/, src/connectors/ (per-kind form overrides)
 orchestrator/      the Rust orchestrator and its Dockerfile (bundles the runners)
 runners/           ingest/ and dbt/
-packages/          connectors/: one folder per kind of connection, shared by the control plane and the ingest runner
-examples/          an IdP (Keycloak), a PostgreSQL and a REST API source, a dbt project
+packages/          connectors/: one folder per kind of connection, shared by the control plane and the ingest runner; _template/ to copy; tests/contract/
+examples/          an IdP (Keycloak), a source for each connector (PostgreSQL, REST API), a dbt project
 scripts/           setup-env: creates the .env files
-docs/              these pages (Markdown) and the Docusaurus site: docusaurus.config.ts, sidebars.ts, src/ (home page, theme), public/ (logo)
+docs/              these pages (Markdown), connectors/ (one page per connector) and the Docusaurus site: docusaurus.config.ts, sidebars.ts, src/ (home page, theme), public/ (logo)
 ```
 
 Commands are in the root [package.json](https://github.com/moez-rd/ternakdata/blob/main/package.json): `bun run setup-env`
@@ -121,8 +121,8 @@ are built from it, one variant per kind, told apart by `kind`. Each connection k
 sealed secret; its `Settings` say whether it needs one.
 
 A connector's **capabilities** say what it can do beyond `check`: `list_objects`, `sample`,
-`incremental` (an item's `cursor`) and `merge` (the `merge` mode). Contract tests in
-`tests/test_registry.py` hold the probe and the item models to them. A `Source` names the
+`incremental` (an item's `cursor`) and `merge` (the `merge` mode). The contract tests hold
+every registered connector to them, and to its example source (below). A `Source` names the
 field that lists its items (`items_field`) and, for `list_objects`, the field it lists within
 (`scope_field`, such as `db_schema`).
 
@@ -133,6 +133,12 @@ kind names. A connector whose forms need more registers an override in
 `console/src/connectors/index.ts`, as `rest_api/` does for its auth and resources. Adding a
 connector is a folder and a line in `CONNECTORS`; the console needs code only for an
 override.
+
+Each connector also has an example source in `examples/source-<kind>/` and a page in
+`docs/connectors/<kind>.md`. `tests/contract/` runs for every kind in the registry against its
+example, started by `tests/<kind>/live.py`, and fails when the example or the page is missing.
+`_template/` is the folder to copy; [Adding a connector](https://github.com/moez-rd/ternakdata/blob/main/CONTRIBUTING.md#adding-a-connector)
+lists what a contributor touches.
 
 ## Known gaps
 

@@ -1,0 +1,193 @@
+"""What every connector in the registry must hold to.
+
+Each connector's `tests/<kind>/live.py` starts its example source (`examples/source-<kind>/`),
+and these tests run against it. Add a connector to the registry and they run for it.
+"""
+
+import importlib.util
+from collections.abc import Generator
+from contextlib import AbstractContextManager
+from pathlib import Path
+from typing import Any
+
+import dlt
+import pytest
+from pydantic import TypeAdapter
+
+from ternakdata_connectors.base import Connector, Options, Probe, SourceError
+from ternakdata_connectors.registry import CONNECTORS, connector
+from ternakdata_connectors.testing import Live
+
+pytestmark = pytest.mark.anyio
+
+ROOT = Path(__file__).parents[4]
+TESTS = Path(__file__).parents[1]
+
+
+@pytest.fixture(scope="module")
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+def example_dir(kind: str) -> Path:
+    return ROOT / "examples" / f"source-{kind.replace('_', '-')}"
+
+
+def live_module(kind: str) -> Path:
+    return TESTS / kind / "live.py"
+
+
+def doc(kind: str) -> Path:
+    return ROOT / "docs" / "connectors" / f"{kind}.md"
+
+
+def start(kind: str) -> AbstractContextManager[Live]:
+    spec = importlib.util.spec_from_file_location(f"{kind}_live", live_module(kind))
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.start()
+
+
+@pytest.fixture(scope="module", params=sorted(CONNECTORS))
+def kind(request: pytest.FixtureRequest) -> str:
+    return request.param
+
+
+@pytest.fixture(scope="module")
+def live(kind: str) -> Generator[Live]:
+    with start(kind) as live:
+        yield live
+
+
+# --- What a connector ships with --------------------------------------------------------------
+
+
+def test_a_connector_ships_its_example_docs_and_live_source(kind: str) -> None:
+    example = example_dir(kind)
+    expected = {
+        example / "README.md": f"the example source `{example.name}`, with a README.md",
+        doc(kind): f"its page `docs/connectors/{kind}.md`",
+        live_module(kind): f"`tests/{kind}/live.py`, which starts the example for these tests",
+    }
+    missing = [what for path, what in expected.items() if not path.is_file()]
+
+    assert not missing, f"Connector {kind} lacks {', '.join(missing)}. See CONTRIBUTING.md"
+
+
+# --- What the capabilities promise --------------------------------------------------------------
+
+
+def test_the_probe_has_what_the_capabilities_say(kind: str) -> None:
+    c = connector(kind)
+    probe = type(c.probe(Options()))
+
+    assert (probe.list_objects is not Probe.list_objects) == ("list_objects" in c.capabilities)
+    assert (probe.sample is not Probe.sample) == ("sample" in c.capabilities)
+
+
+def test_items_have_what_the_capabilities_say(kind: str) -> None:
+    c = connector(kind)
+    item = c.source.item_model().model_json_schema()
+    properties = item["properties"]
+
+    assert "name" in properties
+    modes = TypeAdapter[Any](c.source.item_model().model_fields["mode"].annotation)
+    assert modes.json_schema()["enum"].count("merge") == ("merge" in c.capabilities)
+    assert ("cursor" in properties) == ("incremental" in c.capabilities)
+
+
+def test_the_scope_is_a_field_of_the_source(kind: str) -> None:
+    source = connector(kind).source
+
+    assert source.items_field in source.model_fields
+    if source.scope_field is not None:
+        assert "list_objects" in connector(kind).capabilities
+        assert source.scope_field in source.model_fields
+
+
+# --- What it does against its example -----------------------------------------------------------
+
+
+def test_settings_and_source_round_trip(kind: str, live: Live) -> None:
+    c = connector(kind)
+    settings = c.settings.model_validate(live.settings)
+    source = c.source.model_validate(live.source)
+
+    assert c.settings.model_validate_json(settings.model_dump_json()) == settings
+    assert c.source.model_validate_json(source.model_dump_json()) == source
+    assert settings.needs_secret() == (live.secret is not None)
+    assert live.table in source.table_names
+    assert settings.address()
+    for text in (settings.address(), settings.model_dump_json()):
+        assert not live.secret or live.secret not in text
+
+
+async def test_check_refuses_a_wrong_secret_without_repeating_it(kind: str, live: Live) -> None:
+    c = connector(kind)
+    settings = c.settings.model_validate(live.settings)
+    probe = c.probe(live.options)
+
+    await probe.check(settings, live.secret)
+    with pytest.raises(SourceError) as error:
+        await probe.check(settings, live.wrong_secret)
+
+    assert error.value.args and str(error.value)
+    for secret in (live.secret, live.wrong_secret):
+        assert not secret or secret not in str(error.value)
+
+
+async def test_list_objects_finds_the_table(kind: str, live: Live) -> None:
+    c = connector(kind)
+    if "list_objects" not in c.capabilities:
+        pytest.skip(f"{kind} does not list objects")
+    settings = c.settings.model_validate(live.settings)
+    source = c.source.model_validate(live.source)
+    scope = None
+    if c.source.scope_field is not None:
+        scope = c.source.scope(getattr(source, c.source.scope_field))
+
+    objects = await c.probe(live.options).list_objects(settings, live.secret, scope)
+
+    found = {o.name: o for o in objects}
+    assert live.table in found
+    assert found[live.table].columns
+
+
+async def test_sample_reads_the_first_page(kind: str, live: Live) -> None:
+    c = connector(kind)
+    if "sample" not in c.capabilities:
+        pytest.skip(f"{kind} does not sample")
+    settings = c.settings.model_validate(live.settings)
+    source = c.source.model_validate(live.source)
+    item = getattr(source, c.source.items_field)[0]
+
+    sample = await c.probe(live.options).sample(settings, live.secret, item, None)
+
+    assert sample.rows and sample.row_count > 0
+    assert not live.secret or live.secret not in sample.url
+
+
+def test_read_loads_the_table(
+    kind: str, live: Live, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    c: Connector[Any, Any] = connector(kind)
+    settings = c.settings.model_validate(live.settings)
+    source = c.source.model_validate(live.source)
+    monkeypatch.setenv("RUNTIME__DLTHUB_TELEMETRY", "false")
+
+    pipeline = dlt.pipeline(
+        pipeline_name=f"contract_{kind}",
+        destination=dlt.destinations.filesystem(bucket_url=(tmp_path / "data").as_uri()),
+        dataset_name="contract",
+        pipelines_dir=str(tmp_path / "pipelines"),
+    )
+
+    info = pipeline.run(
+        c.read(settings, live.secret, source, live.options), loader_file_format="parquet"
+    )
+
+    info.raise_on_failed_jobs()
+    trace = pipeline.last_trace
+    assert trace is not None and trace.last_normalize_info is not None
+    assert trace.last_normalize_info.row_counts.get(live.table, 0) > 0
