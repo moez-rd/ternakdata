@@ -1,5 +1,5 @@
 """What a connector is: its models, its probe for the control plane, and its reader for the
-ingest runner. Each kind of connection is one connector, in a folder of its own."""
+dlt runner. Each kind of connection is one connector, in a folder of its own."""
 
 import operator
 import re

@@ -154,7 +154,7 @@ async def test_undecryptable_secrets_stop_the_run(
     assert response.json()["detail"] == error
 
 
-async def test_ingest_runner_signs_in_as_the_control_plane(
+async def test_dlt_runner_signs_in_as_the_control_plane(
     client: httpx.AsyncClient,
     app: FastAPI,
     orchestrator: FakeOrchestrator,
@@ -191,10 +191,10 @@ async def test_spark_signs_in_as_the_control_plane(
     }
 
 
-async def test_postgres_ingestion_spec_matches_ingest_runner_contract(
+async def test_postgres_ingestion_spec_matches_dlt_runner_contract(
     client: httpx.AsyncClient, app: FastAPI, orchestrator: FakeOrchestrator
 ) -> None:
-    ingest_spec = _load_runner_spec("_contract_ingest_spec", "ingest/src/ingest_runner/spec.py")
+    ingest_spec = _load_runner_spec("_contract_dlt_spec", "dlt/src/dlt_runner/spec.py")
     sign_in_as_control_plane(app, token_endpoint="http://keycloak:8080/token")
     queued = await client.post(
         f"{PROJECT}/ingestions/shop/runs",
@@ -204,16 +204,16 @@ async def test_postgres_ingestion_spec_matches_ingest_runner_contract(
     body = await orchestrator.claimed_spec(queued.json()["id"])
     parsed = ingest_spec.parse_spec(json.dumps(body["spec"]))
 
-    assert body["runner"] == "ingest"
+    assert body["runner"] == "dlt"
     assert (parsed.select, parsed.full_refresh) == (["orders"], True)
     assert parsed.kind == "postgres"
     assert parsed.secret.get_secret_value() == "s3cret"
 
 
-async def test_rest_api_ingestion_spec_matches_ingest_runner_contract(
+async def test_rest_api_ingestion_spec_matches_dlt_runner_contract(
     client: httpx.AsyncClient, app: FastAPI, orchestrator: FakeOrchestrator
 ) -> None:
-    ingest_spec = _load_runner_spec("_contract_ingest_spec", "ingest/src/ingest_runner/spec.py")
+    ingest_spec = _load_runner_spec("_contract_dlt_spec", "dlt/src/dlt_runner/spec.py")
     sign_in_as_control_plane(app, allow_private_sources=True)
     await client.post(
         f"{PROJECT}/connections",
@@ -274,7 +274,7 @@ async def test_rest_api_ingestion_spec_matches_ingest_runner_contract(
     body = await orchestrator.claimed_spec(queued.json()["id"])
     parsed = ingest_spec.parse_spec(json.dumps(body["spec"]))
 
-    assert body["runner"] == "ingest"
+    assert body["runner"] == "dlt"
     assert parsed.kind == "rest_api"
     assert parsed.allow_private is True
     assert parsed.names == ["orders", "order_items"]

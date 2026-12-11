@@ -13,7 +13,7 @@ What else a connector comes with is in
    |---|---|
    | `models.py` | `Settings` (how to reach the system) and `Source` (what an ingestion reads). The console builds its forms from their JSON Schema |
    | `probe.py` | `check`, and a method for each capability that needs one. Control plane; no dlt |
-   | `read.py` | The dlt source for a run. Ingest runner |
+   | `read.py` | The dlt source for a run. dlt runner |
    | `__init__.py` | The `Connector`: kind, title, secret, capabilities |
 
 3. **Register** it: one line in `CONNECTORS` in `registry.py`.

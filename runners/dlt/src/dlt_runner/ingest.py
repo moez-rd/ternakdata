@@ -8,7 +8,7 @@ import dlt
 import s3fs
 from dlt.common.pipeline import LoadInfo
 
-from ingest_runner.spec import RunSpec, TableResult, Target
+from dlt_runner.spec import RunSpec, TableResult, Target
 from ternakdata_connectors.base import Options
 from ternakdata_connectors.registry import connector
 

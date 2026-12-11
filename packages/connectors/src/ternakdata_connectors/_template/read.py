@@ -1,4 +1,4 @@
-"""What the ingest runner does with a source: a dlt source, with one resource for each item."""
+"""What the dlt runner does with a source: a dlt source, with one resource for each item."""
 
 from dlt.sources import DltSource
 

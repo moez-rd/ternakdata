@@ -1,4 +1,4 @@
-# Ternakdata orchestrator, bundled with the ingest and dbt runners.
+# Ternakdata orchestrator, bundled with the dlt and dbt runners.
 # Build from the repository root: docker build -f orchestrator/Dockerfile .
 
 FROM rust:1.99-slim-trixie AS orchestrator-build
@@ -19,14 +19,14 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never
 
-WORKDIR /opt/ternakdata/runners/ingest
+WORKDIR /opt/ternakdata/runners/dlt
 # packages/connectors is a path dependency: installed with the code, not the dependencies.
 COPY packages/connectors/pyproject.toml ../../packages/connectors/
-COPY runners/ingest/pyproject.toml runners/ingest/uv.lock ./
+COPY runners/dlt/pyproject.toml runners/dlt/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project --no-install-package ternakdata-connectors --no-cache
 COPY packages/connectors/src ../../packages/connectors/src
-COPY runners/ingest/README.md ./
-COPY runners/ingest/src ./src
+COPY runners/dlt/README.md ./
+COPY runners/dlt/src ./src
 RUN uv sync --frozen --no-dev --no-editable --no-cache
 
 WORKDIR /opt/ternakdata/runners/dbt
@@ -44,10 +44,10 @@ RUN apt-get update \
     && useradd --system --uid 10001 --gid ternakdata --create-home --home-dir /home/ternakdata ternakdata
 
 COPY --from=orchestrator-build /build/target/release/ternakdata-orchestrator /usr/local/bin/ternakdata-orchestrator
-COPY --from=runners-build /opt/ternakdata/runners/ingest/.venv /opt/ternakdata/runners/ingest/.venv
+COPY --from=runners-build /opt/ternakdata/runners/dlt/.venv /opt/ternakdata/runners/dlt/.venv
 COPY --from=runners-build /opt/ternakdata/runners/dbt/.venv /opt/ternakdata/runners/dbt/.venv
 
-ENV RUNNERS="ingest=/opt/ternakdata/runners/ingest/.venv/bin/ingest-runner;dbt=/opt/ternakdata/runners/dbt/.venv/bin/dbt-runner"
+ENV RUNNERS="dlt=/opt/ternakdata/runners/dlt/.venv/bin/dlt-runner;dbt=/opt/ternakdata/runners/dbt/.venv/bin/dbt-runner"
 
 USER ternakdata
 WORKDIR /home/ternakdata

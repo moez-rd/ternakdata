@@ -217,7 +217,7 @@ async def test_spec_of_a_claimed_run(
 
     # Only for a run the orchestrator has claimed: the spec holds secrets.
     assert queued.status_code == 409
-    assert body["runner"] == "ingest"
+    assert body["runner"] == "dlt"
     spec = body["spec"]
     assert spec["ingestion"] == f"ingestion_{uuid.UUID(ingestion['id']).hex}"
     assert (spec["kind"], spec["secret"], spec["allow_private"]) == ("postgres", "s3cret", False)

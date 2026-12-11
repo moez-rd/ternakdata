@@ -1,7 +1,7 @@
 [project]
 name = "ternakdata-connectors"
 version = "0.1.0"
-description = "Ternakdata connectors: one folder per kind of connection, with its models, its probe (control plane) and its reader (ingest runner)"
+description = "Ternakdata connectors: one folder per kind of connection, with its models, its probe (control plane) and its reader (dlt runner)"
 license = "Apache-2.0"
 requires-python = ">=3.15"
 dependencies = [
@@ -16,7 +16,7 @@ probe = [
     "httpx>=0.29.0",
     "pymysql>=1.1.2",
 ]
-# What the ingest runner needs to read a source. Only read.py modules import it.
+# What the dlt runner needs to read a source. Only read.py modules import it.
 read = [
     "dlt[sql-database]==1.33.0",
     "psycopg[binary]>=3.3.9",

@@ -1,5 +1,5 @@
 [project]
-name = "ingest-runner"
+name = "dlt-runner"
 version = "0.1.0"
 description = "Ternakdata ingestion: copies a source into Iceberg tables with dlt and a connector, one run per process, described by a JSON spec on stdin"
 readme = "README.md"
@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.scripts]
-ingest-runner = "ingest_runner.main:main"
+dlt-runner = "dlt_runner.main:main"
 
 [build-system]
 requires = ["uv_build>=0.13.0,<0.14.0"]

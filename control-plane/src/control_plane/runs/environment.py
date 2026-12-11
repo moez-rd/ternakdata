@@ -8,7 +8,7 @@ class RunEnvironment:
     """What runs reach, and how. Both the runners (in the orchestrator container) and
     Spark run inside compose."""
 
-    # Lakekeeper's Iceberg REST catalog endpoint, for the ingest runner and Spark.
+    # Lakekeeper's Iceberg REST catalog endpoint, for the dlt runner and Spark.
     catalog_uri: str
     storage_endpoint: str
     storage_region: str
@@ -20,5 +20,5 @@ class RunEnvironment:
     # credentials. None without an IdP.
     oidc: OidcClient | None = None
     token_scope: str | None = None
-    # Whether the ingest runner may call private addresses for REST API sources.
+    # Whether the dlt runner may call private addresses for REST API sources.
     allow_private_sources: bool = False

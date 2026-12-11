@@ -14,7 +14,7 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 | [Control plane](https://github.com/moez-rd/ternakdata/tree/main/control-plane) | Python, FastAPI, SQLAlchemy (async), Alembic | The REST API, the MCP server, OIDC login, and the built console. The source of truth for projects, access, ingestions, jobs and runs |
 | [Console](https://github.com/moez-rd/ternakdata/tree/main/console) | React 19, TanStack Router and Query, Vite, Bun | The web UI, bundled into the control plane image and served under `/console` |
 | [Orchestrator](https://github.com/moez-rd/ternakdata/tree/main/orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts runners, keeps logs, retries, cancels |
-| [Ingest runner](https://github.com/moez-rd/ternakdata/tree/main/runners/ingest) | dlt | One run of an ingestion: PostgreSQL or MySQL tables, or REST API resources, into Iceberg |
+| [dlt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dlt) | dlt | One run of an ingestion: PostgreSQL or MySQL tables, or REST API resources, into Iceberg |
 | [dbt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt) | dbt-spark, over Spark Connect | One run of a dbt transformation: a dbt project from Git |
 | PostgreSQL 17 | | Two databases: `ternakdata` (control plane and orchestrator) and `lakekeeper` |
 | Lakekeeper | | Iceberg REST catalog |
@@ -23,7 +23,7 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 
 The whole stack runs from [compose.yaml](https://github.com/moez-rd/ternakdata/blob/main/compose.yaml):
 the backing services, the control plane (with the built console bundled into its image),
-and the orchestrator (with the ingest and dbt runners bundled into its image). Published
+and the orchestrator (with the dlt and dbt runners bundled into its image). Published
 ports bind to `127.0.0.1` by default. The control plane reaches the other parts through
 ports in `control_plane/ports.py` (`CatalogServer`, `ObjectStorage`, `QueryEngine`),
 implemented in `lakekeeper/`, `s3/` and `spark/`, and reaches a connection's system through
@@ -94,8 +94,8 @@ deploy/compose/    database init scripts, the Spark image
 control-plane/     src/control_plane/<feature>/ (models, schemas, service, router), migrations/, tests/, Dockerfile (bundles the console)
 console/           src/routes/ (pages), src/api/ (typed client), src/components/, src/connectors/ (per-kind form overrides)
 orchestrator/      the Rust orchestrator and its Dockerfile (bundles the runners)
-runners/           ingest/ and dbt/
-packages/          connectors/: one folder per kind of connection, shared by the control plane and the ingest runner; _template/ to copy; tests/contract/
+runners/           dlt/ and dbt/
+packages/          connectors/: one folder per kind of connection, shared by the control plane and the dlt runner; _template/ to copy; tests/contract/
 examples/          an IdP (Keycloak), a source for each connector (PostgreSQL, MySQL, REST API), a dbt project
 scripts/           setup-env: creates the .env files
 docs/              these pages (Markdown), connectors/ (one page per connector) and the Docusaurus site: docusaurus.config.ts, sidebars.ts, src/ (home page, theme), public/ (logo)
@@ -109,14 +109,14 @@ database migrations.
 
 A connection's **kind** (`postgres`, `rest_api`) names its **connector**: a folder of
 [`packages/connectors`](https://github.com/moez-rd/ternakdata/tree/main/packages/connectors)
-(`ternakdata-connectors`). The control plane and the ingest runner install it as a path
+(`ternakdata-connectors`). The control plane and the dlt runner install it as a path
 dependency.
 
 | File | Holds | Used by |
 |---|---|---|
 | `models.py` | `Settings` (how to reach the system, and its `address`), `Source` (what an ingestion reads: a list of items, each copied into a table) | both |
 | `probe.py` | `Probe`: one method per capability (`check`, `list_objects`, `sample`) | control plane (`probe` extra: asyncpg, httpx) |
-| `read.py` | The dlt source for a run | ingest runner (`read` extra: dlt) |
+| `read.py` | The dlt source for a run | dlt runner (`read` extra: dlt) |
 | `__init__.py` | The `Connector`: kind, title, models, secret, capabilities, and lazy imports of the two above | `registry.py` |
 
 `registry.py` lists every connector by kind, and nothing else branches on a kind. The API

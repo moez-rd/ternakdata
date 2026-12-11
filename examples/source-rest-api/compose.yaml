@@ -28,6 +28,6 @@ services:
 
   control-plane:
     environment:
-      # Lets the control plane and ingest runner reach source-rest-api on Docker's
+      # Lets the control plane and dlt runner reach source-rest-api on Docker's
       # private network. Example only.
       ALLOW_PRIVATE_SOURCES: "true"

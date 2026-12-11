@@ -1,5 +1,5 @@
 # Shared Ruff configuration for all Python code in this repository
-# (control-plane, packages/connectors, runners/ingest, runners/dbt, scripts).
+# (control-plane, packages/connectors, runners/dlt, runners/dbt, scripts).
 target-version = "py315"
 line-length = 100
 src = [
@@ -7,8 +7,8 @@ src = [
   "control-plane",
   "packages/connectors/src",
   "packages/connectors",
-  "runners/ingest/src",
-  "runners/ingest",
+  "runners/dlt/src",
+  "runners/dlt",
   "runners/dbt/src",
   "runners/dbt",
   "scripts",

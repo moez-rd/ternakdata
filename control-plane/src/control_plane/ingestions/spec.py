@@ -10,7 +10,7 @@ def ingestion_spec(
     environment: RunEnvironment,
     catalog_auth: dict[str, Any] | None,
 ) -> dict[str, Any]:
-    """The ingest runner's RunSpec (runners/ingest/src/ingest_runner/spec.py) for one run,
+    """The dlt runner's RunSpec (runners/dlt/src/dlt_runner/spec.py) for one run,
     with the connection's `secret`. Holds secrets."""
     catalog = ingestion.catalog
     connection = ingestion.connection

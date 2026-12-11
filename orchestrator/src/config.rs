@@ -74,7 +74,7 @@ where
 }
 
 /// What RUNNERS is when unset: the runners of this repository, run with uv.
-const DEFAULT_RUNNERS: &str = "ingest=uv --directory ../runners/ingest run --frozen ingest-runner;\
+const DEFAULT_RUNNERS: &str = "dlt=uv --directory ../runners/dlt run --frozen dlt-runner;\
     dbt=uv --directory ../runners/dbt run --frozen dbt-runner";
 
 /// The runners as RUNNERS gives them: `name=command` entries separated by `;`, each command a
@@ -113,16 +113,16 @@ mod tests {
 
     #[test]
     fn runners_are_named_commands() {
-        let runners = runners("ingest=a --x 1; dbt=/opt/b").unwrap();
+        let runners = runners("dlt=a --x 1; dbt=/opt/b").unwrap();
 
-        assert_eq!(runners["ingest"], ["a", "--x", "1"]);
+        assert_eq!(runners["dlt"], ["a", "--x", "1"]);
         assert_eq!(runners["dbt"], ["/opt/b"]);
         assert!(super::runners(DEFAULT_RUNNERS).unwrap().contains_key("dbt"));
     }
 
     #[test]
     fn bad_runners_are_refused() {
-        for text in ["ingest", "=a", "ingest=", "a=b;a=c"] {
+        for text in ["dlt", "=a", "dlt=", "a=b;a=c"] {
             assert!(runners(text).is_err(), "{text}");
         }
     }

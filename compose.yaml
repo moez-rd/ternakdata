@@ -2,7 +2,7 @@ name: ternakdata
 
 # PostgreSQL (control plane + Lakekeeper databases), Lakekeeper (catalog server),
 # RustFS (object storage), Spark Connect (SQL engine), the control plane (with the
-# bundled web console) and the orchestrator (with the ingest and dbt runners).
+# bundled web console) and the orchestrator (with the dlt and dbt runners).
 #
 # Run `bun run setup-env` before `docker compose up` to create .env.
 #
@@ -222,7 +222,7 @@ services:
       spark-connect:
         condition: service_healthy
 
-  # Claims queued runs, fires schedules, and runs the bundled ingest and dbt runners.
+  # Claims queued runs, fires schedules, and runs the bundled dlt and dbt runners.
   orchestrator:
     build:
       context: .

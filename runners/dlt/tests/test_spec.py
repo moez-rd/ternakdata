@@ -6,9 +6,9 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from ingest_runner.ingest import refresh
-from ingest_runner.main import safe_message
-from ingest_runner.spec import RunSpec, parse_spec
+from dlt_runner.ingest import refresh
+from dlt_runner.main import safe_message
+from dlt_runner.spec import RunSpec, parse_spec
 from ternakdata_connectors.postgres.models import PostgresSettings, PostgresSource
 from ternakdata_connectors.rest_api.models import RestApiSource
 
@@ -144,7 +144,7 @@ def test_errors_show_the_inner_cause_without_secrets() -> None:
 
 def run_cli(stdin: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, "-m", "ingest_runner"],
+        [sys.executable, "-m", "dlt_runner"],
         input=stdin,
         capture_output=True,
         text=True,

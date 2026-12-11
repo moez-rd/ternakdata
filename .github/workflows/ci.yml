@@ -109,7 +109,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ingest, dbt]
+        runner: [dlt, dbt]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5

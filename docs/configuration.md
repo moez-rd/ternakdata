@@ -50,7 +50,7 @@ initialized. After `bun run setup-env --force`, wipe volumes with `docker compos
 | `ALLOW_LOCAL_REPOSITORIES` | `false` | Allow `file://` Git URLs on transformations (development only) |
 | `MAX_CONCURRENT_RUNS` | `4` | Maximum simultaneous runs per orchestrator replica |
 | `RUN_TIMEOUT_SECONDS` | `3600` | Maximum duration (seconds) of a single run before it is stopped |
-| `RUNNERS` | the ingest and dbt runners | How the orchestrator starts each runner, by name: `name=command` entries separated by `;`. The control plane names the runner of each run (`ingest`, `dbt`), so a new runner needs only an entry here |
+| `RUNNERS` | the dlt and dbt runners | How the orchestrator starts each runner, by name: `name=command` entries separated by `;`. The control plane names the runner of each run (`dlt`, `dbt`), so a new runner needs only an entry here |
 | `ORCHESTRATOR_LOG` | `info` | `tracing` log filter (`RUST_LOG`) for the orchestrator |
 
 ## Authentication (OIDC)

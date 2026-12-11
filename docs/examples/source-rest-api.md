@@ -28,7 +28,7 @@ docker compose -f compose.yaml -f examples/source-rest-api/compose.yaml up -d
 
 Or add `examples/source-rest-api/compose.yaml` to `COMPOSE_FILE` in the root `.env`, as [PostgreSQL Source](/examples/source-postgres#run-it) shows. If port 8090 is taken, set `SOURCE_REST_API_PORT` there.
 
-The overlay automatically sets `ALLOW_PRIVATE_SOURCES=true` on the control plane so it and the ingest runner can call `http://source-rest-api:8000/v1` on Docker's private network.
+The overlay automatically sets `ALLOW_PRIVATE_SOURCES=true` on the control plane so it and the dlt runner can call `http://source-rest-api:8000/v1` on Docker's private network.
 
 ## Load it into a catalog
 

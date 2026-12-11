@@ -1,4 +1,4 @@
-# Ingest runner
+# dlt runner
 
 Runs an ingestion of Ternakdata: copies PostgreSQL tables (dlt's `sql_database`) or
 REST API resources (dlt's `rest_api`) into Iceberg tables of a catalog, with
@@ -13,12 +13,12 @@ configuration of its own and keeps nothing between runs: dlt keeps the pipeline'
 (its cursors) in the target bucket, and restores it at the start of each run.
 
 ```sh
-uv --directory runners/ingest run ingest-runner < spec.json
+uv --directory runners/dlt run dlt-runner < spec.json
 ```
 
 ## Run spec
 
-`src/ingest_runner/spec.py` (`RunSpec`) is the contract. `kind` picks the connector, and
+`src/dlt_runner/spec.py` (`RunSpec`) is the contract. `kind` picks the connector, and
 `settings` and `source` are that connector's models (`models.py`). An example, with
 placeholders:
 

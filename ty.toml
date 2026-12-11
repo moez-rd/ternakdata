@@ -1,4 +1,4 @@
 # Shared ty configuration for all Python code in this repository
-# (control-plane, packages/connectors, runners/ingest, runners/dbt, scripts).
+# (control-plane, packages/connectors, runners/dlt, runners/dbt, scripts).
 [environment]
 python-version = "3.15"

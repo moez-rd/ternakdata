@@ -25,8 +25,8 @@
     "connectors:test": "uv --directory packages/connectors run pytest",
     "connectors:check": "uv --directory packages/connectors run ruff check && uv --directory packages/connectors run ruff format --check && uv --directory packages/connectors run ty check --config-file ../../ty.toml",
 
-    "ingest-runner:test": "uv --directory runners/ingest run pytest",
-    "ingest-runner:check": "uv --directory runners/ingest run ruff check && uv --directory runners/ingest run ruff format --check && uv --directory runners/ingest run ty check --config-file ../../ty.toml",
+    "dlt-runner:test": "uv --directory runners/dlt run pytest",
+    "dlt-runner:check": "uv --directory runners/dlt run ruff check && uv --directory runners/dlt run ruff format --check && uv --directory runners/dlt run ty check --config-file ../../ty.toml",
 
     "dbt-runner:test": "uv --directory runners/dbt run pytest",
     "dbt-runner:check": "uv --directory runners/dbt run ruff check && uv --directory runners/dbt run ruff format --check && uv --directory runners/dbt run ty check --config-file ../../ty.toml",
@@ -44,7 +44,7 @@
     "docs:build": "bun run --cwd docs build",
     "docs:preview": "bun run --cwd docs preview",
 
-    "check": "bun run scripts:check && bun run control-plane:check && bun run connectors:check && bun run ingest-runner:check && bun run dbt-runner:check && bun run orchestrator:check && bun run console:lint && bun run console:build && bun run docs:build"
+    "check": "bun run scripts:check && bun run control-plane:check && bun run connectors:check && bun run dlt-runner:check && bun run dbt-runner:check && bun run orchestrator:check && bun run console:lint && bun run console:build && bun run docs:build"
   },
   "workspaces": [
     "console",

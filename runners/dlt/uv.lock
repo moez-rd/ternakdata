@@ -300,6 +300,39 @@ sql-database = [
 ]
 
 [[package]]
+name = "dlt-runner"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "dlt", extra = ["pyiceberg"] },
+    { name = "pydantic" },
+    { name = "s3fs" },
+    { name = "ternakdata-connectors", extra = ["read"] },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "ruff" },
+    { name = "ty" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dlt", extras = ["pyiceberg"], specifier = "==1.33.0" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "s3fs", specifier = ">=2026.9.0" },
+    { name = "ternakdata-connectors", extras = ["read"], editable = "../../packages/connectors" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=9.2.0" },
+    { name = "ruff", specifier = ">=0.17.6" },
+    { name = "ty", specifier = ">=1.2.0" },
+]
+
+[[package]]
 name = "frozenlist"
 version = "1.8.0"
 source = { registry = "https://pypi.org/simple" }
@@ -366,39 +399,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/7b/f2/49de8a3ad60ecb57466235a74f9446cf644604ae187b9d8bde736ba95a62/idna-3.21.tar.gz", hash = "sha256:13c8b14853c5c336eaab526f3390817e9c8fcd8fa175abdd1a7480a5c94f99cb", size = 225738, upload-time = "2026-12-04T01:41:56.416Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/1a/b2/3b613e8a32f9de30d202ae40031f4946248eb716797a3ecb4fc9d9610ef5/idna-3.21-py3-none-any.whl", hash = "sha256:387ab0bbea1ee7a196ea5b24eb007bad0242cc3127fe96713939942bc9e720d7", size = 69750, upload-time = "2026-12-04T01:41:55.252Z" },
-]
-
-[[package]]
-name = "ingest-runner"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "dlt", extra = ["pyiceberg"] },
-    { name = "pydantic" },
-    { name = "s3fs" },
-    { name = "ternakdata-connectors", extra = ["read"] },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "ruff" },
-    { name = "ty" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "dlt", extras = ["pyiceberg"], specifier = "==1.33.0" },
-    { name = "pydantic", specifier = ">=2.14.4" },
-    { name = "s3fs", specifier = ">=2026.9.0" },
-    { name = "ternakdata-connectors", extras = ["read"], editable = "../../packages/connectors" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest", specifier = ">=9.2.0" },
-    { name = "ruff", specifier = ">=0.17.6" },
-    { name = "ty", specifier = ">=1.2.0" },
 ]
 
 [[package]]

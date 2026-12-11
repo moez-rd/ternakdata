@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     # For development only: any project owner could read local repositories.
     allow_local_repositories: bool = False
     # Whether REST API connections may call private addresses (loopback, private networks,
-    # link-local), from the control plane (Test, Try) and the ingest runner. For development
+    # link-local), from the control plane (Test, Try) and the dlt runner. For development
     # only: any project owner could read internal services, such as the catalog server.
     allow_private_sources: bool = False
 

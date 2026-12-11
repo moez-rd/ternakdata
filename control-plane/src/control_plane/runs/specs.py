@@ -40,7 +40,7 @@ async def build_spec(
     try:
         match target:
             case Ingestion() as ingestion:
-                return "ingest", await _ingestion(ingestion, run, secret_box, environment)
+                return "dlt", await _ingestion(ingestion, run, secret_box, environment)
             case Transformation() as transformation:
                 return kind_of(transformation.transformation_kind).runner, await _transformation(
                     session, transformation, run, secret_box, environment

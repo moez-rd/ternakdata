@@ -1,6 +1,6 @@
 """Entry point: reads a RunSpec from stdin, runs it, writes a RunResult to stdout.
 
-    ingest-runner < spec.json
+    dlt-runner < spec.json
 
 stdout carries only the result, as one JSON line, so the caller can read it whatever
 dlt logs: logs go to stderr. The exit code is 0 when the run succeeded, 1 when it
@@ -12,9 +12,9 @@ import sys
 
 from pydantic import ValidationError
 
-from ingest_runner.spec import IngestResult, RunResult, RunSpec, parse_spec
+from dlt_runner.spec import IngestResult, RunResult, RunSpec, parse_spec
 
-logger = logging.getLogger("ingest_runner")
+logger = logging.getLogger("dlt_runner")
 
 
 def main() -> int:
@@ -32,7 +32,7 @@ def main() -> int:
 
     # Imported here: dlt and its dependencies take a while to load, and a bad spec
     # should not wait for them.
-    from ingest_runner.ingest import ingest
+    from dlt_runner.ingest import ingest
 
     try:
         tables = ingest(spec)
