@@ -94,7 +94,7 @@ def test_a_rest_api_spec_is_read_by_its_connector() -> None:
 @pytest.mark.parametrize(
     ("changes", "message"),
     [
-        ({"kind": "mysql"}, "kind"),
+        ({"kind": "oracle"}, "kind"),
         ({"source": {"resources": [{"name": "a", "path": "a", "mode": "replace"}]}}, "tables"),
         ({"secret": None}, "need a secret"),
         ({"extra": "x"}, "extra"),
@@ -177,3 +177,13 @@ def test_a_run_that_fails_exits_with_1() -> None:
     assert result["status"] == "failed"
     assert "connection" in result["error"].lower()
     assert PASSWORD not in done.stdout + done.stderr
+
+
+def test_a_mysql_spec_is_parsed_by_its_connector() -> None:
+    data = spec(
+        kind="mysql",
+        settings={"host": "db.example.com", "database": "shop", "user": "reader"},
+        source={"tables": [{"name": "orders", "mode": "replace"}]},
+    )
+
+    assert parse(data).kind == "mysql"

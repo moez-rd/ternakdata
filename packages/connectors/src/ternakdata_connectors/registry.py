@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field, create_model
 
 from ternakdata_connectors.base import Connector, Options, Probe
+from ternakdata_connectors.mysql import MYSQL
 from ternakdata_connectors.postgres import POSTGRES
 from ternakdata_connectors.rest_api import REST_API
 
@@ -18,6 +19,7 @@ CONNECTORS: dict[str, Connector[Any, Any]] = {
     connector.kind: connector
     for connector in [
         POSTGRES,
+        MYSQL,
         REST_API,
     ]
 }

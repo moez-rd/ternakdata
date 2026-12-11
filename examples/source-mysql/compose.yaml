@@ -1,0 +1,32 @@
+# Example: a MySQL database to ingest from, standing in for a user's own system.
+#
+# An overlay on the main compose.yaml. Run from the repo root:
+#
+#   docker compose -f compose.yaml -f examples/source-mysql/compose.yaml up -d
+#
+# Paths below are relative to the repo root (the first file's folder), not to this file.
+# Example only: the passwords are public. init.sql runs only while the data is empty,
+# so after `docker compose down -v` the shop starts again from the same data.
+
+services:
+  source-mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: shop-admin-example
+      MYSQL_DATABASE: shop
+    ports:
+      - "127.0.0.1:${SOURCE_MYSQL_PORT:-3307}:3306"
+    volumes:
+      - source-mysql-data:/var/lib/mysql
+      - ./examples/source-mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # Over TCP: the temporary server that runs init.sql only listens on the unix
+      # socket, so the check passes only after the data is loaded.
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -pshop-admin-example --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  source-mysql-data:

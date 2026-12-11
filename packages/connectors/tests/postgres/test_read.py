@@ -4,7 +4,8 @@ import pytest
 from pydantic import ValidationError
 
 from ternakdata_connectors.postgres.models import PostgresSettings, PostgresSource, PostgresTable
-from ternakdata_connectors.postgres.read import hints, postgres_url
+from ternakdata_connectors.postgres.read import postgres_url
+from ternakdata_connectors.sql import hints
 
 PASSWORD = "p@ss:w/rd?#"
 

@@ -25,7 +25,7 @@ What the console and the API offer for a connection depends on its connector's
 `GET /api/v1/connectors` lists each kind with its capabilities and the JSON Schemas of its
 settings and source; the console builds its forms from them.
 
-Connectors: [PostgreSQL](./connectors/postgres.md) and [REST API](./connectors/rest_api.md).
+Connectors: [PostgreSQL](./connectors/postgres.md), [MySQL / MariaDB](./connectors/mysql.md) and [REST API](./connectors/rest_api.md).
 Each page lists the connector's capabilities, connection fields and ingestion fields. To add
 one, see [Adding a connector](https://github.com/moez-rd/ternakdata/blob/main/CONTRIBUTING.md#adding-a-connector).
 

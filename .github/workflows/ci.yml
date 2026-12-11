@@ -64,6 +64,17 @@ jobs:
     name: Connectors
     runs-on: ubuntu-latest
     services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: test-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -ptest-password --silent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
       postgres:
         image: postgres:17
         env:
@@ -90,6 +101,7 @@ jobs:
       - run: uv --directory packages/connectors run pytest
         env:
           DATABASE_URL: postgresql://ternakdata:test-password@127.0.0.1:5432/ternakdata
+          MYSQL_URL: mysql://root:test-password@127.0.0.1:3306
 
   runners:
     name: Runner (${{ matrix.runner }})

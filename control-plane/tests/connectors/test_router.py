@@ -1,6 +1,8 @@
 import httpx
 import pytest
 
+from ternakdata_connectors.registry import CONNECTORS
+
 pytestmark = pytest.mark.anyio
 
 
@@ -9,7 +11,7 @@ async def test_every_connector_is_listed(client: httpx.AsyncClient) -> None:
 
     assert response.status_code == 200
     by_kind = {c["kind"]: c for c in response.json()}
-    assert set(by_kind) == {"postgres", "rest_api"}
+    assert set(by_kind) == set(CONNECTORS)
     postgres = by_kind["postgres"]
     assert postgres["title"] == "PostgreSQL"
     assert postgres["capabilities"] == ["check", "list_objects", "incremental", "merge"]

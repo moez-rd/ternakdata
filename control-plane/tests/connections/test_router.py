@@ -80,7 +80,7 @@ async def test_duplicate_slug_is_a_conflict(client: httpx.AsyncClient) -> None:
     [
         {"slug": "Shop"},
         {"slug": "new"},
-        {"kind": "mysql"},
+        {"kind": "oracle"},
         {"secret": None},
         {"settings": {"host": "", "database": "shop", "user": "reader"}},
         {"settings": {"host": "db", "database": "shop", "user": "reader", "port": 0}},

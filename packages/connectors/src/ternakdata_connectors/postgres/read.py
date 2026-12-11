@@ -1,15 +1,12 @@
 """Reads PostgreSQL tables with dlt's sql_database."""
 
-from typing import Any
-
-import dlt
 from dlt.sources import DltSource
 from dlt.sources.sql_database import sql_database
 from sqlalchemy import URL, create_engine
 
 from ternakdata_connectors.base import Options
-from ternakdata_connectors.postgres.models import PostgresSettings, PostgresSource, PostgresTable
-from ternakdata_connectors.types import write_disposition
+from ternakdata_connectors.postgres.models import PostgresSettings, PostgresSource
+from ternakdata_connectors.sql import hints
 
 # Seconds to wait for the database to answer a connection.
 CONNECT_TIMEOUT = 10
@@ -41,13 +38,3 @@ def postgres_url(settings: PostgresSettings, password: str | None) -> URL:
         # A wrong host fails in seconds, rather than after the driver's own long wait.
         query={"sslmode": settings.sslmode, "connect_timeout": str(CONNECT_TIMEOUT)},
     )
-
-
-def hints(table: PostgresTable) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    if table.primary_key:
-        result["primary_key"] = table.primary_key
-    if table.cursor is not None:
-        result["incremental"] = dlt.sources.incremental(table.cursor)
-    result["write_disposition"] = write_disposition(table.mode)
-    return result

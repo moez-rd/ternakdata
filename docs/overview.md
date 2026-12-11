@@ -17,7 +17,7 @@ breaking changes at any time.
 | Step | How | Guide |
 |---|---|---|
 | **Organize** | Group work into projects, each with its own Iceberg catalogs, namespaces, tables and members | [Projects & Catalogs](./projects-and-catalogs.md) |
-| **Ingest** | Copy PostgreSQL tables and REST API resources into Iceberg with dlt (`replace`, `append`, `merge`) | [Connections & Ingestions](./ingestion.md) |
+| **Ingest** | Copy PostgreSQL and MySQL / MariaDB tables and REST API resources into Iceberg with dlt (`replace`, `append`, `merge`) | [Connections & Ingestions](./ingestion.md) |
 | **Transform** | Run a dbt project from Git on Spark Connect to build staging views, marts and tests | [Transformations](./transformations.md) |
 | **Automate** | Trigger ingestions and transformations on cron schedules or after upstream runs succeed, with retries | [Jobs & Runs](./jobs-and-runs.md) |
 | **Query** | Run Spark SQL in the console | [Query](./query.md) |

@@ -1046,7 +1046,7 @@ export interface components {
              * Settings
              * @description Of the connection's kind
              */
-            settings?: components["schemas"]["PostgresSettings"] | components["schemas"]["RestApiSettings"] | null;
+            settings?: components["schemas"]["PostgresSettings"] | components["schemas"]["MysqlSettings"] | components["schemas"]["RestApiSettings"] | null;
             /**
              * Secret
              * @description Replaces the saved secret
@@ -1296,7 +1296,7 @@ export interface components {
              * Source
              * @description What to read, of the connection's kind
              */
-            source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["RestApiIngestionSource"];
+            source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"];
             /**
              * Catalog
              * @description Slug of a catalog of the project, to write to
@@ -1322,7 +1322,7 @@ export interface components {
             /** Connection */
             connection: string;
             /** Source */
-            source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["RestApiIngestionSource"];
+            source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"];
             /**
              * Tables
              * @description The tables it writes, one per item of its source
@@ -1371,7 +1371,7 @@ export interface components {
             /** Connection */
             connection?: string | null;
             /** Source */
-            source?: (components["schemas"]["PostgresIngestionSource"] | components["schemas"]["RestApiIngestionSource"]) | null;
+            source?: (components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"]) | null;
             /** Catalog */
             catalog?: string | null;
             /** Namespace */
@@ -1548,6 +1548,98 @@ export interface components {
         /** MemberUpdate */
         MemberUpdate: {
             role: components["schemas"]["ProjectRole"];
+        };
+        /** MysqlConnectionCreate */
+        MysqlConnectionCreate: {
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "mysql";
+            settings: components["schemas"]["MysqlSettings"];
+            /**
+             * Secret
+             * Format: password
+             * @description The user's password
+             */
+            secret: string;
+        };
+        /** MysqlConnectionRead */
+        MysqlConnectionRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "mysql";
+            settings: components["schemas"]["MysqlSettings"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Address
+             * @description Where the system is: host:port/database, a base URL
+             */
+            readonly address: string;
+        };
+        /** MysqlIngestionSource */
+        MysqlIngestionSource: {
+            /** Tables */
+            tables: components["schemas"]["SqlTable"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "mysql";
+        };
+        /** MysqlSettings */
+        MysqlSettings: {
+            /**
+             * Host
+             * @description As the control plane and the runner reach it
+             */
+            host: string;
+            /**
+             * Port
+             * @default 3306
+             */
+            port: number;
+            /**
+             * Database
+             * @description The database (schema) whose tables to copy
+             */
+            database: string;
+            /**
+             * User
+             * @description Best one that may only read the tables to copy
+             */
+            user: string;
+            /**
+             * TLS
+             * @description prefer: encrypt when the server can. require: encrypt, without checking the certificate. verify-full: check the server's certificate and name
+             * @default prefer
+             * @enum {string}
+             */
+            tls: "disable" | "prefer" | "require" | "verify-full";
         };
         /** NoAuth */
         NoAuth: {
@@ -1741,7 +1833,7 @@ export interface components {
              */
             db_schema: string;
             /** Tables */
-            tables: components["schemas"]["PostgresTable"][];
+            tables: components["schemas"]["SqlTable"][];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1774,30 +1866,6 @@ export interface components {
              * @enum {string}
              */
             sslmode: "disable" | "allow" | "prefer" | "require" | "verify-ca" | "verify-full";
-        };
-        /**
-         * PostgresTable
-         * @description One table to copy, into a table of the same name in the ingestion's namespace.
-         */
-        PostgresTable: {
-            /** Table */
-            name: string;
-            /**
-             * Mode
-             * @description replace: copy it all each run. append: add rows; with a cursor, only rows past the last run's cursor. merge: upsert rows by primary key
-             * @enum {string}
-             */
-            mode: "replace" | "append" | "merge";
-            /**
-             * Primary key
-             * @default []
-             */
-            primary_key: string[];
-            /**
-             * Cursor
-             * @description A column that grows when a row is added or changed
-             */
-            cursor?: string | null;
         };
         /** ProjectAccess */
         ProjectAccess: {
@@ -2352,6 +2420,30 @@ export interface components {
              * @description Empty when the table has no primary key
              */
             primary_key: string[];
+        };
+        /**
+         * SqlTable
+         * @description One table to copy, into a table of the same name in the ingestion's namespace.
+         */
+        SqlTable: {
+            /** Table */
+            name: string;
+            /**
+             * Mode
+             * @description replace: copy it all each run. append: add rows; with a cursor, only rows past the last run's cursor. merge: upsert rows by primary key
+             * @enum {string}
+             */
+            mode: "replace" | "append" | "merge";
+            /**
+             * Primary key
+             * @default []
+             */
+            primary_key: string[];
+            /**
+             * Cursor
+             * @description A column that grows when a row is added or changed
+             */
+            cursor?: string | null;
         };
         /** TableDescription */
         TableDescription: {
@@ -3295,7 +3387,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": (components["schemas"]["PostgresConnectionRead"] | components["schemas"]["RestApiConnectionRead"])[];
+                    "application/json": (components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"])[];
                 };
             };
             /** @description Validation Error */
@@ -3320,7 +3412,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PostgresConnectionCreate"] | components["schemas"]["RestApiConnectionCreate"];
+                "application/json": components["schemas"]["PostgresConnectionCreate"] | components["schemas"]["MysqlConnectionCreate"] | components["schemas"]["RestApiConnectionCreate"];
             };
         };
         responses: {
@@ -3330,7 +3422,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["RestApiConnectionRead"];
+                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"];
                 };
             };
             /** @description Validation Error */
@@ -3362,7 +3454,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["RestApiConnectionRead"];
+                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"];
                 };
             };
             /** @description Validation Error */
@@ -3428,7 +3520,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["RestApiConnectionRead"];
+                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"];
                 };
             };
             /** @description Validation Error */

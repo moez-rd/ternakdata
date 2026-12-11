@@ -13,8 +13,8 @@ from ternakdata_connectors.registry import CONNECTORS, connector, probes, varian
 def test_every_connector_is_listed_by_its_kind() -> None:
     assert all(kind == c.kind for kind, c in CONNECTORS.items())
     assert connector("rest_api").name == "RestApi"
-    with pytest.raises(KeyError, match="mysql"):
-        connector("mysql")
+    with pytest.raises(KeyError, match="oracle"):
+        connector("oracle")
 
 
 def test_the_registry_loads_neither_dlt_nor_probe_dependencies() -> None:
