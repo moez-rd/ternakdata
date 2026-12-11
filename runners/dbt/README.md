@@ -42,18 +42,21 @@ It needs `git` on the `PATH`.
 
 ## Run spec
 
-`src/dbt_runner/spec.py` (`RunSpec`) is the contract. An example, with placeholders:
+`src/dbt_runner/spec.py` (`RunSpec`) is the contract. `dbt-runner --print-schema` prints its
+JSON Schema, committed as `spec.schema.json` (the tests fail when it is stale); the control
+plane's tests check its specs against it. An example, with placeholders:
 
 ```json
 {
   "transformation": "transformation_01a24b26",
-  "git": {
+  "code": {
+    "kind": "git",
     "url": "https://github.com/example/analytics.git",
     "ref": "main",
-    "subdirectory": "dbt",
     "username": null,
     "token": "…"
   },
+  "project_dir": "dbt",
   "spark": {
     "remote": "sc://spark-connect:15002",
     "catalogs": [

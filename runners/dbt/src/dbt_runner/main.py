@@ -1,6 +1,7 @@
 """Entry point: reads a RunSpec from stdin, runs it, writes a RunResult to stdout.
 
     dbt-runner < spec.json
+    dbt-runner --print-schema   # the RunSpec's JSON Schema (spec.schema.json)
 
 stdout carries only the result, as one JSON line, so the caller can read it whatever
 dbt prints: dbt's output, which it writes to stdout, goes to stderr. The exit code is 0
@@ -8,6 +9,7 @@ when the run succeeded, 1 when it failed (the result says why) and 2 when the sp
 itself is not valid.
 """
 
+import json
 import logging
 import os
 import sys
@@ -23,6 +25,10 @@ logger = logging.getLogger("dbt_runner")
 
 
 def main() -> int:
+    if sys.argv[1:] == ["--print-schema"]:
+        # The spec's JSON Schema: the control plane's tests check what it sends against it.
+        print(json.dumps(RunSpec.model_json_schema(), indent=2))
+        return 0
     logging.basicConfig(
         stream=sys.stderr,
         level=logging.INFO,
@@ -53,9 +59,9 @@ def run(spec: RunSpec) -> RunResult:
         workdir = Path(tmp)
         commit = None
         try:
-            logger.info("checking out %s at %s", spec.git.url, spec.git.ref)
-            commit = checkout(spec.git, workdir / "repo")
-            project = project_dir(workdir / "repo", spec.git.subdirectory)
+            logger.info("checking out %s at %s", spec.code.url, spec.code.ref)
+            commit = checkout(spec.code, workdir / "repo")
+            project = project_dir(workdir / "repo", spec.project_dir)
             logger.info("running dbt %s on commit %s", " ".join(spec.dbt_args()), commit)
             succeeded, nodes = run_dbt(spec, project, workdir)
         except (GitError, DbtFailed) as exc:
@@ -93,7 +99,7 @@ def _first_line(error: BaseException) -> str:
 
 def _scrub(message: str, spec: RunSpec) -> str:
     """The message without any secret from the spec."""
-    secrets = [spec.git.token] if spec.git.token is not None else []
+    secrets = [spec.code.token] if spec.code.token is not None else []
     secrets += [c.auth.client_secret for c in spec.spark.catalogs if c.auth is not None]
     for secret in secrets:
         if secret.get_secret_value():

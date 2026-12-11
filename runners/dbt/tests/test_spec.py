@@ -3,16 +3,16 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from dbt_runner.spec import GitSource, RunSpec
+from dbt_runner.spec import GitCode, RunSpec
 
 
 def test_a_complete_spec_is_valid(spec: dict[str, Any]) -> None:
     run = RunSpec.model_validate(spec)
 
     assert run.command == "build"
-    assert run.git.subdirectory == "dbt"
+    assert run.project_dir == "dbt"
     # Secrets do not show when the spec is printed or logged.
-    assert spec["git"]["token"] not in repr(run)
+    assert spec["code"]["token"] not in repr(run)
     assert spec["spark"]["catalogs"][0]["auth"]["client_secret"] not in repr(run)
 
 
@@ -26,16 +26,14 @@ def test_a_complete_spec_is_valid(spec: dict[str, Any]) -> None:
         ("examples/dbt-shop", "examples/dbt-shop"),
     ],
 )
-def test_subdirectories_are_normalized(value: str, expected: str) -> None:
-    source = GitSource(url="https://git.example.com/a.git", subdirectory=value)
-
-    assert source.subdirectory == expected
+def test_project_dirs_are_normalized(spec: dict[str, Any], value: str, expected: str) -> None:
+    assert RunSpec.model_validate(spec | {"project_dir": value}).project_dir == expected
 
 
 @pytest.mark.parametrize("value", ["..", "a/../b", "./a", "a//b", r"a\b"])
-def test_subdirectories_stay_in_the_repository(value: str) -> None:
+def test_project_dirs_stay_in_the_code(spec: dict[str, Any], value: str) -> None:
     with pytest.raises(ValidationError, match="plain relative path"):
-        GitSource(url="https://git.example.com/a.git", subdirectory=value)
+        RunSpec.model_validate(spec | {"project_dir": value})
 
 
 @pytest.mark.parametrize(
@@ -43,13 +41,13 @@ def test_subdirectories_stay_in_the_repository(value: str) -> None:
 )
 def test_only_http_and_file_urls_are_allowed(url: str) -> None:
     with pytest.raises(ValidationError, match="url"):
-        GitSource(url=url)
+        GitCode(kind="git", url=url)
 
 
 @pytest.mark.parametrize("ref", ["--upload-pack=x", "-b", "main branch", ""])
 def test_refs_cannot_be_options(ref: str) -> None:
     with pytest.raises(ValidationError, match="ref"):
-        GitSource(url="https://git.example.com/a.git", ref=ref)
+        GitCode(kind="git", url="https://git.example.com/a.git", ref=ref)
 
 
 def test_the_default_catalog_must_be_listed(spec: dict[str, Any]) -> None:

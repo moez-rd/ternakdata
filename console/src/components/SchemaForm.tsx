@@ -18,8 +18,8 @@ import {
 /**
  * Fields for an object, rendered from its JSON Schema: one per property, in order, labelled
  * with its title and described with its description. `omit` leaves properties out, for a
- * caller that renders them itself. A connector whose models need more has an override in
- * src/connectors/.
+ * caller that renders them itself. A kind whose models need more has an override, such as a
+ * connector's in src/connectors/.
  */
 export function SchemaForm({
   schema,
@@ -227,8 +227,8 @@ function SchemaField({
   }
   return (
     <Notice>
-      {label}: the console cannot edit this field. Its connector needs a form of its own in
-      src/connectors/.
+      {label}: the console cannot edit this field. Its kind needs a form of its own, such as
+      a connector's in src/connectors/.
     </Notice>
   )
 }

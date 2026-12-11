@@ -1,24 +1,30 @@
 # Transformations
 
-A **transformation** checks out a [dbt](https://docs.getdbt.com) project from a Git
-repository and runs it on Spark Connect, writing Iceberg tables and views into the
-catalogs of its Ternakdata project.
+A **transformation** gets code from a **code source** and runs it on Spark Connect,
+writing Iceberg tables and views into the catalogs of its Ternakdata project. Its **kind**
+says what the code is. Today the only kind is `dbt` (a [dbt](https://docs.getdbt.com)
+project) and the only code source is `git`.
 
 ## Configuring a transformation
 
 | Field | Description |
 |---|---|
-| `repository_url` | HTTPS Git repository URL (for example `https://github.com/org/analytics.git`). `file://` URLs are allowed only when `ALLOW_LOCAL_REPOSITORIES=true` is set in `.env` |
-| `ref` | Branch or tag to check out (default `main`) |
-| `subdirectory` | Folder inside the repository containing `dbt_project.yml` (empty for the repository root) |
-| `git_username`, `git_token` | Optional credentials for private HTTPS repositories (`git_token` is encrypted at rest and write-only; `git_username` defaults to `x-access-token` when omitted) |
+| `kind` | `dbt` |
+| `settings` | Of the kind. dbt: `project_dir`, the folder that holds `dbt_project.yml` (empty for the root) |
+| `code` | Where the code is, with its own `kind`. `git`: `url`, `ref` (branch or tag, default `main`) and `username` (for a token; default `x-access-token`) |
+| `code_secret` | The code source's secret, such as a Git access token for a private repository. Encrypted at rest and write-only. A new `code.url` removes it |
 | `catalog` | Target catalog where dbt writes models (`spark.sql.defaultCatalog`) |
 | `namespace` | Default Iceberg namespace for models that do not set `+schema` |
+
+Git URLs are `https://` (or `http://`). `file://` URLs work only with
+`ALLOW_LOCAL_REPOSITORIES=true` in `.env`. `GET /api/v1/transformation-kinds` and
+`GET /api/v1/code-sources` give the JSON Schemas of each kind's settings and run requests
+and each code source's settings; the console builds its forms from them.
 
 ## How a run executes
 
 1. Clones `--depth 1 --branch <ref>` of the repository into an isolated temporary folder
-   and records the commit SHA on the run.
+   and records the commit in the run's result.
 2. Opens a Spark Connect session configured with **every active catalog** of the project,
    setting the transformation's catalog as `spark.sql.defaultCatalog`.
 3. Generates a temporary `profiles.yml` using dbt-spark's `session` method (`threads: 1`).
@@ -26,7 +32,7 @@ catalogs of its Ternakdata project.
 4. Runs `dbt deps` automatically if `packages.yml` or `dependencies.yml` is present, then
    runs the requested dbt command (`build`, `run` or `test`).
 5. Records every model, test, seed and snapshot outcome (status, execution time, target
-   relation and error message) on the run, then removes the temporary folder.
+   relation and error message) in the run's result, then removes the temporary folder.
 
 ## Writing dbt projects for Ternakdata
 
@@ -86,7 +92,8 @@ sources:
 
 ## Run parameters
 
-When clicking **Run now** or configuring a [job](./jobs-and-runs.md), you can customize:
+Each kind has its own. For dbt, when clicking **Run now** or configuring a
+[job](./jobs-and-runs.md), you can customize:
 
 | Parameter | Default | Description |
 |---|---|---|

@@ -4,7 +4,7 @@ The orchestrator has no secrets of its own: it asks the control plane for each r
 spec (through runs/internal.py), and the control plane decrypts what it needs here.
 """
 
-from typing import Any, Literal
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,15 +16,13 @@ from control_plane.ingestions.models import Ingestion
 from control_plane.ingestions.spec import ingestion_spec
 from control_plane.runs.environment import RunEnvironment
 from control_plane.runs.models import Run
-from control_plane.runs.schemas import IngestionRunRequest, TransformationRunRequest
+from control_plane.runs.schemas import IngestionRunRequest
 from control_plane.sealing import SecretBox
 from control_plane.targets.models import Target
+from control_plane.transformations.kinds.registry import kind_of
 from control_plane.transformations.models import Transformation
-from control_plane.transformations.service import git_token_of
+from control_plane.transformations.service import code_secret_of
 from control_plane.transformations.spec import transformation_spec
-
-# Which runner a spec is for: the orchestrator picks the command by it.
-Runner = Literal["ingest", "dbt"]
 
 
 class RunCannotStart(Exception):
@@ -33,7 +31,7 @@ class RunCannotStart(Exception):
 
 async def build_spec(
     session: AsyncSession, run: Run, secret_box: SecretBox, environment: RunEnvironment
-) -> tuple[Runner, dict[str, Any]]:
+) -> tuple[str, dict[str, Any]]:
     """The runner for the run and its spec. The spec holds secrets: never log it.
 
     Raises RunCannotStart when the target cannot be run, saying why.
@@ -44,7 +42,7 @@ async def build_spec(
             case Ingestion() as ingestion:
                 return "ingest", await _ingestion(ingestion, run, secret_box, environment)
             case Transformation() as transformation:
-                return "dbt", await _transformation(
+                return kind_of(transformation.transformation_kind).runner, await _transformation(
                     session, transformation, run, secret_box, environment
                 )
     except UnreadableSecretError as exc:
@@ -78,7 +76,7 @@ async def _transformation(
     environment: RunEnvironment,
 ) -> dict[str, Any]:
     _check_active(transformation.catalog)
-    token = git_token_of(transformation, secret_box)
+    secret = code_secret_of(transformation, secret_box)
     # Every active catalog of the project: models may read sources from any of them.
     catalogs = await session.scalars(
         select(Catalog)
@@ -89,9 +87,9 @@ async def _transformation(
         .order_by(Catalog.slug)
     )
     auth = await _catalog_auth(environment)
-    spec = transformation_spec(transformation, catalogs.all(), token, environment, auth)
-    # The dbt command and selection: the runner's spec has the same fields.
-    return spec | TransformationRunRequest.model_validate(run.parameters).model_dump()
+    return transformation_spec(
+        transformation, catalogs.all(), secret, environment, auth, run.parameters
+    )
 
 
 async def _catalog_auth(environment: RunEnvironment) -> dict[str, Any] | None:

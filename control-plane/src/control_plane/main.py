@@ -35,6 +35,7 @@ from control_plane.service_accounts import router as service_accounts
 from control_plane.settings import Settings, get_settings
 from control_plane.sharing import router as sharing
 from control_plane.spark.engine import SparkConnectEngine
+from control_plane.transformations import kinds_router as transformation_kinds
 from control_plane.transformations import router as transformations
 from control_plane.users import router as users
 from ternakdata_connectors.base import Options
@@ -151,6 +152,7 @@ def create_app(
     app.include_router(connections.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(ingestions.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(transformations.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(transformation_kinds.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(jobs.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(runs.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(sharing.router, prefix="/api/v1", dependencies=signed_in)

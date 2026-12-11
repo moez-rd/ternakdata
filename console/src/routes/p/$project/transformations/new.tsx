@@ -3,20 +3,27 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { catalogsQuery } from '@/api/catalogs'
 import { useCanManageProject } from '@/api/members'
+import type { TransformationCreate } from '@/api/client'
+import { codeSourcesQuery, transformationKindsQuery } from '@/api/transformationKinds'
 import { useCreateTransformation } from '@/api/transformations'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Notice } from '@/components/ui/Notice'
+import { CodeFields, KindFields } from '@/components/TransformationFields'
 import { PageHeader } from '@/components/PageHeader'
-import { RepositoryFields, type Repository } from '@/components/RepositoryFields'
 import { Select } from '@/components/ui/Select'
 import { SLUG_PATTERN, slugify } from '@/lib/slug'
+import { newCode, newSettings } from '@/lib/transformations'
 import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/p/$project/transformations/new')({
   loader: ({ context, params }) =>
-    context.queryClient.ensureQueryData(catalogsQuery(params.project)),
+    Promise.all([
+      context.queryClient.ensureQueryData(catalogsQuery(params.project)),
+      context.queryClient.ensureQueryData(transformationKindsQuery),
+      context.queryClient.ensureQueryData(codeSourcesQuery),
+    ]),
   component: NewTransformationPage,
 })
 
@@ -53,13 +60,14 @@ function CreateTransformationForm({ projectSlug }: { projectSlug: string }) {
   const createTransformation = useCreateTransformation(projectSlug)
   const [displayName, setDisplayName] = useState('')
   const [editedSlug, setEditedSlug] = useState<string | null>(null)
-  const [repository, setRepository] = useState<Repository>({
-    repository_url: '',
-    ref: 'main',
-    subdirectory: '',
-    git_username: '',
-    git_token: '',
-  })
+  // One kind and one code source so far: the first of each, until there is a choice.
+  const { data: kinds } = useSuspenseQuery(transformationKindsQuery)
+  const { data: sources } = useSuspenseQuery(codeSourcesQuery)
+  const kind = kinds[0]
+  const source = sources[0]
+  const [settings, setSettings] = useState(() => newSettings(kind))
+  const [code, setCode] = useState(() => newCode(source))
+  const [secret, setSecret] = useState('')
   const [catalog, setCatalog] = useState(activeCatalogs[0]?.slug ?? '')
   const [namespace, setNamespace] = useState('analytics')
   const slug = editedSlug ?? slugify(displayName)
@@ -84,14 +92,13 @@ function CreateTransformationForm({ projectSlug }: { projectSlug: string }) {
       {
         slug,
         display_name: displayName,
-        repository_url: repository.repository_url,
-        ref: repository.ref,
-        subdirectory: repository.subdirectory,
-        git_username: repository.git_username || null,
-        git_token: repository.git_token || null,
+        kind: kind.kind,
+        settings,
+        code,
+        code_secret: secret || null,
         catalog,
         namespace,
-      },
+      } as TransformationCreate,
       {
         onSuccess: (transformation) =>
           navigate({
@@ -126,7 +133,21 @@ function CreateTransformationForm({ projectSlug }: { projectSlug: string }) {
           later.
         </small>
       </label>
-      <RepositoryFields value={repository} onChange={setRepository} />
+      <fieldset>
+        <legend className="mb-2 font-medium">Code: {source.title}</legend>
+        <CodeFields
+          source={source}
+          code={code}
+          onChange={setCode}
+          secret={secret}
+          onSecretChange={setSecret}
+          savedSecret={false}
+        />
+      </fieldset>
+      <fieldset>
+        <legend className="mb-2 font-medium">{kind.title}</legend>
+        <KindFields kind={kind} settings={settings} onChange={setSettings} />
+      </fieldset>
       <label>
         Into catalog
         <Select

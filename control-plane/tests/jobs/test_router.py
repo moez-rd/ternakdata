@@ -68,7 +68,8 @@ async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) ->
         json={
             "slug": "mart",
             "display_name": "Mart",
-            "repository_url": "https://git.example.com/analytics.git",
+            "kind": "dbt",
+            "code": {"kind": "git", "url": "https://git.example.com/analytics.git"},
             "catalog": "lab",
             "namespace": "mart",
         },

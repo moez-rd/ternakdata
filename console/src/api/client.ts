@@ -51,7 +51,8 @@ export type RunLog = components['schemas']['RunLogRead']
 export type TargetKind = components['schemas']['TargetKind']
 export type TargetRef = components['schemas']['TargetRef']
 export type IngestionRunRequest = components['schemas']['IngestionRunRequest']
-export type TransformationRunRequest = components['schemas']['TransformationRunRequest']
+// The run request of the dbt kind, the only one so far.
+export type TransformationRunRequest = components['schemas']['DbtRunRequest']
 export type Job = components['schemas']['JobRead']
 export type JobCreate = components['schemas']['JobCreate']
 export type JobUpdate = components['schemas']['JobUpdate']
@@ -67,9 +68,12 @@ export type ParameterType = components['schemas']['ParameterType']
 export type SharedEndpoint = components['schemas']['SharedEndpointRead']
 export type Consumer = components['schemas']['ConsumerRead']
 export type ConsumerAdd = components['schemas']['ConsumerAdd']
-export type Transformation = components['schemas']['TransformationRead']
-export type TransformationCreate = components['schemas']['TransformationCreate']
+// One model per kind: dbt is the only one so far.
+export type Transformation = components['schemas']['DbtTransformationRead']
+export type TransformationCreate = components['schemas']['DbtTransformationCreate']
 export type TransformationUpdate = components['schemas']['TransformationUpdate']
+export type TransformationKind = components['schemas']['TransformationKindRead']
+export type CodeSource = components['schemas']['CodeSourceRead']
 
 // Paths in schema.ts already start with /api/v1, and the console is served from the
 // same origin as the API (the Vite proxy in development), so no base URL is needed.

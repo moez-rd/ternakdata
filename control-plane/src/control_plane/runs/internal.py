@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from control_plane.db import SessionDep
 from control_plane.deps import RunEnvironmentDep, SecretBoxDep
 from control_plane.runs.models import Run, RunStatus
-from control_plane.runs.specs import RunCannotStart, Runner, build_spec
+from control_plane.runs.specs import RunCannotStart, build_spec
 from control_plane.settings import get_settings
 
 bearer = HTTPBearer(auto_error=False)
@@ -44,7 +44,8 @@ router = APIRouter(
 
 
 class RunSpecRead(BaseModel):
-    runner: Runner
+    # The orchestrator's name for the runner to start (RUNNERS).
+    runner: str
     spec: dict[str, Any]
 
 

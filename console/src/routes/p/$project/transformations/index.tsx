@@ -46,7 +46,7 @@ function TransformationsPage() {
           <thead>
             <tr>
               <th>Name</th>
-              <th>Repository</th>
+              <th>Code</th>
               <th>Into</th>
             </tr>
           </thead>
@@ -62,13 +62,7 @@ function TransformationsPage() {
                   </Link>
                 </td>
                 <td>
-                  <code>{transformation.repository_url}</code> at{' '}
-                  <code>{transformation.ref}</code>
-                  {transformation.subdirectory && (
-                    <>
-                      , in <code>{transformation.subdirectory}</code>
-                    </>
-                  )}
+                  {transformation.kind}, from <code>{transformation.code_location}</code>
                 </td>
                 <td>
                   <code>

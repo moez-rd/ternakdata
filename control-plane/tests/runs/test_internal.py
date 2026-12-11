@@ -7,6 +7,7 @@ from types import ModuleType, SimpleNamespace
 from typing import Any, cast
 
 import httpx
+import jsonschema
 import pytest
 from fastapi import FastAPI
 
@@ -65,8 +66,9 @@ async def sales(client: httpx.AsyncClient) -> None:
         json={
             "slug": "shop",
             "display_name": "Shop",
-            "repository_url": "https://git.example.com/analytics.git",
-            "git_token": "glpat-s3cret",
+            "kind": "dbt",
+            "code": {"kind": "git", "url": "https://git.example.com/analytics.git"},
+            "code_secret": "glpat-s3cret",
             "catalog": "lab",
             "namespace": "analytics",
         },
@@ -281,7 +283,8 @@ async def test_rest_api_ingestion_spec_matches_ingest_runner_contract(
 async def test_transformation_spec_matches_dbt_runner_contract(
     client: httpx.AsyncClient, app: FastAPI, orchestrator: FakeOrchestrator
 ) -> None:
-    dbt_spec = _load_runner_spec("_contract_dbt_spec", "dbt/src/dbt_runner/spec.py")
+    # The JSON Schema the dbt runner exports (dbt-runner --print-schema).
+    schema = json.loads((RUNNERS_DIR / "dbt" / "spec.schema.json").read_text(encoding="utf-8"))
     sign_in_as_control_plane(app, token_endpoint="http://keycloak:8080/token")
     await client.post(f"{PROJECT}/catalogs", json={"slug": "raw", "display_name": "Raw"})
     queued = await client.post(
@@ -295,15 +298,15 @@ async def test_transformation_spec_matches_dbt_runner_contract(
     )
 
     body = await orchestrator.claimed_spec(queued.json()["id"])
-    parsed = dbt_spec.RunSpec.model_validate(body["spec"])
+    spec = body["spec"]
 
+    jsonschema.validate(spec, schema)
     assert body["runner"] == "dbt"
-    assert parsed.dbt_args() == [
+    assert (spec["command"], spec["select"], spec["exclude"], spec["full_refresh"]) == (
         "run",
-        "--select",
-        "+fct_daily_sales",
-        "--exclude",
-        "tag:deprecated",
-        "--full-refresh",
-    ]
-    assert [c.name for c in parsed.spark.catalogs] == ["lab", "raw"]
+        ["+fct_daily_sales"],
+        ["tag:deprecated"],
+        True,
+    )
+    assert spec["code"]["token"] == "glpat-s3cret"
+    assert [c["name"] for c in spec["spark"]["catalogs"]] == ["lab", "raw"]

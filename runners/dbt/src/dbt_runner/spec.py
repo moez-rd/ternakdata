@@ -8,7 +8,14 @@ configuration of its own, and keeps nothing between runs.
 
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    model_validator,
+)
 
 # A plain SQL identifier: catalog and namespace names as the control plane allows them.
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$", max_length=63)]
@@ -24,28 +31,25 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class GitSource(Strict):
-    """Where the dbt project is: a Git repository, one branch or tag of it, and the folder
-    in it that holds dbt_project.yml."""
+def _plain_path(value: str) -> str:
+    parts = value.strip("/").split("/") if value.strip("/") else []
+    if any(part in ("", ".", "..") or "\\" in part for part in parts):
+        raise ValueError("must be a plain relative path, without . or .. parts")
+    return "/".join(parts)
 
+
+class GitCode(Strict):
+    """Code in a Git repository: one branch or tag of it."""
+
+    kind: Literal["git"]
     # https:// or http:// for a Git server, file:// for a repository on this machine.
     url: Annotated[str, Field(pattern=r"^(https?|file)://\S+$", max_length=500)]
     # A branch or a tag. Never starts with "-", so git cannot take it for an option.
     ref: Annotated[str, Field(pattern=r"^[A-Za-z0-9._][A-Za-z0-9._/-]*$", max_length=255)] = "main"
-    # Relative to the repository's root; empty for the root itself.
-    subdirectory: str = ""
     # HTTP basic authentication, for a private repository: an access token as the password.
     # Most Git servers accept any user name with a token.
     username: str | None = None
     token: SecretStr | None = None
-
-    @field_validator("subdirectory")
-    @classmethod
-    def _check_subdirectory(cls, value: str) -> str:
-        parts = value.strip("/").split("/") if value.strip("/") else []
-        if any(part in ("", ".", "..") or "\\" in part for part in parts):
-            raise ValueError("must be a plain relative path, without . or .. parts")
-        return "/".join(parts)
 
 
 class CatalogAuth(Strict):
@@ -93,7 +97,10 @@ class Spark(Strict):
 class RunSpec(Strict):
     # Names the transformation in logs.
     transformation: Identifier
-    git: GitSource
+    # Where the code is. Each code source has its own `kind`.
+    code: GitCode
+    # The folder of the code that holds dbt_project.yml; empty for its root.
+    project_dir: Annotated[str, Field(max_length=255), AfterValidator(_plain_path)] = ""
     spark: Spark
     # The dbt command: build runs and tests every model in order; run skips the tests.
     command: Literal["build", "run", "test"] = "build"

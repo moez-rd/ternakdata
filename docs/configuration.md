@@ -42,7 +42,7 @@ initialized. After `bun run setup-env --force`, wipe volumes with `docker compos
 
 | Variable | Default | Description |
 |---|---|---|
-| `SECRETS_ENCRYPTION_KEY` | *(generated)* | Encrypts saved connection secrets and Git tokens |
+| `SECRETS_ENCRYPTION_KEY` | *(generated)* | Encrypts saved connection secrets and code secrets (Git tokens) |
 | `INTERNAL_TOKEN` | *(generated)* | Shared secret authenticating the orchestrator to `/internal/v1` |
 | `CONTROL_PLANE_URL` | `http://control-plane:8000` | Control plane URL reached by the orchestrator |
 | `QUERY_TIMEOUT` | `PT2M` | ISO 8601 duration limit per SQL query or endpoint call |

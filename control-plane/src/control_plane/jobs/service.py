@@ -17,10 +17,11 @@ from control_plane.jobs.schemas import JobCreate, JobUpdate, ScheduleTrigger, Tr
 from control_plane.projects.models import Project
 from control_plane.runs import queue
 from control_plane.runs.models import Run, RunCause, RunStatus
-from control_plane.runs.schemas import IngestionRunRequest, TransformationRunRequest
+from control_plane.runs.schemas import IngestionRunRequest
 from control_plane.targets.models import Target
 from control_plane.targets.schemas import TargetRef
 from control_plane.transformations.models import Transformation
+from control_plane.transformations.service import run_request
 
 type _TriggerList = list[JobTrigger]
 
@@ -252,8 +253,8 @@ def _parameters(target: Target, parameters: dict[str, Any]) -> dict[str, Any]:
                         f"Ingestion '{ingestion.slug}' has no table {', '.join(unknown)}"
                     )
                 return request.model_dump(exclude_none=True)
-            case Transformation():
-                return TransformationRunRequest.model_validate(parameters).model_dump()
+            case Transformation() as transformation:
+                return run_request(transformation, parameters)
     except ValidationError as error:
         problems = "; ".join(
             f"{'.'.join(str(part) for part in e['loc']) or 'parameters'}: {e['msg']}"

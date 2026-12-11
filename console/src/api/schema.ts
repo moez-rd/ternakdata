@@ -459,10 +459,51 @@ export interface paths {
         put?: never;
         /**
          * Start Transformation Run
-         * @description Queues a run: dbt build of every node, unless the body says otherwise. The
-         *     orchestrator starts it; follow it with GET /projects/{project_slug}/runs/{run_id}.
+         * @description Queues a run, as the transformation's kind takes it: for dbt, a build of every node
+         *     unless the body says otherwise. The orchestrator starts it; follow it with
+         *     GET /projects/{project_slug}/runs/{run_id}.
          */
         post: operations["start_transformation_run_api_v1_projects__project_slug__transformations__slug__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transformation-kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Transformation Kinds
+         * @description Every kind of transformation, with the JSON Schemas of its settings and run requests.
+         */
+        get: operations["list_transformation_kinds_api_v1_transformation_kinds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/code-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Code Sources
+         * @description Every kind of code source, with the JSON Schema of its settings and its secret.
+         */
+        get: operations["list_code_sources_api_v1_code_sources_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1021,6 +1062,31 @@ export interface components {
             /** Display Name */
             display_name: string;
         };
+        /** CodeSecretRead */
+        CodeSecretRead: {
+            /**
+             * Label
+             * @description Its field's name in a form, such as Access token
+             */
+            label: string;
+            /** Description */
+            description: string;
+        };
+        /** CodeSourceRead */
+        CodeSourceRead: {
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+            /**
+             * Settings Schema
+             * @description The JSON Schema of its settings
+             */
+            settings_schema: {
+                [key: string]: unknown;
+            };
+            secret: components["schemas"]["CodeSecretRead"];
+        };
         /** ColumnInfo */
         ColumnInfo: {
             /** Name */
@@ -1149,6 +1215,119 @@ export interface components {
              */
             cursor_param: string;
         };
+        /**
+         * DbtRunRequest
+         * @description What one run of a dbt transformation does: a dbt command, on all nodes or a
+         *     selection.
+         */
+        DbtRunRequest: {
+            /**
+             * Command
+             * @default build
+             * @enum {string}
+             */
+            command: "build" | "run" | "test";
+            /**
+             * Select
+             * @description dbt --select
+             * @default []
+             */
+            select: string[];
+            /**
+             * Exclude
+             * @description dbt --exclude
+             * @default []
+             */
+            exclude: string[];
+            /**
+             * Full Refresh
+             * @description Rebuild incremental models from scratch (build and run)
+             * @default false
+             */
+            full_refresh: boolean;
+        };
+        /** DbtSettings */
+        DbtSettings: {
+            /**
+             * Project folder
+             * @description The folder of the code that holds dbt_project.yml; empty: its root
+             * @default
+             */
+            project_dir: string;
+        };
+        /** DbtTransformationCreate */
+        DbtTransformationCreate: {
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "dbt";
+            settings?: components["schemas"]["DbtSettings"];
+            /** @description Where the code is */
+            code: components["schemas"]["GitSettings"];
+            /**
+             * Code Secret
+             * @description The code source's secret, such as a Git access token. Never shown again
+             */
+            code_secret?: string | null;
+            /**
+             * Catalog
+             * @description Slug of a catalog of the project, to write to
+             */
+            catalog: string;
+            /**
+             * Namespace
+             * @description Where tables are written when the code names no namespace of its own
+             */
+            namespace: string;
+        };
+        /** DbtTransformationRead */
+        DbtTransformationRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "dbt";
+            settings: components["schemas"]["DbtSettings"];
+            code: components["schemas"]["GitSettings"];
+            /**
+             * Code Location
+             * @description Where the code is, as people write it
+             */
+            code_location: string;
+            /**
+             * Has Code Secret
+             * @description Whether a secret is saved; it is never shown
+             */
+            has_code_secret: boolean;
+            /** Catalog */
+            catalog: string;
+            /** Namespace */
+            namespace: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** EndpointAccess */
         EndpointAccess: {
             /** Project */
@@ -1252,6 +1431,29 @@ export interface components {
             parameters?: components["schemas"]["EndpointParameter"][] | null;
             /** Max Rows */
             max_rows?: number | null;
+        };
+        /** GitSettings */
+        GitSettings: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "git";
+            /**
+             * Repository URL
+             * @description https:// (or http://) URL to clone from. file:// works only where the control plane allows local repositories
+             */
+            url: string;
+            /**
+             * Branch or tag
+             * @default main
+             */
+            ref: string;
+            /**
+             * User name
+             * @description For a private repository, sent with the token; most Git servers take any
+             */
+            username?: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1395,7 +1597,7 @@ export interface components {
             target: components["schemas"]["TargetRef"];
             /**
              * Parameters
-             * @description What each run does: an IngestionRunRequest for an ingestion, a TransformationRunRequest for a transformation. Unset: what Run now does
+             * @description What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest) for a transformation. Unset: what Run now does
              * @default {}
              */
             parameters: {
@@ -1470,7 +1672,7 @@ export interface components {
             display_name?: string | null;
             /**
              * Parameters
-             * @description What each run does: an IngestionRunRequest for an ingestion, a TransformationRunRequest for a transformation. Unset: what Run now does
+             * @description What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest) for a transformation. Unset: what Run now does
              */
             parameters?: {
                 [key: string]: unknown;
@@ -2175,7 +2377,7 @@ export interface components {
             not_before: string | null;
             /**
              * Parameters
-             * @description What the run was asked to do: an IngestionRunRequest or a TransformationRunRequest
+             * @description What the run was asked to do: an IngestionRunRequest, or the run request of the transformation's kind (DbtRunRequest)
              */
             parameters: {
                 [key: string]: unknown;
@@ -2559,88 +2761,26 @@ export interface components {
             /** Revoked At */
             revoked_at: string | null;
         };
-        /** TransformationCreate */
-        TransformationCreate: {
-            /** Slug */
-            slug: string;
-            /** Display Name */
-            display_name: string;
+        /** TransformationKindRead */
+        TransformationKindRead: {
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
             /**
-             * Repository Url
-             * @description https:// (or http://) URL to clone the repository from. file:// URLs work only where the control plane allows local repositories
+             * Settings Schema
+             * @description The JSON Schema of its settings
              */
-            repository_url: string;
+            settings_schema: {
+                [key: string]: unknown;
+            };
             /**
-             * Ref
-             * @description A branch or a tag
-             * @default main
+             * Run Request Schema
+             * @description The JSON Schema of what one run is asked to do
              */
-            ref: string;
-            /**
-             * Subdirectory
-             * @description The folder that holds dbt_project.yml; empty: the root
-             * @default
-             */
-            subdirectory: string;
-            /**
-             * Git Username
-             * @description For a private repository; most Git servers take any
-             */
-            git_username?: string | null;
-            /**
-             * Git Token
-             * @description An access token, for a private repository. Never shown again
-             */
-            git_token?: string | null;
-            /**
-             * Catalog
-             * @description Slug of a catalog of the project, to write to
-             */
-            catalog: string;
-            /**
-             * Namespace
-             * @description Where models without a schema of their own are written
-             */
-            namespace: string;
-        };
-        /** TransformationRead */
-        TransformationRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Slug */
-            slug: string;
-            /** Display Name */
-            display_name: string;
-            /** Repository Url */
-            repository_url: string;
-            /** Ref */
-            ref: string;
-            /** Subdirectory */
-            subdirectory: string;
-            /** Git Username */
-            git_username: string | null;
-            /**
-             * Has Git Token
-             * @description Whether an access token is saved; it is never shown
-             */
-            has_git_token: boolean;
-            /** Catalog */
-            catalog: string;
-            /** Namespace */
-            namespace: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
+            run_request_schema: {
+                [key: string]: unknown;
+            };
         };
         /**
          * TransformationResultRead
@@ -2659,59 +2799,26 @@ export interface components {
             nodes: components["schemas"]["NodeResultRead"][];
         };
         /**
-         * TransformationRunRequest
-         * @description What one run of a transformation does: a dbt command, on all nodes or a selection.
-         */
-        TransformationRunRequest: {
-            /**
-             * Command
-             * @default build
-             * @enum {string}
-             */
-            command: "build" | "run" | "test";
-            /**
-             * Select
-             * @description dbt --select
-             * @default []
-             */
-            select: string[];
-            /**
-             * Exclude
-             * @description dbt --exclude
-             * @default []
-             */
-            exclude: string[];
-            /**
-             * Full Refresh
-             * @description Rebuild incremental models from scratch (build and run)
-             * @default false
-             */
-            full_refresh: boolean;
-        };
-        /**
          * TransformationUpdate
-         * @description Only what is given changes. A new repository_url without a git_token removes the
-         *     saved token: it was meant for the old repository's server.
+         * @description Only what is given changes. New code settings that may not keep the saved secret
+         *     (another Git server) remove it, unless code_secret gives a new one.
          */
         TransformationUpdate: {
             /** Display Name */
             display_name?: string | null;
-            /** Repository Url */
-            repository_url?: string | null;
-            /** Ref */
-            ref?: string | null;
-            /** Subdirectory */
-            subdirectory?: string | null;
             /**
-             * Git Username
+             * Settings
+             * @description Of the transformation's kind
+             */
+            settings?: {
+                [key: string]: unknown;
+            } | null;
+            code?: components["schemas"]["GitSettings"] | null;
+            /**
+             * Code Secret
              * @description Empty to remove it
              */
-            git_username?: string | null;
-            /**
-             * Git Token
-             * @description Empty to remove it
-             */
-            git_token?: string | null;
+            code_secret?: string | null;
             /** Catalog */
             catalog?: string | null;
             /** Namespace */
@@ -3900,7 +4007,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TransformationRead"][];
+                    "application/json": components["schemas"]["DbtTransformationRead"][];
                 };
             };
             /** @description Validation Error */
@@ -3925,7 +4032,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TransformationCreate"];
+                "application/json": components["schemas"]["DbtTransformationCreate"];
             };
         };
         responses: {
@@ -3935,7 +4042,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TransformationRead"];
+                    "application/json": components["schemas"]["DbtTransformationRead"];
                 };
             };
             /** @description Validation Error */
@@ -3967,7 +4074,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TransformationRead"];
+                    "application/json": components["schemas"]["DbtTransformationRead"];
                 };
             };
             /** @description Validation Error */
@@ -4033,7 +4140,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TransformationRead"];
+                    "application/json": components["schemas"]["DbtTransformationRead"];
                 };
             };
             /** @description Validation Error */
@@ -4093,7 +4200,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["TransformationRunRequest"] | null;
+                "application/json": components["schemas"]["DbtRunRequest"] | null;
             };
         };
         responses: {
@@ -4113,6 +4220,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_transformation_kinds_api_v1_transformation_kinds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransformationKindRead"][];
+                };
+            };
+        };
+    };
+    list_code_sources_api_v1_code_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeSourceRead"][];
                 };
             };
         };

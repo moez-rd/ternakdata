@@ -1,17 +1,18 @@
 import uuid
+from typing import Any
 
 from sqlalchemy import ForeignKeyConstraint, LargeBinary, String
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from control_plane.targets.models import Target, TargetKind
 
 
 class Transformation(Target):
-    """A dbt project in a Git repository, and where its models are written.
+    """Builds tables from tables: code of a kind (dbt), from a code source (Git).
 
-    A run checks out `ref` of the repository and runs `dbt build` on Spark, with every
-    active catalog of the project. Models land in `catalog`, in `namespace` unless they
-    name a schema of their own.
+    A run gets the code and runs it on Spark, with every active catalog of the project.
+    Tables land in `catalog`, in `namespace` unless the code names another.
     """
 
     __tablename__ = "transformations"
@@ -30,12 +31,12 @@ class Transformation(Target):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     project_id: Mapped[uuid.UUID] = mapped_column()
-    repository_url: Mapped[str] = mapped_column(String(500))
-    # A branch or a tag.
-    ref: Mapped[str] = mapped_column(String(255))
-    # The folder of the repository that holds dbt_project.yml; empty for its root.
-    subdirectory: Mapped[str] = mapped_column(String(255))
-    # For a private repository: an access token, sealed with SecretBox, bound to this
-    # row's id, and the user name to send with it (most Git servers take any).
-    git_username: Mapped[str | None] = mapped_column(String(100))
-    sealed_git_token: Mapped[bytes | None] = mapped_column(LargeBinary)
+    # A key of kinds.registry.KINDS (the API's `kind`; Target.kind is "transformation"), and
+    # its settings, as that kind's model takes them.
+    transformation_kind: Mapped[str] = mapped_column("kind", String(40))
+    settings: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # Where the code is: a code source's settings, with its `kind` (code_sources.registry).
+    code: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # The code source's secret, such as a Git access token: sealed with SecretBox, bound to
+    # this row's id.
+    sealed_code_secret: Mapped[bytes | None] = mapped_column(LargeBinary)

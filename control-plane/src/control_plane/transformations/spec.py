@@ -3,29 +3,28 @@ from typing import Any
 
 from control_plane.catalogs.models import Catalog
 from control_plane.runs.environment import RunEnvironment
+from control_plane.transformations.code_sources.registry import code_settings
+from control_plane.transformations.kinds.base import SpecParts
+from control_plane.transformations.kinds.registry import kind_of
 from control_plane.transformations.models import Transformation
 
 
 def transformation_spec(
     transformation: Transformation,
     catalogs: Sequence[Catalog],
-    git_token: str | None,
+    code_secret: str | None,
     environment: RunEnvironment,
     catalog_auth: dict[str, Any] | None,
+    parameters: dict[str, Any],
 ) -> dict[str, Any]:
-    """The dbt runner's RunSpec (runners/dbt/src/dbt_runner/spec.py) for one run, with
-    `catalogs` for Spark: the transformation's own and those it may read from. Holds
-    secrets. The command and selection, the run's own, are added by runs.specs."""
-    return {
-        "transformation": transformation.runner_name,
-        "git": {
-            "url": transformation.repository_url,
-            "ref": transformation.ref,
-            "subdirectory": transformation.subdirectory,
-            "username": transformation.git_username,
-            "token": git_token,
-        },
-        "spark": {
+    """The spec of the transformation's runner for one run, as its kind builds it, with
+    `catalogs` for Spark: the transformation's own and those it may read from, and the
+    run's `parameters`. Holds secrets."""
+    kind = kind_of(transformation.transformation_kind)
+    parts = SpecParts(
+        name=transformation.runner_name,
+        code=code_settings(transformation.code).runner_spec(code_secret),
+        spark={
             "remote": environment.spark_remote,
             "catalogs": [
                 {
@@ -40,4 +39,9 @@ def transformation_spec(
             "default_catalog": transformation.catalog.slug,
             "default_namespace": transformation.namespace,
         },
-    }
+    )
+    return kind.spec(
+        parts,
+        kind.settings.model_validate(transformation.settings),
+        kind.run_request.model_validate(parameters),
+    )

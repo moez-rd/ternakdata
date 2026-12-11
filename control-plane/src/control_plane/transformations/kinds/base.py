@@ -1,0 +1,27 @@
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from pydantic import BaseModel
+
+
+@dataclass(frozen=True)
+class SpecParts:
+    """What every kind's runner spec is built from."""
+
+    name: str  # names the transformation in the runner's logs
+    code: dict[str, Any]  # the code source's part, with its secret
+    spark: dict[str, Any]  # where to run, and the catalogs it may read and write
+
+
+@dataclass(frozen=True)
+class TransformationKind[S: BaseModel, R: BaseModel]:
+    kind: str  # stored in transformations.kind: never rename it
+    title: str
+    # The orchestrator's name for the runner that runs it (RUNNERS).
+    runner: str
+    settings: type[S]
+    # What one run is asked to do: the run's (and a job's) parameters.
+    run_request: type[R]
+    # The runner's spec for one run. Holds secrets.
+    spec: Callable[[SpecParts, S, R], dict[str, Any]]

@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from dbt_runner.git import GitError, checkout, project_dir
-from dbt_runner.spec import GitSource
+from dbt_runner.spec import GitCode
 
 
 def git(*args: str, cwd: Path) -> str:
@@ -20,7 +20,7 @@ def git(*args: str, cwd: Path) -> str:
 
 def test_checkout_returns_the_commit(repository: Path, tmp_path: Path) -> None:
     head = git("rev-parse", "HEAD", cwd=repository)
-    source = GitSource(url=repository.as_uri(), ref="main", subdirectory="dbt")
+    source = GitCode(kind="git", url=repository.as_uri(), ref="main")
 
     commit = checkout(source, tmp_path / "checkout")
 
@@ -29,27 +29,27 @@ def test_checkout_returns_the_commit(repository: Path, tmp_path: Path) -> None:
 
 
 def test_checkout_of_a_tag(repository: Path, tmp_path: Path) -> None:
-    source = GitSource(url=repository.as_uri(), ref="v1")
+    source = GitCode(kind="git", url=repository.as_uri(), ref="v1")
 
     assert checkout(source, tmp_path / "checkout") == git("rev-parse", "v1", cwd=repository)
 
 
 def test_a_missing_branch_says_so(repository: Path, tmp_path: Path) -> None:
-    source = GitSource(url=repository.as_uri(), ref="nope")
+    source = GitCode(kind="git", url=repository.as_uri(), ref="nope")
 
     with pytest.raises(GitError, match="nope"):
         checkout(source, tmp_path / "checkout")
 
 
 def test_a_missing_repository_says_so(tmp_path: Path) -> None:
-    source = GitSource(url=(tmp_path / "missing").as_uri())
+    source = GitCode(kind="git", url=(tmp_path / "missing").as_uri())
 
     with pytest.raises(GitError):
         checkout(source, tmp_path / "checkout")
 
 
 def test_a_folder_without_a_project_says_where(repository: Path, tmp_path: Path) -> None:
-    checkout(GitSource(url=repository.as_uri()), tmp_path / "checkout")
+    checkout(GitCode(kind="git", url=repository.as_uri()), tmp_path / "checkout")
 
     with pytest.raises(GitError, match="the repository's root"):
         project_dir(tmp_path / "checkout", "")

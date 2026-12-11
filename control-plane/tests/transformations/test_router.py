@@ -14,14 +14,20 @@ pytestmark = pytest.mark.anyio
 
 TRANSFORMATIONS = "/api/v1/projects/sales/transformations"
 RUNS = "/api/v1/projects/sales/runs"
+GIT = {"kind": "git", "url": "https://git.example.com/analytics.git"}
 SHOP = {
     "slug": "shop",
     "display_name": "Shop",
-    "repository_url": "https://git.example.com/analytics.git",
-    "subdirectory": "dbt/shop/",
+    "kind": "dbt",
+    "settings": {"project_dir": "dbt/shop/"},
+    "code": GIT,
     "catalog": "lab",
     "namespace": "analytics",
 }
+
+
+def code(**change: Any) -> dict[str, Any]:
+    return GIT | change
 
 
 @pytest.fixture(autouse=True)
@@ -59,16 +65,15 @@ async def test_create(client: httpx.AsyncClient) -> None:
     transformation = await create(client)
 
     assert {
-        k: transformation[k]
-        for k in ("slug", "ref", "subdirectory", "git_username", "has_git_token", "catalog")
+        k: transformation[k] for k in ("slug", "kind", "settings", "code", "has_code_secret")
     } == {
         "slug": "shop",
-        "ref": "main",
-        "subdirectory": "dbt/shop",
-        "git_username": None,
-        "has_git_token": False,
-        "catalog": "lab",
+        "kind": "dbt",
+        "settings": {"project_dir": "dbt/shop"},
+        "code": GIT | {"ref": "main", "username": None},
+        "has_code_secret": False,
     }
+    assert transformation["catalog"] == "lab"
 
 
 async def test_list_and_get(client: httpx.AsyncClient) -> None:
@@ -80,14 +85,29 @@ async def test_list_and_get(client: httpx.AsyncClient) -> None:
     assert (await client.get(f"{TRANSFORMATIONS}/nope")).status_code == 404
 
 
+async def test_kinds_and_code_sources_are_listed(client: httpx.AsyncClient) -> None:
+    kinds = (await client.get("/api/v1/transformation-kinds")).json()
+    sources = (await client.get("/api/v1/code-sources")).json()
+
+    assert [(k["kind"], k["title"]) for k in kinds] == [("dbt", "dbt")]
+    assert "project_dir" in kinds[0]["settings_schema"]["properties"]
+    assert "select" in kinds[0]["run_request_schema"]["properties"]
+    assert [(c["kind"], c["secret"]["label"]) for c in sources] == [("git", "Access token")]
+    assert "url" in sources[0]["settings_schema"]["properties"]
+
+
 @pytest.mark.parametrize(
     "change",
     [
-        {"repository_url": "git@example.com:analytics.git"},
-        {"repository_url": "ssh://git@example.com/analytics.git"},
-        {"ref": "--upload-pack=touch /tmp/x"},
-        {"subdirectory": "../outside"},
-        {"subdirectory": "a\\b"},
+        {"code": code(url="git@example.com:analytics.git")},
+        {"code": code(url="ssh://git@example.com/analytics.git")},
+        {"code": code(ref="--upload-pack=touch /tmp/x")},
+        {"code": code(kind="svn")},
+        {"code": {"url": GIT["url"]}},
+        {"kind": "sqlmesh"},
+        {"settings": {"project_dir": "../outside"}},
+        {"settings": {"project_dir": "a\\b"}},
+        {"settings": {"threads": 4}},
         {"namespace": "shop-mart"},
         {"command": "run"},
     ],
@@ -102,7 +122,7 @@ async def test_invalid_fields_are_rejected(client: httpx.AsyncClient, change: di
         ({"catalog": "prod"}, "Project 'sales' has no catalog 'prod'"),
         ({"catalog": "broken"}, "Catalog 'broken' is not active"),
         (
-            {"repository_url": "file:///srv/git/analytics"},
+            {"code": code(url="file:///srv/git/analytics")},
             "Local repositories (file://) are not allowed here: use an https:// URL",
         ),
     ],
@@ -119,50 +139,63 @@ async def test_duplicate_slug_is_a_conflict(client: httpx.AsyncClient) -> None:
     assert (await client.post(TRANSFORMATIONS, json=SHOP)).status_code == 409
 
 
-async def test_the_token_is_sealed_and_never_shown(
+async def test_the_secret_is_sealed_and_never_shown(
     client: httpx.AsyncClient, session: AsyncSession, secret_box: SecretBox
 ) -> None:
-    created = await create(client, git_username="ci", git_token="glpat-s3cret")
+    created = await create(client, code=code(username="ci"), code_secret="glpat-s3cret")
 
     row = await session.get_one(Transformation, uuid.UUID(created["id"]))
-    assert row.sealed_git_token is not None
-    assert b"glpat-s3cret" not in row.sealed_git_token
-    assert secret_box.open(row.sealed_git_token, row.id.bytes) == {"token": "glpat-s3cret"}
-    assert created["has_git_token"] is True
+    assert row.sealed_code_secret is not None
+    assert b"glpat-s3cret" not in row.sealed_code_secret
+    assert secret_box.open(row.sealed_code_secret, row.id.bytes) == {"secret": "glpat-s3cret"}
+    assert created["has_code_secret"] is True
     assert "glpat-s3cret" not in str(created)
 
 
-async def test_update_keeps_or_removes_the_token(client: httpx.AsyncClient) -> None:
-    await create(client, git_username="ci", git_token="glpat-s3cret")
+async def test_update_keeps_or_removes_the_secret(client: httpx.AsyncClient) -> None:
+    await create(client, code=code(username="ci"), code_secret="glpat-s3cret")
 
-    kept = await client.patch(f"{TRANSFORMATIONS}/shop", json={"ref": "v2", "namespace": "a2"})
-    removed = await client.patch(
-        f"{TRANSFORMATIONS}/shop", json={"git_token": "", "git_username": ""}
-    )
-
-    assert kept.status_code == 200
-    assert (kept.json()["ref"], kept.json()["namespace"]) == ("v2", "a2")
-    assert (kept.json()["has_git_token"], kept.json()["git_username"]) == (True, "ci")
-    assert (removed.json()["has_git_token"], removed.json()["git_username"]) == (False, None)
-
-
-async def test_a_new_repository_drops_the_old_token(client: httpx.AsyncClient) -> None:
-    await create(client, git_token="glpat-s3cret")
-
-    same = await client.patch(
-        f"{TRANSFORMATIONS}/shop", json={"repository_url": SHOP["repository_url"]}
-    )
-    moved = await client.patch(
-        f"{TRANSFORMATIONS}/shop", json={"repository_url": "https://evil.example.com/x.git"}
-    )
-    with_token = await client.patch(
+    kept = await client.patch(
         f"{TRANSFORMATIONS}/shop",
-        json={"repository_url": "https://git.example.com/y.git", "git_token": "new"},
+        json={"code": code(ref="v2", username="ci"), "settings": {}, "namespace": "a2"},
+    )
+    removed = await client.patch(f"{TRANSFORMATIONS}/shop", json={"code_secret": ""})
+
+    assert kept.status_code == 200, kept.text
+    body = kept.json()
+    assert (body["code"]["ref"], body["settings"], body["namespace"]) == (
+        "v2",
+        {"project_dir": ""},
+        "a2",
+    )
+    assert (body["has_code_secret"], body["code"]["username"]) == (True, "ci")
+    assert removed.json()["has_code_secret"] is False
+
+
+async def test_settings_are_checked_by_the_kind(client: httpx.AsyncClient) -> None:
+    await create(client)
+
+    response = await client.patch(f"{TRANSFORMATIONS}/shop", json={"settings": {"x": 1}})
+
+    assert response.status_code == 400
+    assert response.json()["detail"].startswith("Not valid dbt settings")
+
+
+async def test_a_new_repository_drops_the_old_secret(client: httpx.AsyncClient) -> None:
+    await create(client, code_secret="glpat-s3cret")
+
+    same = await client.patch(f"{TRANSFORMATIONS}/shop", json={"code": code(ref="dev")})
+    moved = await client.patch(
+        f"{TRANSFORMATIONS}/shop", json={"code": code(url="https://evil.example.com/x.git")}
+    )
+    with_secret = await client.patch(
+        f"{TRANSFORMATIONS}/shop",
+        json={"code": code(url="https://git.example.com/y.git"), "code_secret": "new"},
     )
 
-    assert same.json()["has_git_token"] is True
-    assert moved.json()["has_git_token"] is False
-    assert with_token.json()["has_git_token"] is True
+    assert same.json()["has_code_secret"] is True
+    assert moved.json()["has_code_secret"] is False
+    assert with_secret.json()["has_code_secret"] is True
 
 
 async def test_delete_removes_its_runs(client: httpx.AsyncClient) -> None:
@@ -182,7 +215,7 @@ async def test_delete_removes_its_runs(client: httpx.AsyncClient) -> None:
 async def test_spec_of_a_claimed_run(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:
-    transformation = await create(client, git_username="ci", git_token="glpat-s3cret")
+    transformation = await create(client, code=code(username="ci"), code_secret="glpat-s3cret")
     run = await queue(client)
 
     body = await orchestrator.claimed_spec(run["id"])
@@ -196,13 +229,14 @@ async def test_spec_of_a_claimed_run(
     assert body["runner"] == "dbt"
     spec = body["spec"]
     assert spec["transformation"] == f"transformation_{uuid.UUID(transformation['id']).hex}"
-    assert spec["git"] == {
+    assert spec["code"] == {
+        "kind": "git",
         "url": "https://git.example.com/analytics.git",
         "ref": "main",
-        "subdirectory": "dbt/shop",
         "username": "ci",
         "token": "glpat-s3cret",
     }
+    assert spec["project_dir"] == "dbt/shop"
     assert (spec["command"], spec["select"], spec["exclude"], spec["full_refresh"]) == (
         "build",
         [],

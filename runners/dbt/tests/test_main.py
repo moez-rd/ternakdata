@@ -19,7 +19,7 @@ def run_cli(spec: dict[str, Any]) -> subprocess.CompletedProcess[str]:
 
 
 def test_an_invalid_spec_exits_with_2_and_says_where(spec: dict[str, Any]) -> None:
-    spec["git"]["ref"] = "-x"
+    spec["code"]["ref"] = "-x"
 
     done = run_cli(spec)
 
@@ -27,15 +27,15 @@ def test_an_invalid_spec_exits_with_2_and_says_where(spec: dict[str, Any]) -> No
     assert json.loads(done.stdout) == {
         "status": "failed",
         "result": None,
-        "error": "Invalid run spec: git.ref",
+        "error": "Invalid run spec: code.ref",
     }
-    assert spec["git"]["token"] not in done.stdout + done.stderr
+    assert spec["code"]["token"] not in done.stdout + done.stderr
 
 
 def test_a_repository_that_cannot_be_cloned_exits_with_1(
     spec: dict[str, Any], tmp_path: Path
 ) -> None:
-    spec["git"]["url"] = (tmp_path / "missing").as_uri()
+    spec["code"]["url"] = (tmp_path / "missing").as_uri()
 
     done = run_cli(spec)
 
@@ -73,7 +73,7 @@ def test_a_failure_without_failed_nodes_names_the_command(spec: dict[str, Any]) 
 def test_a_run_without_spark_fails_with_the_commit(
     spec: dict[str, Any], repository: Path, closed_port: int
 ) -> None:
-    spec["git"] |= {"url": repository.as_uri(), "token": None}
+    spec["code"] |= {"url": repository.as_uri(), "token": None}
     spec["spark"]["remote"] = f"sc://127.0.0.1:{closed_port}"
 
     done = run_cli(spec)

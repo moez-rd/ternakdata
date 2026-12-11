@@ -1,5 +1,7 @@
 """The access rules (control_plane.access), as every service applies them."""
 
+from typing import Any
+
 import pytest
 from pydantic import TypeAdapter
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,7 +23,7 @@ from control_plane.projects.schemas import ProjectCreate, ProjectUpdate
 from control_plane.projects.service import ProjectService
 from control_plane.queries.service import QueryService
 from control_plane.runs.models import RunStatus
-from control_plane.runs.schemas import IngestionRunRequest, TransformationRunRequest
+from control_plane.runs.schemas import IngestionRunRequest
 from control_plane.runs.service import RunService
 from control_plane.sealing import SecretBox
 from control_plane.sharing.schemas import ConsumerAdd, EndpointCreate, EndpointUpdate
@@ -292,12 +294,15 @@ async def test_members_run_ingestions(actors: Actors) -> None:
 
 # --- Transformations --------------------------------------------------------------------
 
-SHOP_TRANSFORMATION = TransformationCreate(
-    slug="shop",
-    display_name="Shop",
-    repository_url="https://git.example.com/analytics.git",
-    catalog="prod",
-    namespace="analytics",
+SHOP_TRANSFORMATION = TypeAdapter[Any](TransformationCreate).validate_python(
+    {
+        "slug": "shop",
+        "display_name": "Shop",
+        "kind": "dbt",
+        "code": {"kind": "git", "url": "https://git.example.com/analytics.git"},
+        "catalog": "prod",
+        "namespace": "analytics",
+    }
 )
 
 
@@ -308,7 +313,7 @@ async def test_only_owners_define_transformations(actors: Actors) -> None:
         await max_.create("sales", SHOP_TRANSFORMATION)
     await actors.transformations(actors.users["olivia"]).create("sales", SHOP_TRANSFORMATION)
     with pytest.raises(ForbiddenError):
-        await max_.update("sales", "shop", TransformationUpdate(ref="dev"))
+        await max_.update("sales", "shop", TransformationUpdate(namespace="dev"))
     with pytest.raises(ForbiddenError):
         await max_.delete("sales", "shop")
 
@@ -318,7 +323,7 @@ async def test_members_run_transformations(actors: Actors) -> None:
     max_ = actors.transformations(actors.users["max"])
     max_runs = actors.runs(actors.users["max"])
 
-    run = await max_.start_run("sales", "shop", TransformationRunRequest())
+    run = await max_.start_run("sales", "shop", {})
     cancelled = await max_runs.cancel("sales", run.id)
 
     assert [t.slug for t in await max_.list("sales")] == ["shop"]
@@ -327,7 +332,7 @@ async def test_members_run_transformations(actors: Actors) -> None:
     nina = actors.transformations(actors.users["nina"])
     nina_runs = actors.runs(actors.users["nina"])
     with pytest.raises(NotFoundError):
-        await nina.start_run("sales", "shop", TransformationRunRequest())
+        await nina.start_run("sales", "shop", {})
     with pytest.raises(NotFoundError):
         await nina_runs.cancel("sales", run.id)
 

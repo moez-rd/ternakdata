@@ -6,6 +6,12 @@ import { ApiError, type Run, type Transformation } from '@/api/client'
 import { useCanManageProject } from '@/api/members'
 import { isQueued } from '@/api/runs'
 import {
+  codeSourcesQuery,
+  transformationKindsQuery,
+  useCodeSource,
+  useTransformationKind,
+} from '@/api/transformationKinds'
+import {
   transformationQuery,
   transformationRunsQuery,
   useDeleteTransformation,
@@ -25,21 +31,30 @@ import { FullRefreshNotice } from '@/components/FullRefreshNotice'
 import { Icon } from '@/components/Icon'
 import { NoOrchestrator } from '@/components/NoOrchestrator'
 import { Notice } from '@/components/ui/Notice'
-import { RepositoryFields, type Repository } from '@/components/RepositoryFields'
+import {
+  CodeFields,
+  KindFields,
+  TransformationDetails,
+} from '@/components/TransformationFields'
 import { Select } from '@/components/ui/Select'
 import { RunLog } from '@/components/RunLog'
 import { RunOrigin } from '@/components/RunOrigin'
 import { RunStatusCell } from '@/components/RunStatusCell'
 import { StatusBadge } from '@/components/StatusBadge'
 import { formatDateTime, formatDuration } from '@/lib/format'
+import type { Values } from '@/lib/jsonSchema'
 import { nodeSummary, transformationResult } from '@/lib/runs'
 
 export const Route = createFileRoute('/p/$project/transformations/$transformation')({
   loader: async ({ context, params }) => {
     try {
-      await context.queryClient.ensureQueryData(
-        transformationQuery(params.project, params.transformation),
-      )
+      await Promise.all([
+        context.queryClient.ensureQueryData(
+          transformationQuery(params.project, params.transformation),
+        ),
+        context.queryClient.ensureQueryData(transformationKindsQuery),
+        context.queryClient.ensureQueryData(codeSourcesQuery),
+      ])
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
         throw notFound()
@@ -58,29 +73,29 @@ function TransformationPage() {
   const rename = useRenameTransformation(projectSlug, slug)
   const remove = useDeleteTransformation(projectSlug, slug)
   const canManage = useCanManageProject(projectSlug)
+  const kind = useTransformationKind(transformation.kind)
+  const source = useCodeSource(transformation.code.kind)
 
   return (
     <>
       <Card>
         <h2>{transformation.display_name}</h2>
         <Details>
-          <dt>Repository</dt>
+          <dt>Kind</dt>
+          <dd>{kind.title}</dd>
+          <dt>Code</dt>
           <dd>
-            <code>{transformation.repository_url}</code>
-            {transformation.has_git_token && <span className="text-muted"> (with a token)</span>}
-          </dd>
-          <dt>Branch or tag</dt>
-          <dd>
-            <code>{transformation.ref}</code>
-          </dd>
-          <dt>Folder</dt>
-          <dd>
-            {transformation.subdirectory ? (
-              <code>{transformation.subdirectory}</code>
-            ) : (
-              "the repository's root"
+            {source.title}
+            {transformation.has_code_secret && (
+              <span className="text-muted"> (with a {source.secret.label.toLowerCase()})</span>
             )}
           </dd>
+          <TransformationDetails
+            source={source}
+            kind={kind}
+            code={transformation.code}
+            settings={transformation.settings}
+          />
           <dt>Into</dt>
           <dd>
             <code>
@@ -296,25 +311,26 @@ function SettingsForm({
   transformation: Transformation
 }) {
   const update = useUpdateTransformation(projectSlug, transformation.slug)
+  const kind = useTransformationKind(transformation.kind)
+  const source = useCodeSource(transformation.code.kind)
   const { data: catalogs } = useQuery(catalogsQuery(projectSlug))
   const activeCatalogs = (catalogs ?? []).filter((catalog) => catalog.status === 'active')
-  const initial = (): Repository => ({
-    repository_url: transformation.repository_url,
-    ref: transformation.ref,
-    subdirectory: transformation.subdirectory,
-    git_username: transformation.git_username ?? '',
-    git_token: '',
-  })
-  const [repository, setRepository] = useState(initial)
-  const [removeToken, setRemoveToken] = useState(false)
+  const [code, setCode] = useState<Values>(transformation.code)
+  const [settings, setSettings] = useState<Values>(transformation.settings)
+  const [secret, setSecret] = useState('')
+  const [removeSecret, setRemoveSecret] = useState(false)
   const [catalog, setCatalog] = useState(transformation.catalog)
   const [namespace, setNamespace] = useState(transformation.namespace)
   const [editing, setEditing] = useState(false)
-  const newRepository = repository.repository_url !== transformation.repository_url
+  // As the control plane decides for Git: a token is kept for the same repository only.
+  const newPlace = code.url !== transformation.code.url
+  const secretLabel = source.secret.label.toLowerCase()
 
   function reset() {
-    setRepository(initial())
-    setRemoveToken(false)
+    setCode(transformation.code)
+    setSettings(transformation.settings)
+    setSecret('')
+    setRemoveSecret(false)
     setCatalog(transformation.catalog)
     setNamespace(transformation.namespace)
     setEditing(false)
@@ -324,12 +340,10 @@ function SettingsForm({
     event.preventDefault()
     update.mutate(
       {
-        repository_url: repository.repository_url,
-        ref: repository.ref,
-        subdirectory: repository.subdirectory,
-        // Empty removes the user name; the token stays unless replaced or removed.
-        git_username: repository.git_username,
-        git_token: removeToken ? '' : repository.git_token || null,
+        code: code as Transformation['code'],
+        settings,
+        // Empty removes the saved secret; null keeps it.
+        code_secret: removeSecret ? '' : secret || null,
         catalog,
         namespace,
       },
@@ -342,8 +356,8 @@ function SettingsForm({
       <Card>
         <h2>Settings</h2>
         <p className="text-muted">
-          Change the repository, the branch, the folder, the token or where models are
-          written. Tables and views already built stay where they are.
+          Change where the code is, its {secretLabel}, the {kind.title} settings or where
+          models are written. Tables and views already built stay where they are.
         </p>
         <Button type="button" onClick={() => setEditing(true)}>
           Change settings
@@ -355,22 +369,26 @@ function SettingsForm({
   return (
     <Card as="form" onSubmit={onSubmit}>
       <h2>Settings</h2>
-      <RepositoryFields
-        value={repository}
-        onChange={setRepository}
-        hasSavedToken={transformation.has_git_token && !newRepository && !removeToken}
+      <CodeFields
+        source={source}
+        code={code}
+        onChange={setCode}
+        secret={secret}
+        onSecretChange={setSecret}
+        savedSecret={transformation.has_code_secret && !newPlace && !removeSecret}
       />
-      {transformation.has_git_token &&
-        (newRepository ? (
+      {transformation.has_code_secret &&
+        (newPlace ? (
           <Notice>
-            The saved token is removed with a new repository URL: enter one for the new
-            repository if it needs it.
+            The saved {secretLabel} is removed with a new repository URL: enter one for the
+            new repository if it needs it.
           </Notice>
         ) : (
-          <Checkbox checked={removeToken} onCheckedChange={setRemoveToken}>
-            Remove the saved token
+          <Checkbox checked={removeSecret} onCheckedChange={setRemoveSecret}>
+            Remove the saved {secretLabel}
           </Checkbox>
         ))}
+      <KindFields kind={kind} settings={settings} onChange={setSettings} />
       <label>
         Into catalog
         <Select

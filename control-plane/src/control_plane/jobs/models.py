@@ -60,8 +60,8 @@ class Job(Base):
     slug: Mapped[str] = mapped_column(String(40))
     display_name: Mapped[str] = mapped_column(String(100))
     target_id: Mapped[uuid.UUID] = mapped_column(index=True)
-    # What each run does, as the target's run request says (IngestionRunRequest or
-    # TransformationRunRequest).
+    # What each run does, as the target's run request says (IngestionRunRequest, or the
+    # run request of the transformation's kind).
     parameters: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     # How many times a failed run is tried again, and how long after it failed.
     retries: Mapped[int] = mapped_column(Integer, default=0)

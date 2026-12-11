@@ -1,0 +1,240 @@
+{
+  "$defs": {
+    "CatalogAuth": {
+      "additionalProperties": false,
+      "description": "OAuth2 client credentials for the catalog server, as the Spark server reaches the IdP.\nSpark gets and renews the token itself, so a run may last longer than one token.",
+      "properties": {
+        "token_url": {
+          "title": "Token Url",
+          "type": "string"
+        },
+        "client_id": {
+          "title": "Client Id",
+          "type": "string"
+        },
+        "client_secret": {
+          "format": "password",
+          "title": "Client Secret",
+          "type": "string",
+          "writeOnly": true
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope"
+        }
+      },
+      "required": [
+        "token_url",
+        "client_id",
+        "client_secret"
+      ],
+      "title": "CatalogAuth",
+      "type": "object"
+    },
+    "GitCode": {
+      "additionalProperties": false,
+      "description": "Code in a Git repository: one branch or tag of it.",
+      "properties": {
+        "kind": {
+          "const": "git",
+          "title": "Kind",
+          "type": "string"
+        },
+        "url": {
+          "maxLength": 500,
+          "pattern": "^(https?|file)://\\S+$",
+          "title": "Url",
+          "type": "string"
+        },
+        "ref": {
+          "default": "main",
+          "maxLength": 255,
+          "pattern": "^[A-Za-z0-9._][A-Za-z0-9._/-]*$",
+          "title": "Ref",
+          "type": "string"
+        },
+        "username": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Username"
+        },
+        "token": {
+          "anyOf": [
+            {
+              "format": "password",
+              "type": "string",
+              "writeOnly": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Token"
+        }
+      },
+      "required": [
+        "kind",
+        "url"
+      ],
+      "title": "GitCode",
+      "type": "object"
+    },
+    "Spark": {
+      "additionalProperties": false,
+      "properties": {
+        "remote": {
+          "pattern": "^sc://\\S+$",
+          "title": "Remote",
+          "type": "string"
+        },
+        "catalogs": {
+          "items": {
+            "$ref": "#/$defs/SparkCatalog"
+          },
+          "minItems": 1,
+          "title": "Catalogs",
+          "type": "array"
+        },
+        "default_catalog": {
+          "maxLength": 63,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "title": "Default Catalog",
+          "type": "string"
+        },
+        "default_namespace": {
+          "maxLength": 63,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "title": "Default Namespace",
+          "type": "string"
+        }
+      },
+      "required": [
+        "remote",
+        "catalogs",
+        "default_catalog",
+        "default_namespace"
+      ],
+      "title": "Spark",
+      "type": "object"
+    },
+    "SparkCatalog": {
+      "additionalProperties": false,
+      "description": "An Iceberg catalog on the Iceberg REST catalog server (Lakekeeper), as Spark names\nit in SQL, and as the Spark server reaches the catalog server.",
+      "properties": {
+        "name": {
+          "maxLength": 63,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "uri": {
+          "title": "Uri",
+          "type": "string"
+        },
+        "warehouse": {
+          "title": "Warehouse",
+          "type": "string"
+        },
+        "auth": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CatalogAuth"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "uri",
+        "warehouse"
+      ],
+      "title": "SparkCatalog",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "transformation": {
+      "maxLength": 63,
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+      "title": "Transformation",
+      "type": "string"
+    },
+    "code": {
+      "$ref": "#/$defs/GitCode"
+    },
+    "project_dir": {
+      "default": "",
+      "maxLength": 255,
+      "title": "Project Dir",
+      "type": "string"
+    },
+    "spark": {
+      "$ref": "#/$defs/Spark"
+    },
+    "command": {
+      "default": "build",
+      "enum": [
+        "build",
+        "run",
+        "test"
+      ],
+      "title": "Command",
+      "type": "string"
+    },
+    "select": {
+      "default": [],
+      "items": {
+        "maxLength": 200,
+        "pattern": "^[A-Za-z0-9_.:/+*@,=][A-Za-z0-9_.:/+*@,=-]*$",
+        "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Select",
+      "type": "array"
+    },
+    "exclude": {
+      "default": [],
+      "items": {
+        "maxLength": 200,
+        "pattern": "^[A-Za-z0-9_.:/+*@,=][A-Za-z0-9_.:/+*@,=-]*$",
+        "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Exclude",
+      "type": "array"
+    },
+    "full_refresh": {
+      "default": false,
+      "title": "Full Refresh",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "transformation",
+    "code",
+    "spark"
+  ],
+  "title": "RunSpec",
+  "type": "object"
+}

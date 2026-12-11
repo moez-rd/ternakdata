@@ -1,19 +1,12 @@
 from datetime import datetime
-from typing import Annotated, Any, Literal, Self
+from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from control_plane.runs.models import RunCause, RunStatus
 from control_plane.targets.schemas import TargetRef
 from ternakdata_connectors.types import Identifier
-
-# A dbt node selector, as dbt's --select and --exclude take them: "fct_sales",
-# "+fct_sales", "tag:nightly", "path:models/mart", "a,b" (both). Never starting with "-",
-# which dbt would read as an option.
-Selector = Annotated[
-    str, StringConstraints(pattern=r"^[A-Za-z0-9_.:/+*@,=][A-Za-z0-9_.:/+*@,=-]*$", max_length=200)
-]
 
 
 class IngestionRunRequest(BaseModel):
@@ -31,25 +24,6 @@ class IngestionRunRequest(BaseModel):
         description="Start the tables over: empty them, forget their cursors and copy "
         "every row again",
     )
-
-
-class TransformationRunRequest(BaseModel):
-    """What one run of a transformation does: a dbt command, on all nodes or a selection."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    command: Literal["build", "run", "test"] = "build"
-    select: list[Selector] = Field(default=[], max_length=50, description="dbt --select")
-    exclude: list[Selector] = Field(default=[], max_length=50, description="dbt --exclude")
-    full_refresh: bool = Field(
-        default=False, description="Rebuild incremental models from scratch (build and run)"
-    )
-
-    @model_validator(mode="after")
-    def _check_full_refresh(self) -> Self:
-        if self.full_refresh and self.command == "test":
-            raise ValueError("full_refresh does not apply to the test command")
-        return self
 
 
 class TableRowsRead(BaseModel):
@@ -109,8 +83,8 @@ class RunRead(BaseModel):
     attempt: int = Field(description="1, then 2 for the first retry, and so on")
     not_before: datetime | None = Field(description="A retry waits in the queue until then")
     parameters: dict[str, Any] = Field(
-        description="What the run was asked to do: an IngestionRunRequest or a "
-        "TransformationRunRequest"
+        description="What the run was asked to do: an IngestionRunRequest, or the run request "
+        "of the transformation's kind (DbtRunRequest)"
     )
     result: IngestionResultRead | TransformationResultRead | None = Field(
         description="What the runner reported, by the target's family. Unset while the run "

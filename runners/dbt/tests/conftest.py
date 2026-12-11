@@ -12,12 +12,13 @@ CLIENT_SECRET = "client-s3cret"
 def make_spec(**changes: Any) -> dict[str, Any]:
     data: dict[str, Any] = {
         "transformation": "transformation_01a24b26",
-        "git": {
+        "code": {
+            "kind": "git",
             "url": "https://git.example.com/analytics.git",
             "ref": "main",
-            "subdirectory": "dbt",
             "token": GIT_TOKEN,
         },
+        "project_dir": "dbt",
         "spark": {
             "remote": "sc://127.0.0.1:15002",
             "catalogs": [

@@ -15,7 +15,7 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 | [Console](https://github.com/moez-rd/ternakdata/tree/main/console) | React 19, TanStack Router and Query, Vite, Bun | The web UI, bundled into the control plane image and served under `/console` |
 | [Orchestrator](https://github.com/moez-rd/ternakdata/tree/main/orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts runners, keeps logs, retries, cancels |
 | [Ingest runner](https://github.com/moez-rd/ternakdata/tree/main/runners/ingest) | dlt | One run of an ingestion: PostgreSQL or MySQL tables, or REST API resources, into Iceberg |
-| [dbt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt) | dbt-spark, over Spark Connect | One run of a transformation: a dbt project from Git |
+| [dbt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt) | dbt-spark, over Spark Connect | One run of a dbt transformation: a dbt project from Git |
 | PostgreSQL 17 | | Two databases: `ternakdata` (control plane and orchestrator) and `lakekeeper` |
 | Lakekeeper | | Iceberg REST catalog |
 | RustFS | | S3-compatible storage for table files |
@@ -142,6 +142,26 @@ Each connector also has an example source in `examples/source-<kind>/` and a pag
 example, started by `tests/<kind>/live.py`, and fails when the example or the page is missing.
 `_template/` is the folder to copy; [Adding a connector](https://github.com/moez-rd/ternakdata/blob/main/CONTRIBUTING.md#adding-a-connector)
 lists what a contributor touches.
+
+## Transformation kinds and code sources
+
+A transformation has two axes, each a registry in
+[`control-plane/src/control_plane/transformations/`](https://github.com/moez-rd/ternakdata/tree/main/control-plane/src/control_plane/transformations):
+
+| Axis | Registry | Each entry holds | Today |
+|---|---|---|---|
+| **Kind** (what the code is) | `kinds/registry.py` | Settings and run request models, the runner's name (in `RUNNERS`), and how to build that runner's spec | `dbt.py` |
+| **Code source** (where the code is) | `code_sources/registry.py` | Settings model, secret label, and its part of a runner's spec (`code`) | `git.py` |
+
+`transformations` stores `kind` and `settings`, `code` (the code source's settings, with its
+own `kind`) and one sealed `code_secret`. Any kind may take code from any code source.
+
+A runner owns its spec. The dbt runner exports the spec's JSON Schema (`dbt-runner
+--print-schema` into `runners/dbt/spec.schema.json`, kept current by its tests), and a
+control-plane test checks the specs it builds against that file. The console asks
+`GET /api/v1/transformation-kinds` and `GET /api/v1/code-sources` for the JSON Schemas and
+renders the forms with `SchemaForm.tsx`. Adding a kind or a code source is a module and a
+line in its registry, plus its runner.
 
 ## Known gaps
 

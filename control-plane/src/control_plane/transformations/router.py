@@ -3,11 +3,13 @@ from typing import Annotated
 from fastapi import APIRouter, Query, status
 
 from control_plane.deps import TransformationServiceDep
-from control_plane.runs.schemas import RunRead, TransformationRunRequest
+from control_plane.runs.schemas import RunRead
+from control_plane.transformations.kinds.registry import TransformationRunRequest
 from control_plane.transformations.schemas import (
     TransformationCreate,
     TransformationRead,
     TransformationUpdate,
+    transformation_read,
 )
 
 router = APIRouter(prefix="/projects/{project_slug}/transformations", tags=["transformations"])
@@ -17,28 +19,28 @@ router = APIRouter(prefix="/projects/{project_slug}/transformations", tags=["tra
 async def list_transformations(
     project_slug: str, service: TransformationServiceDep
 ) -> list[TransformationRead]:
-    return [TransformationRead.of(t) for t in await service.list(project_slug)]
+    return [transformation_read(t) for t in await service.list(project_slug)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_transformation(
     project_slug: str, data: TransformationCreate, service: TransformationServiceDep
 ) -> TransformationRead:
-    return TransformationRead.of(await service.create(project_slug, data))
+    return transformation_read(await service.create(project_slug, data))
 
 
 @router.get("/{slug}")
 async def get_transformation(
     project_slug: str, slug: str, service: TransformationServiceDep
 ) -> TransformationRead:
-    return TransformationRead.of(await service.get(project_slug, slug))
+    return transformation_read(await service.get(project_slug, slug))
 
 
 @router.patch("/{slug}")
 async def update_transformation(
     project_slug: str, slug: str, data: TransformationUpdate, service: TransformationServiceDep
 ) -> TransformationRead:
-    return TransformationRead.of(await service.update(project_slug, slug, data))
+    return transformation_read(await service.update(project_slug, slug, data))
 
 
 @router.delete("/{slug}", status_code=status.HTTP_204_NO_CONTENT)
@@ -56,10 +58,11 @@ async def start_transformation_run(
     service: TransformationServiceDep,
     data: TransformationRunRequest | None = None,
 ) -> RunRead:
-    """Queues a run: dbt build of every node, unless the body says otherwise. The
-    orchestrator starts it; follow it with GET /projects/{project_slug}/runs/{run_id}."""
-    request = data or TransformationRunRequest()
-    return RunRead.model_validate(await service.start_run(project_slug, slug, request))
+    """Queues a run, as the transformation's kind takes it: for dbt, a build of every node
+    unless the body says otherwise. The orchestrator starts it; follow it with
+    GET /projects/{project_slug}/runs/{run_id}."""
+    parameters = data.model_dump(exclude_unset=True) if data is not None else {}
+    return RunRead.model_validate(await service.start_run(project_slug, slug, parameters))
 
 
 @router.get("/{slug}/runs")
