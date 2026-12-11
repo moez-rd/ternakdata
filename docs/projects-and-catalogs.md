@@ -25,20 +25,20 @@ creation, and a **display name** that can be changed later.
   succeeds.
 - A catalog can only be deleted once it is empty—drop its tables and namespaces first.
 - Deleting a project removes its connections, ingestions, transformations, jobs, runs and
-  endpoints. All catalogs of the project must be deleted first.
+  shares. All catalogs of the project must be deleted first.
 
 ## Roles and access
 
 Access is checked identically across the web console, the REST API and the MCP server. To
 anyone who is not a member of a project, that project does not exist (`404 Not Found`),
-except for individual query endpoints explicitly shared with them.
+except for the shares given to them as a consumer.
 
 | Role | Scope | Permissions |
 |---|---|---|
 | **Platform admin** | Whole platform | Register and remove people, manage service accounts and tokens, create and delete projects, full owner access to every project |
-| **Project owner** | One project | Add and remove project members, update project settings, create, update and delete catalogs, connections, ingestions, transformations, jobs and query endpoints, test and browse connections, share query endpoints with external consumers, plus everything a member can do |
-| **Project member** | One project | Browse catalogs and table schemas, run SQL queries, view connections, ingestions, transformations, jobs and query endpoints, call the project's endpoints, start and cancel runs |
-| **Consumer** | Specific endpoints | List and call only the query endpoints shared with them—cannot see the endpoint's SQL query or anything else in the project |
+| **Project owner** | One project | Add and remove project members, update project settings, create, update and delete catalogs, connections, ingestions, transformations, jobs and shares, test and browse connections, give shares to consumers, plus everything a member can do |
+| **Project member** | One project | Browse catalogs and table schemas, run SQL queries, view connections, ingestions, transformations, jobs and shares, call the endpoints of the project's shares, start and cancel runs |
+| **Consumer** | Specific shares | List the shares given to them and call their query endpoints—cannot see an endpoint's SQL query or anything else in the project |
 
 ## Adding members
 

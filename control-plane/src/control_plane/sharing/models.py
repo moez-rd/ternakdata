@@ -19,23 +19,61 @@ from control_plane.db import Base
 from control_plane.projects.models import SLUG_PATTERN
 
 
-class Endpoint(Base):
-    """A query endpoint: a query of the project, fixed by its members, that its consumers
-    call over HTTP with values for its parameters, and get the rows of as JSON or CSV.
+class Share(Base):
+    """What a project gives its consumers: a set of objects (query endpoints) and who may
+    read them, over the protocols it enables.
 
-    Consumers need not be members of the project: an endpoint is all they see of it.
+    Consumers need not be members of the project: a share is all they see of it.
     """
 
-    __tablename__ = "endpoints"
+    __tablename__ = "shares"
     __table_args__ = (
         CheckConstraint(f"slug ~ '{SLUG_PATTERN}'", name="slug_format"),
-        CheckConstraint("max_rows BETWEEN 1 AND 10000", name="max_rows_range"),
         UniqueConstraint("project_id", "slug"),
     )
     __mapper_args__ = {"eager_defaults": True}
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    slug: Mapped[str] = mapped_column(String(40))
+    display_name: Mapped[str] = mapped_column(String(100))
+    description: Mapped[str] = mapped_column(Text, default="")
+    # Keys of protocols.registry.PROTOCOLS: how consumers may read the share.
+    protocols: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ShareConsumer(Base):
+    """A user, a person or a service account, who may read a share."""
+
+    __tablename__ = "share_consumers"
+
+    share_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("shares.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class QueryEndpoint(Base):
+    """An object of a share: a query of the project, fixed by its owners, that the share's
+    readers call with values for its parameters, and get the rows of."""
+
+    __tablename__ = "query_endpoints"
+    __table_args__ = (
+        CheckConstraint(f"slug ~ '{SLUG_PATTERN}'", name="slug_format"),
+        CheckConstraint("max_rows BETWEEN 1 AND 10000", name="max_rows_range"),
+        UniqueConstraint("share_id", "slug"),
+    )
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    share_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shares.id", ondelete="CASCADE"))
     slug: Mapped[str] = mapped_column(String(40))
     display_name: Mapped[str] = mapped_column(String(100))
     description: Mapped[str] = mapped_column(Text, default="")
@@ -49,17 +87,3 @@ class Endpoint(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
-
-
-class EndpointConsumer(Base):
-    """A user, a person or a service account, who may call an endpoint."""
-
-    __tablename__ = "endpoint_consumers"
-
-    endpoint_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("endpoints.id", ondelete="CASCADE"), primary_key=True
-    )
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
-    )
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

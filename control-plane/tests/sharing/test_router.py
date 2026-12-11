@@ -14,7 +14,9 @@ from tests.conftest import FakeQueryEngine
 pytestmark = pytest.mark.anyio
 
 PROJECT = "/api/v1/projects/sales"
-ENDPOINTS = f"{PROJECT}/endpoints"
+SHARES = f"{PROJECT}/shares"
+SHARE = f"{SHARES}/partners"
+ENDPOINTS = f"{SHARE}/endpoints"
 SQL = "SELECT * FROM lab.shop.orders WHERE customer_id = :customer AND day >= :since"
 ORDERS: dict[str, Any] = {
     "slug": "orders",
@@ -31,15 +33,77 @@ ORDERS: dict[str, Any] = {
 
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient) -> None:
-    """Project sales with catalog lab."""
+    """Project sales with catalog lab and share partners."""
     await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
     await client.post(f"{PROJECT}/catalogs", json={"slug": "lab", "display_name": "Lab"})
+    response = await client.post(SHARES, json={"slug": "partners", "display_name": "Partners"})
+    assert response.status_code == 201, response.text
 
 
 async def create(client: httpx.AsyncClient, **change: Any) -> dict[str, Any]:
     response = await client.post(ENDPOINTS, json=ORDERS | change)
     assert response.status_code == 201, response.text
     return response.json()
+
+
+# --- Shares ---------------------------------------------------------------------------
+
+
+async def test_a_share_is_read_over_http_by_default(client: httpx.AsyncClient) -> None:
+    share = (await client.get(SHARE)).json()
+
+    assert (share["slug"], share["display_name"], share["description"]) == (
+        "partners",
+        "Partners",
+        "",
+    )
+    assert share["protocols"] == ["http"]
+    assert [s["slug"] for s in (await client.get(SHARES)).json()] == ["partners"]
+
+
+async def test_protocols_are_listed(client: httpx.AsyncClient) -> None:
+    protocols = (await client.get("/api/v1/sharing-protocols")).json()
+
+    assert [(p["kind"], p["objects"]) for p in protocols] == [("http", ["query_endpoint"])]
+
+
+@pytest.mark.parametrize("protocols", [["ftp"], ["http", "http"]])
+async def test_unknown_or_repeated_protocols_are_refused(
+    client: httpx.AsyncClient, protocols: list[str]
+) -> None:
+    response = await client.patch(SHARE, json={"protocols": protocols})
+
+    assert response.status_code == 422
+
+
+async def test_update_and_delete_a_share(client: httpx.AsyncClient) -> None:
+    await create(client)
+
+    updated = await client.patch(SHARE, json={"description": "For partners", "protocols": []})
+    deleted = await client.delete(SHARE)
+
+    assert updated.status_code == 200, updated.text
+    assert (updated.json()["description"], updated.json()["protocols"]) == ("For partners", [])
+    assert deleted.status_code == 204
+    assert (await client.get(SHARE)).status_code == 404
+    assert (await client.get(ENDPOINTS)).status_code == 404
+
+
+async def test_share_slugs_are_unique_in_a_project(client: httpx.AsyncClient) -> None:
+    response = await client.post(SHARES, json={"slug": "partners", "display_name": "Again"})
+
+    assert response.status_code == 409
+
+
+async def test_endpoint_slugs_are_unique_in_a_share_only(client: httpx.AsyncClient) -> None:
+    await client.post(SHARES, json={"slug": "finance", "display_name": "Finance"})
+    await create(client)
+
+    again = await client.post(ENDPOINTS, json=ORDERS)
+    elsewhere = await client.post(f"{SHARES}/finance/endpoints", json=ORDERS)
+
+    assert again.status_code == 409
+    assert elsewhere.status_code == 201
 
 
 # --- Defining endpoints ----------------------------------------------------------------
@@ -56,14 +120,6 @@ async def test_create_and_read(client: httpx.AsyncClient) -> None:
     ]
     assert (await client.get(f"{ENDPOINTS}/orders")).json() == created
     assert [e["slug"] for e in (await client.get(ENDPOINTS)).json()] == ["orders"]
-
-
-async def test_slugs_are_unique_in_a_project(client: httpx.AsyncClient) -> None:
-    await create(client)
-
-    response = await client.post(ENDPOINTS, json=ORDERS)
-
-    assert response.status_code == 409
 
 
 @pytest.mark.parametrize(
@@ -264,6 +320,19 @@ async def test_csv(client: httpx.AsyncClient, query_engine: FakeQueryEngine) -> 
     )
 
 
+async def test_a_share_without_http_cannot_be_called_over_it(
+    client: httpx.AsyncClient, query_engine: FakeQueryEngine
+) -> None:
+    await create(client)
+    await client.patch(SHARE, json={"protocols": []})
+
+    response = await client.get(f"{ENDPOINTS}/orders/data", params={"customer": "42"})
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Share 'partners' is not read over HTTP"
+    assert query_engine.runs == []
+
+
 async def test_a_query_whose_catalog_is_gone_cannot_run(
     client: httpx.AsyncClient, session: AsyncSession, query_engine: FakeQueryEngine
 ) -> None:
@@ -281,8 +350,7 @@ async def test_a_query_whose_catalog_is_gone_cannot_run(
 
 
 async def test_consumers(client: httpx.AsyncClient) -> None:
-    await create(client)
-    consumers = f"{ENDPOINTS}/orders/consumers"
+    consumers = f"{SHARE}/consumers"
 
     added = await client.post(consumers, json={"email": "Partner@Example.com"})
 
@@ -301,4 +369,4 @@ async def test_consumers(client: httpx.AsyncClient) -> None:
 async def test_nothing_is_shared_with_the_local_user(client: httpx.AsyncClient) -> None:
     await create(client)
 
-    assert (await client.get("/api/v1/endpoints")).json() == []
+    assert (await client.get("/api/v1/shares")).json() == []

@@ -34,6 +34,7 @@ from control_plane.sealing import SecretBox
 from control_plane.service_accounts import router as service_accounts
 from control_plane.settings import Settings, get_settings
 from control_plane.sharing import router as sharing
+from control_plane.sharing.protocols.registry import PROTOCOLS
 from control_plane.spark.engine import SparkConnectEngine
 from control_plane.transformations import kinds_router as transformation_kinds
 from control_plane.transformations import router as transformations
@@ -157,6 +158,9 @@ def create_app(
     app.include_router(runs.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(sharing.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(sharing.shared_router, prefix="/api/v1", dependencies=signed_in)
+    for protocol in PROTOCOLS.values():
+        if protocol.router is not None:
+            app.include_router(protocol.router(), prefix="/api/v1", dependencies=signed_in)
     app.include_router(orchestrators.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(members.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(users.router, prefix="/api/v1", dependencies=signed_in)

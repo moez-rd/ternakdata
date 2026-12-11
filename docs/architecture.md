@@ -38,8 +38,9 @@ its [connector](#connectors).
   and is called by its slug in Spark SQL.
 - A **namespace** is an Iceberg namespace, which Spark SQL and dbt call a schema. A table
   is addressed in full as `catalog.namespace.table`.
-- A **query endpoint** is a fixed query with typed `:parameters`. Its project's members
-  call it, and so do the consumers it is shared with. Consumers do not need to be members.
+- A **share** gives data of a project to **consumers**, who need not be members. It holds
+  **query endpoints** (fixed queries with typed `:parameters`) and is read over the
+  protocols it enables. See [Sharing objects and protocols](#sharing-objects-and-protocols).
 
 ## Runs
 
@@ -79,9 +80,9 @@ its [connector](#connectors).
 | Who | May |
 |---|---|
 | Platform admin | Register people, manage service accounts and their tokens, create and delete projects, everything in every project |
-| Project owner | Manage members (people and service accounts), settings, catalogs, connections, ingestions, transformations, jobs and endpoints (including sharing endpoints) |
-| Project member | Explore catalogs and tables, run SQL queries, call the project's endpoints, view definitions, and start and cancel runs |
-| Consumer | Call the endpoints shared with them, nothing else |
+| Project owner | Manage members (people and service accounts), settings, catalogs, connections, ingestions, transformations, jobs and shares (their endpoints and consumers) |
+| Project member | Explore catalogs and tables, run SQL queries, call the endpoints of the project's shares, view definitions, and start and cancel runs |
+| Consumer | Read the shares given to them, nothing else |
 
 To anyone who is not a member, a project does not exist (404).
 
@@ -163,6 +164,21 @@ control-plane test checks the specs it builds against that file. The console ask
 renders the forms with `SchemaForm.tsx`. Adding a kind or a code source is a module and a
 line in its registry, plus its runner.
 
+## Sharing objects and protocols
+
+A share holds objects and is read over protocols. Both live in
+[`control-plane/src/control_plane/sharing/`](https://github.com/moez-rd/ternakdata/tree/main/control-plane/src/control_plane/sharing):
+
+| Part | Where | What it holds | Today |
+|---|---|---|---|
+| **Object** (what a share holds) | `objects/` | Its models and helpers; its table in `models.py` | `query_endpoint.py` |
+| **Protocol** (how a share is read) | `protocols/registry.py` | Kind, title, the object kinds it reads, and its router | `http.py` |
+
+`shares.protocols` lists the protocols a share enables. `main.py` mounts every protocol's
+router; each call names its protocol, and the service refuses it (403) when the share does
+not enable it. `GET /api/v1/sharing-protocols` lists them for the console. MCP's
+`call_endpoint` reads over HTTP.
+
 ## Known gaps
 
 - **Lakekeeper allows everything** to any valid IdP token. Someone who reaches it can
@@ -176,5 +192,6 @@ line in its registry, plus its runner.
 
 - Grants per catalog, a viewer role, mapping IdP groups to roles, invitation emails.
 - OpenFGA, so that Lakekeeper enforces Ternakdata's access.
-- A BI protocol (Flight SQL) and caching for endpoints.
+- Table objects, and the Postgres, Iceberg REST and Flight SQL protocols.
+- Caching for endpoints.
 - Other engines: Spark is the only one.

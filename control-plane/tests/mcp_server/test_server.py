@@ -24,8 +24,9 @@ from control_plane.projects.service import ProjectService
 from control_plane.queries.service import QueryService
 from control_plane.runs.models import Run, RunStatus
 from control_plane.sealing import SecretBox
-from control_plane.sharing.schemas import EndpointCreate
-from control_plane.sharing.service import EndpointService
+from control_plane.sharing.objects.query_endpoint import EndpointCreate
+from control_plane.sharing.schemas import ShareCreate
+from control_plane.sharing.service import SharingService
 from tests.conftest import (
     FakeCatalogServer,
     FakeObjectStorage,
@@ -49,7 +50,7 @@ def services(
         catalogs=CatalogService(session, catalog_server, object_storage, LOCAL_PRINCIPAL),
         queries=QueryService(session, query_engine, LOCAL_PRINCIPAL),
         ingestions=IngestionService(session, LOCAL_PRINCIPAL),
-        endpoints=EndpointService(session, query_engine, LOCAL_PRINCIPAL, None),
+        sharing=SharingService(session, query_engine, LOCAL_PRINCIPAL, None),
     )
 
 
@@ -94,8 +95,8 @@ async def test_only_run_ingestion_changes_anything(client: Client) -> None:
         "list_tables",
         "describe_table",
         "run_query",
-        "list_shared_endpoints",
-        "list_endpoints",
+        "list_shared_with_me",
+        "list_shares",
         "call_endpoint",
         "list_ingestions",
         "run_ingestion",
@@ -175,9 +176,14 @@ async def test_run_query(client: Client, query_engine: FakeQueryEngine) -> None:
 
 @pytest.fixture
 async def orders(services: Services) -> None:
-    """Endpoint orders: a customer's orders since a day, by default 2026-01-01."""
-    await services.endpoints.create(
+    """Share partners, with endpoint orders: a customer's orders since a day, by default
+    2026-01-01."""
+    await services.sharing.create_share(
+        "sales", ShareCreate(slug="partners", display_name="Partners")
+    )
+    await services.sharing.create_endpoint(
         "sales",
+        "partners",
         EndpointCreate.model_validate(
             {
                 "slug": "orders",
@@ -198,10 +204,11 @@ async def orders(services: Services) -> None:
 
 
 @pytest.mark.usefixtures("orders")
-async def test_list_endpoints(client: Client) -> None:
-    (endpoint,) = await call(client, "list_endpoints", project="sales")
+async def test_list_shares(client: Client) -> None:
+    (share,) = await call(client, "list_shares", project="sales")
+    (endpoint,) = share["endpoints"]
 
-    assert endpoint["project"] == "sales"
+    assert (share["project"], share["slug"]) == ("sales", "partners")
     assert (endpoint["slug"], endpoint["max_rows"]) == ("orders", 50)
     assert endpoint["parameters"][0] == {
         "name": "customer",
@@ -215,7 +222,7 @@ async def test_list_endpoints(client: Client) -> None:
 
 @pytest.mark.usefixtures("orders")
 async def test_nothing_is_shared_with_the_local_user(client: Client) -> None:
-    assert await call(client, "list_shared_endpoints") == []
+    assert await call(client, "list_shared_with_me") == []
 
 
 @pytest.mark.usefixtures("orders")
@@ -224,6 +231,7 @@ async def test_call_endpoint(client: Client, query_engine: FakeQueryEngine) -> N
         client,
         "call_endpoint",
         project="sales",
+        share="partners",
         endpoint="orders",
         parameters={"customer": 7, "paid": False, "min_total": 12.5},
         max_rows=10,
@@ -246,6 +254,7 @@ async def test_call_endpoint_never_returns_more_than_its_max(
         client,
         "call_endpoint",
         project="sales",
+        share="partners",
         endpoint="orders",
         parameters={"customer": "7"},
         max_rows=1000,
@@ -352,22 +361,32 @@ async def test_run_ingestion_and_follow_it(client: Client, session: AsyncSession
         ),
         (
             "call_endpoint",
-            {"project": "sales", "endpoint": "orders"},
+            {"project": "sales", "share": "partners", "endpoint": "orders"},
             "Give a value for the parameter customer",
         ),
         (
             "call_endpoint",
-            {"project": "sales", "endpoint": "orders", "parameters": {"customer": 1.5}},
+            {
+                "project": "sales",
+                "share": "partners",
+                "endpoint": "orders",
+                "parameters": {"customer": 1.5},
+            },
             "The parameter customer: expected a whole number",
         ),
         (
             "call_endpoint",
-            {"project": "sales", "endpoint": "orders", "parameters": {"region": "eu"}},
+            {
+                "project": "sales",
+                "share": "partners",
+                "endpoint": "orders",
+                "parameters": {"region": "eu"},
+            },
             "no parameter region",
         ),
         (
             "call_endpoint",
-            {"project": "sales", "endpoint": "nope"},
+            {"project": "sales", "share": "partners", "endpoint": "nope"},
             "Endpoint 'nope' not found",
         ),
     ],

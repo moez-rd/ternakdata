@@ -34,7 +34,7 @@ from control_plane.runtime import Runtime
 from control_plane.sealing import SecretBox
 from control_plane.service_accounts.service import ServiceAccountService
 from control_plane.settings import get_settings
-from control_plane.sharing.service import EndpointService
+from control_plane.sharing.service import SharingService
 from control_plane.transformations.service import TransformationService
 from control_plane.users.service import UserService
 from ternakdata_connectors.base import Probe
@@ -208,13 +208,13 @@ def get_service_account_service(
 ServiceAccountServiceDep = Annotated[ServiceAccountService, Depends(get_service_account_service)]
 
 
-def get_endpoint_service(
+def get_sharing_service(
     session: SessionDep, engine: QueryEngineDep, principal: PrincipalDep, issuer: IssuerDep
-) -> EndpointService:
-    return EndpointService(session, engine, principal, issuer)
+) -> SharingService:
+    return SharingService(session, engine, principal, issuer)
 
 
-EndpointServiceDep = Annotated[EndpointService, Depends(get_endpoint_service)]
+SharingServiceDep = Annotated[SharingService, Depends(get_sharing_service)]
 
 
 def services_opener(app: FastAPI) -> OpenServices:
@@ -231,7 +231,7 @@ def services_opener(app: FastAPI) -> OpenServices:
                 ),
                 queries=QueryService(session, runtime.query_engine, principal),
                 ingestions=IngestionService(session, principal),
-                endpoints=EndpointService(session, runtime.query_engine, principal, runtime.issuer),
+                sharing=SharingService(session, runtime.query_engine, principal, runtime.issuer),
             )
 
     return open_services

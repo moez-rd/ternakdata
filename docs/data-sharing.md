@@ -1,16 +1,19 @@
 # Data sharing
 
-Data sharing gives data to **consumers**. Today it holds **query endpoints**: project
-owners publish a parameterized `SELECT` query, and the endpoint runs it live against Spark
-on every call, for dashboards, scripts and external consumers. All terms are in the
+Data sharing gives data of a project to **consumers**: people and service accounts outside
+it. All terms are in the
 [glossary](https://github.com/moez-rd/ternakdata/blob/main/GLOSSARY.md).
 
-A **query endpoint** turns a `SELECT` query with typed `:parameters` into an HTTP `GET`
-URL (and MCP tool target).
+| Part | What it is |
+|---|---|
+| **Share** | A named set of objects and its consumers. Project owners create it under **Data sharing** |
+| **Query endpoint** | The only object a share holds today: a `SELECT` query with typed `:parameters`, run live on Spark on every call |
+| **Consumer** | A person or service account that may read the share without being a project member |
+| **Protocol** | How a share is read. Only **HTTP** today; a share enables it by default |
 
 ## Defining parameters
 
-Write placeholders as `:name` in your SQL query (`lowercase_letters_digits_underscores`,
+Write placeholders as `:name` in the endpoint's SQL (`lowercase_letters_digits_underscores`,
 excluding the reserved query-string names `format` and `limit`):
 
 ```sql
@@ -25,8 +28,8 @@ ORDER BY o.id
 ```
 
 Every `:name` in the SQL must match a declared parameter, and every declared parameter
-must appear in the SQL. Values are bound as typed Spark literals—never interpolated into
-SQL text—so parameters cannot inject SQL or stand in for table or column names.
+must appear in the SQL. Values are bound as typed Spark literals, never pasted into the
+SQL text, so they cannot inject SQL or stand in for table or column names.
 
 | Parameter type | Accepted format | Example |
 |---|---|---|
@@ -41,16 +44,16 @@ A parameter without a `default` is required on every call.
 ## Calling a query endpoint over HTTP
 
 ```text
-GET /api/v1/projects/{project}/endpoints/{endpoint}/data?<param>=<value>&limit=<n>&format=<json|csv>
+GET /api/v1/projects/{project}/shares/{share}/endpoints/{endpoint}/data?<param>=<value>&limit=<n>&format=<json|csv>
 ```
 
 | Query parameter | Behavior |
 |---|---|
 | `<param>=<value>` | Value for each endpoint parameter |
-| `limit=<n>` | Cap returned rows to `n`, up to the endpoint's configured `max_rows` (default `1,000`, max `10,000`) |
+| `limit=<n>` | Cap returned rows to `n`, up to the endpoint's `max_rows` (default `1,000`, max `10,000`) |
 | `format=csv` | Return `text/csv` with a header row instead of JSON |
 
-- **JSON response** (`format=json`, default):
+- **JSON** (default):
   ```json
   {
     "columns": [{"name": "id", "type": "bigint"}, {"name": "total", "type": "decimal(28,2)"}],
@@ -58,23 +61,23 @@ GET /api/v1/projects/{project}/endpoints/{endpoint}/data?<param>=<value>&limit=<
     "truncated": false
   }
   ```
-  Decimals, dates and timestamps serialize as strings; binary values serialize as base64.
-- **CSV response** (`format=csv`): Includes response header `X-Result-Truncated: true`
-  when more rows existed beyond the limit.
-- Invalid or missing parameter values return `400 Bad Request` naming the parameter and
-  expected type.
+  Decimals, dates and timestamps are strings; binary values are base64.
+- **CSV**: the header `X-Result-Truncated: true` says more rows existed beyond the limit.
+- A missing or invalid value returns `400`, naming the parameter and its type.
+- A share without HTTP returns `403` on every call.
+
+MCP's `call_endpoint` reads over HTTP too, so it follows the same switch.
 
 ## Consumers
 
-All members of the project can call its endpoints. In addition, **project owners** can
-add **consumers** under **Consumers** on the endpoint's page:
+Every project member can read the project's shares. **Project owners** add consumers
+under **Consumers** on the share's page:
 
-- **People** (by email address), who then see the endpoint under **Shared with me** in the
-  console.
-- **Service accounts** (by service account name or IdP subject), which can list their
-  shared endpoints at `GET /api/v1/endpoints` (or MCP `list_shared_endpoints`) and call
-  them with a bearer token.
+- **People**, by email: they see the share under **Shared with me** in the console.
+- **Service accounts**, by name or IdP subject: they list their shares at
+  `GET /api/v1/shares` (or MCP `list_shared_with_me`) and call the endpoints with a
+  bearer token.
 
-Consumers do **not** become members of the project: they see only the endpoint's name,
-description, parameter list and results—never its SQL query, tables or anything else in
-the project. Removing a consumer revokes access immediately.
+Consumers do **not** become project members. They see the share's endpoints (name,
+description, parameters) and their results, never the SQL, the tables or anything else in
+the project. Removing a consumer revokes access at once.

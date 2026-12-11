@@ -656,44 +656,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/endpoints": {
+    "/api/v1/projects/{project_slug}/shares": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List Endpoints */
-        get: operations["list_endpoints_api_v1_projects__project_slug__endpoints_get"];
+        /** List Shares */
+        get: operations["list_shares_api_v1_projects__project_slug__shares_get"];
         put?: never;
-        /** Create Endpoint */
-        post: operations["create_endpoint_api_v1_projects__project_slug__endpoints_post"];
+        /** Create Share */
+        post: operations["create_share_api_v1_projects__project_slug__shares_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/endpoints/{slug}": {
+    "/api/v1/projects/{project_slug}/shares/{share_slug}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get Endpoint */
-        get: operations["get_endpoint_api_v1_projects__project_slug__endpoints__slug__get"];
+        /** Get Share */
+        get: operations["get_share_api_v1_projects__project_slug__shares__share_slug__get"];
         put?: never;
         post?: never;
-        /** Delete Endpoint */
-        delete: operations["delete_endpoint_api_v1_projects__project_slug__endpoints__slug__delete"];
+        /**
+         * Delete Share
+         * @description Deletes the share and its endpoints.
+         */
+        delete: operations["delete_share_api_v1_projects__project_slug__shares__share_slug__delete"];
         options?: never;
         head?: never;
-        /** Update Endpoint */
-        patch: operations["update_endpoint_api_v1_projects__project_slug__endpoints__slug__patch"];
+        /** Update Share */
+        patch: operations["update_share_api_v1_projects__project_slug__shares__share_slug__patch"];
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/endpoints/{slug}/consumers": {
+    "/api/v1/projects/{project_slug}/shares/{share_slug}/consumers": {
         parameters: {
             query?: never;
             header?: never;
@@ -702,23 +705,23 @@ export interface paths {
         };
         /**
          * List Consumers
-         * @description Who may call the endpoint besides the project's members.
+         * @description Who may read the share besides the project's members.
          */
-        get: operations["list_consumers_api_v1_projects__project_slug__endpoints__slug__consumers_get"];
+        get: operations["list_consumers_api_v1_projects__project_slug__shares__share_slug__consumers_get"];
         put?: never;
         /**
          * Add Consumer
-         * @description Lets a person (by email) or a service account (by subject) call the endpoint. Owners
+         * @description Gives the share to a person (by email) or a service account (by subject). Owners
          *     only. Someone not registered yet is registered by this.
          */
-        post: operations["add_consumer_api_v1_projects__project_slug__endpoints__slug__consumers_post"];
+        post: operations["add_consumer_api_v1_projects__project_slug__shares__share_slug__consumers_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/endpoints/{slug}/consumers/{user_id}": {
+    "/api/v1/projects/{project_slug}/shares/{share_slug}/consumers/{user_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -729,13 +732,91 @@ export interface paths {
         put?: never;
         post?: never;
         /** Remove Consumer */
-        delete: operations["remove_consumer_api_v1_projects__project_slug__endpoints__slug__consumers__user_id__delete"];
+        delete: operations["remove_consumer_api_v1_projects__project_slug__shares__share_slug__consumers__user_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/endpoints/{slug}/data": {
+    "/api/v1/projects/{project_slug}/shares/{share_slug}/endpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Endpoints */
+        get: operations["list_endpoints_api_v1_projects__project_slug__shares__share_slug__endpoints_get"];
+        put?: never;
+        /** Create Endpoint */
+        post: operations["create_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/shares/{share_slug}/endpoints/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Endpoint */
+        get: operations["get_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__get"];
+        put?: never;
+        post?: never;
+        /** Delete Endpoint */
+        delete: operations["delete_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__delete"];
+        options?: never;
+        head?: never;
+        /** Update Endpoint */
+        patch: operations["update_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__patch"];
+        trace?: never;
+    };
+    "/api/v1/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Shared With Me
+         * @description The shares given to you, as a consumer, with their endpoints. Call one over HTTP
+         *     with GET /api/v1/projects/{project}/shares/{share}/endpoints/{endpoint}/data.
+         */
+        get: operations["list_shared_with_me_api_v1_shares_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sharing-protocols": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Protocols
+         * @description Every protocol a share may enable.
+         */
+        get: operations["list_protocols_api_v1_sharing_protocols_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/shares/{share_slug}/endpoints/{slug}/data": {
         parameters: {
             query?: never;
             header?: never;
@@ -746,30 +827,10 @@ export interface paths {
          * Call Endpoint
          * @description Runs the endpoint's query and returns its rows. Give each of its parameters in the
          *     query string, by name: ?customer_id=42&since=2026-01-01. A CSV answer has a header
-         *     row, and says in X-Result-Truncated whether rows were left out.
+         *     row, and says in X-Result-Truncated whether rows were left out. For the project's
+         *     members and the share's consumers, when the share enables HTTP.
          */
-        get: operations["call_endpoint_api_v1_projects__project_slug__endpoints__slug__data_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/endpoints": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Shared Endpoints
-         * @description The endpoints shared with you, as a consumer: call them with GET
-         *     /api/v1/projects/{project}/endpoints/{slug}/data.
-         */
-        get: operations["list_shared_endpoints_api_v1_endpoints_get"];
+        get: operations["call_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__data_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1327,13 +1388,6 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
-        };
-        /** EndpointAccess */
-        EndpointAccess: {
-            /** Project */
-            project: string;
-            /** Endpoint */
-            endpoint: string;
         };
         /** EndpointCreate */
         EndpointCreate: {
@@ -2130,6 +2184,23 @@ export interface components {
             /** Display Name */
             display_name: string;
         };
+        /** ProtocolRead */
+        ProtocolRead: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "http";
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+            /**
+             * Objects
+             * @description The kinds of object it reads
+             */
+            objects: string[];
+        };
         /** QueryResultRead */
         QueryResultRead: {
             /** Columns */
@@ -2524,10 +2595,10 @@ export interface components {
              */
             projects: components["schemas"]["ProjectAccess"][];
             /**
-             * Endpoints
-             * @description The endpoints shared with it
+             * Shares
+             * @description The shares given to it, as a consumer
              */
-            endpoints: components["schemas"]["EndpointAccess"][];
+            shares: components["schemas"]["ShareAccess"][];
         };
         /** ServiceAccountRead */
         ServiceAccountRead: {
@@ -2551,11 +2622,92 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** ShareAccess */
+        ShareAccess: {
+            /** Project */
+            project: string;
+            /** Share */
+            share: string;
+        };
+        /** ShareCreate */
+        ShareCreate: {
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Protocols
+             * @description How consumers may read the share. Empty: not at all, for now
+             * @default [
+             *       "http"
+             *     ]
+             */
+            protocols: "http"[];
+        };
+        /** ShareRead */
+        ShareRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /** Description */
+            description: string;
+            /** Protocols */
+            protocols: "http"[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * ShareUpdate
+         * @description Only what is given changes.
+         */
+        ShareUpdate: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Protocols */
+            protocols?: "http"[] | null;
+        };
         /**
          * SharedEndpointRead
          * @description An endpoint as its consumers see it: how to call it, not its query.
          */
         SharedEndpointRead: {
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /** Description */
+            description: string;
+            /** Parameters */
+            parameters: components["schemas"]["EndpointParameter"][];
+            /** Max Rows */
+            max_rows: number;
+        };
+        /**
+         * SharedShareRead
+         * @description A share as its consumers see it: what they may read and how, not the queries.
+         */
+        SharedShareRead: {
             /**
              * Project
              * @description Slug of the project it belongs to
@@ -2567,10 +2719,10 @@ export interface components {
             display_name: string;
             /** Description */
             description: string;
-            /** Parameters */
-            parameters: components["schemas"]["EndpointParameter"][];
-            /** Max Rows */
-            max_rows: number;
+            /** Protocols */
+            protocols: "http"[];
+            /** Endpoints */
+            endpoints: components["schemas"]["SharedEndpointRead"][];
         };
         /** SinglePagePaginator */
         SinglePagePaginator: {
@@ -4629,12 +4781,276 @@ export interface operations {
             };
         };
     };
-    list_endpoints_api_v1_projects__project_slug__endpoints_get: {
+    list_shares_api_v1_projects__project_slug__shares_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 project_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_share_api_v1_projects__project_slug__shares_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_share_api_v1_projects__project_slug__shares__share_slug__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                share_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_share_api_v1_projects__project_slug__shares__share_slug__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                share_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_share_api_v1_projects__project_slug__shares__share_slug__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                share_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_consumers_api_v1_projects__project_slug__shares__share_slug__consumers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                share_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsumerRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_consumer_api_v1_projects__project_slug__shares__share_slug__consumers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                share_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsumerAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsumerRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_consumer_api_v1_projects__project_slug__shares__share_slug__consumers__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                share_slug: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_endpoints_api_v1_projects__project_slug__shares__share_slug__endpoints_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                share_slug: string;
             };
             cookie?: never;
         };
@@ -4660,12 +5076,13 @@ export interface operations {
             };
         };
     };
-    create_endpoint_api_v1_projects__project_slug__endpoints_post: {
+    create_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 project_slug: string;
+                share_slug: string;
             };
             cookie?: never;
         };
@@ -4695,12 +5112,13 @@ export interface operations {
             };
         };
     };
-    get_endpoint_api_v1_projects__project_slug__endpoints__slug__get: {
+    get_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 project_slug: string;
+                share_slug: string;
                 slug: string;
             };
             cookie?: never;
@@ -4727,12 +5145,13 @@ export interface operations {
             };
         };
     };
-    delete_endpoint_api_v1_projects__project_slug__endpoints__slug__delete: {
+    delete_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 project_slug: string;
+                share_slug: string;
                 slug: string;
             };
             cookie?: never;
@@ -4757,12 +5176,13 @@ export interface operations {
             };
         };
     };
-    update_endpoint_api_v1_projects__project_slug__endpoints__slug__patch: {
+    update_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__patch: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 project_slug: string;
+                share_slug: string;
                 slug: string;
             };
             cookie?: never;
@@ -4793,14 +5213,11 @@ export interface operations {
             };
         };
     };
-    list_consumers_api_v1_projects__project_slug__endpoints__slug__consumers_get: {
+    list_shared_with_me_api_v1_shares_get: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                project_slug: string;
-                slug: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -4811,88 +5228,32 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConsumerRead"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["SharedShareRead"][];
                 };
             };
         };
     };
-    add_consumer_api_v1_projects__project_slug__endpoints__slug__consumers_post: {
+    list_protocols_api_v1_sharing_protocols_get: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                project_slug: string;
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ConsumerAdd"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConsumerRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    remove_consumer_api_v1_projects__project_slug__endpoints__slug__consumers__user_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_slug: string;
-                slug: string;
-                user_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ProtocolRead"][];
                 };
             };
         };
     };
-    call_endpoint_api_v1_projects__project_slug__endpoints__slug__data_get: {
+    call_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__data_get: {
         parameters: {
             query?: {
                 format?: "json" | "csv";
@@ -4902,6 +5263,7 @@ export interface operations {
             header?: never;
             path: {
                 project_slug: string;
+                share_slug: string;
                 slug: string;
             };
             cookie?: never;
@@ -4925,26 +5287,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_shared_endpoints_api_v1_endpoints_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SharedEndpointRead"][];
                 };
             };
         };

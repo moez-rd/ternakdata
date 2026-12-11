@@ -1,7 +1,7 @@
 # Quickstart
 
 Run Ternakdata locally and walk through one full flow: ingest a PostgreSQL database into
-Iceberg, query it with Spark SQL, and publish a parameterized query endpoint.
+Iceberg, query it with Spark SQL, and share a parameterized query endpoint.
 
 ## Prerequisites
 
@@ -81,10 +81,12 @@ ORDER BY status
 
 Tables are always addressed in full: `catalog.namespace.table`.
 
-## 5. Publish a query endpoint
+## 5. Share a query endpoint
 
-1. Open **Data sharing** → **New endpoint**, name it `Customer orders` (`customer-orders`),
-   with this query:
+1. Open **Data sharing** → **New share**, name it `Partners` (`partners`) and keep
+   **HTTP** checked.
+2. On the share's page, click **New endpoint**, name it `Customer orders`
+   (`customer-orders`), with this query:
 
    ```sql
    SELECT o.id, o.status, CAST(o.ordered_at AS DATE) AS day,
@@ -96,19 +98,22 @@ Tables are always addressed in full: `catalog.namespace.table`.
    ORDER BY o.id
    ```
 
-2. Click **Add :customer, :since from the query** and set their types:
+3. Click **Add :customer, :since from the query** and set their types:
 
    | Parameter | Type | Default |
    |---|---|---|
    | `customer` | Whole number (`integer`) | *(required)* |
    | `since` | Date (`date`) | `2000-01-01` |
 
-3. Save the endpoint and test it on its page (**Call it** with `customer = 7`), or call it
+4. Save the endpoint and test it on its page (**Call it** with `customer = 7`), or call it
    over HTTP:
 
    ```sh
-   curl "http://localhost:8000/api/v1/projects/sales/endpoints/customer-orders/data?customer=7&format=csv"
+   curl "http://localhost:8000/api/v1/projects/sales/shares/partners/endpoints/customer-orders/data?customer=7&format=csv"
    ```
+
+5. To give it to someone outside the project, add them under **Consumers** on the share's
+   page. See [Data sharing](./data-sharing.md).
 
 ## Next steps
 

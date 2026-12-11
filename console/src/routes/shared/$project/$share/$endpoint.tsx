@@ -1,27 +1,30 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { sharedEndpointsQuery } from '@/api/endpoints'
+import { sharedWithMeQuery } from '@/api/shares'
 import { Card } from '@/components/ui/Card'
 import { Details } from '@/components/ui/Details'
 import { EndpointCall } from '@/components/EndpointCall'
+import { Notice } from '@/components/ui/Notice'
 import { typeLabel } from '@/lib/endpoints'
 
-export const Route = createFileRoute('/shared/$project/$endpoint')({
-  loader: ({ context }) => context.queryClient.ensureQueryData(sharedEndpointsQuery()),
+export const Route = createFileRoute('/shared/$project/$share/$endpoint')({
+  loader: ({ context }) => context.queryClient.ensureQueryData(sharedWithMeQuery()),
   component: SharedEndpointPage,
 })
 
 function SharedEndpointPage() {
-  const { project, endpoint: slug } = Route.useParams()
-  const { data: endpoints } = useSuspenseQuery(sharedEndpointsQuery())
-  const endpoint = endpoints.find((e) => e.project === project && e.slug === slug)
+  const { project, share: shareSlug, endpoint: slug } = Route.useParams()
+  const { data: shares } = useSuspenseQuery(sharedWithMeQuery())
+  const share = shares.find((s) => s.project === project && s.slug === shareSlug)
+  const endpoint = share?.endpoints.find((e) => e.slug === slug)
 
-  if (!endpoint) {
+  if (!share || !endpoint) {
     return (
       <Card>
         <h2>Endpoint not found</h2>
         <p>
-          No endpoint <code>{slug}</code> of project <code>{project}</code> is shared with you.
+          No endpoint <code>{slug}</code> of share <code>{shareSlug}</code> in project{' '}
+          <code>{project}</code> is shared with you.
         </p>
         <Link to="/shared">Back to what is shared with you</Link>
       </Card>
@@ -31,7 +34,8 @@ function SharedEndpointPage() {
   return (
     <>
       <p className="mb-1 flex items-center gap-1.5 text-muted">
-        <Link to="/shared">Shared with me</Link> / <code>{project}</code> / <code>{slug}</code>
+        <Link to="/shared">Shared with me</Link> / <code>{project}</code> /{' '}
+        <code>{shareSlug}</code> / <code>{slug}</code>
       </p>
       <Card>
         <h2>{endpoint.display_name}</h2>
@@ -57,12 +61,15 @@ function SharedEndpointPage() {
           <dd>{endpoint.max_rows.toLocaleString()} per call</dd>
         </Details>
       </Card>
-      <EndpointCall
-        project={project}
-        slug={slug}
-        parameters={endpoint.parameters}
-        maxRows={endpoint.max_rows}
-      />
+      {share.protocols.includes('http') ? (
+        <EndpointCall
+          place={{ project, share: shareSlug, slug }}
+          parameters={endpoint.parameters}
+          maxRows={endpoint.max_rows}
+        />
+      ) : (
+        <Notice>The share is not read over HTTP now, so this endpoint cannot be called.</Notice>
+      )}
     </>
   )
 }

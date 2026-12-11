@@ -13,16 +13,16 @@ from control_plane.members.models import ProjectMember
 from control_plane.projects.models import Project
 from control_plane.service_accounts.models import ServiceAccountToken
 from control_plane.service_accounts.schemas import (
-    EndpointAccess,
     ProjectAccess,
     ServiceAccountCreate,
     ServiceAccountDetail,
     ServiceAccountUpdate,
+    ShareAccess,
     TokenCreate,
     TokenCreated,
 )
 from control_plane.service_accounts.tokens import new_token, token_hash
-from control_plane.sharing.models import Endpoint, EndpointConsumer
+from control_plane.sharing.models import Share, ShareConsumer
 from control_plane.users.models import User
 
 
@@ -70,12 +70,12 @@ class ServiceAccountService:
             .where(ProjectMember.user_id == user.id)
             .order_by(Project.slug)
         )
-        endpoints = await self.session.execute(
-            select(Project.slug, Endpoint.slug)
-            .join(Endpoint, Endpoint.project_id == Project.id)
-            .join(EndpointConsumer, EndpointConsumer.endpoint_id == Endpoint.id)
-            .where(EndpointConsumer.user_id == user.id)
-            .order_by(Project.slug, Endpoint.slug)
+        shares = await self.session.execute(
+            select(Project.slug, Share.slug)
+            .join(Share, Share.project_id == Project.id)
+            .join(ShareConsumer, ShareConsumer.share_id == Share.id)
+            .where(ShareConsumer.user_id == user.id)
+            .order_by(Project.slug, Share.slug)
         )
         return ServiceAccountDetail(
             id=user.id,
@@ -83,7 +83,7 @@ class ServiceAccountService:
             subject=user.subject,
             created_at=user.created_at,
             projects=[ProjectAccess(project=p, role=r) for p, r in projects],
-            endpoints=[EndpointAccess(project=p, endpoint=e) for p, e in endpoints],
+            shares=[ShareAccess(project=p, share=s) for p, s in shares],
         )
 
     async def update(self, account_id: uuid.UUID, data: ServiceAccountUpdate) -> User:

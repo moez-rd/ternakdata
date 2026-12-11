@@ -26,8 +26,9 @@ from control_plane.runs.models import RunStatus
 from control_plane.runs.schemas import IngestionRunRequest
 from control_plane.runs.service import RunService
 from control_plane.sealing import SecretBox
-from control_plane.sharing.schemas import ConsumerAdd, EndpointCreate, EndpointUpdate
-from control_plane.sharing.service import EndpointService
+from control_plane.sharing.objects.query_endpoint import EndpointCreate, EndpointUpdate
+from control_plane.sharing.schemas import ConsumerAdd, ShareCreate, ShareUpdate
+from control_plane.sharing.service import SharingService
 from control_plane.targets.models import TargetKind
 from control_plane.targets.schemas import TargetRef
 from control_plane.transformations.schemas import TransformationCreate, TransformationUpdate
@@ -120,8 +121,8 @@ class Actors:
     def members(self, principal: Principal) -> MemberService:
         return MemberService(self.session, principal, ISSUER)
 
-    def endpoints(self, principal: Principal) -> EndpointService:
-        return EndpointService(self.session, self.query_engine, principal, ISSUER)
+    def sharing(self, principal: Principal) -> SharingService:
+        return SharingService(self.session, self.query_engine, principal, ISSUER)
 
 
 @pytest.fixture
@@ -372,79 +373,98 @@ async def test_members_run_jobs(actors: Actors) -> None:
         await actors.jobs(actors.users["nina"]).start_run("sales", "nightly")
 
 
-# --- Endpoints --------------------------------------------------------------------------
+# --- Shares ---------------------------------------------------------------------------
 
+PARTNERS = ShareCreate(slug="partners", display_name="Partners")
 ORDERS = EndpointCreate(
     slug="orders", display_name="Orders", sql="SELECT * FROM prod.bronze.orders"
 )
 
 
-async def test_only_owners_define_endpoints(actors: Actors) -> None:
-    max_ = actors.endpoints(actors.users["max"])
-    olivia = actors.endpoints(actors.users["olivia"])
+async def test_only_owners_define_shares_and_their_endpoints(actors: Actors) -> None:
+    max_ = actors.sharing(actors.users["max"])
+    olivia = actors.sharing(actors.users["olivia"])
 
     with pytest.raises(ForbiddenError):
-        await max_.create("sales", ORDERS)
-    await olivia.create("sales", ORDERS)
+        await max_.create_share("sales", PARTNERS)
+    await olivia.create_share("sales", PARTNERS)
     with pytest.raises(ForbiddenError):
-        await max_.update("sales", "orders", EndpointUpdate(display_name="All orders"))
+        await max_.update_share("sales", "partners", ShareUpdate(display_name="All"))
     with pytest.raises(ForbiddenError):
-        await max_.delete("sales", "orders")
+        await max_.create_endpoint("sales", "partners", ORDERS)
+    await olivia.create_endpoint("sales", "partners", ORDERS)
+    with pytest.raises(ForbiddenError):
+        await max_.update_endpoint(
+            "sales", "partners", "orders", EndpointUpdate(display_name="All orders")
+        )
+    with pytest.raises(ForbiddenError):
+        await max_.delete_endpoint("sales", "partners", "orders")
+    with pytest.raises(ForbiddenError):
+        await max_.delete_share("sales", "partners")
 
-    await max_.call("sales", "orders", [])
-    assert [e.slug for e in await max_.list("sales")] == ["orders"]
-    assert (await max_.get("sales", "orders")).slug == "orders"
-    await olivia.delete("sales", "orders")
+    await max_.call("sales", "partners", "orders", [], protocol="http")
+    assert [s.slug for s in await max_.list_shares("sales")] == ["partners"]
+    assert [e.slug for e in await max_.list_endpoints("sales", "partners")] == ["orders"]
+    assert (await max_.get_endpoint("sales", "partners", "orders")).sql == ORDERS.sql
+    await olivia.delete_share("sales", "partners")
     with pytest.raises(NotFoundError):
-        await actors.endpoints(actors.users["nina"]).create("sales", ORDERS)
+        await actors.sharing(actors.users["nina"]).create_share("sales", PARTNERS)
 
 
-async def test_only_owners_share_endpoints(actors: Actors) -> None:
-    await actors.endpoints(actors.users["olivia"]).create("sales", ORDERS)
+async def test_only_owners_give_shares(actors: Actors) -> None:
+    await actors.sharing(actors.users["olivia"]).create_share("sales", PARTNERS)
     nina = ConsumerAdd(email="nina@example.com")
 
     with pytest.raises(ForbiddenError):
-        await actors.endpoints(actors.users["max"]).add_consumer("sales", "orders", nina)
-    added = await actors.endpoints(actors.users["olivia"]).add_consumer("sales", "orders", nina)
+        await actors.sharing(actors.users["max"]).add_consumer("sales", "partners", nina)
+    added = await actors.sharing(actors.users["olivia"]).add_consumer("sales", "partners", nina)
 
-    # Members see who else may call it.
-    consumers = await actors.endpoints(actors.users["max"]).list_consumers("sales", "orders")
+    # Members see who else may read it.
+    consumers = await actors.sharing(actors.users["max"]).list_consumers("sales", "partners")
     assert [c.email for c in consumers] == ["nina@example.com"]
     with pytest.raises(ForbiddenError):
-        await actors.endpoints(actors.users["max"]).remove_consumer(
-            "sales", "orders", added.user_id
+        await actors.sharing(actors.users["max"]).remove_consumer(
+            "sales", "partners", added.user_id
         )
 
 
-async def test_consumers_call_what_is_shared_with_them_and_see_nothing_else(
+async def test_consumers_call_what_is_given_to_them_and_see_nothing_else(
     actors: Actors,
 ) -> None:
-    olivia = actors.endpoints(actors.users["olivia"])
-    await olivia.create("sales", ORDERS)
-    await olivia.create("sales", ORDERS.model_copy(update={"slug": "secret"}))
-    nina = actors.endpoints(actors.users["nina"])
+    olivia = actors.sharing(actors.users["olivia"])
+    for share in ("partners", "secret"):
+        await olivia.create_share("sales", PARTNERS.model_copy(update={"slug": share}))
+        await olivia.create_endpoint("sales", share, ORDERS)
+    nina = actors.sharing(actors.users["nina"])
 
     with pytest.raises(NotFoundError, match="Project 'sales' not found"):
-        await nina.call("sales", "orders", [])
+        await nina.call("sales", "partners", "orders", [], protocol="http")
     assert await nina.shared() == []
 
-    added = await olivia.add_consumer("sales", "orders", ConsumerAdd(email="nina@example.com"))
+    added = await olivia.add_consumer("sales", "partners", ConsumerAdd(email="nina@example.com"))
 
-    await nina.call("sales", "orders", [])
-    assert [(e.project, e.slug) for e in await nina.shared()] == [("sales", "orders")]
+    await nina.call("sales", "partners", "orders", [], protocol="http")
+    shared = await nina.shared()
+    assert [(s.project, s.slug, [e.slug for e in s.endpoints]) for s in shared] == [
+        ("sales", "partners", ["orders"])
+    ]
     for other in ("secret", "missing"):
         with pytest.raises(NotFoundError, match="Project 'sales' not found"):
-            await nina.call("sales", other, [])
+            await nina.call("sales", other, "orders", [], protocol="http")
+    with pytest.raises(NotFoundError, match="Endpoint 'missing' not found"):
+        await nina.call("sales", "partners", "missing", [], protocol="http")
     with pytest.raises(NotFoundError):
-        await nina.get("sales", "orders")
+        await nina.get_share("sales", "partners")
     with pytest.raises(NotFoundError):
-        await nina.list_consumers("sales", "orders")
+        await nina.get_endpoint("sales", "partners", "orders")
     with pytest.raises(NotFoundError):
-        await nina.update("sales", "orders", EndpointUpdate(display_name="Mine"))
+        await nina.list_consumers("sales", "partners")
+    with pytest.raises(NotFoundError):
+        await nina.update_share("sales", "partners", ShareUpdate(display_name="Mine"))
 
-    await olivia.remove_consumer("sales", "orders", added.user_id)
+    await olivia.remove_consumer("sales", "partners", added.user_id)
     with pytest.raises(NotFoundError):
-        await nina.call("sales", "orders", [])
+        await nina.call("sales", "partners", "orders", [], protocol="http")
     assert len(actors.query_engine.runs) == 1
 
 

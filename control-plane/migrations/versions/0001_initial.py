@@ -583,9 +583,68 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("worker_id", name=op.f("pk_orchestrators")),
     )
     op.create_table(
-        "endpoints",
+        "shares",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("project_id", sa.Uuid(), nullable=False),
+        sa.Column("slug", sa.String(length=40), nullable=False),
+        sa.Column("display_name", sa.String(length=100), nullable=False),
+        sa.Column("description", sa.Text(), nullable=False),
+        sa.Column("protocols", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.CheckConstraint(
+            "slug ~ '^[a-z][a-z0-9-]{1,38}[a-z0-9]$'", name=op.f("ck_shares_slug_format")
+        ),
+        sa.ForeignKeyConstraint(
+            ["project_id"],
+            ["projects.id"],
+            name=op.f("fk_shares_project_id_projects"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_shares")),
+        sa.UniqueConstraint("project_id", "slug", name=op.f("uq_shares_project_id_slug")),
+    )
+    op.create_table(
+        "share_consumers",
+        sa.Column("share_id", sa.Uuid(), nullable=False),
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.ForeignKeyConstraint(
+            ["share_id"],
+            ["shares.id"],
+            name=op.f("fk_share_consumers_share_id_shares"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["user_id"],
+            ["users.id"],
+            name=op.f("fk_share_consumers_user_id_users"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("share_id", "user_id", name=op.f("pk_share_consumers")),
+    )
+    op.create_index(
+        op.f("ix_share_consumers_user_id"), "share_consumers", ["user_id"], unique=False
+    )
+    op.create_table(
+        "query_endpoints",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("share_id", sa.Uuid(), nullable=False),
         sa.Column("slug", sa.String(length=40), nullable=False),
         sa.Column("display_name", sa.String(length=100), nullable=False),
         sa.Column("description", sa.Text(), nullable=False),
@@ -605,55 +664,29 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.CheckConstraint(
-            "slug ~ '^[a-z][a-z0-9-]{1,38}[a-z0-9]$'", name=op.f("ck_endpoints_slug_format")
+            "slug ~ '^[a-z][a-z0-9-]{1,38}[a-z0-9]$'", name=op.f("ck_query_endpoints_slug_format")
         ),
         sa.CheckConstraint(
-            "max_rows BETWEEN 1 AND 10000", name=op.f("ck_endpoints_max_rows_range")
+            "max_rows BETWEEN 1 AND 10000", name=op.f("ck_query_endpoints_max_rows_range")
         ),
         sa.ForeignKeyConstraint(
-            ["project_id"],
-            ["projects.id"],
-            name=op.f("fk_endpoints_project_id_projects"),
+            ["share_id"],
+            ["shares.id"],
+            name=op.f("fk_query_endpoints_share_id_shares"),
             ondelete="CASCADE",
         ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_endpoints")),
-        sa.UniqueConstraint("project_id", "slug", name=op.f("uq_endpoints_project_id_slug")),
-    )
-    op.create_table(
-        "endpoint_consumers",
-        sa.Column("endpoint_id", sa.Uuid(), nullable=False),
-        sa.Column("user_id", sa.Uuid(), nullable=False),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
-            nullable=False,
-        ),
-        sa.ForeignKeyConstraint(
-            ["endpoint_id"],
-            ["endpoints.id"],
-            name=op.f("fk_endpoint_consumers_endpoint_id_endpoints"),
-            ondelete="CASCADE",
-        ),
-        sa.ForeignKeyConstraint(
-            ["user_id"],
-            ["users.id"],
-            name=op.f("fk_endpoint_consumers_user_id_users"),
-            ondelete="CASCADE",
-        ),
-        sa.PrimaryKeyConstraint("endpoint_id", "user_id", name=op.f("pk_endpoint_consumers")),
-    )
-    op.create_index(
-        op.f("ix_endpoint_consumers_user_id"), "endpoint_consumers", ["user_id"], unique=False
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_query_endpoints")),
+        sa.UniqueConstraint("share_id", "slug", name=op.f("uq_query_endpoints_share_id_slug")),
     )
     # ### end Alembic commands ###
 
 
 def downgrade() -> None:
     # ### commands auto generated by Alembic - please adjust! ###
-    op.drop_index(op.f("ix_endpoint_consumers_user_id"), table_name="endpoint_consumers")
-    op.drop_table("endpoint_consumers")
-    op.drop_table("endpoints")
+    op.drop_table("query_endpoints")
+    op.drop_index(op.f("ix_share_consumers_user_id"), table_name="share_consumers")
+    op.drop_table("share_consumers")
+    op.drop_table("shares")
     op.drop_table("orchestrators")
     op.drop_table("run_logs")
     for status in ("running", "queued"):

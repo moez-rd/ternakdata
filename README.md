@@ -15,8 +15,8 @@ people, apps and AI agents.
 - **Transformations** run a dbt project from Git on Spark.
 - **Jobs** run them on a schedule, after each other, with retries.
 - **Query** any table with Spark SQL, in the console or the API.
-- **Data sharing** publishes a query endpoint with parameters for others to call (JSON or CSV).
-- **MCP server** lets AI agents explore, query and call endpoints.
+- **Data sharing** gives others shares of query endpoints with parameters to call (JSON or CSV).
+- **MCP server** lets AI agents explore, query and call the endpoints of shares.
 - **Logins** come from your own OIDC identity provider. Only registered users get in.
 - **Service accounts** let apps and jobs call the API and MCP server with their own tokens.
 

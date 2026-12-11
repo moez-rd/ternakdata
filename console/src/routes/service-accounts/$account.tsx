@@ -119,19 +119,19 @@ function AccessCard({ account }: { account: ServiceAccountDetail }) {
             ))
           )}
         </dd>
-        <dt>Endpoints</dt>
+        <dt>Shares</dt>
         <dd>
-          {account.endpoints.length === 0 ? (
+          {account.shares.length === 0 ? (
             <span className="text-muted">None</span>
           ) : (
-            account.endpoints.map((access, index) => (
-              <span key={`${access.project}/${access.endpoint}`}>
+            account.shares.map((access, index) => (
+              <span key={`${access.project}/${access.share}`}>
                 {index > 0 && ', '}
                 <Link
-                  to="/p/$project/sharing/$endpoint"
-                  params={{ project: access.project, endpoint: access.endpoint }}
+                  to="/p/$project/sharing/$share"
+                  params={{ project: access.project, share: access.share }}
                 >
-                  {access.project}/{access.endpoint}
+                  {access.project}/{access.share}
                 </Link>
               </span>
             ))
@@ -141,7 +141,7 @@ function AccessCard({ account }: { account: ServiceAccountDetail }) {
         <dd>{formatDateTime(account.created_at)}</dd>
       </Details>
       <p className="mt-3 text-muted">
-        Project owners give it access on their project's Members page, or on an endpoint's page as a
+        Project owners give it access on their project's Members page, or on a share's page as a
         consumer, by its name.
       </p>
     </Card>

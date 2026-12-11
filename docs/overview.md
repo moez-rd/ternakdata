@@ -21,13 +21,13 @@ breaking changes at any time.
 | **Transform** | Run a dbt project from Git on Spark Connect to build staging views, marts and tests | [Transformations](./transformations.md) |
 | **Automate** | Trigger ingestions and transformations on cron schedules or after upstream runs succeed, with retries | [Jobs & Runs](./jobs-and-runs.md) |
 | **Query** | Run Spark SQL in the console | [Query](./query.md) |
-| **Share** | Publish parameterized SQL as JSON/CSV query endpoints for consumers | [Data sharing](./data-sharing.md) |
+| **Share** | Give consumers parameterized SQL as JSON/CSV query endpoints, in shares | [Data sharing](./data-sharing.md) |
 | **Connect AI & Apps** | Give apps and AI agents scoped service account tokens (`tdk_…` or OIDC) for the REST API and `/mcp` | [AI Agents & MCP](./agents-and-mcp.md) |
 
 ## Start here
 
 - **[Quickstart](./quickstart.md)** — start the stack on your machine, ingest a database,
-  query it with Spark SQL and publish a query endpoint.
+  query it with Spark SQL and share a query endpoint.
 - **[Authentication & Users](./authentication.md)** — connect an OpenID Connect identity
   provider and register users.
 - **[Configuration](./configuration.md)** — environment variables in `.env`.

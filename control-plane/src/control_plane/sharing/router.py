@@ -1,138 +1,147 @@
-import csv
-import io
-import json
-from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Request, Response, status
+from fastapi import APIRouter, status
 
-from control_plane.deps import EndpointServiceDep
-from control_plane.ports import JsonValue, QueryResult
-from control_plane.queries.schemas import MAX_ROWS, QueryResultRead
-from control_plane.sharing.schemas import (
-    RESERVED_NAMES,
-    ConsumerAdd,
-    ConsumerRead,
+from control_plane.deps import SharingServiceDep
+from control_plane.sharing.objects.query_endpoint import (
     EndpointCreate,
     EndpointRead,
     EndpointUpdate,
-    SharedEndpointRead,
+)
+from control_plane.sharing.protocols.registry import PROTOCOLS
+from control_plane.sharing.schemas import (
+    ConsumerAdd,
+    ConsumerRead,
+    ProtocolRead,
+    ShareCreate,
+    SharedShareRead,
+    ShareRead,
+    ShareUpdate,
 )
 
-router = APIRouter(prefix="/projects/{project_slug}/endpoints", tags=["endpoints"])
-shared_router = APIRouter(prefix="/endpoints", tags=["endpoints"])
-
-# Says, on a CSV answer, whether rows were left out (max_rows, or limit).
-TRUNCATED_HEADER = "X-Result-Truncated"
+router = APIRouter(prefix="/projects/{project_slug}/shares", tags=["sharing"])
+shared_router = APIRouter(tags=["sharing"])
 
 
-@shared_router.get("")
-async def list_shared_endpoints(service: EndpointServiceDep) -> list[SharedEndpointRead]:
-    """The endpoints shared with you, as a consumer: call them with GET
-    /api/v1/projects/{project}/endpoints/{slug}/data."""
+@shared_router.get("/shares")
+async def list_shared_with_me(service: SharingServiceDep) -> list[SharedShareRead]:
+    """The shares given to you, as a consumer, with their endpoints. Call one over HTTP
+    with GET /api/v1/projects/{project}/shares/{share}/endpoints/{endpoint}/data."""
     return list(await service.shared())
 
 
+@shared_router.get("/sharing-protocols")
+async def list_protocols() -> list[ProtocolRead]:
+    """Every protocol a share may enable."""
+    return [
+        ProtocolRead(
+            kind=p.kind, title=p.title, description=p.description, objects=sorted(p.objects)
+        )
+        for p in PROTOCOLS.values()
+    ]
+
+
+# --- Shares -----------------------------------------------------------------------------
+
+
 @router.get("")
-async def list_endpoints(project_slug: str, service: EndpointServiceDep) -> list[EndpointRead]:
-    return [EndpointRead.model_validate(e) for e in await service.list(project_slug)]
+async def list_shares(project_slug: str, service: SharingServiceDep) -> list[ShareRead]:
+    return [ShareRead.model_validate(s) for s in await service.list_shares(project_slug)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-async def create_endpoint(
-    project_slug: str, data: EndpointCreate, service: EndpointServiceDep
-) -> EndpointRead:
-    return EndpointRead.model_validate(await service.create(project_slug, data))
+async def create_share(
+    project_slug: str, data: ShareCreate, service: SharingServiceDep
+) -> ShareRead:
+    return ShareRead.model_validate(await service.create_share(project_slug, data))
 
 
-@router.get("/{slug}")
-async def get_endpoint(project_slug: str, slug: str, service: EndpointServiceDep) -> EndpointRead:
-    return EndpointRead.model_validate(await service.get(project_slug, slug))
+@router.get("/{share_slug}")
+async def get_share(project_slug: str, share_slug: str, service: SharingServiceDep) -> ShareRead:
+    return ShareRead.model_validate(await service.get_share(project_slug, share_slug))
 
 
-@router.patch("/{slug}")
-async def update_endpoint(
-    project_slug: str, slug: str, data: EndpointUpdate, service: EndpointServiceDep
-) -> EndpointRead:
-    return EndpointRead.model_validate(await service.update(project_slug, slug, data))
+@router.patch("/{share_slug}")
+async def update_share(
+    project_slug: str, share_slug: str, data: ShareUpdate, service: SharingServiceDep
+) -> ShareRead:
+    return ShareRead.model_validate(await service.update_share(project_slug, share_slug, data))
 
 
-@router.delete("/{slug}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_endpoint(project_slug: str, slug: str, service: EndpointServiceDep) -> None:
-    await service.delete(project_slug, slug)
+@router.delete("/{share_slug}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_share(project_slug: str, share_slug: str, service: SharingServiceDep) -> None:
+    """Deletes the share and its endpoints."""
+    await service.delete_share(project_slug, share_slug)
 
 
-@router.get("/{slug}/consumers")
+# --- Consumers --------------------------------------------------------------------------
+
+
+@router.get("/{share_slug}/consumers")
 async def list_consumers(
-    project_slug: str, slug: str, service: EndpointServiceDep
+    project_slug: str, share_slug: str, service: SharingServiceDep
 ) -> list[ConsumerRead]:
-    """Who may call the endpoint besides the project's members."""
-    return list(await service.list_consumers(project_slug, slug))
+    """Who may read the share besides the project's members."""
+    return list(await service.list_consumers(project_slug, share_slug))
 
 
-@router.post("/{slug}/consumers", status_code=status.HTTP_201_CREATED)
+@router.post("/{share_slug}/consumers", status_code=status.HTTP_201_CREATED)
 async def add_consumer(
-    project_slug: str, slug: str, data: ConsumerAdd, service: EndpointServiceDep
+    project_slug: str, share_slug: str, data: ConsumerAdd, service: SharingServiceDep
 ) -> ConsumerRead:
-    """Lets a person (by email) or a service account (by subject) call the endpoint. Owners
+    """Gives the share to a person (by email) or a service account (by subject). Owners
     only. Someone not registered yet is registered by this."""
-    return await service.add_consumer(project_slug, slug, data)
+    return await service.add_consumer(project_slug, share_slug, data)
 
 
-@router.delete("/{slug}/consumers/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{share_slug}/consumers/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_consumer(
-    project_slug: str, slug: str, user_id: UUID, service: EndpointServiceDep
+    project_slug: str, share_slug: str, user_id: UUID, service: SharingServiceDep
 ) -> None:
-    await service.remove_consumer(project_slug, slug, user_id)
+    await service.remove_consumer(project_slug, share_slug, user_id)
 
 
-@router.get(
-    "/{slug}/data",
-    response_model=QueryResultRead,
-    responses={200: {"content": {"text/csv": {}}}},
-)
-async def call_endpoint(
+# --- Query endpoints --------------------------------------------------------------------
+
+
+@router.get("/{share_slug}/endpoints")
+async def list_endpoints(
+    project_slug: str, share_slug: str, service: SharingServiceDep
+) -> list[EndpointRead]:
+    endpoints = await service.list_endpoints(project_slug, share_slug)
+    return [EndpointRead.model_validate(e) for e in endpoints]
+
+
+@router.post("/{share_slug}/endpoints", status_code=status.HTTP_201_CREATED)
+async def create_endpoint(
+    project_slug: str, share_slug: str, data: EndpointCreate, service: SharingServiceDep
+) -> EndpointRead:
+    endpoint = await service.create_endpoint(project_slug, share_slug, data)
+    return EndpointRead.model_validate(endpoint)
+
+
+@router.get("/{share_slug}/endpoints/{slug}")
+async def get_endpoint(
+    project_slug: str, share_slug: str, slug: str, service: SharingServiceDep
+) -> EndpointRead:
+    endpoint = await service.get_endpoint(project_slug, share_slug, slug)
+    return EndpointRead.model_validate(endpoint)
+
+
+@router.patch("/{share_slug}/endpoints/{slug}")
+async def update_endpoint(
     project_slug: str,
+    share_slug: str,
     slug: str,
-    request: Request,
-    service: EndpointServiceDep,
-    format: Literal["json", "csv"] = "json",
-    limit: Annotated[
-        int | None, Query(ge=1, le=MAX_ROWS, description="At most this many rows")
-    ] = None,
-) -> Response | QueryResultRead:
-    """Runs the endpoint's query and returns its rows. Give each of its parameters in the
-    query string, by name: ?customer_id=42&since=2026-01-01. A CSV answer has a header
-    row, and says in X-Result-Truncated whether rows were left out."""
-    values = [(k, v) for k, v in request.query_params.multi_items() if k not in RESERVED_NAMES]
-    result = await service.call(project_slug, slug, values, limit)
-    if format == "csv":
-        return Response(
-            _csv(result),
-            media_type="text/csv; charset=utf-8",
-            headers={
-                TRUNCATED_HEADER: "true" if result.truncated else "false",
-                "Content-Disposition": f'inline; filename="{slug}.csv"',
-            },
-        )
-    return QueryResultRead.model_validate(result)
+    data: EndpointUpdate,
+    service: SharingServiceDep,
+) -> EndpointRead:
+    endpoint = await service.update_endpoint(project_slug, share_slug, slug, data)
+    return EndpointRead.model_validate(endpoint)
 
 
-def _csv(result: QueryResult) -> str:
-    out = io.StringIO()
-    writer = csv.writer(out, lineterminator="\r\n")
-    writer.writerow([column.name for column in result.columns])
-    writer.writerows([_cell(value) for value in row] for row in result.rows)
-    return out.getvalue()
-
-
-def _cell(value: JsonValue) -> str:
-    match value:
-        case None:
-            return ""
-        case bool():
-            return "true" if value else "false"
-        case list() | dict():
-            return json.dumps(value, ensure_ascii=False)
-        case _:
-            return str(value)
+@router.delete("/{share_slug}/endpoints/{slug}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_endpoint(
+    project_slug: str, share_slug: str, slug: str, service: SharingServiceDep
+) -> None:
+    await service.delete_endpoint(project_slug, share_slug, slug)

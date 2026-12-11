@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import type { EndpointParameter } from '@/api/client'
-import { endpointDataUrl, useCallEndpoint } from '@/api/endpoints'
+import { endpointDataUrl, useCallEndpoint, type EndpointPlace } from '@/api/shares'
 import { curlCommand, typeLabel } from '@/lib/endpoints'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -14,25 +14,23 @@ import { ResultTable } from '@/components/ResultTable'
  * call it from elsewhere: its URL, as JSON or CSV, and a curl command.
  */
 export function EndpointCall({
-  project,
-  slug,
+  place,
   parameters,
   maxRows,
 }: {
-  project: string
-  slug: string
+  place: EndpointPlace
   parameters: EndpointParameter[]
   maxRows: number
 }) {
-  const call = useCallEndpoint(project, slug)
+  const call = useCallEndpoint(place)
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(parameters.map((parameter) => [parameter.name, ''])),
   )
   const [limit, setLimit] = useState('')
   const asked = { values, limit: limit === '' ? undefined : Number(limit) }
-  const url = window.location.origin + endpointDataUrl(project, slug, asked)
+  const url = window.location.origin + endpointDataUrl(place, asked)
   const csvUrl =
-    window.location.origin + endpointDataUrl(project, slug, { ...asked, format: 'csv' })
+    window.location.origin + endpointDataUrl(place, { ...asked, format: 'csv' })
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

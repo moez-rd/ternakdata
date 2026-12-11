@@ -52,7 +52,8 @@ Errors return standard HTTP status codes with a JSON `detail` message:
 | `GET, PATCH, DELETE /api/v1/service-accounts/{account_id}` | Platform admin | Inspect, update or delete a service account |
 | `GET, POST /api/v1/service-accounts/{account_id}/tokens` | Platform admin | List tokens or issue a new `tdk_…` token |
 | `DELETE /api/v1/service-accounts/{account_id}/tokens/{token_id}` | Platform admin | Revoke a token immediately |
-| `GET /api/v1/endpoints` | Any signed-in | List query endpoints explicitly shared with the caller |
+| `GET /api/v1/shares` | Any signed-in | List the shares given to the caller as a consumer, with their query endpoints |
+| `GET /api/v1/sharing-protocols` | Any signed-in | List the protocols a share may enable |
 
 ### Projects, members & catalogs
 
@@ -113,11 +114,15 @@ Errors return standard HTTP status codes with a JSON `detail` message:
 | Method & Path | Role | Purpose |
 |---|---|---|
 | `POST /api/v1/projects/{project}/query` | Member | Execute a read-only Spark SQL query (`{"sql": "…", "max_rows": 1000}`) |
-| `GET /api/v1/projects/{project}/endpoints` | Member | List parameterized query endpoints |
-| `POST /api/v1/projects/{project}/endpoints` | Owner | Create a parameterized query endpoint |
-| `GET /api/v1/projects/{project}/endpoints/{slug}` | Member | Inspect an endpoint and its SQL query |
-| `PATCH, DELETE /api/v1/projects/{project}/endpoints/{slug}` | Owner | Update or delete an endpoint |
-| `GET /api/v1/projects/{project}/endpoints/{slug}/consumers` | Member | List external consumers granted access to the endpoint |
-| `POST /api/v1/projects/{project}/endpoints/{slug}/consumers` | Owner | Share the endpoint with a person or service account |
-| `DELETE /api/v1/projects/{project}/endpoints/{slug}/consumers/{user_id}` | Owner | Revoke a consumer's access to the endpoint |
-| `GET /api/v1/projects/{project}/endpoints/{slug}/data` | Member or consumer | Call the endpoint (`?<param>=<value>&limit=<n>&format=json\|csv`) |
+| `GET /api/v1/projects/{project}/shares` | Member | List the project's shares |
+| `POST /api/v1/projects/{project}/shares` | Owner | Create a share (`slug`, `display_name`, `description`, `protocols`) |
+| `GET /api/v1/projects/{project}/shares/{share}` | Member | Inspect a share |
+| `PATCH, DELETE /api/v1/projects/{project}/shares/{share}` | Owner | Update or delete a share, with its endpoints |
+| `GET /api/v1/projects/{project}/shares/{share}/consumers` | Member | List the share's consumers |
+| `POST /api/v1/projects/{project}/shares/{share}/consumers` | Owner | Give the share to a person or service account |
+| `DELETE /api/v1/projects/{project}/shares/{share}/consumers/{user_id}` | Owner | Take the share away from a consumer |
+| `GET /api/v1/projects/{project}/shares/{share}/endpoints` | Member | List the share's query endpoints |
+| `POST /api/v1/projects/{project}/shares/{share}/endpoints` | Owner | Create a query endpoint |
+| `GET /api/v1/projects/{project}/shares/{share}/endpoints/{endpoint}` | Member | Inspect an endpoint and its SQL query |
+| `PATCH, DELETE /api/v1/projects/{project}/shares/{share}/endpoints/{endpoint}` | Owner | Update or delete an endpoint |
+| `GET /api/v1/projects/{project}/shares/{share}/endpoints/{endpoint}/data` | Member or consumer | Call the endpoint over HTTP (`?<param>=<value>&limit=<n>&format=json\|csv`); `403` if the share does not enable HTTP |

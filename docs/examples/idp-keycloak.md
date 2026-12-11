@@ -40,7 +40,7 @@ To return to running without login, remove `COMPOSE_FILE` (if set) and wipe volu
 
 ## Try the example service account (`ternakdata-agent`)
 
-1. Add subject `a9e47000-0000-4000-8000-000000000001` to a project's **Members** page (or to an endpoint's **Consumers** list) as *"A service account, by its subject at the identity provider"*.
+1. Add subject `a9e47000-0000-4000-8000-000000000001` to a project's **Members** page (or to a share's **Consumers** list) as *"A service account, by its subject at the identity provider"*.
 2. Fetch a 5-minute access token with client credentials:
 
    ```sh
@@ -53,7 +53,7 @@ To return to running without login, remove `COMPOSE_FILE` (if set) and wipe volu
 3. Call `/api/v1` or `/mcp` with `Authorization: Bearer $TOKEN`:
 
    ```sh
-   curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/api/v1/endpoints
+   curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/api/v1/shares
    ```
 
    See [AI Agents & MCP](/agents-and-mcp) for MCP client configuration and `tdk_…` service account tokens.

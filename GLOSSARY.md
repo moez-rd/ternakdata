@@ -36,12 +36,7 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Term | Meaning |
 | --- | --- |
 | Data sharing | The feature for giving data to consumers |
-| Query endpoint | A fixed `SELECT` query with typed parameters, called over HTTP or as an MCP tool |
-| Consumer | A person or service account that may call a query endpoint without being a project member |
-
-## Not built yet
-
-| Term | Meaning |
-| --- | --- |
-| Share | A set of objects (query endpoints now, tables later) and its consumers, read over one or more protocols. Today a query endpoint is shared on its own |
-| Protocol | How a consumer reads a share: HTTP now, Postgres and Iceberg REST later |
+| Share | A set of objects and its consumers, read over the protocols it enables. Its objects are query endpoints (tables later) |
+| Query endpoint | A fixed `SELECT` query with typed parameters, in a share; called over HTTP or with the MCP tool `call_endpoint` |
+| Consumer | A person or service account that may read a share without being a project member |
+| Protocol | How a share is read: HTTP now, Postgres and Iceberg REST later |

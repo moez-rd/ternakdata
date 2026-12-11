@@ -32,6 +32,7 @@ export function DeleteForm({
     | 'ingestion'
     | 'transformation'
     | 'job'
+    | 'share'
     | 'endpoint'
     | 'service account'
   slug: string

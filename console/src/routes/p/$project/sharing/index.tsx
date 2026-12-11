@@ -1,21 +1,26 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { endpointsQuery } from '@/api/endpoints'
 import { useCanManageProject } from '@/api/members'
+import { protocolsQuery, sharesQuery } from '@/api/shares'
 import { Icon } from '@/components/Icon'
 import { PageHeader } from '@/components/PageHeader'
 import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/p/$project/sharing/')({
   loader: ({ context, params }) =>
-    context.queryClient.ensureQueryData(endpointsQuery(params.project)),
-  component: EndpointsPage,
+    Promise.all([
+      context.queryClient.ensureQueryData(sharesQuery(params.project)),
+      context.queryClient.ensureQueryData(protocolsQuery),
+    ]),
+  component: SharesPage,
 })
 
-function EndpointsPage() {
+function SharesPage() {
   const { project: projectSlug } = Route.useParams()
-  const { data: endpoints } = useSuspenseQuery(endpointsQuery(projectSlug))
+  const { data: shares } = useSuspenseQuery(sharesQuery(projectSlug))
+  const { data: protocols } = useSuspenseQuery(protocolsQuery)
   const canManage = useCanManageProject(projectSlug)
+  const title = (kind: string) => protocols.find((p) => p.kind === kind)?.title ?? kind
 
   return (
     <>
@@ -23,22 +28,26 @@ function EndpointsPage() {
         title="Data sharing"
         action={
           canManage && (
-            <Link to="/p/$project/sharing/new" params={{ project: projectSlug }} className={buttonStyles()}>
+            <Link
+              to="/p/$project/sharing/new"
+              params={{ project: projectSlug }}
+              className={buttonStyles()}
+            >
               <Icon name="plus" />
-              New endpoint
+              New share
             </Link>
           )
         }
       />
       <p className="text-muted">
-        An endpoint publishes a query over HTTP: callers give values for its parameters and get its
-        rows as JSON or CSV. Every member can call the project&apos;s endpoints; the owners define
-        them and say who else may call one, such as a team or an app outside the project. Consumers
-        see only the endpoints shared with them.
+        A share gives data of this project to people and apps outside it, its consumers. It holds
+        query endpoints: fixed queries with parameters, read over the protocols the share enables.
+        Every member can read the project&apos;s shares; the owners define them and choose their
+        consumers. Consumers see only the shares given to them.
       </p>
-      {endpoints.length === 0 ? (
+      {shares.length === 0 ? (
         <p className="text-muted">
-          No endpoints yet
+          No shares yet
           {canManage ? '.' : '. The project owners create them.'}
         </p>
       ) : (
@@ -46,35 +55,28 @@ function EndpointsPage() {
           <thead>
             <tr>
               <th>Name</th>
-              <th>Parameters</th>
-              <th>Most rows</th>
+              <th>Protocols</th>
             </tr>
           </thead>
           <tbody>
-            {endpoints.map((endpoint) => (
-              <tr key={endpoint.id}>
+            {shares.map((share) => (
+              <tr key={share.id}>
                 <td>
                   <Link
-                    to="/p/$project/sharing/$endpoint"
-                    params={{ project: projectSlug, endpoint: endpoint.slug }}
+                    to="/p/$project/sharing/$share"
+                    params={{ project: projectSlug, share: share.slug }}
                   >
-                    {endpoint.display_name}
+                    {share.display_name}
                   </Link>
-                  {endpoint.description && <div className="text-muted">{endpoint.description}</div>}
+                  {share.description && <div className="text-muted">{share.description}</div>}
                 </td>
                 <td>
-                  {endpoint.parameters.length === 0 ? (
+                  {share.protocols.length === 0 ? (
                     <span className="text-muted">none</span>
                   ) : (
-                    endpoint.parameters.map((parameter, index) => (
-                      <span key={parameter.name}>
-                        {index > 0 && ', '}
-                        <code>{parameter.name}</code>
-                      </span>
-                    ))
+                    share.protocols.map(title).join(', ')
                   )}
                 </td>
-                <td>{endpoint.max_rows.toLocaleString()}</td>
               </tr>
             ))}
           </tbody>

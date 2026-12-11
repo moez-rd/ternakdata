@@ -38,16 +38,16 @@ class ProjectAccess(BaseModel):
     role: ProjectRole
 
 
-class EndpointAccess(BaseModel):
+class ShareAccess(BaseModel):
     project: str
-    endpoint: str
+    share: str
 
 
 class ServiceAccountDetail(ServiceAccountRead):
     """A service account, with what it may reach."""
 
     projects: list[ProjectAccess] = Field(description="The projects it is a member of")
-    endpoints: list[EndpointAccess] = Field(description="The endpoints shared with it")
+    shares: list[ShareAccess] = Field(description="The shares given to it, as a consumer")
 
 
 class TokenCreate(BaseModel):

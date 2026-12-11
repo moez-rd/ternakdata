@@ -1,13 +1,13 @@
 """MCP server: lets AI agents explore projects, catalogs, namespaces and tables, query
-the data, call query endpoints, and refresh data by running ingestions.
+the data, call the query endpoints of shares, and refresh data by running ingestions.
 
 Served at /mcp on the control plane's port (Streamable HTTP). The tools call the same
 services as the REST API, as their caller: an agent sees only the projects its identity
-is a member of, and the endpoints shared with it. Only run_ingestion changes anything.
+is a member of, and the shares given to it. Only run_ingestion changes anything.
 With an IdP configured, every request needs a bearer token from it (see `CallerGuard`).
 """
 
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import AbstractAsyncContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -37,9 +37,10 @@ from control_plane.queries.schemas import MAX_ROWS
 from control_plane.queries.service import QueryService
 from control_plane.runs.models import Run
 from control_plane.runs.schemas import IngestionRunRequest, TableRowsRead
-from control_plane.sharing.models import Endpoint
-from control_plane.sharing.schemas import EndpointParameter, SharedEndpointRead
-from control_plane.sharing.service import EndpointService
+from control_plane.sharing.models import QueryEndpoint, Share
+from control_plane.sharing.objects.query_endpoint import EndpointParameter, parameters_of
+from control_plane.sharing.schemas import SharedShareRead
+from control_plane.sharing.service import SharingService
 
 MCP_PATH = "/mcp"
 # RFC 9728: tells MCP clients which IdP issues tokens for this server.
@@ -55,16 +56,16 @@ Start with list_projects, then list_catalogs, list_namespaces and list_tables to
 data, and describe_table for a table's columns, partitioning and latest snapshot.
 run_query runs one Spark SQL query on a project's catalogs.
 
-A query endpoint is a fixed query a project publishes, with named parameters, for its
-members and for the people and service accounts it is shared with. list_shared_endpoints shows the
-endpoints shared with you, list_endpoints those of a project you are a member of, and
-call_endpoint runs one with values for its parameters. To read data of a project you are
-not a member of, endpoints are the only way.
+A share is what a project gives to people and service accounts outside it, its consumers:
+query endpoints, each a fixed query with named parameters. list_shared_with_me shows the
+shares given to you, list_shares those of a project you are a member of, and call_endpoint
+runs an endpoint of a share with values for its parameters. To read data of a project you
+are not a member of, shares are the only way.
 
 An ingestion copies tables from a source database into a namespace of a catalog.
 list_ingestions shows them; run_ingestion queues a run, which the orchestrator starts:
 follow it with list_runs until its status is succeeded, failed or cancelled. No tool changes
-settings, ingestions, endpoints or connections.
+settings, ingestions, shares or connections.
 """
 
 # Tools that only read, and only from this platform.
@@ -81,7 +82,7 @@ class Services:
     catalogs: CatalogService
     queries: QueryService
     ingestions: IngestionService
-    endpoints: EndpointService
+    sharing: SharingService
 
 
 # Opens the services for one tool call, acting as the caller, with their own database session.
@@ -92,9 +93,8 @@ Caller = Callable[[Context], Principal]
 ProjectSlug = Annotated[str, Field(description="Project slug, from list_projects")]
 CatalogSlug = Annotated[str, Field(description="Catalog slug, from list_catalogs")]
 IngestionSlug = Annotated[str, Field(description="Ingestion slug, from list_ingestions")]
-EndpointSlug = Annotated[
-    str, Field(description="Endpoint slug, from list_endpoints or list_shared_endpoints")
-]
+ShareSlug = Annotated[str, Field(description="Share slug, from list_shares or list_shared_with_me")]
+EndpointSlug = Annotated[str, Field(description="Endpoint slug, from the share's endpoints")]
 NamespacePath = Annotated[
     list[str],
     Field(
@@ -133,7 +133,6 @@ class QueryOutput(BaseModel):
 
 
 class EndpointSummary(BaseModel):
-    project: str = Field(description="Slug of the project that publishes it")
     slug: str
     display_name: str
     description: str
@@ -141,6 +140,14 @@ class EndpointSummary(BaseModel):
         description="What to give call_endpoint. A parameter without a default is required"
     )
     max_rows: int = Field(description="The most rows one call returns")
+
+
+class ShareSummary(BaseModel):
+    project: str = Field(description="Slug of the project that gives it")
+    slug: str
+    display_name: str
+    description: str
+    endpoints: list[EndpointSummary]
 
 
 class IngestionSummary(BaseModel):
@@ -256,24 +263,32 @@ def create_mcp_server(
         return _output(result)
 
     @server.tool(annotations=READ_ONLY)
-    async def list_shared_endpoints(ctx: Context) -> list[EndpointSummary]:
-        """List the query endpoints shared with you, in projects you may not be a member of."""
+    async def list_shared_with_me(ctx: Context) -> list[ShareSummary]:
+        """List the shares given to you, in projects you may not be a member of, with their
+        query endpoints."""
         with _app_errors():
             async with open_services(caller(ctx)) as services:
-                shared = await services.endpoints.shared()
-        return [_shared_endpoint(e) for e in shared]
+                shared = await services.sharing.shared()
+        return [_shared_share(s) for s in shared]
 
     @server.tool(annotations=READ_ONLY)
-    async def list_endpoints(project: ProjectSlug, ctx: Context) -> list[EndpointSummary]:
-        """List the query endpoints of a project you are a member of."""
+    async def list_shares(project: ProjectSlug, ctx: Context) -> list[ShareSummary]:
+        """List the shares of a project you are a member of, with their query endpoints."""
         with _app_errors():
             async with open_services(caller(ctx)) as services:
-                endpoints = await services.endpoints.list(project)
-        return [_endpoint(project, e) for e in endpoints]
+                shares = await services.sharing.list_shares(project)
+                summaries = [
+                    _share(
+                        project, share, await services.sharing.list_endpoints(project, share.slug)
+                    )
+                    for share in shares
+                ]
+        return summaries
 
     @server.tool(annotations=READ_ONLY)
     async def call_endpoint(
         project: ProjectSlug,
+        share: ShareSlug,
         endpoint: EndpointSlug,
         parameters: Annotated[
             dict[str, str | int | float | bool] | None,
@@ -289,12 +304,14 @@ def create_mcp_server(
         *,
         ctx: Context,
     ) -> QueryOutput:
-        """Call a query endpoint: run its query with your values for its parameters, and
-        return its first rows."""
+        """Call a query endpoint of a share: run its query with your values for its
+        parameters, and return its first rows. The share must enable HTTP."""
         values = [(name, _text(value)) for name, value in (parameters or {}).items()]
         with _app_errors():
             async with open_services(caller(ctx)) as services:
-                result = await services.endpoints.call(project, endpoint, values, max_rows)
+                result = await services.sharing.call(
+                    project, share, endpoint, values, max_rows, protocol="http"
+                )
         return _output(result)
 
     @server.tool(annotations=READ_ONLY)
@@ -467,18 +484,26 @@ def _text(value: str | int | float | bool) -> str:
     return str(value)
 
 
-def _shared_endpoint(endpoint: SharedEndpointRead) -> EndpointSummary:
-    return EndpointSummary.model_validate(endpoint.model_dump())
+def _shared_share(share: SharedShareRead) -> ShareSummary:
+    return ShareSummary.model_validate(share.model_dump())
 
 
-def _endpoint(project: str, endpoint: Endpoint) -> EndpointSummary:
-    return EndpointSummary(
+def _share(project: str, share: Share, endpoints: Iterable[QueryEndpoint]) -> ShareSummary:
+    return ShareSummary(
         project=project,
-        slug=endpoint.slug,
-        display_name=endpoint.display_name,
-        description=endpoint.description,
-        parameters=[EndpointParameter.model_validate(p) for p in endpoint.parameters],
-        max_rows=endpoint.max_rows,
+        slug=share.slug,
+        display_name=share.display_name,
+        description=share.description,
+        endpoints=[
+            EndpointSummary(
+                slug=e.slug,
+                display_name=e.display_name,
+                description=e.description,
+                parameters=parameters_of(e.parameters),
+                max_rows=e.max_rows,
+            )
+            for e in endpoints
+        ],
     )
 
 

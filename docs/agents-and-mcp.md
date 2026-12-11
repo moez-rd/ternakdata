@@ -32,7 +32,7 @@ like a person, and authenticates with either—or both—of two token types:
 
 - Bind a service account to an IdP client's `sub` claim (either when creating the service
   account under **Service accounts**, or when adding it by subject under a project's
-  **Members** or an endpoint's **Consumers**).
+  **Members** or a share's **Consumers**).
 - The token issued by the IdP must carry the API audience configured in `OIDC_AUDIENCE`.
 
 ## Connecting an MCP client
@@ -65,7 +65,7 @@ exposing `/mcp` under a custom domain behind a reverse proxy, add that hostname 
 ## Available MCP tools
 
 Every tool runs with the caller's exact permissions. Only `run_ingestion` triggers work;
-no MCP tool can alter schemas, connections, ingestions, endpoints or access grants.
+no MCP tool can alter schemas, connections, ingestions, shares or access grants.
 
 | Tool | Access needed | What it does |
 |---|---|---|
@@ -75,9 +75,9 @@ no MCP tool can alter schemas, connections, ingestions, endpoints or access gran
 | `list_tables` | Member | Lists tables directly inside a namespace |
 | `describe_table` | Member | Returns columns, partitioning, properties and latest Iceberg snapshot |
 | `run_query` | Member | Executes one read-only Spark SQL query (`SELECT` / `WITH … SELECT`), up to `max_rows` (default `100`, max `10,000`) |
-| `list_endpoints` | Member | Lists query endpoints defined in a project |
-| `list_shared_endpoints` | Consumer or member | Lists query endpoints explicitly shared with the caller across any project |
-| `call_endpoint` | Consumer or member | Calls a query endpoint with typed JSON `parameters` and optional `max_rows` |
+| `list_shares` | Member | Lists a project's [shares](./data-sharing.md) with their query endpoints |
+| `list_shared_with_me` | Consumer | Lists the shares given to the caller, in any project, with their query endpoints |
+| `call_endpoint` | Consumer or member | Calls a query endpoint of a share (`project`, `share`, `endpoint`) with typed JSON `parameters` and optional `max_rows`. The share must enable HTTP |
 | `list_ingestions` | Member | Lists ingestions in a project, their sources and target `catalog.namespace` |
 | `run_ingestion` | Member | Queues an ingestion run to refresh its tables; returns the queued run ID immediately |
 | `list_runs` | Member | Lists an ingestion's latest runs (`queued`, `running`, `succeeded`, `failed`) and rows written |
@@ -85,9 +85,9 @@ no MCP tool can alter schemas, connections, ingestions, endpoints or access gran
 ### Recommended agent patterns
 
 - **Restricted business assistant (consumer)**: Create a service account, do
-  *not* add it as a project member, and share only curated query endpoints with it. The
-  agent calls `list_shared_endpoints` and `call_endpoint` with typed parameters and cannot
-  run arbitrary SQL or inspect raw tables.
+  *not* add it as a project member, and make it a consumer of a share of curated query
+  endpoints. The agent calls `list_shared_with_me` and `call_endpoint` with typed
+  parameters and cannot run arbitrary SQL or inspect raw tables.
 - **Data analyst agent (project member)**: Add the service account as a project member so
   it can discover schemas (`list_catalogs` → `list_namespaces` → `list_tables` →
   `describe_table`), run ad-hoc Spark SQL (`run_query`), and trigger refreshes
