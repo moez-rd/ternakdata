@@ -2,20 +2,24 @@ import importlib.util
 import json
 import sys
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
-from typing import Any, cast
+from types import ModuleType
+from typing import Any
 
 import httpx
 import jsonschema
 import pytest
 from fastapi import FastAPI
 
+from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.oidc import OidcClient
 from control_plane.deps import get_secret_box
+from control_plane.issuer.service import Issuer
 from control_plane.sealing import SecretBox
 from control_plane.settings import get_settings
-from tests.conftest import RUN_ENVIRONMENT, FakeOrchestrator
+from tests.conftest import ISSUER_URL, RUN_ENVIRONMENT, FakeOrchestrator
+from tests.fake_idp import CONFIG
 
 pytestmark = pytest.mark.anyio
 
@@ -81,17 +85,18 @@ async def queue(client: httpx.AsyncClient, kind: str) -> str:
     return response.json()["id"]
 
 
-def sign_in_as_control_plane(
-    app: FastAPI, *, token_endpoint: str = "http://idp.test/token", **change: Any
-) -> None:
-    async def metadata() -> Any:
-        return SimpleNamespace(token_endpoint=token_endpoint)
+async def catalog_id(client: httpx.AsyncClient, slug: str) -> str:
+    return (await client.get(f"{PROJECT}/catalogs/{slug}")).json()["id"]
 
-    oidc = SimpleNamespace(
-        metadata=metadata, config=SimpleNamespace(client_id="cp", client_secret="cp-secret")
-    )
-    env = replace(RUN_ENVIRONMENT, oidc=cast(OidcClient, oidc), **change)
-    app.state.runtime = replace(app.state.runtime, run_environment=env)
+
+def walk(value: Any) -> list[tuple[str, Any]]:
+    """Every key and value in a JSON document, at any depth."""
+    if isinstance(value, dict):
+        pairs = list(value.items())
+        return pairs + [pair for item in value.values() for pair in walk(item)]
+    if isinstance(value, list):
+        return [pair for item in value for pair in walk(item)]
+    return []
 
 
 @pytest.mark.parametrize("token", [None, "wrong"])
@@ -154,48 +159,57 @@ async def test_undecryptable_secrets_stop_the_run(
     assert response.json()["detail"] == error
 
 
-async def test_dlt_runner_signs_in_as_the_control_plane(
-    client: httpx.AsyncClient,
-    app: FastAPI,
-    orchestrator: FakeOrchestrator,
+async def test_an_ingestion_run_writes_with_a_run_token(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, issuer: Issuer
 ) -> None:
-    sign_in_as_control_plane(app, token_scope="lk", token_endpoint="http://idp:8080/token")
     run_id = await queue(client, "ingestions")
 
-    spec = (await orchestrator.claimed_spec(run_id))["spec"]
+    auth = (await orchestrator.claimed_spec(run_id))["spec"]["target"]["auth"]
 
-    assert spec["target"]["auth"] == {
-        "token_url": "http://idp:8080/token",
-        "client_id": "cp",
-        "client_secret": "cp-secret",
-        "scope": "lk",
-    }
+    assert auth["exchange_url"] == f"{ISSUER_URL}/oauth/token"
+    claims = issuer.verify(auth["token"], "lakekeeper")
+    assert claims["sub"] == f"catalog:{await catalog_id(client, 'lab')}:writer"
+    assert claims["run_id"] == run_id
+    assert claims["exp"] - claims["iat"] == 600
 
 
-async def test_spark_signs_in_as_the_control_plane(
-    client: httpx.AsyncClient,
-    app: FastAPI,
-    orchestrator: FakeOrchestrator,
+async def test_a_transformation_writes_its_catalog_and_reads_the_others(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, issuer: Issuer
 ) -> None:
-    sign_in_as_control_plane(app, token_endpoint="http://idp:8080/token")
+    await client.post(f"{PROJECT}/catalogs", json={"slug": "raw", "display_name": "Raw"})
     run_id = await queue(client, "transformations")
 
+    catalogs = (await orchestrator.claimed_spec(run_id))["spec"]["spark"]["catalogs"]
+
+    subjects = {c["name"]: issuer.verify(c["auth"]["token"], "lakekeeper")["sub"] for c in catalogs}
+    assert subjects == {
+        "lab": f"catalog:{await catalog_id(client, 'lab')}:writer",
+        "raw": f"catalog:{await catalog_id(client, 'raw')}:reader",
+    }
+    assert {c["auth"]["exchange_url"] for c in catalogs} == {f"{ISSUER_URL}/oauth/token"}
+
+
+@pytest.mark.parametrize("kind", ["ingestions", "transformations"])
+async def test_no_idp_secret_leaves_the_control_plane(
+    client: httpx.AsyncClient, app: FastAPI, orchestrator: FakeOrchestrator, kind: str
+) -> None:
+    run_id = await queue(client, kind)
+    # Signing in through an IdP, whose client secret must stay here.
+    oidc = OidcClient(CONFIG, httpx.AsyncClient())
+    app.state.runtime = replace(
+        app.state.runtime, authenticator=Authenticator(oidc, timedelta(hours=1))
+    )
+
     spec = (await orchestrator.claimed_spec(run_id))["spec"]
 
-    (catalog,) = spec["spark"]["catalogs"]
-    assert catalog["auth"] == {
-        "token_url": "http://idp:8080/token",
-        "client_id": "cp",
-        "client_secret": "cp-secret",
-        "scope": "openid",
-    }
+    assert CONFIG.client_secret not in json.dumps(spec)
+    assert not {"client_id", "client_secret", "credential"} & {key for key, _ in walk(spec)}
 
 
 async def test_postgres_ingestion_spec_matches_dlt_runner_contract(
     client: httpx.AsyncClient, app: FastAPI, orchestrator: FakeOrchestrator
 ) -> None:
     ingest_spec = _load_runner_spec("_contract_dlt_spec", "dlt/src/dlt_runner/spec.py")
-    sign_in_as_control_plane(app, token_endpoint="http://keycloak:8080/token")
     queued = await client.post(
         f"{PROJECT}/ingestions/shop/runs",
         json={"tables": ["orders"], "full_refresh": True},
@@ -214,7 +228,8 @@ async def test_rest_api_ingestion_spec_matches_dlt_runner_contract(
     client: httpx.AsyncClient, app: FastAPI, orchestrator: FakeOrchestrator
 ) -> None:
     ingest_spec = _load_runner_spec("_contract_dlt_spec", "dlt/src/dlt_runner/spec.py")
-    sign_in_as_control_plane(app, allow_private_sources=True)
+    environment = replace(RUN_ENVIRONMENT, allow_private_sources=True)
+    app.state.runtime = replace(app.state.runtime, run_environment=environment)
     await client.post(
         f"{PROJECT}/connections",
         json={
@@ -285,7 +300,6 @@ async def test_transformation_spec_matches_dbt_runner_contract(
 ) -> None:
     # The JSON Schema the dbt runner exports (dbt-runner --print-schema).
     schema = json.loads((RUNNERS_DIR / "dbt" / "spec.schema.json").read_text(encoding="utf-8"))
-    sign_in_as_control_plane(app, token_endpoint="http://keycloak:8080/token")
     await client.post(f"{PROJECT}/catalogs", json={"slug": "raw", "display_name": "Raw"})
     queued = await client.post(
         f"{PROJECT}/transformations/shop/runs",

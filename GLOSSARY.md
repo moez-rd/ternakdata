@@ -30,6 +30,8 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Target | What a job or run runs: an ingestion or a transformation |
 | Job | Runs a target on a schedule or after another target succeeds, with retries |
 | Run | One execution of a target |
+| Issuer | The control plane as an OIDC issuer: signs the tokens of every machine identity, and Lakekeeper trusts only it. The IdP proves who people are |
+| Run token | A run's short-lived token for one catalog, reader or writer, renewed while the run runs |
 
 ## Sharing
 

@@ -8,6 +8,7 @@ failed (the result says why) and 2 when the spec itself is not valid.
 """
 
 import logging
+import re
 import sys
 
 from pydantic import ValidationError
@@ -15,6 +16,9 @@ from pydantic import ValidationError
 from dlt_runner.spec import IngestResult, RunResult, RunSpec, parse_spec
 
 logger = logging.getLogger("dlt_runner")
+
+# A JWT, such as a run token renewed during the run, which the spec does not hold.
+JWT = re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]+")
 
 
 def main() -> int:
@@ -59,13 +63,11 @@ def safe_message(error: BaseException, spec: RunSpec) -> str:
     message = f"{type(error).__name__}: {lines[0]}" if lines else type(error).__name__
     for secret in _secrets(spec):
         message = message.replace(secret, "***")
-    return message
+    return JWT.sub("***", message)
 
 
 def _secrets(spec: RunSpec) -> list[str]:
-    values = [spec.storage.secret_key, spec.secret]
-    if spec.target.auth is not None:
-        values.append(spec.target.auth.client_secret)
+    values = [spec.storage.secret_key, spec.secret, spec.target.auth.token]
     return [value.get_secret_value() for value in values if value and value.get_secret_value()]
 
 

@@ -25,8 +25,8 @@ the control plane at `CONTROL_PLANE_URL` (`http://control-plane:8000` by default
    it becomes `running`, held by this orchestrator with a lease of 60 seconds. Besides
    the notification, it looks every 5 seconds.
 3. It asks the control plane for the run's spec (`POST /internal/v1/runs/{id}/spec`,
-   signed in with `INTERNAL_TOKEN`). The spec holds the secrets the runner needs; the
-   orchestrator passes it on and never logs it. When the target cannot run as it is now,
+   signed in with `INTERNAL_TOKEN`). The spec holds the secrets the runner needs, and
+   its run tokens for the catalog server; the orchestrator passes it on and never logs it. When the target cannot run as it is now,
    a password that cannot be decrypted say, the run fails with the reason.
 4. It starts the runner for the spec, writes the spec to its stdin and reads the result
    from the last line of its stdout: `{"status", "error", "result"}`. It records the
@@ -105,4 +105,6 @@ bun run orchestrator:check   # cargo fmt --check and clippy
 
 Note that `control-plane/.env` points run specs at compose service names
 (`LAKEKEEPER_URL_INTERNAL`, `S3_ENDPOINT_INTERNAL`, `SPARK_CONNECT_URL_INTERNAL`); point
-them at `127.0.0.1` while running runners on the host.
+them at `127.0.0.1` while running runners on the host. `ISSUER_URL` must stay the one
+Lakekeeper trusts: runners on the host renew their run tokens there only if its host
+resolves on the host too (for example `127.0.0.1 control-plane` in the hosts file).

@@ -9,6 +9,7 @@ import s3fs
 from dlt.common.pipeline import LoadInfo
 
 from dlt_runner.spec import RunSpec, TableResult, Target
+from dlt_runner.tokens import RunTokenAuth, renewing
 from ternakdata_connectors.base import Options
 from ternakdata_connectors.registry import connector
 
@@ -20,6 +21,11 @@ s3fs.S3FileSystem.cachable = False
 
 def ingest(spec: RunSpec) -> list[TableResult]:
     """Runs the ingestion once. Raises when it fails, with dlt's exception."""
+    with renewing(spec.target.auth):
+        return _ingest(spec)
+
+
+def _ingest(spec: RunSpec) -> list[TableResult]:
     _configure_dlt(spec.target)
     secret = spec.secret.get_secret_value() if spec.secret is not None else None
     source = connector(spec.kind).read(
@@ -55,22 +61,21 @@ def _configure_dlt(target: Target) -> None:
     # One run per process, so configuring dlt globally is configuring this run.
     # No usage reports to dltHub from a self-hosted platform.
     dlt.config["runtime.dlthub_telemetry"] = False
-    catalog: dict[str, Any] = {
+    dlt.secrets["iceberg_catalog.iceberg_catalog_type"] = "rest"
+    dlt.secrets["iceberg_catalog.iceberg_catalog_config"] = catalog_config(target)
+
+
+def catalog_config(target: Target) -> dict[str, Any]:
+    """PyIceberg's REST catalog config for the target."""
+    return {
         "type": "rest",
         "uri": target.catalog_uri,
         "warehouse": target.warehouse,
         # The object storage has no STS: the catalog server signs every file request.
         "header.X-Iceberg-Access-Delegation": "remote-signing",
+        # The renewed run token, for the catalog and for the requests it signs.
+        "auth": {"type": "custom", "impl": f"{RunTokenAuth.__module__}.RunTokenAuth"},
     }
-    if target.auth is not None:
-        catalog |= {
-            "credential": f"{target.auth.client_id}:{target.auth.client_secret.get_secret_value()}",
-            "oauth2-server-uri": target.auth.token_url,
-        }
-        if target.auth.scope:
-            catalog["scope"] = target.auth.scope
-    dlt.secrets["iceberg_catalog.iceberg_catalog_type"] = "rest"
-    dlt.secrets["iceberg_catalog.iceberg_catalog_config"] = catalog
 
 
 def refresh(spec: RunSpec) -> dict[str, Any]:

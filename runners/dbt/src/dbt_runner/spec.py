@@ -53,13 +53,14 @@ class GitCode(Strict):
 
 
 class CatalogAuth(Strict):
-    """OAuth2 client credentials for the catalog server, as the Spark server reaches the IdP.
-    Spark gets and renews the token itself, so a run may last longer than one token."""
+    """A run token for the catalog server: short-lived, so it is renewed while the run lasts,
+    by Spark for a catalog it has loaded and by the runner for one it has not
+    (dbt_runner.tokens)."""
 
-    token_url: str
-    client_id: str
-    client_secret: SecretStr
-    scope: str | None = None
+    token: SecretStr
+    # The control plane's token exchange (RFC 8693), as the Spark server reaches it: trades
+    # a valid run token for a new one.
+    exchange_url: str
 
 
 class SparkCatalog(Strict):
@@ -70,8 +71,7 @@ class SparkCatalog(Strict):
     uri: str
     # Lakekeeper names a warehouse by its project: "<project id>/<catalog slug>".
     warehouse: str
-    # None when the catalog server needs no authentication.
-    auth: CatalogAuth | None = None
+    auth: CatalogAuth
 
 
 class Spark(Strict):

@@ -12,6 +12,7 @@ itself is not valid.
 import json
 import logging
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -22,6 +23,9 @@ from pydantic import ValidationError
 from dbt_runner.spec import DbtResult, NodeResult, RunResult, RunSpec
 
 logger = logging.getLogger("dbt_runner")
+
+# A JWT, such as a run token renewed during the run, which the spec does not hold.
+JWT = re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]+")
 
 
 def main() -> int:
@@ -100,11 +104,11 @@ def _first_line(error: BaseException) -> str:
 def _scrub(message: str, spec: RunSpec) -> str:
     """The message without any secret from the spec."""
     secrets = [spec.code.token] if spec.code.token is not None else []
-    secrets += [c.auth.client_secret for c in spec.spark.catalogs if c.auth is not None]
+    secrets += [catalog.auth.token for catalog in spec.spark.catalogs]
     for secret in secrets:
         if secret.get_secret_value():
             message = message.replace(secret.get_secret_value(), "***")
-    return message
+    return JWT.sub("***", message)
 
 
 def _take_stdout() -> TextIO:

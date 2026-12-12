@@ -6,7 +6,9 @@ Google, a university's own):
 - OIDC Discovery, to find the IdP's endpoints from its issuer URL
 - Authorization Code flow with PKCE, for people logging in to the console
 - JWT validation against the IdP's published keys (JWKS), for ID and access tokens
-- OAuth 2.0 client credentials, for the control plane's own token to other services
+
+Machines never get IdP tokens from here: Ternakdata issues their identities itself
+(control_plane/issuer).
 """
 
 import hmac
@@ -43,8 +45,8 @@ class OidcConfig:
     scopes: str
     groups_claim: str
     # Optional base URL for backchannel calls (discovery, JWKS, token requests) when the
-    # control plane and runners reach the IdP over a private network (for example Docker
-    # Compose) while browsers and token `iss` claims use `issuer`.
+    # control plane reaches the IdP over a private network (for example Docker Compose)
+    # while browsers and token `iss` claims use `issuer`.
     internal_url: str | None = None
 
 
@@ -54,12 +56,6 @@ class ProviderMetadata:
     token_endpoint: str
     jwks_uri: str
     end_session_endpoint: str | None
-
-
-@dataclass(frozen=True)
-class ServiceToken:
-    value: str
-    expires_at: float  # time.monotonic() value
 
 
 class IdpError(UpstreamError):
@@ -134,6 +130,8 @@ class OidcClient:
                 "nonce": nonce,
                 "code_challenge": code_challenge,
                 "code_challenge_method": "S256",
+                # Lets a person pick another account than the one logged in at the IdP.
+                "prompt": "select_account",
             }
         )
         return f"{metadata.authorization_endpoint}?{query}"
@@ -184,20 +182,6 @@ class OidcClient:
             }
         )
         return f"{metadata.end_session_endpoint}?{query}"
-
-    async def service_token(self, scope: str | None = None) -> ServiceToken:
-        """A token for the control plane itself (client credentials), to call other services."""
-        form = {"grant_type": "client_credentials"}
-        if scope:
-            form["scope"] = scope
-        started = time.monotonic()
-        tokens = await self._token_request(form)
-        value = tokens.get("access_token")
-        if not isinstance(value, str):
-            raise IdpError("The IdP returned no access token for the client credentials grant")
-        expires_in = tokens.get("expires_in")
-        lifetime = expires_in if isinstance(expires_in, int | float) else 300
-        return ServiceToken(value=value, expires_at=started + lifetime)
 
     async def _verify(self, token: str, *, audience: str) -> dict[str, Any]:
         keys = await self._signing_keys()

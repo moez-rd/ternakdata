@@ -6,25 +6,32 @@ from typing import Any
 import pytest
 
 from dbt_runner.spec import RunSpec
-from dbt_runner.transform import DbtFailed, check_reachable, node_result, profiles, session_conf
+from dbt_runner.transform import (
+    DbtFailed,
+    check_reachable,
+    node_result,
+    profiles,
+    session_conf,
+    token_setting,
+)
 
 
 def test_session_conf_has_every_catalog(spec: dict[str, Any]) -> None:
     conf = session_conf(RunSpec.model_validate(spec).spark)
 
     assert conf["spark.sql.defaultCatalog"] == "lab"
-    for name in ("lab", "prod"):
+    for catalog in spec["spark"]["catalogs"]:
+        name = catalog["name"]
         prefix = f"spark.sql.catalog.{name}"
         assert conf[prefix] == "org.apache.iceberg.spark.SparkCatalog"
         assert conf[f"{prefix}.type"] == "rest"
         assert conf[f"{prefix}.warehouse"].endswith(f"/{name}")
         assert conf[f"{prefix}.header.X-Iceberg-Access-Delegation"] == "remote-signing"
-    # Client credentials, for Spark to get and renew the token itself.
-    assert conf["spark.sql.catalog.lab.credential"] == "ternakdata:client-s3cret"
-    assert conf["spark.sql.catalog.lab.scope"] == "openid"
-    assert conf["spark.sql.catalog.lab.token-exchange-enabled"] == "false"
-    # A catalog server without authentication gets no credential.
-    assert "spark.sql.catalog.prod.credential" not in conf
+        # The run token, and where Spark exchanges it for a new one.
+        assert conf[token_setting(name)] == catalog["auth"]["token"]
+        assert conf[f"{prefix}.oauth2-server-uri"] == catalog["auth"]["exchange_url"]
+    # No secret to get tokens with: Spark only renews the ones it was given.
+    assert not [key for key in conf if key.endswith((".credential", ".scope"))]
 
 
 def test_profiles_use_the_runner_session(spec: dict[str, Any]) -> None:

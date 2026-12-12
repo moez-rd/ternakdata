@@ -1,6 +1,5 @@
 from dataclasses import dataclass, field
-
-from control_plane.auth.oidc import OidcClient
+from datetime import timedelta
 
 
 @dataclass(frozen=True)
@@ -16,9 +15,7 @@ class RunEnvironment:
     storage_secret_key: str = field(repr=False)
     # Spark Connect, as the dbt runner reaches it.
     spark_remote: str = ""
-    # Runs sign in to the catalog server as the control plane does: with its client
-    # credentials. None without an IdP.
-    oidc: OidcClient | None = None
-    token_scope: str | None = None
+    # How long a run token lasts before it must be renewed.
+    run_token_lifetime: timedelta = timedelta(minutes=10)
     # Whether the dlt runner may call private addresses for REST API sources.
     allow_private_sources: bool = False

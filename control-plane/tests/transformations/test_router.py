@@ -251,7 +251,7 @@ async def test_spec_of_a_claimed_run(
     for catalog in spark["catalogs"]:
         assert catalog["uri"] == "http://lakekeeper.test/catalog"
         assert catalog["warehouse"].endswith(f"/{catalog['name']}")
-        assert catalog["auth"] is None
+        assert set(catalog["auth"]) == {"token", "exchange_url"}
 
 
 async def test_run_with_a_command_and_selection(

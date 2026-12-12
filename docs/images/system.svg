@@ -46,7 +46,7 @@
   <text class="m" x="287" y="244" text-anchor="middle">/auth</text>
   <rect class="chip" stroke="#0969da" x="324" y="228" width="62" height="24" rx="5"/>
   <text class="m" x="355" y="244" text-anchor="middle">/internal</text>
-  <text class="s" x="220" y="276" text-anchor="middle">source of truth: projects, access, jobs, runs</text>
+  <text class="s" x="220" y="276" text-anchor="middle">source of truth · issuer of machine identities</text>
 
   <!-- PostgreSQL -->
   <rect class="svc" x="440" y="170" width="160" height="120" rx="10"/>
@@ -117,5 +117,5 @@
   <path class="ln" d="M640,390 H582"/>
   <text class="l" x="611" y="383" text-anchor="middle">writes</text>
   <path class="ln" d="M800,420 V488"/>
-  <text class="l" x="808" y="458">ingest reads</text>
+  <text class="l" x="808" y="458">reads</text>
 </svg>

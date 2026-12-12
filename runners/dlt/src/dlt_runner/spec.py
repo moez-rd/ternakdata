@@ -20,13 +20,12 @@ class Strict(BaseModel):
 
 
 class CatalogAuth(Strict):
-    """OAuth2 client credentials for the catalog server. The runner renews the token itself,
-    so a run may last longer than one token."""
+    """A run token for the catalog server: short-lived, so the runner renews it while the
+    run lasts (dlt_runner.tokens)."""
 
-    token_url: str
-    client_id: str
-    client_secret: SecretStr
-    scope: str | None = None
+    token: SecretStr
+    # The control plane's token exchange (RFC 8693): trades a valid run token for a new one.
+    exchange_url: str
 
 
 class Target(Strict):
@@ -38,8 +37,7 @@ class Target(Strict):
     namespace: Identifier
     # The catalog's bucket. dlt keeps its own state files there too, beside the tables.
     bucket: str
-    # None when the catalog server needs no authentication.
-    auth: CatalogAuth | None = None
+    auth: CatalogAuth
 
 
 class Storage(Strict):

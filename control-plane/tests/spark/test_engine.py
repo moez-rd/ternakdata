@@ -14,17 +14,21 @@ CATALOG = QueryCatalog("prod", PROJECT, uuid.uuid7())
 
 
 def engine() -> SparkConnectEngine:
-    return SparkConnectEngine("sc://spark:15002", "http://lakekeeper:8181/catalog", timeout=60)
+    return SparkConnectEngine(
+        "sc://spark:15002",
+        "http://lakekeeper:8181/catalog",
+        timeout=60,
+        catalog_token=lambda valid_for: f"token-for-{valid_for:g}s",
+    )
 
 
 def test_session_has_only_the_given_catalogs() -> None:
-    conf = engine()._session_conf([CATALOG], token=None)
+    conf = engine()._session_conf([CATALOG], token="t0ken")
 
     assert conf["spark.sql.catalog.prod"] == "org.apache.iceberg.spark.SparkCatalog"
     assert conf["spark.sql.catalog.prod.uri"] == "http://lakekeeper:8181/catalog"
     assert conf["spark.sql.catalog.prod.warehouse"] == f"{PROJECT}/prod"
     assert conf["spark.sql.variable.substitute"] == "false"
-    assert not any(key.endswith(".token") for key in conf)
     catalogs = {key.split(".")[3] for key in conf if key.startswith("spark.sql.catalog.")}
     assert catalogs == {"prod"}
 

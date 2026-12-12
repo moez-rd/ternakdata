@@ -55,8 +55,9 @@ class FakeIdp:
         self.codes: dict[str, dict[str, Any]] = {}
         self.discovery_fetches = 0
         self.jwks_fetches = 0
-        self.service_tokens_issued = 0
         self.down = False
+        # False: like Google, no RP-initiated logout (no end_session_endpoint).
+        self.ends_sessions = True
         self.transport = httpx.MockTransport(self._handle)
 
     def rotate_key(self) -> None:
@@ -92,16 +93,15 @@ class FakeIdp:
         path = request.url.path.removeprefix(urlsplit(ISSUER).path)
         if path == "/.well-known/openid-configuration":
             self.discovery_fetches += 1
-            return httpx.Response(
-                200,
-                json={
-                    "issuer": ISSUER,
-                    "authorization_endpoint": f"{ISSUER}/protocol/openid-connect/auth",
-                    "token_endpoint": f"{ISSUER}/protocol/openid-connect/token",
-                    "jwks_uri": f"{ISSUER}/protocol/openid-connect/certs",
-                    "end_session_endpoint": f"{ISSUER}/protocol/openid-connect/logout",
-                },
-            )
+            document = {
+                "issuer": ISSUER,
+                "authorization_endpoint": f"{ISSUER}/protocol/openid-connect/auth",
+                "token_endpoint": f"{ISSUER}/protocol/openid-connect/token",
+                "jwks_uri": f"{ISSUER}/protocol/openid-connect/certs",
+            }
+            if self.ends_sessions:
+                document["end_session_endpoint"] = f"{ISSUER}/protocol/openid-connect/logout"
+            return httpx.Response(200, json=document)
         if path == "/protocol/openid-connect/certs":
             self.jwks_fetches += 1
             return httpx.Response(200, json={"keys": [self.key.as_dict(private=False)]})
@@ -114,15 +114,6 @@ class FakeIdp:
         if request.headers.get("authorization") != f"Basic {expected.decode()}":
             return httpx.Response(401, json={"error": "invalid_client"})
         form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
-        if form["grant_type"] == "client_credentials":
-            self.service_tokens_issued += 1
-            token = self.token(
-                aud="lakekeeper",
-                sub="service-account-ternakdata",
-                preferred_username="service-account-ternakdata",
-            )
-            return httpx.Response(200, json={"access_token": token, "expires_in": 300})
-
         login = self.codes.pop(form.get("code", ""), None)
         if login is None:
             return httpx.Response(

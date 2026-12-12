@@ -64,12 +64,7 @@ plane's tests check its specs against it. An example, with placeholders:
         "name": "lab",
         "uri": "http://lakekeeper:8181/catalog",
         "warehouse": "<project id>/lab",
-        "auth": {
-          "token_url": "http://keycloak:8080/realms/ternakdata/protocol/openid-connect/token",
-          "client_id": "ternakdata",
-          "client_secret": "…",
-          "scope": "openid"
-        }
+        "auth": {"token": "…", "exchange_url": "http://control-plane:8000/oauth/token"}
       }
     ],
     "default_catalog": "lab",
@@ -87,9 +82,10 @@ plane's tests check its specs against it. An example, with placeholders:
 `+fct_sales`, `tag:nightly`, `path:models/mart`); empty, every node is run.
 `full_refresh` rebuilds incremental models from scratch, for `build` and `run`.
 
-The catalogs' `uri` and `token_url` are as the Spark server reaches them, inside
-compose: Spark, not the runner, talks to the catalog server and the IdP. A spec holds
-secrets: never commit one.
+Each catalog's `auth` is a [run token](../../docs/jobs-and-runs.md#run-tokens): writer for the
+default catalog, reader for the others. The catalogs' `uri` and `exchange_url` are as the
+Spark server reaches them, inside compose: Spark talks to the catalog server, and renews
+the tokens at the control plane's token exchange. A spec holds secrets: never commit one.
 
 ## Result
 
@@ -110,8 +106,12 @@ not valid.
 
 ## Notes
 
-- The Spark server gets the control plane's client credentials in the session's
-  settings, and renews the catalog token with them: a run may outlast one token. Spark
-  hides settings named like `credential` in its UI and logs.
+- Run tokens live about 10 minutes; a run may outlast many. Spark renews the token of a
+  catalog it has loaded by exchanging it (RFC 8693) at the control plane, for the catalog
+  and for the requests Lakekeeper signs. Spark loads a catalog only when a statement
+  first names it, with the token in the session's settings then, so the runner renews
+  every catalog's token in the background and updates that setting
+  (`src/dbt_runner/tokens.py`). The control plane refuses once the run has ended. Spark
+  hides settings named like `token` in its UI and logs.
 - dbt runs one node at a time (`threads: 1`): its threads would share the one session.
 - dbt's anonymous usage reports are turned off.

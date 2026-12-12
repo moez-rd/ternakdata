@@ -9,6 +9,9 @@
 #
 # Example only: the admin password, client secrets and user passwords are public,
 # and Keycloak runs in development mode (HTTP, built-in database).
+#
+# Keycloak proves who people are, nothing more: Lakekeeper, Spark and the runners trust
+# only the control plane's own issuer (compose.yaml), so they need nothing from here.
 
 services:
   keycloak:
@@ -39,21 +42,6 @@ services:
       retries: 30
       start_period: 20s
 
-  lakekeeper:
-    environment:
-      # Lakekeeper reaches Keycloak by its service name. Tokens carry KC_HOSTNAME as
-      # their issuer, so that issuer is trusted as well.
-      LAKEKEEPER__OPENID_PROVIDER_URI: http://keycloak:8080/realms/ternakdata
-      LAKEKEEPER__OPENID_ADDITIONAL_ISSUERS: http://127.0.0.1:${KEYCLOAK_PORT:-8180}/realms/ternakdata
-      LAKEKEEPER__OPENID_AUDIENCE: lakekeeper
-      # Lakekeeper's own UI logs in from the browser, so it needs the address the browser
-      # reaches Keycloak at, and its own public client.
-      LAKEKEEPER__UI__OPENID_PROVIDER_URI: http://127.0.0.1:${KEYCLOAK_PORT:-8180}/realms/ternakdata
-      LAKEKEEPER__UI__OPENID_CLIENT_ID: lakekeeper-ui
-    depends_on:
-      keycloak:
-        condition: service_healthy
-
   control-plane:
     environment:
       OIDC_ISSUER: http://127.0.0.1:${KEYCLOAK_PORT:-8180}/realms/ternakdata
@@ -65,25 +53,3 @@ services:
     depends_on:
       keycloak:
         condition: service_healthy
-
-  # Bootstraps Lakekeeper with the control plane's own token, which makes the control
-  # plane's service account Lakekeeper's first admin.
-  lakekeeper-bootstrap:
-    environment:
-      CLIENT_SECRET: ternakdata-example-secret
-    command:
-      - |
-        set -eu
-        LK=http://lakekeeper:8181
-        TOKEN=$$(curl -sf -u "ternakdata:$$CLIENT_SECRET" -d grant_type=client_credentials \
-          http://keycloak:8080/realms/ternakdata/protocol/openid-connect/token \
-          | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
-        AUTH="Authorization: Bearer $$TOKEN"
-        if curl -sf -H "$$AUTH" "$$LK/management/v1/info" | grep -q '"bootstrapped":true'; then
-          echo "Lakekeeper is already bootstrapped"
-        else
-          curl -sf -X POST "$$LK/management/v1/bootstrap" -H "$$AUTH" \
-            -H 'Content-Type: application/json' \
-            -d '{"accept-terms-of-use": true}'
-          echo "Lakekeeper bootstrapped"
-        fi

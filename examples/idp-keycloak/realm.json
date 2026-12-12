@@ -19,7 +19,7 @@
     {
       "clientId": "ternakdata",
       "name": "Ternakdata control plane",
-      "description": "Console login (authorization code + PKCE) and the control plane's own token to Lakekeeper (client credentials).",
+      "description": "Console login (authorization code + PKCE). The only login client: machines get their identities from Ternakdata's own issuer.",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -28,7 +28,7 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "implicitFlowEnabled": false,
-      "serviceAccountsEnabled": true,
+      "serviceAccountsEnabled": false,
       "fullScopeAllowed": false,
       "redirectUris": [
         "http://localhost:8000/auth/callback",
@@ -51,17 +51,6 @@
             "id.token.claim": "true",
             "access.token.claim": "true",
             "userinfo.token.claim": "true",
-            "introspection.token.claim": "true"
-          }
-        },
-        {
-          "name": "audience-lakekeeper",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "config": {
-            "included.custom.audience": "lakekeeper",
-            "id.token.claim": "false",
-            "access.token.claim": "true",
             "introspection.token.claim": "true"
           }
         }
@@ -88,44 +77,6 @@
           "protocolMapper": "oidc-audience-mapper",
           "config": {
             "included.custom.audience": "ternakdata-api",
-            "id.token.claim": "false",
-            "access.token.claim": "true",
-            "introspection.token.claim": "true"
-          }
-        }
-      ]
-    },
-    {
-      "clientId": "lakekeeper-ui",
-      "name": "Lakekeeper UI",
-      "description": "Lakekeeper's own web UI. A public client: the browser logs in itself (authorization code + PKCE).",
-      "enabled": true,
-      "protocol": "openid-connect",
-      "publicClient": true,
-      "standardFlowEnabled": true,
-      "directAccessGrantsEnabled": false,
-      "implicitFlowEnabled": false,
-      "serviceAccountsEnabled": false,
-      "fullScopeAllowed": false,
-      "redirectUris": [
-        "http://localhost:8181/ui/*",
-        "http://127.0.0.1:8181/ui/*"
-      ],
-      "webOrigins": [
-        "http://localhost:8181",
-        "http://127.0.0.1:8181"
-      ],
-      "attributes": {
-        "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:8181/ui/*##http://127.0.0.1:8181/ui/*"
-      },
-      "protocolMappers": [
-        {
-          "name": "audience-lakekeeper",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "config": {
-            "included.custom.audience": "lakekeeper",
             "id.token.claim": "false",
             "access.token.claim": "true",
             "introspection.token.claim": "true"

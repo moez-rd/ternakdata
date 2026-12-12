@@ -1,13 +1,15 @@
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
+import anyio
 import httpx
 from fastapi import Depends, FastAPI
 
 from control_plane import health
 from control_plane.auth import router as auth
-from control_plane.auth.authenticator import Authenticator, ServiceTokenAuth
+from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.deps import get_principal
 from control_plane.auth.oidc import OidcClient
 from control_plane.catalogs import router as catalogs
@@ -18,7 +20,12 @@ from control_plane.db import create_engine_and_sessions
 from control_plane.deps import services_opener
 from control_plane.errors import register_error_handlers
 from control_plane.ingestions import router as ingestions
+from control_plane.issuer import router as issuer_endpoints
+from control_plane.issuer.keys import KeyRing
+from control_plane.issuer.service import Issuer, IssuerAuth
+from control_plane.issuer.subjects import CATALOG_SERVER_AUDIENCE, CONTROL_PLANE
 from control_plane.jobs import router as jobs
+from control_plane.lakekeeper.bootstrap import bootstrap
 from control_plane.lakekeeper.client import LakekeeperClient, S3Storage
 from control_plane.mcp_server.server import create_mcp_server, mount_mcp
 from control_plane.members import router as members
@@ -72,11 +79,6 @@ def create_app(
             resolved_settings.s3_access_key,
             resolved_settings.s3_secret_key.get_secret_value(),
         )
-        lakekeeper_auth = (
-            ServiceTokenAuth(resolved_auth.oidc, resolved_settings.lakekeeper_token_scope)
-            if resolved_auth.oidc is not None
-            else None
-        )
         lakekeeper_url_internal = (
             resolved_settings.lakekeeper_url_internal or resolved_settings.lakekeeper_url
         )
@@ -97,27 +99,37 @@ def create_app(
             secret_key=resolved_settings.s3_secret_key.get_secret_value(),
         )
         secret_box = SecretBox(resolved_settings.secrets_encryption_key.get_secret_value())
+        # Keys before serving: Lakekeeper fetches them once the control plane is healthy.
+        keys = KeyRing(session_factory, secret_box)
+        issuer = Issuer(resolved_settings.issuer_url, keys)
+
+        def catalog_token(valid_for: float) -> str:
+            lifetime = timedelta(seconds=valid_for)
+            return issuer.issue(CONTROL_PLANE, CATALOG_SERVER_AUDIENCE, lifetime).value
 
         try:
+            await keys.refresh()
             async with (
                 httpx.AsyncClient(
-                    base_url=resolved_settings.lakekeeper_url, timeout=10, auth=lakekeeper_auth
+                    base_url=resolved_settings.lakekeeper_url,
+                    timeout=10,
+                    auth=IssuerAuth(issuer, CONTROL_PLANE, CATALOG_SERVER_AUDIENCE),
                 ) as http,
                 app.state.mcp_server.session_manager.run(),
+                anyio.create_task_group() as background,
             ):
                 app.state.runtime = Runtime(
                     open_db=session_factory,
                     authenticator=resolved_auth,
                     secret_box=secret_box,
+                    issuer=issuer,
                     catalog_server=LakekeeperClient(http, storage),
                     object_storage=S3ObjectStorage(s3),
                     query_engine=SparkConnectEngine(
                         resolved_settings.spark_connect_url,
                         catalog_uri=internal_catalog_uri,
                         timeout=resolved_settings.query_timeout.total_seconds(),
-                        catalog_token=(
-                            lakekeeper_auth.token if lakekeeper_auth is not None else None
-                        ),
+                        catalog_token=catalog_token,
                     ),
                     probes=probes(Options(allow_private=resolved_settings.allow_private_sources)),
                     run_environment=RunEnvironment(
@@ -127,13 +139,14 @@ def create_app(
                         storage_access_key=resolved_settings.s3_access_key,
                         storage_secret_key=resolved_settings.s3_secret_key.get_secret_value(),
                         spark_remote=spark_connect_url_internal,
-                        oidc=resolved_auth.oidc,
-                        token_scope=resolved_settings.lakekeeper_token_scope,
+                        run_token_lifetime=resolved_settings.run_token_lifetime,
                         allow_private_sources=resolved_settings.allow_private_sources,
                     ),
-                    lakekeeper_http=http,
                 )
+                background.start_soon(keys.keep_refreshing)
+                background.start_soon(bootstrap, http)
                 yield
+                background.cancel_scope.cancel()
         finally:
             await resolved_auth.aclose()
             await engine.dispose()
@@ -144,6 +157,8 @@ def create_app(
     app.include_router(health.router, prefix="/api/v1")
     # For the orchestrator, which signs in with its own token.
     app.include_router(internal.router)
+    # The issuer's discovery, keys and token endpoint: open, as OAuth has them.
+    app.include_router(issuer_endpoints.router)
     signed_in = [Depends(get_principal)]
     app.include_router(auth.me_router, prefix="/api/v1")
     app.include_router(projects.router, prefix="/api/v1", dependencies=signed_in)

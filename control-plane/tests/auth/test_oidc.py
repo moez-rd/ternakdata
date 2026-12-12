@@ -7,7 +7,6 @@ import pytest
 from joserfc import jwt
 from joserfc.jwk import OctKey
 
-from control_plane.auth.authenticator import ServiceTokenAuth
 from control_plane.auth.oidc import IdpError, InvalidTokenError, OidcClient
 from tests.fake_idp import ALICE, CONFIG, FakeIdp, new_key
 
@@ -107,29 +106,6 @@ async def test_unreachable_idp(idp: FakeIdp, oidc: OidcClient) -> None:
         await oidc.verify_access_token(idp.token())
 
 
-async def test_service_token_is_reused_and_renewed(idp: FakeIdp, oidc: OidcClient) -> None:
-    seen: list[str] = []
-
-    def lakekeeper(request: httpx.Request) -> httpx.Response:
-        seen.append(request.headers["authorization"])
-        # Rejects the first token, as a service would after the IdP revoked it.
-        return httpx.Response(401 if len(seen) == 1 else 200)
-
-    async with httpx.AsyncClient(
-        transport=httpx.MockTransport(lakekeeper), auth=ServiceTokenAuth(oidc)
-    ) as http:
-        assert (await http.get("http://lakekeeper/x")).status_code == 200
-        assert (await http.get("http://lakekeeper/x")).status_code == 200
-
-    assert seen[0] != seen[1]  # renewed after the 401
-    assert seen[1] == seen[2]  # then reused
-    assert idp.service_tokens_issued == 2
-    claims = await OidcClient(
-        replace(CONFIG, audience="lakekeeper"), httpx.AsyncClient(transport=idp.transport)
-    ).verify_access_token(seen[2].removeprefix("Bearer "))
-    assert claims["sub"] == "service-account-ternakdata"
-
-
 async def test_concurrent_metadata_calls_fetch_discovery_once(
     idp: FakeIdp, oidc: OidcClient
 ) -> None:
@@ -162,6 +138,4 @@ async def test_internal_url_routes_backchannel_calls_only(idp: FakeIdp) -> None:
 
     claims = await oidc.verify_access_token(idp.token())
     assert claims["sub"] == ALICE["sub"]
-    token = await oidc.service_token()
-    assert token.value
-    assert seen_hosts == ["http://keycloak:8080", "http://keycloak:8080", "http://keycloak:8080"]
+    assert seen_hosts == ["http://keycloak:8080", "http://keycloak:8080"]

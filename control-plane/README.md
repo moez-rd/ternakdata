@@ -27,6 +27,15 @@ bun run control-plane:test       # pytest against an isolated PostgreSQL schema
 ```
 
 Host configuration is read from `control-plane/.env` (created and synced by
-`bun run setup-env` from [`.env.example`](.env.example)). For frontend hot reload, run
+`bun run setup-env` from [`.env.example`](.env.example)).
+
+Lakekeeper, Spark and the runners reach the control plane's issuer at `ISSUER_URL`, so a
+control plane on the host must be reachable from the containers too. Set
+`ISSUER_URL=http://host.docker.internal:8000` in the root `.env`, run `bun run setup-env`,
+and recreate them without the control plane container:
+`docker compose up -d --no-deps --force-recreate lakekeeper spark-connect orchestrator`.
+Compose maps `host.docker.internal` to the Docker host's gateway. Docker Desktop forwards
+it to the host's `127.0.0.1`; with another engine (a Linux VM, WSL), check that a
+container reaches the control plane there before relying on it. For frontend hot reload, run
 `bun run console:dev` at `http://localhost:5173/console/` (Vite proxies `/api` and `/auth`
 to port `8000`).

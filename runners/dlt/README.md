@@ -48,12 +48,7 @@ placeholders:
     "warehouse": "<project id>/<catalog slug>",
     "namespace": "shop_raw",
     "bucket": "ternakdata-<catalog id>",
-    "auth": {
-      "token_url": "http://keycloak:8080/realms/ternakdata/protocol/openid-connect/token",
-      "client_id": "ternakdata",
-      "client_secret": "…",
-      "scope": "openid"
-    }
+    "auth": {"token": "…", "exchange_url": "http://control-plane:8000/oauth/token"}
   },
   "storage": {"endpoint": "http://rustfs:9000", "access_key": "…", "secret_key": "…"},
   "full_refresh": false
@@ -67,6 +62,7 @@ A spec holds secrets: never commit one.
 | `secret` | The connection's secret: for PostgreSQL the password; `null` when its settings need none |
 | `allow_private` | Whether a REST API's requests, redirects and next-page links may go to private addresses (127.0.0.1, 10.x, ...). The control plane sets it from `ALLOW_PRIVATE_SOURCES` |
 | `select` | The tables (or resources) this run copies; `null` copies all of them |
+| `target.auth` | The [run token](../../docs/jobs-and-runs.md#run-tokens) for the catalog (writer), and the control plane's token exchange that renews it |
 
 ### REST API source
 
@@ -142,4 +138,8 @@ stdout carries exactly one line, the result; logs go to stderr.
 - dlt also writes its own state files (`_dlt_loads`, `_dlt_pipeline_state`,
   `_dlt_version`) into the bucket, beside the tables, with the `storage` credentials.
   Table data itself goes through the catalog server (remote signing).
+- The run token lives about 10 minutes. A background thread trades it at the token
+  exchange (RFC 8693) when a quarter of its lifetime is left, for as long as the run lasts;
+  PyIceberg sends the current token to the catalog server and on every signing request
+  (`src/dlt_runner/tokens.py`). The control plane refuses once the run has ended.
 - dlt's usage reports to dltHub are turned off.

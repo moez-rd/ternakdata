@@ -6,6 +6,10 @@ name: ternakdata
 #
 # Run `bun run setup-env` before `docker compose up` to create .env.
 #
+# The control plane issues every machine identity (ISSUER_URL): Lakekeeper trusts only
+# its tokens, so Lakekeeper starts once the control plane is healthy, and the control
+# plane bootstraps Lakekeeper itself.
+#
 # Long-running services restart on their own when they stop (restart: unless-stopped),
 # but not after `docker compose stop` or `down`.
 #
@@ -32,6 +36,8 @@ x-control-plane-env: &control-plane-env
   SPARK_CONNECT_URL: sc://spark-connect:15002
   SECRETS_ENCRYPTION_KEY: ${SECRETS_ENCRYPTION_KEY:?run bun run setup-env}
   INTERNAL_TOKEN: ${INTERNAL_TOKEN:?run bun run setup-env}
+  ISSUER_URL: ${ISSUER_URL:-http://control-plane:8000}
+  RUN_TOKEN_LIFETIME: ${RUN_TOKEN_LIFETIME:-PT10M}
   QUERY_TIMEOUT: ${QUERY_TIMEOUT:-PT2M}
   ALLOW_LOCAL_REPOSITORIES: ${ALLOW_LOCAL_REPOSITORIES:-false}
   ALLOW_PRIVATE_SOURCES: ${ALLOW_PRIVATE_SOURCES:-false}
@@ -43,7 +49,6 @@ x-control-plane-env: &control-plane-env
   OIDC_AUDIENCE: ${OIDC_AUDIENCE:-}
   OIDC_SCOPES: ${OIDC_SCOPES:-openid profile email}
   OIDC_GROUPS_CLAIM: ${OIDC_GROUPS_CLAIM:-groups}
-  LAKEKEEPER_TOKEN_SCOPE: ${LAKEKEEPER_TOKEN_SCOPE:-}
   OIDC_INTERNAL_URL: ${OIDC_INTERNAL_URL:-}
   SESSION_LIFETIME: ${SESSION_LIFETIME:-PT8H}
   PLATFORM_ADMINS: ${PLATFORM_ADMINS:-}
@@ -90,9 +95,16 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:${LAKEKEEPER_PORT:-8181}:8181"
-    # No OpenID configuration: authentication is off (development stage).
     # LAKEKEEPER__BASE_URI is left unset so addresses follow the Host header.
-    environment: *lakekeeper-env
+    environment:
+      <<: *lakekeeper-env
+      # Authentication is always on, and only the control plane's issuer is trusted:
+      # its run tokens and its own token. People never call Lakekeeper directly.
+      LAKEKEEPER__OPENID_PROVIDER_URI: ${ISSUER_URL:-http://control-plane:8000}
+      LAKEKEEPER__OPENID_AUDIENCE: lakekeeper
+    extra_hosts: &host-gateway
+      # For a control plane run on the host: ISSUER_URL=http://host.docker.internal:8000.
+      - "host.docker.internal:host-gateway"
     healthcheck:
       test: ["CMD", "/home/nonroot/lakekeeper", "healthcheck"]
       interval: 5s
@@ -102,26 +114,8 @@ services:
     depends_on:
       lakekeeper-migrate:
         condition: service_completed_successfully
-
-  # One-shot: bootstraps Lakekeeper. Safe to run repeatedly.
-  lakekeeper-bootstrap:
-    image: curlimages/curl:8.23.0
-    restart: "no"
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        set -eu
-        LK=http://lakekeeper:8181
-        if curl -sf "$$LK/management/v1/info" | grep -q '"bootstrapped":true'; then
-          echo "Lakekeeper is already bootstrapped"
-        else
-          curl -sf -X POST "$$LK/management/v1/bootstrap" \
-            -H 'Content-Type: application/json' \
-            -d '{"accept-terms-of-use": true}'
-          echo "Lakekeeper bootstrapped"
-        fi
-    depends_on:
-      lakekeeper:
+      # Lakekeeper reads the issuer's keys at start.
+      control-plane:
         condition: service_healthy
 
   # S3-compatible object storage. Every catalog gets its own bucket here.
@@ -161,9 +155,6 @@ services:
       # Static: Iceberg's SQL extensions (MERGE INTO, CALL) must be set at start.
       - --conf
       - spark.sql.extensions=org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions
-      # Spark's default pattern, plus "credential": Iceberg's name for the OAuth2 secret.
-      - --conf
-      - spark.redaction.regex=(?i)secret|password|token|access[.]?key|credential
       - --conf
       - spark.driver.memory=1g
     environment:
@@ -178,9 +169,8 @@ services:
       timeout: 5s
       retries: 30
       start_period: 15s
-    depends_on:
-      lakekeeper:
-        condition: service_healthy
+    # Catalogs renew their tokens at the control plane's token exchange (ISSUER_URL).
+    extra_hosts: *host-gateway
 
   # One-shot: applies Alembic schema migrations for the control plane.
   control-plane-migrate:
@@ -215,8 +205,6 @@ services:
     depends_on:
       control-plane-migrate:
         condition: service_completed_successfully
-      lakekeeper-bootstrap:
-        condition: service_completed_successfully
       rustfs:
         condition: service_healthy
       spark-connect:
@@ -236,6 +224,8 @@ services:
       MAX_CONCURRENT_RUNS: ${MAX_CONCURRENT_RUNS:-4}
       RUN_TIMEOUT_SECONDS: ${RUN_TIMEOUT_SECONDS:-3600}
       RUST_LOG: ${ORCHESTRATOR_LOG:-info}
+    # The runners renew their run tokens at the control plane's token exchange (ISSUER_URL).
+    extra_hosts: *host-gateway
     depends_on:
       postgres:
         condition: service_healthy

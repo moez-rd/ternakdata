@@ -234,7 +234,8 @@ async def test_spec_of_a_claimed_run(
     target = spec["target"]
     assert target["catalog_uri"] == "http://lakekeeper.test/catalog"
     assert target["warehouse"].endswith("/lab")
-    assert (target["namespace"], target["auth"]) == ("shop_raw", None)
+    assert target["namespace"] == "shop_raw"
+    assert set(target["auth"]) == {"token", "exchange_url"}
     assert target["bucket"]
     assert spec["storage"]["secret_key"] == "storage-secret"
 

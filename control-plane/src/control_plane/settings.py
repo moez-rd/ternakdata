@@ -37,9 +37,16 @@ class Settings(BaseSettings):
     # How long one query may run before it is stopped.
     query_timeout: timedelta = timedelta(minutes=2)
 
-    # Encrypts the secrets kept for users: connection secrets and Git tokens. A long random
-    # string. Changing it makes every saved secret unreadable: enter them again.
+    # Encrypts the secrets kept for users (connection secrets and Git tokens) and the
+    # issuer's signing keys. A long random string. Changing it makes every saved secret
+    # unreadable (enter them again) and replaces the signing keys.
     secrets_encryption_key: SecretStr
+
+    # The issuer of machine identities (`iss`): the control plane's URL as Lakekeeper,
+    # Spark and the runners reach it. Lakekeeper's LAKEKEEPER__OPENID_PROVIDER_URI.
+    issuer_url: str = "http://control-plane:8000"
+    # How long a run token lasts. Runs renew theirs while they run.
+    run_token_lifetime: timedelta = timedelta(minutes=10)
 
     # The secret the orchestrator signs in to the internal API with, to get the specs of
     # the runs it starts. A long random string, the same as the orchestrator's. Unset:
@@ -76,11 +83,8 @@ class Settings(BaseSettings):
     oidc_scopes: str = "openid profile email"
     # The claim that lists a user's groups. The IdP must be set up to add it.
     oidc_groups_claim: str = "groups"
-    # Scope for the control plane's own token to Lakekeeper, when the IdP needs one
-    # (Entra ID does: api://<lakekeeper app>/.default). Keycloak needs none.
-    lakekeeper_token_scope: str | None = None
-    # The IdP's base URL as containers inside compose reach it (discovery, JWKS, token
-    # requests), when OIDC_ISSUER is a localhost URL for the browser. Unset: uses OIDC_ISSUER.
+    # The IdP's base URL as the control plane reaches it (discovery, JWKS, token requests),
+    # when OIDC_ISSUER is a localhost URL for the browser. Unset: uses OIDC_ISSUER.
     oidc_internal_url: str | None = None
     # How long a console login lasts, independent of the IdP's own session.
     session_lifetime: timedelta = timedelta(hours=8)
@@ -111,7 +115,6 @@ class Settings(BaseSettings):
         "oidc_client_id",
         "oidc_client_secret",
         "oidc_audience",
-        "lakekeeper_token_scope",
         "oidc_internal_url",
         "console_dir",
         mode="before",
@@ -121,6 +124,12 @@ class Settings(BaseSettings):
         if isinstance(value, str) and not value.strip():
             return None
         return value
+
+    @model_validator(mode="after")
+    def _check_run_token_lifetime(self) -> Self:
+        if not timedelta(minutes=1) <= self.run_token_lifetime <= timedelta(hours=1):
+            raise ValueError("RUN_TOKEN_LIFETIME must be between PT1M and PT1H")
+        return self
 
     @model_validator(mode="after")
     def _check_oidc(self) -> Self:

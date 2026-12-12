@@ -14,6 +14,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from dbt_runner.spec import NodeResult, RunSpec, Spark
+from dbt_runner.tokens import renewing
 
 # dbt-spark asks for Hive support on every statement; a Spark Connect session cannot
 # change that setting and warns each time. Harmless: catalogs are Iceberg's.
@@ -57,21 +58,17 @@ def session_conf(spark: Spark) -> dict[str, str]:
             f"{prefix}.warehouse": catalog.warehouse,
             # The object storage has no STS: Lakekeeper signs each file request.
             f"{prefix}.header.X-Iceberg-Access-Delegation": "remote-signing",
+            # The run token. Iceberg renews it before it expires by exchanging it (RFC 8693)
+            # at the control plane, for the catalog and for the requests Lakekeeper signs.
+            token_setting(catalog.name): catalog.auth.token.get_secret_value(),
+            f"{prefix}.oauth2-server-uri": catalog.auth.exchange_url,
         }
-        if catalog.auth is not None:
-            # Client credentials: Iceberg gets the token and renews it before it expires.
-            auth = catalog.auth
-            conf |= {
-                f"{prefix}.credential": f"{auth.client_id}:{auth.client_secret.get_secret_value()}",
-                f"{prefix}.oauth2-server-uri": auth.token_url,
-                # Without one, Iceberg asks for its own scope ("catalog"), which IdPs such as
-                # Keycloak refuse. openid is one every OpenID Connect IdP knows.
-                f"{prefix}.scope": auth.scope or "openid",
-                # Renew with client credentials again. Iceberg would otherwise exchange
-                # the old token for a new one (RFC 8693), which many IdPs do not offer.
-                f"{prefix}.token-exchange-enabled": "false",
-            }
     return conf
+
+
+def token_setting(catalog: str) -> str:
+    """The session setting that holds a catalog's token, read when Spark loads the catalog."""
+    return f"spark.sql.catalog.{catalog}.token"
 
 
 def check_reachable(remote: str, timeout: float = CONNECT_TIMEOUT) -> None:
@@ -110,34 +107,16 @@ def run_dbt(spec: RunSpec, project: Path, workdir: Path) -> tuple[bool, list[Nod
 
     Raises DbtFailed when dbt stopped before running any node.
     """
-    from dbt.cli.main import dbtRunner
     from pyspark.sql import SparkSession
 
     check_reachable(spec.spark.remote)
     os.environ["SPARK_REMOTE"] = spec.spark.remote
     conf: dict[str, Any] = session_conf(spec.spark)
     session = SparkSession.builder.remote(spec.spark.remote).config(map=conf).getOrCreate()
+    auths = {catalog.name: catalog.auth for catalog in spec.spark.catalogs}
     try:
-        profiles_dir = workdir / "profiles"
-        profiles_dir.mkdir()
-        (profiles_dir / "profiles.yml").write_text(json.dumps(profiles(spec)), encoding="utf-8")
-        common = [
-            "--project-dir", str(project),
-            "--profiles-dir", str(profiles_dir),
-            "--profile", PROFILE,
-            "--target", TARGET,
-            "--target-path", str(workdir / "target"),
-            "--log-path", str(workdir / "logs"),
-            "--no-send-anonymous-usage-stats",
-            "--no-use-colors",
-            "--no-version-check",
-        ]  # fmt: skip
-        runner = dbtRunner()
-        if (project / "packages.yml").is_file() or (project / "dependencies.yml").is_file():
-            deps = runner.invoke(["deps", *common])
-            if not deps.success:
-                raise DbtFailed(_message(deps.exception) or "dbt deps failed")
-        result = runner.invoke([*spec.dbt_args(), *common])
+        with renewing(auths, lambda name, token: session.conf.set(token_setting(name), token)):
+            result = _invoke(spec, project, workdir)
     finally:
         session.stop()
 
@@ -147,6 +126,33 @@ def run_dbt(spec: RunSpec, project: Path, workdir: Path) -> tuple[bool, list[Nod
             return True, []
         raise DbtFailed(_message(result.exception) or f"dbt {spec.command} failed")
     return result.success, [node_result(r, spec.spark.default_catalog) for r in results]
+
+
+def _invoke(spec: RunSpec, project: Path, workdir: Path) -> Any:
+    """dbt deps when the project has packages, then the spec's command. Returns dbt's
+    result of the command."""
+    from dbt.cli.main import dbtRunner
+
+    profiles_dir = workdir / "profiles"
+    profiles_dir.mkdir()
+    (profiles_dir / "profiles.yml").write_text(json.dumps(profiles(spec)), encoding="utf-8")
+    common = [
+        "--project-dir", str(project),
+        "--profiles-dir", str(profiles_dir),
+        "--profile", PROFILE,
+        "--target", TARGET,
+        "--target-path", str(workdir / "target"),
+        "--log-path", str(workdir / "logs"),
+        "--no-send-anonymous-usage-stats",
+        "--no-use-colors",
+        "--no-version-check",
+    ]  # fmt: skip
+    runner = dbtRunner()
+    if (project / "packages.yml").is_file() or (project / "dependencies.yml").is_file():
+        deps = runner.invoke(["deps", *common])
+        if not deps.success:
+            raise DbtFailed(_message(deps.exception) or "dbt deps failed")
+    return runner.invoke([*spec.dbt_args(), *common])
 
 
 def node_result(result: Any, default_catalog: str) -> NodeResult:

@@ -1,7 +1,8 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from control_plane.catalogs.models import Catalog
+from control_plane.issuer.subjects import Access
 from control_plane.runs.environment import RunEnvironment
 from control_plane.transformations.code_sources.registry import code_settings
 from control_plane.transformations.kinds.base import SpecParts
@@ -14,12 +15,12 @@ def transformation_spec(
     catalogs: Sequence[Catalog],
     code_secret: str | None,
     environment: RunEnvironment,
-    catalog_auth: dict[str, Any] | None,
+    catalog_auth: Callable[[Catalog, Access], dict[str, Any]],
     parameters: dict[str, Any],
 ) -> dict[str, Any]:
     """The spec of the transformation's runner for one run, as its kind builds it, with
-    `catalogs` for Spark: the transformation's own and those it may read from, and the
-    run's `parameters`. Holds secrets."""
+    `catalogs` for Spark: the transformation's own, which it writes, and those it reads
+    from, each with its `catalog_auth`; and the run's `parameters`. Holds secrets."""
     kind = kind_of(transformation.transformation_kind)
     parts = SpecParts(
         name=transformation.runner_name,
@@ -32,7 +33,10 @@ def transformation_spec(
                     "uri": environment.catalog_uri,
                     # Lakekeeper finds a warehouse by its project and name.
                     "warehouse": f"{catalog.project_id}/{catalog.slug}",
-                    "auth": catalog_auth,
+                    "auth": catalog_auth(
+                        catalog,
+                        Access.WRITER if catalog.id == transformation.catalog_id else Access.READER,
+                    ),
                 }
                 for catalog in catalogs
             ],

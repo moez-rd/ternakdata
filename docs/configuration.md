@@ -42,8 +42,10 @@ initialized. After `bun run setup-env --force`, wipe volumes with `docker compos
 
 | Variable | Default | Description |
 |---|---|---|
-| `SECRETS_ENCRYPTION_KEY` | *(generated)* | Encrypts saved connection secrets and code secrets (Git tokens) |
+| `SECRETS_ENCRYPTION_KEY` | *(generated)* | Encrypts saved connection secrets, code secrets (Git tokens) and the issuer's signing keys |
 | `INTERNAL_TOKEN` | *(generated)* | Shared secret authenticating the orchestrator to `/internal/v1` |
+| `ISSUER_URL` | `http://control-plane:8000` | The control plane's [issuer](./authentication.md#machine-identities) (`iss`), as Lakekeeper, Spark and the runners reach it. Lakekeeper's `LAKEKEEPER__OPENID_PROVIDER_URI` |
+| `RUN_TOKEN_LIFETIME` | `PT10M` | How long a [run token](./jobs-and-runs.md#run-tokens) lasts (`PT1M` to `PT1H`). Runs renew theirs while they run |
 | `CONTROL_PLANE_URL` | `http://control-plane:8000` | Control plane URL reached by the orchestrator |
 | `QUERY_TIMEOUT` | `PT2M` | ISO 8601 duration limit per SQL query or endpoint call |
 | `ALLOW_PRIVATE_SOURCES` | `false` | Allow REST API connections to call loopback or private IPs (development only) |
@@ -61,11 +63,10 @@ as the local platform admin). See [Authentication & Users](./authentication.md).
 | Variable | Default | Description |
 |---|---|---|
 | `OIDC_ISSUER` | *(unset)* | Browser-facing OIDC issuer URL |
-| `OIDC_INTERNAL_URL` | *(unset)* | Compose-internal IdP base URL for discovery, JWKS and token calls when `OIDC_ISSUER` is a localhost URL |
+| `OIDC_INTERNAL_URL` | *(unset)* | IdP base URL as the control plane reaches it (discovery, JWKS, token calls), when `OIDC_ISSUER` is a localhost URL |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | *(unset)* | Confidential OIDC client credentials for the control plane |
 | `OIDC_AUDIENCE` | *(unset)* | Required `aud` claim on API and MCP bearer tokens (must differ from `OIDC_CLIENT_ID`) |
 | `OIDC_SCOPES` | `openid profile email` | OIDC scopes requested at browser login |
 | `OIDC_GROUPS_CLAIM` | `groups` | Claim listing a user's group names |
-| `LAKEKEEPER_TOKEN_SCOPE` | *(unset)* | Optional OAuth2 scope for the control plane's own Lakekeeper token |
 | `SESSION_LIFETIME` | `PT8H` | Browser session lifetime (ISO 8601 duration) |
 | `PLATFORM_ADMINS` | `""` | Comma-separated verified emails promoted to platform admin on first login |

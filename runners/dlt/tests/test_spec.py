@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from dlt_runner.ingest import refresh
+from dlt_runner.ingest import catalog_config, refresh
 from dlt_runner.main import safe_message
 from dlt_runner.spec import RunSpec, parse_spec
 from ternakdata_connectors.postgres.models import PostgresSettings, PostgresSource
@@ -14,6 +14,7 @@ from ternakdata_connectors.rest_api.models import RestApiSource
 
 PASSWORD = "p@ss:w/rd?#"
 TOKEN = "api-token-123"
+RUN_TOKEN = "run-token-456"
 
 
 def spec(**changes: Any) -> dict[str, Any]:
@@ -33,10 +34,8 @@ def spec(**changes: Any) -> dict[str, Any]:
             "namespace": "shop_raw",
             "bucket": "ternakdata-01a24ae3-f05e-756a-80e5-57fccda8ed29",
             "auth": {
-                "token_url": "http://keycloak:8080/realms/ternakdata/protocol/openid-connect/token",
-                "client_id": "ternakdata",
-                "client_secret": "client-secret",
-                "scope": "openid",
+                "token": RUN_TOKEN,
+                "exchange_url": "http://control-plane:8000/oauth/token",
             },
         },
         "storage": {
@@ -105,6 +104,14 @@ def test_invalid_specs(changes: dict[str, Any], message: str) -> None:
         parse(spec(**changes))
 
 
+def test_the_catalog_server_always_needs_a_run_token() -> None:
+    data = spec()
+    del data["target"]["auth"]
+
+    with pytest.raises(ValidationError, match=r"target\.auth"):
+        parse(data)
+
+
 def test_without_auth_a_rest_api_needs_no_secret() -> None:
     data = rest_spec(secret=None)
     data["settings"]["auth"] = {"type": "none"}
@@ -112,6 +119,18 @@ def test_without_auth_a_rest_api_needs_no_secret() -> None:
     assert parse(data).secret is None
     with pytest.raises(ValidationError, match="need a secret"):
         parse(rest_spec(secret=None))
+
+
+def test_the_catalog_signs_in_with_the_renewed_run_token() -> None:
+    run = parse(spec())
+
+    config = catalog_config(run.target)
+
+    assert config["auth"] == {"type": "custom", "impl": "dlt_runner.tokens.RunTokenAuth"}
+    # The token itself is never in the config: RunTokenAuth hands out the current one.
+    assert RUN_TOKEN not in json.dumps(config)
+    assert not {"credential", "token", "oauth2-server-uri"} & set(config)
+    assert RUN_TOKEN not in repr(run)
 
 
 def test_select_picks_some_of_the_tables() -> None:
@@ -129,17 +148,23 @@ def test_a_full_refresh_starts_the_tables_over() -> None:
     assert refresh(parse(spec(full_refresh=True))) == {"refresh": "drop_data"}
 
 
+# A run token renewed during the run: not in the spec, but a JWT.
+RENEWED = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJjYXRhbG9nIn0.c2lnbmF0dXJl"
+
+
 def test_errors_show_the_inner_cause_without_secrets() -> None:
     run = parse(spec())
     try:
         try:
-            raise ConnectionError(f"password {PASSWORD} rejected for client-secret\nstack...")
+            raise ConnectionError(
+                f"password {PASSWORD} rejected for {RUN_TOKEN} and {RENEWED}\nstack..."
+            )
         except ConnectionError as inner:
             raise RuntimeError("Pipeline step load failed") from inner
     except RuntimeError as outer:
         message = safe_message(outer, run)
 
-    assert message == "ConnectionError: password *** rejected for ***"
+    assert message == "ConnectionError: password *** rejected for *** and ***"
 
 
 def run_cli(stdin: str) -> subprocess.CompletedProcess[str]:

@@ -1,7 +1,9 @@
+"""The control plane's own health. Lakekeeper is left out: it starts after the control
+plane is healthy, because it needs the issuer's keys."""
+
 import logging
 from typing import Literal
 
-import httpx
 from fastapi import APIRouter, Response, status
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -9,7 +11,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.db import SessionDep
-from control_plane.deps import LakekeeperHttpDep
+from control_plane.deps import IssuerDep
+from control_plane.issuer.keys import NoSigningKeyError
+from control_plane.issuer.service import Issuer
 
 logger = logging.getLogger(__name__)
 
@@ -31,27 +35,19 @@ async def check_database(session: AsyncSession) -> str:
     return "ok"
 
 
-async def check_lakekeeper(client: httpx.AsyncClient | None) -> str:
-    if client is None:
-        return "ok"
+def check_issuer(issuer: Issuer) -> str:
     try:
-        (await client.get("/health")).raise_for_status()
-    except httpx.HTTPError as exc:
-        logger.warning("lakekeeper healthcheck failed", exc_info=exc)
-        return f"error: {type(exc).__name__}"
-
+        issuer.keys.signing_key()
+    except NoSigningKeyError:
+        return "error: no signing key"
     return "ok"
 
 
 @router.get("/health")
-async def health(
-    response: Response,
-    session: SessionDep,
-    lakekeeper: LakekeeperHttpDep,
-) -> HealthRead:
+async def health(response: Response, session: SessionDep, issuer: IssuerDep) -> HealthRead:
     checks = {
         "database": await check_database(session),
-        "lakekeeper": await check_lakekeeper(lakekeeper),
+        "issuer": check_issuer(issuer),
     }
 
     healthy = all(result == "ok" for result in checks.values())

@@ -6,7 +6,12 @@ from typing import Any
 import pytest
 
 GIT_TOKEN = "git-t0ken"
-CLIENT_SECRET = "client-s3cret"
+EXCHANGE_URL = "http://control-plane:8000/oauth/token"
+
+
+def run_token(catalog: str) -> str:
+    """Stands in for a run token: the runner never reads its claims before renewing."""
+    return f"run-token-of-{catalog}"
 
 
 def make_spec(**changes: Any) -> dict[str, Any]:
@@ -26,16 +31,13 @@ def make_spec(**changes: Any) -> dict[str, Any]:
                     "name": "lab",
                     "uri": "http://lakekeeper:8181/catalog",
                     "warehouse": "01a24a9e-6ded-7529-9ec5-3b32d7c58cf1/lab",
-                    "auth": {
-                        "token_url": "http://keycloak:8080/realms/ternakdata/protocol/openid-connect/token",
-                        "client_id": "ternakdata",
-                        "client_secret": CLIENT_SECRET,
-                    },
+                    "auth": {"token": run_token("lab"), "exchange_url": EXCHANGE_URL},
                 },
                 {
                     "name": "prod",
                     "uri": "http://lakekeeper:8181/catalog",
                     "warehouse": "01a24a9e-6ded-7529-9ec5-3b32d7c58cf1/prod",
+                    "auth": {"token": run_token("prod"), "exchange_url": EXCHANGE_URL},
                 },
             ],
             "default_catalog": "lab",

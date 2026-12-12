@@ -9,7 +9,6 @@ from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
-import httpx
 from fastapi import Depends, FastAPI, Request
 
 from control_plane.auth.deps import PrincipalDep
@@ -18,6 +17,7 @@ from control_plane.catalogs.service import CatalogService
 from control_plane.connections.service import ConnectionService
 from control_plane.db import SessionDep
 from control_plane.ingestions.service import IngestionService
+from control_plane.issuer.service import Issuer
 from control_plane.jobs.service import JobService
 from control_plane.mcp_server.server import OpenServices, Services
 from control_plane.members.service import MemberService
@@ -45,13 +45,6 @@ def get_runtime(request: Request) -> Runtime:
 
 
 RuntimeDep = Annotated[Runtime, Depends(get_runtime)]
-
-
-def get_lakekeeper_http(runtime: RuntimeDep) -> httpx.AsyncClient | None:
-    return runtime.lakekeeper_http
-
-
-LakekeeperHttpDep = Annotated[httpx.AsyncClient | None, Depends(get_lakekeeper_http)]
 
 
 def get_catalog_server(runtime: RuntimeDep) -> CatalogServer:
@@ -96,12 +89,20 @@ def get_run_environment(runtime: RuntimeDep) -> RunEnvironment:
 RunEnvironmentDep = Annotated[RunEnvironment, Depends(get_run_environment)]
 
 
-def get_issuer(runtime: RuntimeDep) -> str | None:
-    """The IdP's issuer, which users registered by subject belong to. None without an IdP."""
+def get_issuer(runtime: RuntimeDep) -> Issuer:
+    """Ternakdata's own issuer, of machine identities."""
     return runtime.issuer
 
 
-IssuerDep = Annotated[str | None, Depends(get_issuer)]
+IssuerDep = Annotated[Issuer, Depends(get_issuer)]
+
+
+def get_idp_issuer(runtime: RuntimeDep) -> str | None:
+    """The IdP's issuer, which users registered by subject belong to. None without an IdP."""
+    return runtime.idp_issuer
+
+
+IdpIssuerDep = Annotated[str | None, Depends(get_idp_issuer)]
 
 
 def get_project_service(
@@ -182,7 +183,7 @@ RunServiceDep = Annotated[RunService, Depends(get_run_service)]
 
 
 def get_member_service(
-    session: SessionDep, principal: PrincipalDep, issuer: IssuerDep
+    session: SessionDep, principal: PrincipalDep, issuer: IdpIssuerDep
 ) -> MemberService:
     return MemberService(session, principal, issuer)
 
@@ -191,7 +192,7 @@ MemberServiceDep = Annotated[MemberService, Depends(get_member_service)]
 
 
 def get_user_service(
-    session: SessionDep, principal: PrincipalDep, issuer: IssuerDep
+    session: SessionDep, principal: PrincipalDep, issuer: IdpIssuerDep
 ) -> UserService:
     return UserService(session, principal, issuer)
 
@@ -200,7 +201,7 @@ UserServiceDep = Annotated[UserService, Depends(get_user_service)]
 
 
 def get_service_account_service(
-    session: SessionDep, principal: PrincipalDep, issuer: IssuerDep
+    session: SessionDep, principal: PrincipalDep, issuer: IdpIssuerDep
 ) -> ServiceAccountService:
     return ServiceAccountService(session, principal, issuer)
 
@@ -209,7 +210,7 @@ ServiceAccountServiceDep = Annotated[ServiceAccountService, Depends(get_service_
 
 
 def get_sharing_service(
-    session: SessionDep, engine: QueryEngineDep, principal: PrincipalDep, issuer: IssuerDep
+    session: SessionDep, engine: QueryEngineDep, principal: PrincipalDep, issuer: IdpIssuerDep
 ) -> SharingService:
     return SharingService(session, engine, principal, issuer)
 
@@ -231,7 +232,9 @@ def services_opener(app: FastAPI) -> OpenServices:
                 ),
                 queries=QueryService(session, runtime.query_engine, principal),
                 ingestions=IngestionService(session, principal),
-                sharing=SharingService(session, runtime.query_engine, principal, runtime.issuer),
+                sharing=SharingService(
+                    session, runtime.query_engine, principal, runtime.idp_issuer
+                ),
             )
 
     return open_services

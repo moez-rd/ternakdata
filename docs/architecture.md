@@ -11,13 +11,13 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 
 | Component | Built with | What it does |
 |---|---|---|
-| [Control plane](https://github.com/moez-rd/ternakdata/tree/main/control-plane) | Python, FastAPI, SQLAlchemy (async), Alembic | The REST API, the MCP server, OIDC login, and the built console. The source of truth for projects, access, ingestions, jobs and runs |
+| [Control plane](https://github.com/moez-rd/ternakdata/tree/main/control-plane) | Python, FastAPI, SQLAlchemy (async), Alembic | The REST API, the MCP server, OIDC login, the issuer of machine identities, and the built console. The source of truth for projects, access, ingestions, jobs and runs |
 | [Console](https://github.com/moez-rd/ternakdata/tree/main/console) | React 19, TanStack Router and Query, Vite, Bun | The web UI, bundled into the control plane image and served under `/console` |
 | [Orchestrator](https://github.com/moez-rd/ternakdata/tree/main/orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts runners, keeps logs, retries, cancels |
 | [dlt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dlt) | dlt | One run of an ingestion: PostgreSQL or MySQL tables, or REST API resources, into Iceberg |
 | [dbt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt) | dbt-spark, over Spark Connect | One run of a dbt transformation: a dbt project from Git |
 | PostgreSQL 17 | | Two databases: `ternakdata` (control plane and orchestrator) and `lakekeeper` |
-| Lakekeeper | | Iceberg REST catalog |
+| Lakekeeper | | Iceberg REST catalog. Trusts only the control plane's issuer |
 | RustFS | | S3-compatible storage for table files |
 | Spark Connect 4.1 | Iceberg extensions | The only engine: queries, endpoint calls and dbt |
 
@@ -55,6 +55,8 @@ its [connector](#connectors).
   starts the runner the control plane names for the target (`RUNNERS` maps names to
   commands), reads only its `status` and `error`, and stores its `result` as given in
   `runs.result`. The control plane types that result by target family.
+- A run signs in to Lakekeeper with **run tokens**, one per catalog of its spec, which
+  it renews at the control plane while it runs ([Run tokens](/jobs-and-runs#run-tokens)).
 - Runs can be cancelled, and they fail after `RUN_TIMEOUT_SECONDS`. Runs of an
   orchestrator that dies fail once their lease runs out.
 - Details: [orchestrator/README.md](https://github.com/moez-rd/ternakdata/blob/main/orchestrator/README.md).
@@ -64,7 +66,10 @@ its [connector](#connectors).
 ![Who trusts whom](images/identity.svg)
 
 - Logins come from any OIDC identity provider. Keycloak is only an example
-  ([Keycloak IdP](/examples/idp-keycloak)).
+  ([Keycloak IdP](/examples/idp-keycloak)). The IdP proves who a person is, nothing more.
+- Ternakdata issues every machine identity itself: the control plane is an OIDC
+  **issuer** (`control_plane/issuer/`) that signs its own token and the runs' run tokens,
+  and Lakekeeper trusts only it ([Machine identities](/authentication#machine-identities)).
 - Only **registered** users get in. A **person** is registered by email and logs in at
   the IdP.
 - A **service account** is a user for an app, a job or an AI agent, with a unique name. It
@@ -181,9 +186,10 @@ not enable it. `GET /api/v1/sharing-protocols` lists them for the console. MCP's
 
 ## Known gaps
 
-- **Lakekeeper allows everything** to any valid IdP token. Someone who reaches it can
-  read and write every table, whatever their projects. Spark Connect has no
-  authentication at all. Both are safe only while bound to `127.0.0.1`.
+- **Lakekeeper allows everything** to any valid token of the control plane's issuer:
+  a reader run token can write, and a run token of one catalog can reach every other.
+  Spark Connect has no authentication at all, and ingestion runs get RustFS's root
+  credentials. Both are safe only while bound to `127.0.0.1`.
 - **No alerts** when a run fails.
 - **No Iceberg maintenance**: snapshots, small files and orphan files pile up.
 - **Three connectors**: PostgreSQL, MySQL / MariaDB (no binlog CDC: changes come from a cursor column), and REST APIs that answer JSON to GET.

@@ -65,6 +65,8 @@ def _derive_control_plane(root: Values) -> dict[str, str]:
         "S3_SECRET_KEY": _get(root, "RUSTFS_SECRET_KEY", ""),
         "SPARK_CONNECT_URL": f"sc://127.0.0.1:{spark_port}",
         "SECRETS_ENCRYPTION_KEY": _get(root, "SECRETS_ENCRYPTION_KEY", ""),
+        # The tokens' `iss`: the same as the one Lakekeeper trusts (compose.yaml).
+        "ISSUER_URL": _get(root, "ISSUER_URL", "http://control-plane:8000"),
         "INTERNAL_TOKEN": _get(root, "INTERNAL_TOKEN", ""),
     }
 

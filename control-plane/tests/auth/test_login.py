@@ -60,6 +60,8 @@ async def test_login_redirects_to_the_idp(client: httpx.AsyncClient) -> None:
     assert params["redirect_uri"] == "http://test/auth/callback"
     assert params["scope"] == "openid profile email"
     assert params["code_challenge_method"] == "S256"
+    # So a person can switch accounts at the IdP.
+    assert params["prompt"] == "select_account"
     assert LOGIN_COOKIE in response.cookies
 
 
@@ -151,6 +153,21 @@ async def test_logout(client: httpx.AsyncClient, idp: FakeIdp) -> None:
     params = query(location)
     assert params["post_logout_redirect_uri"] == "http://test/console/"
     assert params["id_token_hint"]
+    assert (await client.get("/api/v1/me")).status_code == 401
+
+
+async def test_idp_like_google(client: httpx.AsyncClient, idp: FakeIdp) -> None:
+    """No end_session_endpoint and no groups claim: login and logout still work."""
+    idp.ends_sessions = False
+    await log_in(client, idp, groups=None, preferred_username=None)
+
+    me = (await client.get("/api/v1/me")).json()
+    response = await client.post("/auth/logout")
+
+    assert (me["email"], me["groups"]) == ("alice@example.com", [])
+    assert response.status_code == 303
+    # Only our session ends: back to the console, which asks to log in again.
+    assert response.headers["location"] == "http://test/console/"
     assert (await client.get("/api/v1/me")).status_code == 401
 
 

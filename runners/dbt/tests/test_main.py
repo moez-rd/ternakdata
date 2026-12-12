@@ -48,19 +48,24 @@ def test_a_repository_that_cannot_be_cloned_exits_with_1(
     assert len(done.stdout.splitlines()) == 1
 
 
+RENEWED = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJjYXRhbG9nIn0.c2lnbmF0dXJl"
+
+
 def test_the_summary_names_failed_nodes_without_secrets(spec: dict[str, Any]) -> None:
     run = RunSpec.model_validate(spec)
-    secret = spec["spark"]["catalogs"][0]["auth"]["client_secret"]
+    secret = spec["spark"]["catalogs"][1]["auth"]["token"]
     nodes = [
         NodeResult(name="ok", kind="model", status="success", seconds=1),
         NodeResult(name=f"bad_{secret}", kind="model", status="error", seconds=1),
+        # A run token renewed during the run: not in the spec, but a JWT.
+        NodeResult(name=f"x{RENEWED}", kind="model", status="error", seconds=1),
         *(NodeResult(name=f"t{i}", kind="test", status="error", seconds=1) for i in range(6)),
     ]
 
     summary = _summary(nodes, run)
 
     assert summary == (
-        "7 of 8 failed: bad_*** (model), t0 (test), t1 (test), t2 (test), t3 (test) and 2 more"
+        "8 of 9 failed: bad_*** (model), x*** (model), t0 (test), t1 (test), t2 (test) and 3 more"
     )
 
 

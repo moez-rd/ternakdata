@@ -17,6 +17,8 @@ from sqlalchemy.pool import NullPool
 from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
 from control_plane.db import Base
+from control_plane.issuer.keys import KeyRing
+from control_plane.issuer.service import Issuer
 from control_plane.main import create_app
 from control_plane.ports import (
     CatalogNotEmptyError,
@@ -417,6 +419,17 @@ async def session(test_database: str) -> AsyncGenerator[AsyncSession]:
     await engine.dispose()
 
 
+ISSUER_URL = "http://control-plane.test"
+
+
+@pytest.fixture
+async def issuer(session: AsyncSession, secret_box: SecretBox) -> Issuer:
+    """The issuer, with its keys in the test's database."""
+    keys = KeyRing(lambda: nullcontext(session), secret_box)
+    await keys.refresh()
+    return Issuer(ISSUER_URL, keys)
+
+
 @pytest.fixture
 def principal() -> Principal:
     """Who the services act for in service tests: the local user, who may do everything."""
@@ -438,6 +451,7 @@ def app(
     postgres_probe: FakePostgresProbe,
     rest_api_probe: FakeRestApiProbe,
     secret_box: SecretBox,
+    issuer: Issuer,
     authenticator: Authenticator,
     monkeypatch: pytest.MonkeyPatch,
 ) -> FastAPI:
@@ -446,6 +460,7 @@ def app(
         open_db=lambda: nullcontext(session),
         authenticator=authenticator,
         secret_box=secret_box,
+        issuer=issuer,
         catalog_server=catalog_server,
         object_storage=object_storage,
         query_engine=query_engine,

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" width="1000" height="560" role="img" aria-label="Who trusts whom: logins, tokens and the internal token">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" width="1000" height="600" role="img" aria-label="Who trusts whom: logins at the identity provider, machine identities from the control plane's issuer, and the internal token">
   <style>
     text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
     .t { font-size: 15px; font-weight: 600; }
@@ -15,7 +15,7 @@
       <path d="M0,0 L10,5 L0,10 z" fill="#57606a"/>
     </marker>
   </defs>
-  <rect width="1000" height="560" fill="#ffffff"/>
+  <rect width="1000" height="600" fill="#ffffff"/>
 
   <!-- Left: people, the IdP, agents -->
   <rect class="ext" x="40" y="40" width="200" height="70" rx="10"/>
@@ -28,12 +28,12 @@
   <text class="s" x="140" y="292" text-anchor="middle">Says who someone is,</text>
   <text class="s" x="140" y="308" text-anchor="middle">not what they may do.</text>
 
-  <rect class="ext" x="40" y="420" width="200" height="70" rx="10"/>
-  <text class="t" x="140" y="450" text-anchor="middle">Service account</text>
-  <text class="s" x="140" y="470" text-anchor="middle">an app, a job or an AI agent</text>
+  <rect class="ext" x="40" y="460" width="200" height="70" rx="10"/>
+  <text class="t" x="140" y="490" text-anchor="middle">Service account</text>
+  <text class="s" x="140" y="510" text-anchor="middle">an app, a job or an AI agent</text>
 
-  <!-- Middle: the control plane decides -->
-  <rect class="own" x="360" y="150" width="300" height="270" rx="10"/>
+  <!-- Middle: the control plane decides, and issues machine identities -->
+  <rect class="own" x="360" y="150" width="300" height="310" rx="10"/>
   <text class="t" x="510" y="178" text-anchor="middle">Control plane</text>
   <text class="s" x="510" y="196" text-anchor="middle">decides who gets in and what they may do</text>
   <text class="b" x="378" y="228">• Only registered users get in. A login binds</text>
@@ -44,21 +44,24 @@
   <text class="b" x="378" y="338">   endpoints shared with them.</text>
   <text class="b" x="378" y="366">• Service account tokens must be for</text>
   <text class="b" x="378" y="384">   <tspan style="font-family:ui-monospace,Consolas,monospace">ternakdata-api</tspan> (OIDC_AUDIENCE).</text>
+  <text class="b" x="378" y="412">• Issuer of every machine identity: its</text>
+  <text class="b" x="378" y="430">   own token, and the runs' run tokens.</text>
 
   <!-- Right: what the control plane calls -->
-  <rect class="svc" x="760" y="150" width="200" height="90" rx="10"/>
+  <rect class="svc" x="760" y="150" width="200" height="100" rx="10"/>
   <text class="t" x="860" y="178" text-anchor="middle">Lakekeeper</text>
-  <text class="s" x="860" y="198" text-anchor="middle">needs a token for</text>
-  <text class="s" x="860" y="214" text-anchor="middle">lakekeeper; then allows all</text>
+  <text class="s" x="860" y="198" text-anchor="middle">trusts only the control</text>
+  <text class="s" x="860" y="214" text-anchor="middle">plane's issuer, audience</text>
+  <text class="s" x="860" y="230" text-anchor="middle">lakekeeper; then allows all</text>
 
-  <rect class="own" x="760" y="290" width="200" height="80" rx="10"/>
-  <text class="t" x="860" y="318" text-anchor="middle">Runners and Spark</text>
-  <text class="s" x="860" y="338" text-anchor="middle">get their own tokens with</text>
-  <text class="s" x="860" y="354" text-anchor="middle">the client in the run spec</text>
+  <rect class="own" x="760" y="300" width="200" height="80" rx="10"/>
+  <text class="t" x="860" y="328" text-anchor="middle">Runners and Spark</text>
+  <text class="s" x="860" y="348" text-anchor="middle">a run token per catalog,</text>
+  <text class="s" x="860" y="364" text-anchor="middle">renewed while the run runs</text>
 
-  <rect class="own" x="760" y="420" width="200" height="70" rx="10"/>
-  <text class="t" x="860" y="450" text-anchor="middle">Orchestrator</text>
-  <text class="s" x="860" y="470" text-anchor="middle">not through the IdP</text>
+  <rect class="own" x="760" y="460" width="200" height="70" rx="10"/>
+  <text class="t" x="860" y="490" text-anchor="middle">Orchestrator</text>
+  <text class="s" x="860" y="510" text-anchor="middle">not through the IdP</text>
 
   <!-- Flows -->
   <path class="ln" d="M140,110 V218"/>
@@ -66,24 +69,26 @@
   <path class="ln" d="M240,75 H510 V148"/>
   <text class="l" x="375" y="68" text-anchor="middle">session cookie</text>
 
-  <path class="ln" d="M140,420 V322"/>
-  <text class="l" x="148" y="375">client credentials</text>
-  <path class="ln" d="M240,455 H510 V422"/>
-  <text class="l" x="375" y="448" text-anchor="middle">bearer token: /api, /mcp</text>
+  <path class="ln" d="M140,460 V322"/>
+  <text class="l" x="148" y="395">client credentials</text>
+  <path class="ln" d="M240,495 H510 V462"/>
+  <text class="l" x="375" y="488" text-anchor="middle">bearer token: /api, /mcp</text>
 
   <path class="ln" d="M360,270 H242"/>
-  <text class="l" x="300" y="262" text-anchor="middle">login code,</text>
-  <text class="l" x="300" y="288" text-anchor="middle">own token</text>
+  <text class="l" x="300" y="262" text-anchor="middle">login code</text>
 
-  <path class="ln" d="M660,195 H758"/>
-  <text class="l" x="709" y="187" text-anchor="middle">bearer token</text>
-  <path class="ln" d="M660,330 H758"/>
-  <text class="l" x="709" y="322" text-anchor="middle">run spec,</text>
-  <text class="l" x="709" y="346" text-anchor="middle">via orchestrator</text>
-  <path class="ln" d="M860,290 V242"/>
-  <text class="l" x="868" y="270">bearer token</text>
-  <path class="ln" d="M760,455 H600 V422"/>
-  <text class="l" x="680" y="448" text-anchor="middle">INTERNAL_TOKEN</text>
+  <path class="ln" d="M660,185 H758"/>
+  <text class="l" x="709" y="177" text-anchor="middle">own token</text>
+  <path class="ln" d="M760,225 H662"/>
+  <text class="l" x="709" y="241" text-anchor="middle">keys (JWKS)</text>
+  <path class="ln" d="M660,320 H758"/>
+  <text class="l" x="709" y="312" text-anchor="middle">run spec</text>
+  <path class="ln" d="M760,355 H662"/>
+  <text class="l" x="709" y="371" text-anchor="middle">renew (RFC 8693)</text>
+  <path class="ln" d="M860,300 V252"/>
+  <text class="l" x="868" y="280">run token</text>
+  <path class="ln" d="M760,495 H600 V462"/>
+  <text class="l" x="680" y="488" text-anchor="middle">INTERNAL_TOKEN</text>
 
-  <text class="s" x="40" y="535">Without OIDC_ISSUER there is no login: every request acts as a local platform admin, and Lakekeeper checks no tokens.</text>
+  <text class="s" x="40" y="575">Without OIDC_ISSUER there is no login: every request acts as a local platform admin. Lakekeeper always checks its tokens.</text>
 </svg>

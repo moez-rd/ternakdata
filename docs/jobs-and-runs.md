@@ -37,6 +37,20 @@ targets succeed, and retrying failed runs.
   immediately; if an orchestrator crashes hard, its active runs are reaped as lost once
   their 60-second lease expires.
 
+## Run tokens
+
+A run signs in to the catalog server (Lakekeeper) with **run tokens** from the control
+plane's [issuer](./authentication.md#machine-identities), one per catalog in its spec:
+writer for the catalog it writes, reader for the others. The spec holds no IdP secret.
+
+- A token lasts `RUN_TOKEN_LIFETIME` (default `PT10M`, between `PT1M` and `PT1H`), so a
+  leaked one is soon useless.
+- While the run is `running`, the token is renewed at `POST /oauth/token` (RFC 8693 token
+  exchange) before it expires: by the dlt runner, and for dbt by Spark and the dbt runner.
+  A run may last much longer than one token.
+- Once the run has ended or a cancel was asked for, renewal is refused, and its tokens
+  stop working within one lifetime.
+
 ## Jobs
 
 A job binds to either one ingestion or one transformation (fixed at creation) and defines:

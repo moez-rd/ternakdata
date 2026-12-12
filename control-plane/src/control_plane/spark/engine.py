@@ -9,7 +9,7 @@ import base64
 import datetime as dt
 import math
 import uuid
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
@@ -29,8 +29,7 @@ from control_plane.ports import (
 )
 
 # Returns a token for the catalog server, valid for at least the given seconds.
-# None when the catalog server needs no authentication.
-CatalogToken = Callable[[float], Awaitable[str]]
+CatalogToken = Callable[[float], str]
 
 
 class SparkConnectEngine:
@@ -39,7 +38,7 @@ class SparkConnectEngine:
         url: str,
         catalog_uri: str,
         timeout: float,
-        catalog_token: CatalogToken | None = None,
+        catalog_token: CatalogToken,
     ) -> None:
         """`url` is the Spark Connect address (sc://host:port), `catalog_uri` the
         Iceberg REST catalog as the Spark server reaches it."""
@@ -57,7 +56,7 @@ class SparkConnectEngine:
     ) -> QueryResult:
         # The token must outlast the query: Spark sends it with every catalog call,
         # and Lakekeeper checks it again for each file read (remote signing).
-        token = await self._catalog_token(self._timeout + 30) if self._catalog_token else None
+        token = self._catalog_token(self._timeout + 30)
         conf = self._session_conf(catalogs, token)
         spark = await to_thread.run_sync(self._open, conf)
         try:
@@ -80,7 +79,7 @@ class SparkConnectEngine:
         except Exception as exc:
             raise QueryEngineError(f"Could not reach the query engine: {exc}") from exc
 
-    def _session_conf(self, catalogs: Sequence[QueryCatalog], token: str | None) -> dict[str, str]:
+    def _session_conf(self, catalogs: Sequence[QueryCatalog], token: str) -> dict[str, str]:
         conf = {
             # Already refused by check_query; set here as well, in the session itself.
             "spark.sql.variable.substitute": "false",
@@ -96,10 +95,10 @@ class SparkConnectEngine:
                 f"{prefix}.warehouse": f"{catalog.project_id}/{catalog.name}",
                 # The object storage has no STS: Lakekeeper signs each file request.
                 f"{prefix}.header.X-Iceberg-Access-Delegation": "remote-signing",
+                # The token lasts the whole query; Iceberg must not try to refresh it.
+                f"{prefix}.token": token,
+                f"{prefix}.token-refresh-enabled": "false",
             }
-            if token is not None:
-                # The token lasts the whole run; Iceberg must not try to refresh it.
-                conf |= {f"{prefix}.token": token, f"{prefix}.token-refresh-enabled": "false"}
         return conf
 
 

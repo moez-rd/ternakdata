@@ -1,9 +1,10 @@
 # Authentication & Users
 
-Ternakdata delegates human logins and machine OAuth2 tokens to any standards-compliant
-**OpenID Connect (OIDC) identity provider** (Keycloak, Microsoft Entra ID, Google, Okta,
-Auth0, …). The identity provider proves *who* someone is; Ternakdata decides *whether*
-they may enter and *what* they may access.
+Ternakdata delegates human logins to any standards-compliant **OpenID Connect (OIDC)
+identity provider** (Keycloak, Microsoft Entra ID, Google, Okta, Auth0, …). The identity
+provider (IdP) proves *who* someone is; Ternakdata decides *whether* they may enter and
+*what* they may access. Machines inside the platform never get IdP tokens: Ternakdata
+issues their identities itself ([Machine identities](#machine-identities)).
 
 Without `OIDC_ISSUER` configured, authentication is off and unauthenticated requests act
 as the local platform admin (for local development). Service account tokens (`tdk_…`)
@@ -30,37 +31,67 @@ Logging in at the IdP is not sufficient on its own—only **registered users** a
 
 ## Setting up an identity provider
 
-Configure your OIDC provider with:
+The IdP needs one **confidential client** for the control plane (`OIDC_CLIENT_ID` /
+`OIDC_CLIENT_SECRET`), and nothing for Lakekeeper, Spark or the runners:
 
-1. **OIDC Discovery** at `<OIDC_ISSUER>/.well-known/openid-configuration`.
-2. **A confidential client** for Ternakdata's control plane (`OIDC_CLIENT_ID` /
-   `OIDC_CLIENT_SECRET`):
-   - **Authorization Code flow with PKCE (`S256`)** for browser console logins.
-   - **Client Credentials grant** so the control plane, runners and Spark can obtain
-     tokens to talk to Lakekeeper.
-   - **Redirect URI**: `https://<your-host>/auth/callback` (locally:
-     `http://localhost:8000/auth/callback` or `http://127.0.0.1:8000/auth/callback`).
-   - **Post-logout redirect URI**: `https://<your-host>/console/`.
-3. **API audience (`OIDC_AUDIENCE`)**: Bearer tokens presented by scripts or service
-   accounts to `/api/v1` and `/mcp` must include this value in `aud`. It **must differ**
-   from `OIDC_CLIENT_ID` so ID tokens cannot be replayed as API access tokens.
-4. **Lakekeeper audience**: Tokens obtained by the control plane's client credentials must
-   carry the audience expected by Lakekeeper (`LAKEKEEPER__OPENID_AUDIENCE`). If your IdP
-   selects audience via scope (for example Microsoft Entra ID), set
-   `LAKEKEEPER_TOKEN_SCOPE=api://<lakekeeper-app-id>/.default`.
-5. **Groups claim (optional)**: Defaults to `groups` (`OIDC_GROUPS_CLAIM`).
+| Setting | Value |
+|---|---|
+| Discovery | `<OIDC_ISSUER>/.well-known/openid-configuration` |
+| Flow | Authorization Code with PKCE (`S256`) |
+| Redirect URI | `https://<your-host>/auth/callback` (locally `http://localhost:8000/auth/callback` or `http://127.0.0.1:8000/auth/callback`) |
+| Post-logout redirect URI | `https://<your-host>/console/`, if the IdP has an `end_session_endpoint`. Without one, logging out ends only the Ternakdata session |
+| API audience (`OIDC_AUDIENCE`) | The `aud` that IdP bearer tokens sent by scripts and service accounts to `/api/v1` and `/mcp` must carry. It **must differ** from `OIDC_CLIENT_ID`, so ID tokens cannot be replayed as access tokens |
+| Groups claim (`OIDC_GROUPS_CLAIM`) | Optional, `groups` by default. Shown on the user, not used for access |
 
-## How issuers and internal URLs fit together
+The login asks the IdP to let the person pick an account (`prompt=select_account`).
 
-- **Issuers (`iss`)**: Tokens carry the issuer URL configured on the IdP. When browsers
-  reach a local IdP at `http://127.0.0.1:8180` while containers inside Docker Compose reach
-  `http://keycloak:8080`, configure Lakekeeper to trust both via
-  `LAKEKEEPER__OPENID_PROVIDER_URI` and `LAKEKEEPER__OPENID_ADDITIONAL_ISSUERS`.
-- **Internal IdP URL (`OIDC_INTERNAL_URL`)**: Containers inside Docker Compose (the control
-  plane, Spark, and runners) cannot reach a `127.0.0.1` issuer on the host. Point
-  `OIDC_INTERNAL_URL` at the compose-reachable IdP base URL (for example
-  `http://keycloak:8080/realms/ternakdata`). Browser redirects and token `iss` validation
-  stay on `OIDC_ISSUER`, while discovery, JWKS and token calls use `OIDC_INTERNAL_URL`.
+### Google
 
-For a ready-to-run local setup with realm, users and service account client preconfigured,
-see [Keycloak IdP](/examples/idp-keycloak).
+| Variable | Value |
+|---|---|
+| `OIDC_ISSUER` | `https://accounts.google.com` |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | An OAuth client of type *Web application* (Google Cloud console → APIs & Services → Credentials), with the redirect URI above |
+| `OIDC_AUDIENCE` | Any value other than the client ID, such as `ternakdata-api`. Google's access tokens are opaque, so no Google token passes as an API token: scripts and agents use `tdk_…` tokens |
+| `PLATFORM_ADMINS` | Your Google email |
+
+Google sends no groups claim and has no `end_session_endpoint`: logging out ends the
+Ternakdata session, and the next login offers the Google account picker.
+
+### Internal IdP URL
+
+When browsers reach the IdP at a `127.0.0.1` URL that the control plane container cannot,
+set `OIDC_INTERNAL_URL` to the address it reaches inside compose (for example
+`http://keycloak:8080/realms/ternakdata`). Discovery, JWKS and token calls use it; browser
+redirects and the tokens' `iss` stay on `OIDC_ISSUER`.
+
+## Machine identities
+
+The control plane is an OIDC **issuer** of its own, at `ISSUER_URL`
+(`http://control-plane:8000` in compose):
+
+| Endpoint | Serves |
+|---|---|
+| `/.well-known/openid-configuration` | Discovery |
+| `/.well-known/jwks.json` | The public keys tokens are signed with |
+| `/oauth/token` | Renews a run token (RFC 8693 token exchange) |
+
+- Lakekeeper trusts this issuer only (`LAKEKEEPER__OPENID_PROVIDER_URI`, audience
+  `lakekeeper`), with authentication always on. It starts once the control plane is
+  healthy, and the control plane bootstraps it, becoming its first admin.
+- Tokens are JWTs signed with RSA keys kept in PostgreSQL, sealed with
+  `SECRETS_ENCRYPTION_KEY`. A new key is published an hour before it signs and replaces
+  the old one every 7 days; the old one stays published until its tokens expire.
+- Subjects: `ternakdata` (the control plane: managing catalogs, query sessions),
+  `catalog:<id>:writer` and `catalog:<id>:reader` (runs).
+- A **run token** is a run's token for one catalog: writer for the catalog the run writes,
+  reader for the others. It lasts `RUN_TOKEN_LIFETIME` (10 minutes) and names its run
+  (`run_id`). The runner, or Spark for it, renews it at `/oauth/token` while the run is
+  running; once the run ends or is cancelled, renewal is refused. See
+  [Jobs & Runs](./jobs-and-runs.md#run-tokens).
+- No IdP secret leaves the control plane: a run spec holds run tokens only.
+
+Lakekeeper still allows everything to any valid token from this issuer (no grants yet);
+see [Known gaps](./architecture.md#known-gaps).
+
+For a ready-to-run local setup with realm, users and an example service account, see
+[Keycloak IdP](/examples/idp-keycloak).

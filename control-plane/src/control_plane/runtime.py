@@ -4,10 +4,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-import httpx
-
 from control_plane.auth.authenticator import Authenticator
 from control_plane.db import OpenDb
+from control_plane.issuer.service import Issuer
 from control_plane.ports import (
     CatalogServer,
     ObjectStorage,
@@ -29,15 +28,17 @@ class Runtime:
     open_db: OpenDb
     authenticator: Authenticator
     secret_box: SecretBox
+    # Ternakdata's own issuer, of machine identities.
+    issuer: Issuer
     catalog_server: CatalogServer
     object_storage: ObjectStorage
     query_engine: QueryEngine
     # One per connector, by kind.
     probes: Mapping[str, Probe[Any]]
     run_environment: RunEnvironment
-    lakekeeper_http: httpx.AsyncClient | None = None
 
     @property
-    def issuer(self) -> str | None:
+    def idp_issuer(self) -> str | None:
+        """The IdP's issuer. None without an IdP."""
         oidc = self.authenticator.oidc
         return oidc.config.issuer if oidc is not None else None

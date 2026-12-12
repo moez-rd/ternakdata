@@ -59,7 +59,7 @@
   <circle cx="322" cy="263" r="8" fill="#0969da"/><text class="n" x="322" y="267" text-anchor="middle">5</text>
   <text class="l" x="336" y="267">POST /internal/v1/runs/{id}/spec</text>
   <path class="back" d="M300,310 H678"/>
-  <text class="l" x="336" y="303">the spec, with the secrets the runner needs</text>
+  <text class="l" x="336" y="303">the spec, with secrets and run tokens</text>
   <!-- 6 -->
   <path class="go" d="M680,350 H868"/>
   <circle cx="702" cy="338" r="8" fill="#0969da"/><text class="n" x="702" y="342" text-anchor="middle">6</text>

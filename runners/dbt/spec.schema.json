@@ -2,39 +2,22 @@
   "$defs": {
     "CatalogAuth": {
       "additionalProperties": false,
-      "description": "OAuth2 client credentials for the catalog server, as the Spark server reaches the IdP.\nSpark gets and renews the token itself, so a run may last longer than one token.",
+      "description": "A run token for the catalog server: short-lived, so it is renewed while the run lasts,\nby Spark for a catalog it has loaded and by the runner for one it has not\n(dbt_runner.tokens).",
       "properties": {
-        "token_url": {
-          "title": "Token Url",
-          "type": "string"
-        },
-        "client_id": {
-          "title": "Client Id",
-          "type": "string"
-        },
-        "client_secret": {
+        "token": {
           "format": "password",
-          "title": "Client Secret",
+          "title": "Token",
           "type": "string",
           "writeOnly": true
         },
-        "scope": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Scope"
+        "exchange_url": {
+          "title": "Exchange Url",
+          "type": "string"
         }
       },
       "required": [
-        "token_url",
-        "client_id",
-        "client_secret"
+        "token",
+        "exchange_url"
       ],
       "title": "CatalogAuth",
       "type": "object"
@@ -152,21 +135,14 @@
           "type": "string"
         },
         "auth": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CatalogAuth"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/CatalogAuth"
         }
       },
       "required": [
         "name",
         "uri",
-        "warehouse"
+        "warehouse",
+        "auth"
       ],
       "title": "SparkCatalog",
       "type": "object"

@@ -1,7 +1,9 @@
 """Builds the runner's spec for a run the orchestrator claimed.
 
 The orchestrator has no secrets of its own: it asks the control plane for each run's
-spec (through runs/internal.py), and the control plane decrypts what it needs here.
+spec (through runs/internal.py), and the control plane decrypts what it needs here. A
+run signs in to the catalog server with run tokens (runs/tokens.py), never with a secret
+of the IdP.
 """
 
 from typing import Any
@@ -11,12 +13,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.connections.service import secret_of
-from control_plane.errors import AppError, UnreadableSecretError
+from control_plane.errors import UnreadableSecretError
 from control_plane.ingestions.models import Ingestion
 from control_plane.ingestions.spec import ingestion_spec
+from control_plane.issuer.service import Issuer
+from control_plane.issuer.subjects import Access
 from control_plane.runs.environment import RunEnvironment
 from control_plane.runs.models import Run
 from control_plane.runs.schemas import IngestionRunRequest
+from control_plane.runs.tokens import issue_run_token
 from control_plane.sealing import SecretBox
 from control_plane.targets.models import Target
 from control_plane.transformations.kinds.registry import kind_of
@@ -29,34 +34,57 @@ class RunCannotStart(Exception):
     """The run's target cannot be run as it is. The message is safe to show."""
 
 
+class RunAuth:
+    """Makes the `auth` of each catalog in a run's spec: a run token, and where to renew it."""
+
+    def __init__(self, issuer: Issuer, environment: RunEnvironment, run: Run) -> None:
+        self._issuer = issuer
+        self._environment = environment
+        self._run = run
+
+    def __call__(self, catalog: Catalog, access: Access) -> dict[str, Any]:
+        token = issue_run_token(
+            self._issuer, self._run.id, catalog.id, access, self._environment.run_token_lifetime
+        )
+        return {"token": token.value, "exchange_url": self._issuer.token_endpoint}
+
+
 async def build_spec(
-    session: AsyncSession, run: Run, secret_box: SecretBox, environment: RunEnvironment
+    session: AsyncSession,
+    run: Run,
+    secret_box: SecretBox,
+    environment: RunEnvironment,
+    issuer: Issuer,
 ) -> tuple[str, dict[str, Any]]:
     """The runner for the run and its spec. The spec holds secrets: never log it.
 
     Raises RunCannotStart when the target cannot be run, saying why.
     """
     target = await session.get(Target, run.target_id)
+    auth = RunAuth(issuer, environment, run)
     try:
         match target:
             case Ingestion() as ingestion:
-                return "dlt", await _ingestion(ingestion, run, secret_box, environment)
+                return "dlt", _ingestion(ingestion, run, secret_box, environment, auth)
             case Transformation() as transformation:
                 return kind_of(transformation.transformation_kind).runner, await _transformation(
-                    session, transformation, run, secret_box, environment
+                    session, transformation, run, secret_box, environment, auth
                 )
     except UnreadableSecretError as exc:
         raise RunCannotStart(str(exc)) from None
     raise RunCannotStart("The run belongs to no runnable target")
 
 
-async def _ingestion(
-    ingestion: Ingestion, run: Run, secret_box: SecretBox, environment: RunEnvironment
+def _ingestion(
+    ingestion: Ingestion,
+    run: Run,
+    secret_box: SecretBox,
+    environment: RunEnvironment,
+    auth: RunAuth,
 ) -> dict[str, Any]:
     _check_active(ingestion.catalog)
     secret = secret_of(ingestion.connection, secret_box)
-    auth = await _catalog_auth(environment)
-    spec = ingestion_spec(ingestion, secret, environment, auth)
+    spec = ingestion_spec(ingestion, secret, environment, auth(ingestion.catalog, Access.WRITER))
     request = IngestionRunRequest.model_validate(run.parameters)
     spec["full_refresh"] = request.full_refresh
     spec["select"] = None
@@ -74,6 +102,7 @@ async def _transformation(
     run: Run,
     secret_box: SecretBox,
     environment: RunEnvironment,
+    auth: RunAuth,
 ) -> dict[str, Any]:
     _check_active(transformation.catalog)
     secret = code_secret_of(transformation, secret_box)
@@ -86,30 +115,9 @@ async def _transformation(
         )
         .order_by(Catalog.slug)
     )
-    auth = await _catalog_auth(environment)
     return transformation_spec(
         transformation, catalogs.all(), secret, environment, auth, run.parameters
     )
-
-
-async def _catalog_auth(environment: RunEnvironment) -> dict[str, Any] | None:
-    """The control plane's client credentials, for the runner (or Spark) to get its own
-    tokens for the catalog server with."""
-    oidc = environment.oidc
-    if oidc is None:
-        return None
-    try:
-        metadata = await oidc.metadata()
-    except AppError as exc:
-        raise RunCannotStart(str(exc)) from None
-    return {
-        "token_url": metadata.token_endpoint,
-        "client_id": oidc.config.client_id,
-        "client_secret": oidc.config.client_secret,
-        # Without a scope, Iceberg clients ask for their own ("catalog"), which IdPs such
-        # as Keycloak refuse. openid is one every OpenID Connect IdP knows.
-        "scope": environment.token_scope or "openid",
-    }
 
 
 def _check_active(catalog: Catalog) -> None:
