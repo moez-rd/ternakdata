@@ -166,19 +166,24 @@ class OidcClient:
         """The claims of a bearer token sent to the API or MCP server."""
         return await self._verify(token, audience=self.config.audience)
 
-    async def end_session_url(self, *, id_token_hint: str, post_logout_redirect_uri: str) -> str:
+    async def end_session_url(
+        self, *, id_token_hint: str, post_logout_redirect_uri: str, state: str
+    ) -> str:
         """Where to send the browser to log out at the IdP as well (RP-initiated logout).
+        The IdP sends it on to `post_logout_redirect_uri` with `state` in the query.
 
-        Without an end_session_endpoint the IdP session stays, and only ours ends.
+        Without an end_session_endpoint the IdP session stays, only ours ends, and the
+        browser goes straight to `post_logout_redirect_uri`, with the same query.
         """
         metadata = await self.metadata()
         if metadata.end_session_endpoint is None:
-            return post_logout_redirect_uri
+            return f"{post_logout_redirect_uri}?{urlencode({'state': state})}"
         query = urlencode(
             {
                 "id_token_hint": id_token_hint,
                 "client_id": self.config.client_id,
                 "post_logout_redirect_uri": post_logout_redirect_uri,
+                "state": state,
             }
         )
         return f"{metadata.end_session_endpoint}?{query}"

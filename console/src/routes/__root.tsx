@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { createRootRouteWithContext, Link, Outlet } from '@tanstack/react-router'
+import { createRootRouteWithContext, Link, Outlet, useMatch } from '@tanstack/react-router'
 import { Sidebar } from '@/components/Sidebar'
 import { Card } from '@/components/ui/Card'
 import { ToastProvider } from '@/components/ui/Toast'
@@ -14,6 +14,11 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 })
 
 function RootLayout() {
+  // The sign-in page stands alone: the sidebar asks the API who is signed in.
+  const signingIn = useMatch({ from: '/login', shouldThrow: false })
+  if (signingIn) {
+    return <Outlet />
+  }
   return (
     <ToastProvider>
       <div className="grid min-h-screen grid-cols-[15rem_minmax(0,1fr)] max-md:block">

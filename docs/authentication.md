@@ -25,7 +25,8 @@ Logging in at the IdP is not sufficient on its own—only **registered users** a
    email on a project's **Members** page or a share's **Consumers** list.
 3. **Subject binding**: On a registered person's first login with a verified matching
    email, their account is permanently bound to their IdP `(issuer, sub)` pair. Anyone not
-   registered receives a `403` "No access" screen.
+   registered lands on the console's sign-in page with a "not registered" message, logged
+   out at the IdP so they can pick another account.
 4. **Revoking access**: Removing a user on **Users** terminates their active console
    sessions immediately.
 
@@ -39,7 +40,7 @@ The IdP needs one **confidential client** for the control plane (`OIDC_CLIENT_ID
 | Discovery | `<OIDC_ISSUER>/.well-known/openid-configuration` |
 | Flow | Authorization Code with PKCE (`S256`) |
 | Redirect URI | `https://<your-host>/auth/callback` (locally `http://localhost:8000/auth/callback` or `http://127.0.0.1:8000/auth/callback`) |
-| Post-logout redirect URI | `https://<your-host>/console/`, if the IdP has an `end_session_endpoint`. Without one, logging out ends only the Ternakdata session |
+| Post-logout redirect URI | `https://<your-host>/console/login` (the sign-in page), if the IdP has an `end_session_endpoint`. Without one, logging out ends only the Ternakdata session |
 | API audience (`OIDC_AUDIENCE`) | The `aud` that IdP bearer tokens sent by scripts and service accounts to `/api/v1` and `/mcp` must carry. It **must differ** from `OIDC_CLIENT_ID`, so ID tokens cannot be replayed as access tokens |
 | Groups claim (`OIDC_GROUPS_CLAIM`) | Optional, `groups` by default. Shown on the user, not used for access |
 

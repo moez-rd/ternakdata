@@ -6,19 +6,25 @@ The browser never sees an IdP token. After login it holds only our session cooki
     GET  /auth/login?next=/console/...   start: redirect to the IdP's login page
     GET  /auth/callback                  the IdP sends the browser back here
     POST /auth/logout                    end our session, then the IdP's
+
+Every way out that is not a session ends on the console's sign-in page (LOGIN_PAGE),
+with an Outcome as `state` in the query. `state` because that is the parameter an IdP
+hands back after logging out (RP-initiated logout), so the page reads one parameter
+whichever way the browser came, and the IdP needs one post-logout URI registered.
 """
 
 import base64
 import hashlib
-import html
 import json
 import logging
 import secrets
 import uuid
 from dataclasses import asdict, dataclass
+from enum import StrEnum
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel
 
 from control_plane.auth.authenticator import SESSION_COOKIE, Authenticator, same_origin
@@ -36,6 +42,19 @@ LOGIN_COOKIE_PATH = "/auth/callback"
 # Time to finish logging in at the IdP, in seconds.
 LOGIN_TIMEOUT = 600
 DEFAULT_NEXT = "/console/"
+# The console's sign-in page (console/src/routes/login.tsx).
+LOGIN_PAGE = "/console/login"
+
+
+class Outcome(StrEnum):
+    """Why the browser is on the sign-in page. The page words each one for people."""
+
+    SIGNED_OUT = "signed-out"
+    NO_ACCESS = "no-access"  # the IdP knows them, Ternakdata does not
+    CANCELLED = "cancelled"  # they said no at the IdP
+    EXPIRED = "expired"  # too slow, or finished in another browser than it started in
+    FAILED = "failed"  # anything else; the log says what
+
 
 # Only registered when an IdP is configured (see main.create_app).
 router = APIRouter(prefix="/auth", include_in_schema=False)
@@ -134,15 +153,18 @@ async def callback(
     oidc = _oidc(authenticator)
     attempt = LoginAttempt.decode(request.cookies.get(LOGIN_COOKIE))
     if error is not None:
-        return _login_failed(
-            f"The identity provider refused the login: {error_description or error}"
-        )
+        logger.info("the IdP refused a login: %s", error_description or error)
+        cancelled = error == "access_denied"
+        return _to_login_page(request, Outcome.CANCELLED if cancelled else Outcome.FAILED)
     if attempt is None:
-        return _login_failed("The login took too long, or was started in another browser.")
+        logger.info("login refused: no login cookie (too slow, or another browser)")
+        return _to_login_page(request, Outcome.EXPIRED)
     if state is None or not secrets.compare_digest(state, attempt.state):
-        return _login_failed("This login was not started from this browser.")
+        logger.warning("login refused: state does not match this browser's login")
+        return _to_login_page(request, Outcome.EXPIRED)
     if code is None:
-        return _login_failed("The identity provider sent no authorization code.")
+        logger.warning("login failed: the IdP sent no authorization code")
+        return _to_login_page(request, Outcome.FAILED)
 
     try:
         id_token = await oidc.exchange_code(
@@ -151,16 +173,21 @@ async def callback(
         claims = await oidc.verify_id_token(id_token, nonce=attempt.nonce)
     except IdpError as exc:
         logger.warning("login failed: %s", exc)
-        return _login_failed(str(exc))
+        return _to_login_page(request, Outcome.FAILED)
     except InvalidTokenError as exc:
         logger.warning("login failed, ID token rejected: %s", exc)
-        return _login_failed("The identity provider's ID token was not valid.")
+        return _to_login_page(request, Outcome.FAILED)
 
     identity = identity_from_claims(claims, oidc.config.groups_claim)
     user = await admit(db, identity, authenticator.platform_admins)
     if user is None:
         logger.info("%s is not registered, login refused", identity.username)
-        return await _no_access(request, oidc, identity.email or identity.username, id_token)
+        # They stay logged in at the IdP, so a new login would come straight back here:
+        # log them out there first, so they can log in with another account.
+        url = await _log_out_at_idp(request, oidc, id_token, Outcome.NO_ACCESS)
+        response = RedirectResponse(url, status.HTTP_303_SEE_OTHER)
+        response.delete_cookie(LOGIN_COOKIE, path=LOGIN_COOKIE_PATH)
+        return response
     lifetime = authenticator.session_lifetime
     token = await create_session(db, user, identity.groups, id_token, lifetime)
     logger.info("%s logged in", identity.username)
@@ -189,16 +216,10 @@ async def logout(
     cookie = request.cookies.get(SESSION_COOKIE)
     session = await end_session(db, cookie) if cookie else None
 
-    after = str(request.base_url) + DEFAULT_NEXT.removeprefix("/")
-    url = after
-    if session is not None:
-        try:
-            url = await oidc.end_session_url(
-                id_token_hint=session.id_token, post_logout_redirect_uri=after
-            )
-        except IdpError as exc:
-            # Our session is gone either way; the IdP's ends when it expires.
-            logger.warning("could not log out at the IdP: %s", exc)
+    if session is None:
+        url = _login_page_url(request, Outcome.SIGNED_OUT)
+    else:
+        url = await _log_out_at_idp(request, oidc, session.id_token, Outcome.SIGNED_OUT)
     response = RedirectResponse(url, status.HTTP_303_SEE_OTHER)
     response.delete_cookie(SESSION_COOKIE, path="/")
     return response
@@ -232,34 +253,31 @@ def _is_https(request: Request) -> bool:
     return request.url.scheme == "https"
 
 
-def _login_failed(message: str) -> HTMLResponse:
-    body = (
-        "<!doctype html><title>Login failed</title>"
-        f"<h1>Login failed</h1><p>{html.escape(message)}</p>"
-        '<p><a href="/auth/login">Try again</a></p>'
-    )
-    response = HTMLResponse(body, status.HTTP_400_BAD_REQUEST)
+def _login_page(request: Request) -> str:
+    """The sign-in page's absolute URL: the post-logout URI registered at the IdP."""
+    return str(request.base_url) + LOGIN_PAGE.removeprefix("/")
+
+
+def _login_page_url(request: Request, outcome: Outcome) -> str:
+    return f"{_login_page(request)}?{urlencode({'state': outcome})}"
+
+
+def _to_login_page(request: Request, outcome: Outcome) -> RedirectResponse:
+    """A login that made no session: to the sign-in page, which says why."""
+    response = RedirectResponse(_login_page_url(request, outcome), status.HTTP_303_SEE_OTHER)
     response.delete_cookie(LOGIN_COOKIE, path=LOGIN_COOKIE_PATH)
     return response
 
 
-async def _no_access(request: Request, oidc: OidcClient, who: str, id_token: str) -> HTMLResponse:
-    """The IdP knows this person, but Ternakdata does not: no session is made.
-
-    They stay logged in at the IdP, so a new login would come straight back here. The
-    link logs them out there first, so they can log in with another account.
-    """
-    after = str(request.base_url) + DEFAULT_NEXT.removeprefix("/")
+async def _log_out_at_idp(
+    request: Request, oidc: OidcClient, id_token: str, outcome: Outcome
+) -> str:
+    """Where to send the browser to log out at the IdP, then land on the sign-in page."""
     try:
-        switch = await oidc.end_session_url(id_token_hint=id_token, post_logout_redirect_uri=after)
-    except IdpError:
-        switch = after
-    body = (
-        "<!doctype html><title>No access</title>"
-        f"<h1>No access</h1><p>{html.escape(who)} is not registered in Ternakdata. "
-        "Ask a platform administrator to add you.</p>"
-        f'<p><a href="{html.escape(switch)}">Log in with another account</a></p>'
-    )
-    response = HTMLResponse(body, status.HTTP_403_FORBIDDEN)
-    response.delete_cookie(LOGIN_COOKIE, path=LOGIN_COOKIE_PATH)
-    return response
+        return await oidc.end_session_url(
+            id_token_hint=id_token, post_logout_redirect_uri=_login_page(request), state=outcome
+        )
+    except IdpError as exc:
+        # Our side is done either way; the IdP's session ends when it expires.
+        logger.warning("could not log out at the IdP: %s", exc)
+        return _login_page_url(request, outcome)

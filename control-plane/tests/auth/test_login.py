@@ -51,6 +51,23 @@ def query(url: str) -> dict[str, str]:
     return {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
 
 
+LOGIN_PAGE = "http://test/console/login"
+
+
+def lands_on_login_page(response: httpx.Response) -> str:
+    """The sign-in page's `state` (why it is shown), where `response` leads the browser:
+    straight there, or through the IdP's logout, which passes `state` on."""
+    assert response.status_code == 303
+    location = response.headers["location"]
+    if location.startswith(f"{ISSUER}/protocol/openid-connect/logout?"):
+        params = query(location)
+        assert params["post_logout_redirect_uri"] == LOGIN_PAGE
+        assert params["id_token_hint"]
+        return params["state"]
+    assert location.startswith(f"{LOGIN_PAGE}?")
+    return query(location)["state"]
+
+
 async def test_login_redirects_to_the_idp(client: httpx.AsyncClient) -> None:
     response = await client.get("/auth/login")
 
@@ -99,8 +116,7 @@ async def test_callback_with_wrong_state(client: httpx.AsyncClient, idp: FakeIdp
 
     response = await client.get("/auth/callback", params={"code": code, "state": "forged"})
 
-    assert response.status_code == 400
-    assert "not started from this browser" in response.text
+    assert lands_on_login_page(response) == "expired"
     assert SESSION_COOKIE not in client.cookies
 
 
@@ -113,19 +129,22 @@ async def test_callback_without_login_cookie(client: httpx.AsyncClient, idp: Fak
         "/auth/callback", params={"code": code, "state": query(start.headers["location"])["state"]}
     )
 
-    assert response.status_code == 400
+    assert lands_on_login_page(response) == "expired"
 
 
 async def test_callback_with_idp_error(client: httpx.AsyncClient) -> None:
     await client.get("/auth/login")
 
-    response = await client.get(
+    cancelled = await client.get(
         "/auth/callback",
         params={"error": "access_denied", "error_description": "<b>User cancelled</b>"},
     )
+    failed = await client.get("/auth/callback", params={"error": "server_error"})
 
-    assert response.status_code == 400
-    assert "&lt;b&gt;User cancelled&lt;/b&gt;" in response.text  # escaped
+    assert lands_on_login_page(cancelled) == "cancelled"
+    # The IdP's words go to the log, not into the page's address.
+    assert "User" not in cancelled.headers["location"]
+    assert lands_on_login_page(failed) == "failed"
 
 
 async def test_code_can_be_used_once(client: httpx.AsyncClient, idp: FakeIdp) -> None:
@@ -138,8 +157,7 @@ async def test_code_can_be_used_once(client: httpx.AsyncClient, idp: FakeIdp) ->
 
     response = await client.get("/auth/callback", params=params)
 
-    assert response.status_code == 400
-    assert "Code not valid" in response.text
+    assert lands_on_login_page(response) == "failed"
 
 
 async def test_logout(client: httpx.AsyncClient, idp: FakeIdp) -> None:
@@ -147,12 +165,9 @@ async def test_logout(client: httpx.AsyncClient, idp: FakeIdp) -> None:
 
     response = await client.post("/auth/logout")
 
-    assert response.status_code == 303
-    location = response.headers["location"]
-    assert location.startswith(f"{ISSUER}/protocol/openid-connect/logout?")
-    params = query(location)
-    assert params["post_logout_redirect_uri"] == "http://test/console/"
-    assert params["id_token_hint"]
+    # Through the IdP's logout, then to the sign-in page, which says they signed out.
+    assert response.headers["location"].startswith(f"{ISSUER}/protocol/openid-connect/logout?")
+    assert lands_on_login_page(response) == "signed-out"
     assert (await client.get("/api/v1/me")).status_code == 401
 
 
@@ -165,9 +180,8 @@ async def test_idp_like_google(client: httpx.AsyncClient, idp: FakeIdp) -> None:
     response = await client.post("/auth/logout")
 
     assert (me["email"], me["groups"]) == ("alice@example.com", [])
-    assert response.status_code == 303
-    # Only our session ends: back to the console, which asks to log in again.
-    assert response.headers["location"] == "http://test/console/"
+    # Only our session ends: straight to the sign-in page.
+    assert response.headers["location"] == f"{LOGIN_PAGE}?state=signed-out"
     assert (await client.get("/api/v1/me")).status_code == 401
 
 
@@ -255,11 +269,20 @@ async def register(client: httpx.AsyncClient, idp: FakeIdp, **ref: str) -> dict[
 async def test_unregistered_person_gets_no_session(client: httpx.AsyncClient, idp: FakeIdp) -> None:
     response = await log_in(client, idp, who=BOB)
 
-    assert response.status_code == 403
-    assert "bob@example.com is not registered" in response.text
-    # A way out: log out at the IdP, to log in with another account.
-    assert f"{ISSUER}/protocol/openid-connect/logout?" in response.text
+    # Logged out at the IdP on the way, so signing in again can pick another account.
+    assert response.headers["location"].startswith(f"{ISSUER}/protocol/openid-connect/logout?")
+    assert lands_on_login_page(response) == "no-access"
     assert SESSION_COOKIE not in client.cookies
+
+
+async def test_unregistered_person_at_an_idp_like_google(
+    client: httpx.AsyncClient, idp: FakeIdp
+) -> None:
+    idp.ends_sessions = False
+
+    response = await log_in(client, idp, who=BOB)
+
+    assert response.headers["location"] == f"{LOGIN_PAGE}?state=no-access"
 
 
 async def test_registered_email_gets_in_at_first_login(
@@ -282,7 +305,7 @@ async def test_unverified_email_does_not_count(client: httpx.AsyncClient, idp: F
 
     response = await log_in(client, idp, who=BOB, email_verified=False)
 
-    assert response.status_code == 403
+    assert lands_on_login_page(response) == "no-access"
 
 
 async def test_email_is_bound_to_the_first_identity(
@@ -295,7 +318,7 @@ async def test_email_is_bound_to_the_first_identity(
     # Another IdP account that now claims Bob's address does not become Bob.
     response = await log_in(client, idp, who=BOB, sub="someone-else")
 
-    assert response.status_code == 403
+    assert lands_on_login_page(response) == "no-access"
 
 
 async def test_platform_admins_setting_needs_a_verified_email(
@@ -303,7 +326,7 @@ async def test_platform_admins_setting_needs_a_verified_email(
 ) -> None:
     response = await log_in(client, idp, email_verified=False)
 
-    assert response.status_code == 403
+    assert lands_on_login_page(response) == "no-access"
 
 
 async def test_unregistered_bearer_token_is_refused(

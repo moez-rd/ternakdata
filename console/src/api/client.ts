@@ -84,7 +84,7 @@ export type CodeSource = components['schemas']['CodeSourceRead']
 // same origin as the API (the Vite proxy in development), so no base URL is needed.
 export const api = createClient<paths>()
 
-// 401: not logged in, or the session ran out. Log in at the IdP, then come back here.
+// 401: not signed in, or the session ran out. To the sign-in page, then back here.
 // Never happens while the control plane has no IdP configured.
 api.use({
   onResponse({ response }) {
@@ -94,10 +94,15 @@ api.use({
   },
 })
 
-/** Leaves the console for the login page; the control plane sends the browser back. */
+const LOGIN_PAGE = `${import.meta.env.BASE_URL}login`
+
+/** Leaves for the sign-in page (routes/login.tsx), which comes back here after signing in. */
 export function logIn() {
+  if (window.location.pathname === LOGIN_PAGE) {
+    return
+  }
   const here = window.location.pathname + window.location.search
-  window.location.assign(`/auth/login?next=${encodeURIComponent(here)}`)
+  window.location.assign(`${LOGIN_PAGE}?${new URLSearchParams({ next: here })}`)
 }
 
 export class ApiError extends Error {
