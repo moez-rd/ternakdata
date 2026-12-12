@@ -1,9 +1,7 @@
-//! Configuration, from environment variables (and `.env`, loaded by main).
+//! Configuration, from environment variables and the repository's root `.env`.
 
 use std::collections::HashMap;
 use std::env;
-use std::fmt::Display;
-use std::str::FromStr;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -27,7 +25,37 @@ pub struct Config {
 }
 
 impl Config {
-    pub fn from_env() -> Result<Self> {
+    /// From environment variables, then the nearest `.env` (the root one, on the host).
+    ///
+    /// The file's values are only read here, never put into the environment: the runners
+    /// inherit the orchestrator's environment, and the root .env holds every password.
+    pub fn load() -> Result<Self> {
+        let file: HashMap<String, String> = match dotenvy::dotenv_iter() {
+            Ok(entries) => entries
+                .collect::<Result<_, _>>()
+                .context("cannot read .env")?,
+            Err(_) => HashMap::new(),
+        };
+        Self::from_lookup(|name| {
+            env::var(name)
+                .ok()
+                .or_else(|| file.get(name).cloned())
+                .filter(|value| !value.trim().is_empty())
+        })
+    }
+
+    fn from_lookup(get: impl Fn(&str) -> Option<String>) -> Result<Self> {
+        let optional = |name: &str| get(name);
+        let required = |name: &str| optional(name).with_context(|| format!("{name} is not set"));
+        let number = |name: &str, default: u64| -> Result<u64> {
+            match optional(name) {
+                None => Ok(default),
+                Some(value) => value
+                    .trim()
+                    .parse()
+                    .map_err(|error| anyhow!("{name}: {error}")),
+            }
+        };
         let max_concurrent_runs = number("MAX_CONCURRENT_RUNS", 4)?;
         if max_concurrent_runs == 0 {
             bail!("MAX_CONCURRENT_RUNS must be at least 1");
@@ -36,41 +64,49 @@ impl Config {
         if run_timeout == 0 {
             bail!("RUN_TIMEOUT_SECONDS must be at least 1");
         }
+        // On the host, the addresses are built from the root .env's parts. 127.0.0.1, not
+        // localhost: compose binds IPv4 only.
+        let database_url = match (
+            optional("DATABASE_URL"),
+            optional("CONTROL_PLANE_DB_PASSWORD"),
+        ) {
+            (Some(url), _) => url,
+            (None, Some(password)) => format!(
+                "postgres://ternakdata:{}@127.0.0.1:{}/ternakdata",
+                url_encode(&password),
+                optional("POSTGRES_PORT").unwrap_or_else(|| "5432".to_owned()),
+            ),
+            (None, None) => bail!("DATABASE_URL is not set"),
+        };
         Ok(Self {
-            database_url: required("DATABASE_URL")?,
+            database_url,
             control_plane_url: optional("CONTROL_PLANE_URL")
-                .unwrap_or_else(|| "http://127.0.0.1:8000".to_owned())
+                .unwrap_or_else(|| {
+                    let port = optional("CONTROL_PLANE_PORT").unwrap_or_else(|| "8000".to_owned());
+                    format!("http://127.0.0.1:{port}")
+                })
                 .trim_end_matches('/')
                 .to_owned(),
             internal_token: required("INTERNAL_TOKEN")?,
             runners: runners(optional("RUNNERS").as_deref().unwrap_or(DEFAULT_RUNNERS))?,
-            max_concurrent_runs,
+            max_concurrent_runs: usize::try_from(max_concurrent_runs)
+                .context("MAX_CONCURRENT_RUNS is too large")?,
             run_timeout: Duration::from_secs(run_timeout),
             worker_id: worker_id(),
         })
     }
 }
 
-fn optional(name: &str) -> Option<String> {
-    env::var(name).ok().filter(|value| !value.trim().is_empty())
-}
-
-fn required(name: &str) -> Result<String> {
-    optional(name).with_context(|| format!("{name} is not set"))
-}
-
-fn number<T>(name: &str, default: T) -> Result<T>
-where
-    T: FromStr,
-    T::Err: Display,
-{
-    match optional(name) {
-        None => Ok(default),
-        Some(value) => value
-            .trim()
-            .parse()
-            .map_err(|error| anyhow!("{name}: {error}")),
-    }
+/// Percent-encodes everything but RFC 3986's unreserved characters, for a URL's password.
+fn url_encode(text: &str) -> String {
+    text.bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (byte as char).to_string()
+            }
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
 }
 
 /// What RUNNERS is when unset: the runners of this repository, run with uv.
@@ -118,6 +154,50 @@ mod tests {
         assert_eq!(runners["dlt"], ["a", "--x", "1"]);
         assert_eq!(runners["dbt"], ["/opt/b"]);
         assert!(super::runners(DEFAULT_RUNNERS).unwrap().contains_key("dbt"));
+    }
+
+    fn load(pairs: &[(&str, &str)]) -> Result<Config> {
+        let values: HashMap<String, String> = pairs
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect();
+        Config::from_lookup(|name| values.get(name).cloned())
+    }
+
+    #[test]
+    fn on_the_host_the_database_url_comes_from_the_root_env_parts() {
+        let config = load(&[
+            ("CONTROL_PLANE_DB_PASSWORD", "pass/word"),
+            ("POSTGRES_PORT", "6000"),
+            ("CONTROL_PLANE_PORT", "8100"),
+            ("INTERNAL_TOKEN", "token"),
+        ])
+        .unwrap();
+
+        assert_eq!(
+            config.database_url,
+            "postgres://ternakdata:pass%2Fword@127.0.0.1:6000/ternakdata"
+        );
+        assert_eq!(config.control_plane_url, "http://127.0.0.1:8100");
+    }
+
+    #[test]
+    fn a_given_database_url_is_kept() {
+        let config = load(&[
+            (
+                "DATABASE_URL",
+                "postgres://ternakdata:x@postgres:5432/ternakdata",
+            ),
+            ("CONTROL_PLANE_DB_PASSWORD", "ignored"),
+            ("INTERNAL_TOKEN", "token"),
+        ])
+        .unwrap();
+
+        assert_eq!(
+            config.database_url,
+            "postgres://ternakdata:x@postgres:5432/ternakdata"
+        );
+        assert!(load(&[("INTERNAL_TOKEN", "token")]).is_err());
     }
 
     #[test]

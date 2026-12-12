@@ -109,12 +109,12 @@ orchestrator/      the Rust orchestrator and its Dockerfile (bundles the runners
 runners/           dlt/ and dbt/
 packages/          connectors/: one folder per kind of connection, shared by the control plane and the dlt runner; _template/ to copy; tests/contract/
 examples/          an IdP (Keycloak), a source for each connector (PostgreSQL, MySQL, REST API), a dbt project
-scripts/           setup-env: creates the .env files
+scripts/           setup-env.sh and setup-env.ps1: create .env
 docs/              these pages (Markdown), connectors/ (one page per connector) and the Docusaurus site: docusaurus.config.ts, sidebars.ts, src/ (home page, theme), public/ (logo)
 ```
 
-Commands are in the root [package.json](https://github.com/moez-rd/ternakdata/blob/main/package.json): `bun run setup-env`
-creates `.env`, and `docker compose up -d` (or `bun run up`) starts the stack and runs
+Commands are in the root [package.json](https://github.com/moez-rd/ternakdata/blob/main/package.json): `scripts/setup-env.sh`
+creates `.env` ([Configuration](./configuration.md)), and `docker compose up -d` (or `bun run up`) starts the stack and runs
 database migrations.
 
 ## Connectors

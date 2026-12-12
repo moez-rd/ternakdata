@@ -4,7 +4,7 @@ name: ternakdata
 # server), OpenFGA (Lakekeeper's authorization), RustFS (object storage), Spark Connect (SQL engine), the control plane (with the
 # bundled web console) and the orchestrator (with the dlt and dbt runners).
 #
-# Run `bun run setup-env` before `docker compose up` to create .env.
+# Create .env with scripts/setup-env.sh (or setup-env.ps1 on Windows) before `docker compose up`.
 #
 # The control plane issues every machine identity (ISSUER_URL): Lakekeeper trusts only
 # its tokens, so Lakekeeper starts once the control plane is healthy, and the control
@@ -19,31 +19,31 @@ name: ternakdata
 # FORWARDED_ALLOW_IPS in .env to expose the control plane behind a reverse proxy.
 
 x-lakekeeper-env: &lakekeeper-env
-  LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:?run bun run setup-env}
-  LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://lakekeeper:${LAKEKEEPER_DB_PASSWORD:?run bun run setup-env}@postgres:5432/lakekeeper
-  LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://lakekeeper:${LAKEKEEPER_DB_PASSWORD:?run bun run setup-env}@postgres:5432/lakekeeper
+  LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:?create .env with scripts/setup-env.sh or .ps1}
+  LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://lakekeeper:${LAKEKEEPER_DB_PASSWORD:?create .env with scripts/setup-env.sh or .ps1}@postgres:5432/lakekeeper
+  LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://lakekeeper:${LAKEKEEPER_DB_PASSWORD:?create .env with scripts/setup-env.sh or .ps1}@postgres:5432/lakekeeper
   # Grants live in OpenFGA (gRPC port). `migrate` installs Lakekeeper's model there.
   LAKEKEEPER__AUTHZ_BACKEND: openfga
   LAKEKEEPER__OPENFGA__ENDPOINT: http://openfga:8081
 
 x-openfga-env: &openfga-env
   OPENFGA_DATASTORE_ENGINE: postgres
-  OPENFGA_DATASTORE_URI: postgres://openfga:${OPENFGA_DB_PASSWORD:?run bun run setup-env}@postgres:5432/openfga?sslmode=disable
+  OPENFGA_DATASTORE_URI: postgres://openfga:${OPENFGA_DB_PASSWORD:?create .env with scripts/setup-env.sh or .ps1}@postgres:5432/openfga?sslmode=disable
 
 x-control-plane-build: &control-plane-build
   context: .
   dockerfile: control-plane/Dockerfile
 
 x-control-plane-env: &control-plane-env
-  DATABASE_URL: postgresql+asyncpg://ternakdata:${CONTROL_PLANE_DB_PASSWORD:?run bun run setup-env}@postgres:5432/ternakdata
+  DATABASE_URL: postgresql+asyncpg://ternakdata:${CONTROL_PLANE_DB_PASSWORD:?create .env with scripts/setup-env.sh or .ps1}@postgres:5432/ternakdata
   LAKEKEEPER_URL: http://lakekeeper:8181
   S3_ENDPOINT: http://rustfs:9000
   S3_REGION: ${S3_REGION:-us-east-1}
-  S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?run bun run setup-env}
-  S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:?run bun run setup-env}
+  S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?create .env with scripts/setup-env.sh or .ps1}
+  S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:?create .env with scripts/setup-env.sh or .ps1}
   SPARK_CONNECT_URL: sc://spark-connect:15002
-  SECRETS_ENCRYPTION_KEY: ${SECRETS_ENCRYPTION_KEY:?run bun run setup-env}
-  INTERNAL_TOKEN: ${INTERNAL_TOKEN:?run bun run setup-env}
+  SECRETS_ENCRYPTION_KEY: ${SECRETS_ENCRYPTION_KEY:?create .env with scripts/setup-env.sh or .ps1}
+  INTERNAL_TOKEN: ${INTERNAL_TOKEN:?create .env with scripts/setup-env.sh or .ps1}
   ISSUER_URL: ${ISSUER_URL:-http://control-plane:8000}
   RUN_TOKEN_LIFETIME: ${RUN_TOKEN_LIFETIME:-PT10M}
   QUERY_TIMEOUT: ${QUERY_TIMEOUT:-PT2M}
@@ -69,11 +69,11 @@ services:
     environment:
       # Superuser, for administration only. Applications never use it.
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run bun run setup-env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?create .env with scripts/setup-env.sh or .ps1}
       # Read by the init script to create the application roles.
-      LAKEKEEPER_DB_PASSWORD: ${LAKEKEEPER_DB_PASSWORD:?run bun run setup-env}
-      CONTROL_PLANE_DB_PASSWORD: ${CONTROL_PLANE_DB_PASSWORD:?run bun run setup-env}
-      OPENFGA_DB_PASSWORD: ${OPENFGA_DB_PASSWORD:?run bun run setup-env}
+      LAKEKEEPER_DB_PASSWORD: ${LAKEKEEPER_DB_PASSWORD:?create .env with scripts/setup-env.sh or .ps1}
+      CONTROL_PLANE_DB_PASSWORD: ${CONTROL_PLANE_DB_PASSWORD:?create .env with scripts/setup-env.sh or .ps1}
+      OPENFGA_DB_PASSWORD: ${OPENFGA_DB_PASSWORD:?create .env with scripts/setup-env.sh or .ps1}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -172,8 +172,8 @@ services:
     restart: unless-stopped
     environment:
       # Root credentials: also the login for the RustFS web console.
-      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?run bun run setup-env}
-      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?run bun run setup-env}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?create .env with scripts/setup-env.sh or .ps1}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?create .env with scripts/setup-env.sh or .ps1}
       RUSTFS_CONSOLE_ENABLE: "true"
       # Empty: log to stdout, so `docker compose logs rustfs` shows the logs.
       RUSTFS_OBS_LOG_DIRECTORY: ""
@@ -266,9 +266,9 @@ services:
     image: ghcr.io/moez-rd/ternakdata/orchestrator:${TERNAKDATA_IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgres://ternakdata:${CONTROL_PLANE_DB_PASSWORD:?run bun run setup-env}@postgres:5432/ternakdata
+      DATABASE_URL: postgres://ternakdata:${CONTROL_PLANE_DB_PASSWORD:?create .env with scripts/setup-env.sh or .ps1}@postgres:5432/ternakdata
       CONTROL_PLANE_URL: ${CONTROL_PLANE_URL:-http://control-plane:8000}
-      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?run bun run setup-env}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?create .env with scripts/setup-env.sh or .ps1}
       MAX_CONCURRENT_RUNS: ${MAX_CONCURRENT_RUNS:-4}
       RUN_TIMEOUT_SECONDS: ${RUN_TIMEOUT_SECONDS:-3600}
       RUST_LOG: ${ORCHESTRATOR_LOG:-info}

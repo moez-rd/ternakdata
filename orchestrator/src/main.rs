@@ -26,8 +26,6 @@ use crate::worker::Worker;
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    // .env in the directory it runs in, when there is one: for development.
-    let _ = dotenvy::dotenv();
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
@@ -43,7 +41,7 @@ async fn main() -> ExitCode {
 }
 
 async fn run() -> Result<()> {
-    let config = Config::from_env()?;
+    let config = Config::load()?;
     let pool = db::connect(&config.database_url)
         .await
         .context("cannot connect to the database (DATABASE_URL)")?;

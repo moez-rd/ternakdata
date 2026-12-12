@@ -19,12 +19,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - run: uv run scripts/setup-env.py
-      - run: uv run scripts/setup-env.py --check
-      - run: uvx ruff check scripts
-      - run: uvx ruff format --check scripts
-      - run: uvx ty check scripts
+      - uses: oven-sh/setup-bun@v2
+      # setup-env.sh with sh, setup-env.ps1 with pwsh (both on the runner).
+      - run: bun test scripts
+      - run: sh scripts/setup-env.sh
+      - run: sh scripts/setup-env.sh --check
 
   control-plane:
     name: Control Plane
@@ -51,7 +50,7 @@ jobs:
           cache-dependency-glob: |
             control-plane/uv.lock
             packages/connectors/pyproject.toml
-      - run: uv run scripts/setup-env.py
+      - run: sh scripts/setup-env.sh
       - run: uv --directory control-plane sync --frozen
       - run: uv --directory control-plane run ruff check
       - run: uv --directory control-plane run ruff format --check

@@ -3,8 +3,7 @@
   "private": true,
   "license": "Apache-2.0",
   "scripts": {
-    "setup-env": "uv run scripts/setup-env.py",
-    "scripts:check": "uvx ruff check scripts && uvx ruff format --check scripts && uvx ty check scripts",
+    "scripts:test": "bun test scripts",
 
     "up": "docker compose up -d",
     "down": "docker compose down",
@@ -44,7 +43,7 @@
     "docs:build": "bun run --cwd docs build",
     "docs:preview": "bun run --cwd docs preview",
 
-    "check": "bun run scripts:check && bun run control-plane:check && bun run connectors:check && bun run dlt-runner:check && bun run dbt-runner:check && bun run orchestrator:check && bun run console:lint && bun run console:build && bun run docs:build"
+    "check": "bun run scripts:test && bun run control-plane:check && bun run connectors:check && bun run dlt-runner:check && bun run dbt-runner:check && bun run orchestrator:check && bun run console:lint && bun run console:build && bun run docs:build"
   },
   "workspaces": [
     "console",

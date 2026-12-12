@@ -1,18 +1,20 @@
 # Configuration
 
-Ternakdata reads its configuration from `.env` in the repository root. `bun run setup-env`
-creates `.env` from `.env.example` and fills empty secrets with random 256-bit `base64url`
-values.
+Ternakdata reads its configuration from `.env`, beside `compose.yaml`. The setup-env
+script creates it from `.env.example`: each `change-me-…` value gets 32 random bytes in hex,
+keys missing from `.env` are added, and other values are kept. It never prints a secret.
 
-```sh
-bun run setup-env            # create or complete .env without overwriting secrets
-bun run setup-env --check    # verify .env is complete (exits 1 if not)
-bun run setup-env --force    # regenerate .env and secrets (requires docker compose down -v)
-```
+| Shell | Command |
+|---|---|
+| sh (Linux, macOS) | `sh scripts/setup-env.sh [--check \| --force] [folder]` |
+| PowerShell (Windows) | `powershell -File scripts/setup-env.ps1 [--check \| --force] [folder]` |
+
+`folder` defaults to the current one. `--check` changes nothing and exits 1 while `.env` is
+missing, lacks a key or holds a placeholder. `--force` recreates `.env` with new secrets.
 
 :::tip[PostgreSQL volume passwords]
 PostgreSQL applies `*_PASSWORD` values only when the `postgres-data` volume is first
-initialized. After `bun run setup-env --force`, wipe volumes with `docker compose down -v`.
+initialized. After `--force`, wipe volumes with `docker compose down -v`.
 :::
 
 ## Services and network

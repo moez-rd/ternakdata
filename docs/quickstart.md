@@ -6,17 +6,17 @@ Iceberg, query it with Spark SQL, and share a parameterized query endpoint.
 ## Prerequisites
 
 - **Docker** (with `docker compose`)
-- **[uv](https://docs.astral.sh/uv/)** (for `setup-env`; or any Python 3)
 - **[Bun](https://bun.sh)** (for `bun run` shortcuts)
 
 ## 1. Start the platform
 
-Clone the repository and generate the `.env` files with random secrets:
+Clone the repository and create `.env` with random secrets (on Windows:
+`powershell -File scripts/setup-env.ps1`):
 
 ```sh
 git clone https://github.com/moez-rd/ternakdata.git
 cd ternakdata
-bun run setup-env
+sh scripts/setup-env.sh
 ```
 
 Start Ternakdata together with the example shop PostgreSQL source (database migrations run

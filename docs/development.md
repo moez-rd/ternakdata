@@ -1,0 +1,33 @@
+# Development
+
+Running Ternakdata from a clone, to change it. To only try it, see [Quickstart](./quickstart.md).
+The rules for changes are in [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob/main/CONTRIBUTING.md).
+
+## Set up
+
+Needs Docker, [Bun](https://bun.sh), [uv](https://docs.astral.sh/uv/) and Rust (for the orchestrator).
+
+```sh
+git clone https://github.com/moez-rd/ternakdata.git
+cd ternakdata
+bun install
+sh scripts/setup-env.sh          # Windows: powershell -File scripts/setup-env.ps1
+docker compose up -d --build     # the stack, built from this clone
+```
+
+## A service on the host
+
+Stop its container, then run it from its folder. Both read the root `.env` and build the
+addresses of the other services from it ([Configuration](./configuration.md)), so no other
+env file is needed.
+
+| Service | Stop | Run | Details |
+|---|---|---|---|
+| Control plane | `docker compose stop control-plane` | `bun run control-plane:dev` | [control-plane/README.md](https://github.com/moez-rd/ternakdata/blob/main/control-plane/README.md#development) |
+| Orchestrator | `docker compose stop orchestrator` | `bun run orchestrator:dev` | [orchestrator/README.md](https://github.com/moez-rd/ternakdata/blob/main/orchestrator/README.md#development) |
+| Console | — | `bun run console:dev` (hot reload at `http://localhost:5173/console/`) | |
+
+## Checks
+
+`bun run check` runs every lint, type check, test and build that CI runs.
+`bun run scripts:test` tests the setup-env scripts with each shell installed.

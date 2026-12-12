@@ -86,10 +86,12 @@ runs only wait. Rows not seen for a day are removed when an orchestrator starts.
 In compose, configuration comes from the root `.env` (see [`.env.example`](../.env.example)):
 `CONTROL_PLANE_DB_PASSWORD`, `INTERNAL_TOKEN`, `CONTROL_PLANE_URL`, `MAX_CONCURRENT_RUNS`,
 `RUN_TIMEOUT_SECONDS` and `ORCHESTRATOR_LOG`. `RUNNERS` (default: the two runners of this
-repository) maps runner names to commands; see [`.env.example`](.env.example).
+repository) maps runner names to commands: `name=command` entries separated by `;`.
 
-For running on the host (`cargo run`), see [`.env.example`](.env.example), created as
-`orchestrator/.env` by `bun run setup-env`.
+On the host (`cargo run`) it reads the nearest `.env`, the root one, without putting it
+into the environment the runners inherit. When `DATABASE_URL` is unset it is built from
+`CONTROL_PLANE_DB_PASSWORD` and `POSTGRES_PORT` with host `127.0.0.1`, and
+`CONTROL_PLANE_URL` defaults to `http://127.0.0.1:${CONTROL_PLANE_PORT}`.
 
 ## Development
 
@@ -103,8 +105,8 @@ bun run orchestrator:test    # cargo test: needs bun, which the process tests ru
 bun run orchestrator:check   # cargo fmt --check and clippy
 ```
 
-Note that `control-plane/.env` points run specs at compose service names
+Note that a control plane on the host points run specs at compose service names
 (`LAKEKEEPER_URL_INTERNAL`, `S3_ENDPOINT_INTERNAL`, `SPARK_CONNECT_URL_INTERNAL`); point
-them at `127.0.0.1` while running runners on the host. `ISSUER_URL` must stay the one
+them at `127.0.0.1` in the root `.env` while running runners on the host. `ISSUER_URL` must stay the one
 Lakekeeper trusts: runners on the host renew their run tokens there only if its host
 resolves on the host too (for example `127.0.0.1 control-plane` in the hosts file).

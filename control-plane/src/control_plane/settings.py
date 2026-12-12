@@ -1,18 +1,24 @@
 from datetime import timedelta
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Any, Self
+from urllib.parse import quote
 
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from control_plane.auth.oidc import OidcConfig
 
-_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+# The repository's root .env, the same one compose reads.
+_ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 
 
 class Settings(BaseSettings):
-    """Control plane configuration, read from environment variables and `control-plane/.env`."""
+    """Control plane configuration, from environment variables and the root `.env`.
+
+    Compose gives the full addresses. On the host they are unset, and are built from the
+    root .env's parts (passwords, ports) with host 127.0.0.1: see `_host_defaults`.
+    """
 
     model_config = SettingsConfigDict(env_file=_ENV_FILE, extra="ignore")
 
@@ -90,6 +96,57 @@ class Settings(BaseSettings):
     # if the IdP has verified the address. How the first admin gets in; more can be
     # made in the console. Removing an email here does not take the role away.
     platform_admins: Annotated[list[str], NoDecode] = []
+
+    # Parts of the root .env, read only to build the addresses above on the host.
+    control_plane_db_password: SecretStr | None = None
+    postgres_port: int = 5432
+    lakekeeper_port: int = 8181
+    rustfs_port: int = 9000
+    rustfs_access_key: str | None = None
+    rustfs_secret_key: SecretStr | None = None
+    spark_connect_port: int = 15002
+
+    @model_validator(mode="before")
+    @classmethod
+    def _host_defaults(cls, data: Any) -> Any:
+        """Addresses for a control plane on the host, when they are unset.
+
+        127.0.0.1, not localhost: compose binds IPv4 only, and on Windows `localhost`
+        tries IPv6 first, which costs about 2 seconds per new database connection.
+        Lakekeeper, Spark and the runners run in compose, so they reach the services
+        by name (the *_internal settings).
+        """
+        if not isinstance(data, dict):
+            return data
+        given = {key: value for key, value in data.items() if value not in (None, "")}
+
+        def part(key: str, default: object = "") -> str:
+            return str(given.get(key, default))
+
+        defaults = {
+            "database_url": "postgresql+asyncpg://ternakdata:"
+            f"{quote(part('control_plane_db_password'), safe='')}"
+            f"@127.0.0.1:{part('postgres_port', 5432)}/ternakdata",
+            "lakekeeper_url": f"http://127.0.0.1:{part('lakekeeper_port', 8181)}",
+            "s3_endpoint": f"http://127.0.0.1:{part('rustfs_port', 9000)}",
+            "s3_access_key": given.get("rustfs_access_key"),
+            "s3_secret_key": given.get("rustfs_secret_key"),
+            "spark_connect_url": f"sc://127.0.0.1:{part('spark_connect_port', 15002)}",
+        }
+        internal = {
+            "lakekeeper_url": ("lakekeeper_url_internal", "http://lakekeeper:8181"),
+            "s3_endpoint": ("s3_endpoint_internal", "http://rustfs:9000"),
+            "spark_connect_url": ("spark_connect_url_internal", "sc://spark-connect:15002"),
+        }
+        filled = dict(data)
+        for key, value in defaults.items():
+            if key in given or value is None:
+                continue
+            filled[key] = value
+            if key in internal:
+                internal_key, internal_value = internal[key]
+                filled.setdefault(internal_key, internal_value)
+        return filled
 
     @field_validator("platform_admins", mode="before")
     @classmethod
