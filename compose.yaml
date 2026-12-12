@@ -82,7 +82,6 @@ services:
       # Only runs while the volume is still empty (first start)
       - source: init-databases
         target: /docker-entrypoint-initdb.d/01-create-databases.sh
-        mode: 0755
     healthcheck:
       # Checked over TCP: the temporary server that runs the init scripts only
       # listens on the unix socket, so the check passes only after init is done.

@@ -109,7 +109,7 @@ orchestrator/      the Rust orchestrator and its Dockerfile (bundles the runners
 runners/           dlt/ and dbt/
 packages/          connectors/: one folder per kind of connection, shared by the control plane and the dlt runner; _template/ to copy; tests/contract/
 examples/          an IdP (Keycloak), a source for each connector (PostgreSQL, MySQL, REST API), a dbt project
-scripts/           setup-env.sh and setup-env.ps1: create .env
+scripts/           install.sh and install.ps1: the installer; setup-env.sh and setup-env.ps1: create .env
 docs/              these pages (Markdown), connectors/ (one page per connector) and the Docusaurus site: docusaurus.config.ts, sidebars.ts, src/ (home page, theme), public/ (logo)
 ```
 

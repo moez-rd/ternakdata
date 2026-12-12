@@ -31,3 +31,14 @@ env file is needed.
 
 `bun run check` runs every lint, type check, test and build that CI runs.
 `bun run scripts:test` tests the setup-env scripts with each shell installed.
+
+## The installer
+
+`scripts/install.sh` and `scripts/install.ps1` install from the docs site. To try a change to
+them or to the compose files, install from this clone instead, into an empty folder:
+
+```sh
+TERNAKDATA_SOURCE=/path/to/clone sh /path/to/clone/scripts/install.sh
+```
+
+`TERNAKDATA_YES=1` takes every default. CI runs it this way, then again as an upgrade.

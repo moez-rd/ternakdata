@@ -25,6 +25,44 @@ jobs:
       - run: sh scripts/setup-env.sh
       - run: sh scripts/setup-env.sh --check
 
+  # Installs from this checkout's compose files (images: latest), as someone trying it would.
+  installer:
+    name: Installer
+    runs-on: ubuntu-latest
+    env:
+      TERNAKDATA_YES: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: |
+          mkdir -p "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
+          TERNAKDATA_SOURCE="$GITHUB_WORKSPACE" sh "$GITHUB_WORKSPACE/scripts/install.sh"
+          curl -fsS http://127.0.0.1:8000/api/v1/health
+      - name: Upgrade (a second run)
+        run: |
+          cd "$RUNNER_TEMP/try"
+          TERNAKDATA_SOURCE="$GITHUB_WORKSPACE" sh "$GITHUB_WORKSPACE/scripts/install.sh"
+          curl -fsS http://127.0.0.1:8000/api/v1/health
+      - name: Remove
+        if: always()
+        run: cd "$RUNNER_TEMP/try/ternakdata" && docker compose down -v
+
+  # Windows runners cannot run Linux containers: lint the PowerShell scripts and test setup-env.ps1.
+  powershell:
+    name: PowerShell scripts
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          $results = Invoke-ScriptAnalyzer -Path scripts -Recurse -ExcludeRule PSAvoidUsingWriteHost, PSUseShouldProcessForStateChangingFunctions
+          $results | Format-Table -AutoSize -Wrap
+          if ($results) { exit 1 }
+      - run: bun test scripts
+
   control-plane:
     name: Control Plane
     runs-on: ubuntu-latest
