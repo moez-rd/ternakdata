@@ -1,24 +1,19 @@
-"""The REST API example, `examples/source-rest-api/server.py`, served in this process."""
+"""The REST API example (`examples/source-rest-api/compose.yaml`), served in this process."""
 
-import importlib.util
 import threading
+import types
 from collections.abc import Generator
 from contextlib import contextmanager
 from http.server import ThreadingHTTPServer
-from pathlib import Path
 
 from ternakdata_connectors.base import Options
-from ternakdata_connectors.testing import Live
-
-SERVER = Path(__file__).parents[4] / "examples" / "source-rest-api" / "server.py"
+from ternakdata_connectors.testing import Live, example_file
 
 
 @contextmanager
 def start() -> Generator[Live]:
-    spec = importlib.util.spec_from_file_location("source_rest_api_server", SERVER)
-    assert spec is not None and spec.loader is not None
-    shop = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(shop)
+    shop = types.ModuleType("source_rest_api_server")
+    exec(compile(example_file("rest-api", "server"), "server.py", "exec"), shop.__dict__)
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), shop.Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()

@@ -1,10 +1,9 @@
-"""The PostgreSQL example, `examples/source-postgres/init.sql`, loaded into a schema of its
+"""The PostgreSQL example (`examples/source-postgres/compose.yaml`), loaded into a schema of its
 own on the server at DATABASE_URL, and dropped at the end."""
 
 import os
 from collections.abc import Generator
 from contextlib import contextmanager
-from pathlib import Path
 from uuid import uuid4
 
 import psycopg
@@ -12,9 +11,7 @@ import pytest
 from psycopg import sql
 from sqlalchemy.engine import make_url
 
-from ternakdata_connectors.testing import Live
-
-INIT = Path(__file__).parents[4] / "examples" / "source-postgres" / "init.sql"
+from ternakdata_connectors.testing import Live, example_file
 
 
 @contextmanager
@@ -25,7 +22,7 @@ def start() -> Generator[Live]:
     assert url.host and url.database and url.username and url.password
 
     # The tests log in as DATABASE_URL's user, so the file's role and grants are left out.
-    seed = INIT.read_text(encoding="utf-8").split("CREATE ROLE", 1)[0]
+    seed = example_file("postgres", "init").split("CREATE ROLE", 1)[0]
     name = f"contract_{uuid4().hex[:8]}"
     schema = sql.Identifier(name)
     with psycopg.connect(

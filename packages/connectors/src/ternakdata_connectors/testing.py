@@ -1,6 +1,7 @@
 """What the contract tests need from a connector's example source."""
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from ternakdata_connectors.base import Options
@@ -24,3 +25,20 @@ class Live:
     # The table that item copies. It holds rows.
     table: str
     options: Options = Options()
+
+
+def example_file(kind: str, name: str) -> str:
+    """The text of config `name` in `examples/source-<kind>/compose.yaml`.
+
+    Example files live inline in the compose file (`configs.<name>.content`), so the
+    overlay needs no other file. `$$` is compose's escape for `$`.
+    """
+    compose = Path(__file__).parents[4] / "examples" / f"source-{kind}" / "compose.yaml"
+    lines = compose.read_text(encoding="utf-8").splitlines()
+    start = lines.index(f"  {name}:") + 2  # past `content: |`
+    body: list[str] = []
+    for line in lines[start:]:
+        if line and not line.startswith("      "):
+            break
+        body.append(line[6:])
+    return "\n".join(body).rstrip().replace("$$", "$") + "\n"

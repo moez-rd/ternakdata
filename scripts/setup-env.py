@@ -48,7 +48,7 @@ def _get(values: Values, key: str, fallback: str) -> str:
 
 
 def _derive_control_plane(root: Values) -> dict[str, str]:
-    # The `ternakdata` role is created by deploy/compose/postgres/01-create-databases.sh.
+    # The `ternakdata` role is created by the init-databases config in compose.yaml.
     password = url_quote(_get(root, "CONTROL_PLANE_DB_PASSWORD", ""), safe="")
     pg_port = _get(root, "POSTGRES_PORT", "5432")
     lk_port = _get(root, "LAKEKEEPER_PORT", "8181")

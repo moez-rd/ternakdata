@@ -1,19 +1,16 @@
-"""The MySQL example, `examples/source-mysql/init.sql`, loaded into a database of its own on
+"""The MySQL example (`examples/source-mysql/compose.yaml`), loaded into a database of its own on
 the server at MYSQL_URL (a login that may create databases), and dropped at the end."""
 
 import os
 from collections.abc import Generator
 from contextlib import contextmanager
-from pathlib import Path
 from uuid import uuid4
 
 import pymysql
 import pytest
 from sqlalchemy.engine import make_url
 
-from ternakdata_connectors.testing import Live
-
-INIT = Path(__file__).parents[4] / "examples" / "source-mysql" / "init.sql"
+from ternakdata_connectors.testing import Live, example_file
 
 
 @contextmanager
@@ -25,7 +22,7 @@ def start() -> Generator[Live]:
     port = url.port or 3306
 
     # The tests log in as MYSQL_URL's user, so the file's user and grant are left out.
-    seed = INIT.read_text(encoding="utf-8").split("CREATE USER", 1)[0]
+    seed = example_file("mysql", "init").split("CREATE USER", 1)[0]
     database = f"contract_{uuid4().hex[:8]}"
     connection = pymysql.connect(
         host=url.host, port=port, user=url.username, password=url.password, autocommit=True

@@ -102,7 +102,7 @@ To anyone who is not a member, a project does not exist (404).
 
 ```text
 compose.yaml       PostgreSQL, OpenFGA, Lakekeeper, RustFS, Spark Connect, control plane (+ console), orchestrator
-deploy/compose/    database init scripts, the Spark image
+deploy/compose/    the Spark image
 control-plane/     src/control_plane/<feature>/ (models, schemas, service, router), migrations/, tests/, Dockerfile (bundles the console)
 console/           src/routes/ (pages), src/api/ (typed client), src/components/, src/connectors/ (per-kind form overrides)
 orchestrator/      the Rust orchestrator and its Dockerfile (bundles the runners)

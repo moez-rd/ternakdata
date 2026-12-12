@@ -1,6 +1,6 @@
 # REST API Source
 
-A stand-in for a system that offers its data over a REST API: a small shop in [`server.py`](https://github.com/moez-rd/ternakdata/blob/main/examples/source-rest-api/server.py) (Python standard library only). Source files live in [`examples/source-rest-api`](https://github.com/moez-rd/ternakdata/tree/main/examples/source-rest-api).
+A stand-in for a system that offers its data over a REST API: a small shop in the `server` config of its [`compose.yaml`](https://github.com/moez-rd/ternakdata/blob/main/examples/source-rest-api/compose.yaml) (Python standard library only). Source files live in [`examples/source-rest-api`](https://github.com/moez-rd/ternakdata/tree/main/examples/source-rest-api).
 
 Ingestions read it with Ternakdata's REST API connection; see [Connections & Ingestions](/ingestion) and [REST API](/connectors/rest_api) for all authentication, pagination and nesting options.
 

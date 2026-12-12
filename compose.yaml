@@ -62,7 +62,7 @@ x-control-plane-env: &control-plane-env
 
 services:
   # One PostgreSQL server. Each application gets its own role and database,
-  # created in deploy/compose/postgres/01-create-databases.sh.
+  # created by the init-databases config at the end of this file.
   postgres:
     image: postgres:17
     restart: unless-stopped
@@ -78,8 +78,11 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    configs:
       # Only runs while the volume is still empty (first start)
-      - ./deploy/compose/postgres:/docker-entrypoint-initdb.d:ro
+      - source: init-databases
+        target: /docker-entrypoint-initdb.d/01-create-databases.sh
+        mode: 0755
     healthcheck:
       # Checked over TCP: the temporary server that runs the init scripts only
       # listens on the unix socket, so the check passes only after init is done.
@@ -278,6 +281,37 @@ services:
         condition: service_completed_successfully
       control-plane:
         condition: service_healthy
+
+configs:
+  init-databases:
+    content: |
+      #!/bin/sh
+      # Creates one role and one database per application. Each role owns its own
+      # database and cannot connect to the others. The superuser (POSTGRES_USER) is
+      # kept for administration only.
+      #   lakekeeper → Lakekeeper metadata (the catalog server)
+      #   ternakdata → console metadata (control plane)
+      #   openfga    → grants on catalogs (Lakekeeper's authorization)
+      #
+      # Only runs while the postgres-data volume is still empty. A shell script is
+      # used instead of plain SQL because SQL files cannot read environment variables.
+
+      psql -v ON_ERROR_STOP=1 --username "$$POSTGRES_USER" --dbname postgres \
+        -v lakekeeper_password="$${LAKEKEEPER_DB_PASSWORD:?missing}" \
+        -v ternakdata_password="$${CONTROL_PLANE_DB_PASSWORD:?missing}" \
+        -v openfga_password="$${OPENFGA_DB_PASSWORD:?missing}" <<'SQL'
+      CREATE ROLE lakekeeper LOGIN PASSWORD :'lakekeeper_password';
+      CREATE DATABASE lakekeeper OWNER lakekeeper;
+      REVOKE CONNECT, TEMPORARY ON DATABASE lakekeeper FROM PUBLIC;
+
+      CREATE ROLE ternakdata LOGIN PASSWORD :'ternakdata_password';
+      CREATE DATABASE ternakdata OWNER ternakdata;
+      REVOKE CONNECT, TEMPORARY ON DATABASE ternakdata FROM PUBLIC;
+
+      CREATE ROLE openfga LOGIN PASSWORD :'openfga_password';
+      CREATE DATABASE openfga OWNER openfga;
+      REVOKE CONNECT, TEMPORARY ON DATABASE openfga FROM PUBLIC;
+      SQL
 
 volumes:
   postgres-data:

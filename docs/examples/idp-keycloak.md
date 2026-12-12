@@ -8,7 +8,7 @@ For how authentication, roles and other IdPs work in general, see [Authenticatio
 
 | Piece | Role |
 |---|---|
-| Keycloak, realm `ternakdata` | IdP with pre-imported users, groups and its one client ([`realm.json`](https://github.com/moez-rd/ternakdata/blob/main/examples/idp-keycloak/realm.json)) |
+| Keycloak, realm `ternakdata` | IdP with pre-imported users, groups and its one client ([`compose.yaml`](https://github.com/moez-rd/ternakdata/blob/main/examples/idp-keycloak/compose.yaml)) |
 | Client `ternakdata` | The control plane (`ternakdata-example-secret`): console login (PKCE) |
 | Users `alice` (`analysts`) and `bob` (`data-engineers`) | Password equals username (`alice@example.com`, `bob@example.com`) |
 
@@ -27,8 +27,10 @@ docker compose -f compose.yaml -f examples/idp-keycloak/compose.yaml up -d
 The overlay runs Keycloak and configures the control plane (`OIDC_*` and `PLATFORM_ADMINS=alice@example.com`). To include the overlay in plain `docker compose` commands (and `bun run up`/`down`), add to the root `.env`:
 
 ```sh
-COMPOSE_FILE=compose.yaml:examples/idp-keycloak/compose.yaml
+COMPOSE_FILE=compose.yaml,examples/idp-keycloak/compose.yaml
 ```
+
+The realm is inline in the overlay and its login redirects follow `CONTROL_PLANE_PORT`.
 
 Open `http://localhost:8000/console/` and log in as `alice`. Invite `bob@example.com` on a project's **Members** page so `bob` can log in too.
 
