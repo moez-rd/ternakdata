@@ -89,7 +89,7 @@ class Actors:
         members = self.members(admin)
         await members.add("sales", MemberAdd(email="olivia@example.com", role=ProjectRole.OWNER))
         await members.add("sales", MemberAdd(email="max@example.com"))
-        await UserService(self.session, admin, ISSUER, self.catalog_server).create(
+        await UserService(self.session, admin, self.catalog_server).create(
             UserCreate(email="nina@example.com")
         )
         for name in ("olivia", "max", "nina"):
@@ -104,7 +104,7 @@ class Actors:
         return CatalogService(self.session, self.catalog_server, self.object_storage, principal)
 
     def users_of(self, principal: Principal) -> UserService:
-        return UserService(self.session, principal, ISSUER, self.catalog_server)
+        return UserService(self.session, principal, self.catalog_server)
 
     def queries(self, principal: Principal) -> QueryService:
         return QueryService(self.session, self.query_engine, principal)
@@ -125,10 +125,10 @@ class Actors:
         return RunService(self.session, principal)
 
     def members(self, principal: Principal) -> MemberService:
-        return MemberService(self.session, principal, ISSUER)
+        return MemberService(self.session, principal)
 
     def sharing(self, principal: Principal) -> SharingService:
-        return SharingService(self.session, self.query_engine, principal, ISSUER)
+        return SharingService(self.session, self.query_engine, principal)
 
 
 @pytest.fixture
@@ -496,27 +496,6 @@ async def test_owner_invites_someone_new(actors: Actors) -> None:
         True,
         ProjectRole.MEMBER,
     )
-
-
-async def test_owner_adds_a_service_account_by_subject(actors: Actors) -> None:
-    added = await actors.members(actors.users["olivia"]).add(
-        "sales", MemberAdd(subject="service-account-agent")
-    )
-
-    agent = Identity(
-        issuer=ISSUER,
-        subject="service-account-agent",
-        username="agent",
-        display_name="agent",
-        email=None,
-        email_verified=False,
-        groups=(),
-    )
-    user = await admit(actors.session, agent, frozenset())
-
-    assert (added.subject, added.email) == ("service-account-agent", None)
-    assert user is not None
-    assert [p.slug for p in await actors.projects(principal_of(user, ())).list()] == ["sales"]
 
 
 async def test_members_cannot_change_members(actors: Actors) -> None:

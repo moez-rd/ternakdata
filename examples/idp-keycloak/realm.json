@@ -19,7 +19,7 @@
     {
       "clientId": "ternakdata",
       "name": "Ternakdata control plane",
-      "description": "Console login (authorization code + PKCE). The only login client: machines get their identities from Ternakdata's own issuer.",
+      "description": "Console login (authorization code + PKCE). The only client: AI agents sign in through Ternakdata, and machines get their identities from its own issuer.",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -51,34 +51,6 @@
             "id.token.claim": "true",
             "access.token.claim": "true",
             "userinfo.token.claim": "true",
-            "introspection.token.claim": "true"
-          }
-        }
-      ]
-    },
-    {
-      "clientId": "ternakdata-agent",
-      "name": "Example AI agent",
-      "description": "A machine identity for an MCP client or script: client credentials only, with tokens for the Ternakdata API.",
-      "enabled": true,
-      "protocol": "openid-connect",
-      "publicClient": false,
-      "clientAuthenticatorType": "client-secret",
-      "secret": "ternakdata-agent-example-secret",
-      "standardFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "implicitFlowEnabled": false,
-      "serviceAccountsEnabled": true,
-      "fullScopeAllowed": false,
-      "protocolMappers": [
-        {
-          "name": "audience-ternakdata-api",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "config": {
-            "included.custom.audience": "ternakdata-api",
-            "id.token.claim": "false",
-            "access.token.claim": "true",
             "introspection.token.claim": "true"
           }
         }
@@ -121,12 +93,6 @@
       "groups": [
         "/data-engineers"
       ]
-    },
-    {
-      "id": "a9e47000-0000-4000-8000-000000000001",
-      "username": "service-account-ternakdata-agent",
-      "enabled": true,
-      "serviceAccountClientId": "ternakdata-agent"
     }
   ]
 }

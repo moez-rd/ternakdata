@@ -1,5 +1,3 @@
-import hashlib
-import re
 import uuid
 from datetime import datetime
 
@@ -20,9 +18,8 @@ class User(Base):
     counts, so a later change of email at the IdP does not hand the account to someone
     else.
 
-    A service account (an app, a scheduled job, an AI agent) has no email but a name. It
-    calls with tokens from the IdP (client credentials) if it has a subject, with tokens
-    Ternakdata issued it (service_accounts), or both.
+    A service account (an app or a scheduled job) has no email but a name, and calls with
+    tokens Ternakdata issued it (service_accounts). It never logs in, so it has no subject.
     """
 
     __tablename__ = "users"
@@ -30,6 +27,7 @@ class User(Base):
         CheckConstraint("(email IS NULL) = (name IS NOT NULL)", name="email_or_name"),
         CheckConstraint(f"name ~ '{NAME_PATTERN}'", name="name_format"),
         CheckConstraint("(issuer IS NULL) = (subject IS NULL)", name="issuer_with_subject"),
+        CheckConstraint("subject IS NULL OR email IS NOT NULL", name="only_people_have_subjects"),
         CheckConstraint("email = lower(email)", name="email_lowercase"),
         UniqueConstraint("issuer", "subject"),
     )
@@ -55,18 +53,3 @@ class User(Base):
     def pending(self) -> bool:
         """A person registered who has not logged in yet."""
         return self.email is not None and self.subject is None
-
-
-def name_from(text: str) -> str | None:
-    """A service account name made from other text, such as an IdP username, or None.
-
-    "Service Account ternakdata_agent" becomes "service-account-ternakdata-agent".
-    """
-    name = re.sub(r"[^a-z0-9]+", "-", text.lower())
-    name = re.sub(r"^[^a-z]+", "", name)[:40].rstrip("-")
-    return name if re.fullmatch(NAME_PATTERN, name) else None
-
-
-def default_name(subject: str) -> str:
-    """The name of a service account registered by its subject, until it has a better one."""
-    return name_from(f"sa-{subject}") or "sa-" + hashlib.sha256(subject.encode()).hexdigest()[:16]

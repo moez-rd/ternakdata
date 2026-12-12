@@ -711,8 +711,8 @@ export interface paths {
         put?: never;
         /**
          * Add Consumer
-         * @description Gives the share to a person (by email) or a service account (by subject). Owners
-         *     only. Someone not registered yet is registered by this.
+         * @description Gives the share to a person (by email) or a service account (by name). Owners
+         *     only. A person not registered yet is registered by this.
          */
         post: operations["add_consumer_api_v1_projects__project_slug__shares__share_slug__consumers_post"];
         delete?: never;
@@ -932,6 +932,27 @@ export interface paths {
         patch: operations["update_user_api_v1_users__user_id__patch"];
         trace?: never;
     };
+    "/api/v1/catalog-server/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue Token
+         * @description A 15-minute token for the catalog server's management and Iceberg REST APIs, with
+         *     every right there. Platform admins only.
+         */
+        post: operations["issue_token_api_v1_catalog_server_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/service-accounts": {
         parameters: {
             query?: never;
@@ -1004,6 +1025,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/authorizations/{authorization_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Authorization
+         * @description A sign-in request of an agent, waiting for the caller's consent.
+         */
+        get: operations["get_authorization_api_v1_authorizations__authorization_id__get"];
+        put?: never;
+        /**
+         * Decide
+         * @description Lets the agent act as the caller, or not. Either way, the browser goes back to it.
+         */
+        post: operations["decide_api_v1_authorizations__authorization_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connected-apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Connected Apps */
+        get: operations["list_connected_apps_api_v1_connected_apps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connected-apps/{app_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect
+         * @description Revokes the app's tokens at once; its next sign-in asks for consent again.
+         */
+        delete: operations["disconnect_api_v1_connected_apps__app_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp-clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Mcp Clients */
+        get: operations["list_mcp_clients_api_v1_mcp_clients_get"];
+        put?: never;
+        /** Create Mcp Client */
+        post: operations["create_mcp_client_api_v1_mcp_clients_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp-clients/{client_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Mcp Client */
+        delete: operations["delete_mcp_client_api_v1_mcp_clients__client_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1043,6 +1160,33 @@ export interface components {
              * @enum {string}
              */
             location: "header" | "query";
+        };
+        /**
+         * AuthorizationRead
+         * @description What the consent page shows: which app asks to act as whom.
+         */
+        AuthorizationRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Client Id */
+            client_id: string;
+            /** Client Name */
+            client_name: string;
+            /**
+             * Registered
+             * @description True: a platform admin registered the app. False: it is known by the metadata document at its client_id
+             */
+            registered: boolean;
+            /**
+             * Redirect Uri
+             * @description Where the browser goes back to after the decision
+             */
+            redirect_uri: string;
+            /** Scope */
+            scope: string;
         };
         /**
          * AutoPaginator
@@ -1113,6 +1257,25 @@ export interface components {
              */
             updated_at: string;
         };
+        /** CatalogServerToken */
+        CatalogServerToken: {
+            /** Access Token */
+            access_token: string;
+            /**
+             * Token Type
+             * @default Bearer
+             */
+            token_type: string;
+            /** Expires In */
+            expires_in: number;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Subject */
+            subject: string;
+        };
         /**
          * CatalogStatus
          * @enum {string}
@@ -1161,6 +1324,25 @@ export interface components {
             required: boolean;
             /** Doc */
             doc: string | null;
+        };
+        /** ConnectedAppRead */
+        ConnectedAppRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Client Id */
+            client_id: string;
+            /** Client Name */
+            client_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Used At */
+            last_used_at: string | null;
         };
         /**
          * ConnectionUpdate
@@ -1223,8 +1405,6 @@ export interface components {
             email?: string | null;
             /** Name */
             name?: string | null;
-            /** Subject */
-            subject?: string | null;
         };
         /** ConsumerRead */
         ConsumerRead: {
@@ -1240,8 +1420,6 @@ export interface components {
              * @description A service account's name
              */
             name: string | null;
-            /** Subject */
-            subject: string | null;
             /** Display Name */
             display_name: string | null;
             /**
@@ -1388,6 +1566,19 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** Decision */
+        Decision: {
+            /** Allow */
+            allow: boolean;
+        };
+        /** DecisionRead */
+        DecisionRead: {
+            /**
+             * Redirect To
+             * @description Where to send the browser: back to the app
+             */
+            redirect_to: string;
         };
         /** EndpointCreate */
         EndpointCreate: {
@@ -1759,6 +1950,30 @@ export interface components {
              */
             next_url_path: string;
         };
+        /** McpClientCreate */
+        McpClientCreate: {
+            /** Name */
+            name: string;
+            /** Redirect Uris */
+            redirect_uris: string[];
+        };
+        /** McpClientRead */
+        McpClientRead: {
+            /**
+             * Client Id
+             * @description What the agent is configured with
+             */
+            client_id: string;
+            /** Name */
+            name: string;
+            /** Redirect Uris */
+            redirect_uris: string[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** MeRead */
         MeRead: {
             /** User Id */
@@ -1782,8 +1997,6 @@ export interface components {
             email?: string | null;
             /** Name */
             name?: string | null;
-            /** Subject */
-            subject?: string | null;
             /** @default member */
             role: components["schemas"]["ProjectRole"];
         };
@@ -1801,8 +2014,6 @@ export interface components {
              * @description A service account's name
              */
             name: string | null;
-            /** Subject */
-            subject: string | null;
             /** Display Name */
             display_name: string | null;
             /** Pending */
@@ -2567,8 +2778,6 @@ export interface components {
         ServiceAccountCreate: {
             /** Name */
             name: string;
-            /** Subject */
-            subject?: string | null;
         };
         /**
          * ServiceAccountDetail
@@ -2582,8 +2791,6 @@ export interface components {
             id: string;
             /** Name */
             name: string;
-            /** Subject */
-            subject: string | null;
             /**
              * Created At
              * Format: date-time
@@ -2609,8 +2816,6 @@ export interface components {
             id: string;
             /** Name */
             name: string;
-            /** Subject */
-            subject: string | null;
             /**
              * Created At
              * Format: date-time
@@ -5560,6 +5765,26 @@ export interface operations {
             };
         };
     };
+    issue_token_api_v1_catalog_server_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogServerToken"];
+                };
+            };
+        };
+    };
     list_service_accounts_api_v1_service_accounts_get: {
         parameters: {
             query?: never;
@@ -5781,6 +6006,203 @@ export interface operations {
             path: {
                 account_id: string;
                 token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_authorization_api_v1_authorizations__authorization_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                authorization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_api_v1_authorizations__authorization_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                authorization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_connected_apps_api_v1_connected_apps_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectedAppRead"][];
+                };
+            };
+        };
+    };
+    disconnect_api_v1_connected_apps__app_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_mcp_clients_api_v1_mcp_clients_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpClientRead"][];
+                };
+            };
+        };
+    };
+    create_mcp_client_api_v1_mcp_clients_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpClientCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpClientRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_mcp_client_api_v1_mcp_clients__client_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
             };
             cookie?: never;
         };

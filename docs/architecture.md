@@ -76,20 +76,22 @@ its [connector](#connectors).
   sessions sign in as them, so a token reaches only its catalogs, and a reader cannot
   write ([Catalog grants](/authentication#catalog-grants)).
 - Only **registered** users get in. A **person** is registered by email and logs in at
-  the IdP.
-- A **service account** is a user for an app, a job or an AI agent, with a unique name. It
-  calls the API and the MCP server with a **Ternakdata token** (`tdk_…`), with an IdP token
-  from its client credentials (then it also has the IdP subject), or both. A token acts as
-  its account, with all the account's access.
+  the IdP. No IdP token is accepted anywhere else.
+- A person's **AI agent** signs in through the control plane, the authorization server of
+  `/mcp` (`control_plane/oauth/`): the person consents, and the agent acts as them with
+  `tdo_` tokens, listed as a **connected app** ([AI Agents & MCP](/agents-and-mcp#signing-an-agent-in)).
+- A **service account** is a user for an app or a job, with a unique name. It calls the
+  API and the MCP server with **Ternakdata tokens** (`tdk_…`), each acting as its account
+  with all the account's access.
 - Ternakdata keeps only a token's SHA-256 hash and checks it in the database at every
-  request, so revoking works at once. Tokens work without an IdP too: a request with no
-  token is then the local admin, and one with a `tdk_` token is its service account.
+  request, so revoking works at once. `tdk_` tokens work without an IdP too: a request with
+  no token is then the local admin.
 - Access checks live in the service layer (`control_plane/access.py`), so the API, the
   MCP server and the console all follow the same rules.
 
 | Who | May |
 |---|---|
-| Platform admin | Register people, manage service accounts and their tokens, create and delete projects, everything in every project |
+| Platform admin | Register people, manage service accounts and their tokens, register MCP clients, create and delete projects, everything in every project |
 | Project owner | Manage members (people and service accounts), settings, catalogs, connections, ingestions, transformations, jobs and shares (their endpoints and consumers) |
 | Project member | Explore catalogs and tables, run SQL queries, call the endpoints of the project's shares, view definitions, and start and cancel runs |
 | Consumer | Read the shares given to them, nothing else |

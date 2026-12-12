@@ -2,7 +2,8 @@
 
 GET  /.well-known/openid-configuration   OIDC discovery
 GET  /.well-known/jwks.json              the public keys tokens are signed with
-POST /oauth/token                        renews a run token (RFC 8693 token exchange)
+POST /oauth/token                        renews a run token (RFC 8693 token exchange), and
+                                         the MCP authorization server's grants (oauth/)
 """
 
 import logging
@@ -11,16 +12,21 @@ from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Request, status
 from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.db import SessionDep
 from control_plane.deps import IssuerDep, RunEnvironmentDep
-from control_plane.issuer.service import InvalidTokenError
+from control_plane.issuer.service import InvalidTokenError, Issuer
 from control_plane.issuer.subjects import CATALOG_SERVER_AUDIENCE
+from control_plane.oauth import tokens as oauth
+from control_plane.runs.environment import RunEnvironment
 from control_plane.runs.tokens import RenewalRefused, renew_run_token
 
 logger = logging.getLogger(__name__)
 
 TOKEN_EXCHANGE = "urn:ietf:params:oauth:grant-type:token-exchange"
+AUTHORIZATION_CODE = "authorization_code"
+REFRESH_TOKEN = "refresh_token"
 ACCESS_TOKEN = "urn:ietf:params:oauth:token-type:access_token"
 SUBJECT_TOKEN_TYPES = {ACCESS_TOKEN, "urn:ietf:params:oauth:token-type:jwt"}
 # Parameters that may be given more than once (RFC 8693, section 2.1).
@@ -44,8 +50,9 @@ async def jwks(issuer: IssuerDep) -> JSONResponse:
 async def token(
     request: Request, session: SessionDep, issuer: IssuerDep, environment: RunEnvironmentDep
 ) -> JSONResponse:
-    """Renews a run token that is still valid while its run is running. Takes the form
-    Iceberg clients send; any `Authorization` header is ignored."""
+    """The one token endpoint, for every grant: renewing a run token (token exchange, the
+    form Iceberg clients send), and an agent's code or refresh token for MCP tokens. No
+    client authenticates: any `Authorization` header is ignored."""
     media_type = request.headers.get("content-type", "").partition(";")[0].strip().lower()
     if media_type != "application/x-www-form-urlencoded":
         return _error("invalid_request", "Send the form as application/x-www-form-urlencoded")
@@ -55,8 +62,21 @@ async def token(
         return _error("invalid_request", f"Given more than once: {', '.join(repeated)}")
     form = {name: values[0] for name, values in params.items()}
 
-    if form.get("grant_type") != TOKEN_EXCHANGE:
-        return _error("unsupported_grant_type", f"Only {TOKEN_EXCHANGE} is supported")
+    grant_type = form.get("grant_type")
+    if grant_type in (AUTHORIZATION_CODE, REFRESH_TOKEN):
+        return await _mcp_grant(session, grant_type, form, len(params.get("resource", [])))
+    if grant_type != TOKEN_EXCHANGE:
+        return _error("unsupported_grant_type", f"Unsupported grant_type: {grant_type}")
+    return await _exchange(session, issuer, environment, form, params)
+
+
+async def _exchange(
+    session: AsyncSession,
+    issuer: Issuer,
+    environment: RunEnvironment,
+    form: dict[str, str],
+    params: dict[str, list[str]],
+) -> JSONResponse:
     if not form.get("subject_token"):
         return _error("invalid_request", "subject_token is missing")
     if form.get("subject_token_type") not in SUBJECT_TOKEN_TYPES:
@@ -82,6 +102,55 @@ async def token(
             "issued_token_type": ACCESS_TOKEN,
             "token_type": "Bearer",
             "expires_in": renewed.expires_in(),
+        },
+        headers=NO_STORE,
+    )
+
+
+async def _mcp_grant(
+    session: AsyncSession, grant_type: str, form: dict[str, str], resources: int
+) -> JSONResponse:
+    """A code (with its PKCE verifier) or a refresh token, for an MCP access token and a
+    new refresh token."""
+    required = ["client_id"] + (
+        ["code", "redirect_uri", "code_verifier"]
+        if grant_type == AUTHORIZATION_CODE
+        else [REFRESH_TOKEN]
+    )
+    missing = [name for name in required if not form.get(name)]
+    if missing:
+        return _error("invalid_request", f"Missing: {', '.join(missing)}")
+    if resources > 1:
+        return _error("invalid_target", "Tokens are issued for one resource, the MCP server")
+    if set(form.get("scope", oauth.SCOPE).split()) - {oauth.SCOPE}:
+        return _error("invalid_scope", f"The only scope is {oauth.SCOPE}")
+    try:
+        if grant_type == AUTHORIZATION_CODE:
+            pair = await oauth.exchange_code(
+                session,
+                client_id=form["client_id"],
+                code=form["code"],
+                redirect_uri=form["redirect_uri"],
+                verifier=form["code_verifier"],
+                resource=form.get("resource"),
+            )
+        else:
+            pair = await oauth.refresh(
+                session,
+                client_id=form["client_id"],
+                token=form[REFRESH_TOKEN],
+                resource=form.get("resource"),
+            )
+    except oauth.GrantError as exc:
+        logger.info("%s grant refused: %s", grant_type, exc.description)
+        return _error(exc.error, exc.description)
+    return JSONResponse(
+        {
+            "access_token": pair.access_token,
+            "token_type": "Bearer",
+            "expires_in": pair.expires_in,
+            "refresh_token": pair.refresh_token,
+            "scope": oauth.SCOPE,
         },
         headers=NO_STORE,
     )

@@ -22,10 +22,9 @@ class MemberService:
     invited to a project.
     """
 
-    def __init__(self, session: AsyncSession, principal: Principal, issuer: str | None) -> None:
+    def __init__(self, session: AsyncSession, principal: Principal) -> None:
         self.session = session
         self.principal = principal
-        self.issuer = issuer
 
     async def list(self, project_slug: str) -> Sequence[MemberRead]:
         project = await find_project(self.session, self.principal, project_slug)
@@ -39,7 +38,7 @@ class MemberService:
 
     async def add(self, project_slug: str, data: MemberAdd) -> MemberRead:
         project = await find_project(self.session, self.principal, project_slug, owner=True)
-        user = await find_or_register(self.session, data, self.issuer)
+        user = await find_or_register(self.session, data)
         await self.session.flush()
         if await self.session.get(ProjectMember, (project.id, user.id)) is not None:
             raise ConflictError(f"Already a member of project '{project_slug}'")
@@ -99,7 +98,6 @@ def _read(member: ProjectMember, user: User) -> MemberRead:
         user_id=user.id,
         email=user.email,
         name=user.name,
-        subject=user.subject,
         display_name=user.display_name,
         pending=user.pending,
         role=member.role,

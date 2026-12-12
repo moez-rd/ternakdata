@@ -7,39 +7,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import require_platform_admin
 from control_plane.auth.principal import Principal
-from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.errors import ConflictError, NotFoundError
 from control_plane.issuer.subjects import admin_subject
 from control_plane.ports import CatalogServer
-from control_plane.users.models import User, default_name
+from control_plane.users.models import User
 from control_plane.users.schemas import UserCreate, UserRef, UserUpdate
 
 
-async def find_or_register(session: AsyncSession, ref: UserRef, issuer: str | None) -> User:
-    """The user `ref` names, registered now if they are not yet. Not committed.
-
-    `issuer` is the IdP's: a subject only means something together with it. A service
-    account registered by subject gets a name made from it, until its first call brings
-    its IdP username (users.admission).
-    """
+async def find_or_register(session: AsyncSession, ref: UserRef) -> User:
+    """The user `ref` names: a service account that exists, or a person, registered now by
+    email if they are not yet. Not committed."""
     if ref.name is not None:
         user = await session.scalar(select(User).where(User.name == ref.name))
         if user is None:
             raise NotFoundError(f"No service account named '{ref.name}'")
         return user
-    if ref.email is not None:
-        user = await session.scalar(select(User).where(User.email == ref.email))
-        if user is None:
-            user = User(email=ref.email)
-            session.add(user)
-        return user
-    if issuer is None:
-        raise InvalidRequestError("Users can only be registered by subject with an IdP configured")
-    user = await session.scalar(
-        select(User).where(User.issuer == issuer, User.subject == ref.subject)
-    )
+    user = await session.scalar(select(User).where(User.email == ref.email))
     if user is None:
-        assert ref.subject is not None  # one of email, name or subject
-        user = User(issuer=issuer, subject=ref.subject, name=default_name(ref.subject))
+        user = User(email=ref.email)
         session.add(user)
     return user
 
@@ -55,12 +40,10 @@ class UserService:
         self,
         session: AsyncSession,
         principal: Principal,
-        issuer: str | None,
         catalog_server: CatalogServer,
     ) -> None:
         self.session = session
         self.principal = principal
-        self.issuer = issuer
         self.catalog_server = catalog_server
 
     async def list(self) -> Sequence[User]:
@@ -73,7 +56,7 @@ class UserService:
 
     async def create(self, data: UserCreate) -> User:
         require_platform_admin(self.principal, "manage users")
-        user = await find_or_register(self.session, UserRef(email=data.email), self.issuer)
+        user = await find_or_register(self.session, UserRef(email=data.email))
         if user not in self.session.new:
             raise ConflictError("This user is already registered")
         user.is_platform_admin = data.is_platform_admin
@@ -99,7 +82,7 @@ class UserService:
             raise ConflictError("You cannot remove yourself")
         if user.is_platform_admin:
             await self.catalog_server.set_operator(admin_subject(user.id), False)
-        # Their memberships and console sessions go with them (ON DELETE CASCADE).
+        # Their memberships, console sessions and connected apps go with them (CASCADE).
         await self.session.delete(user)
         await self.session.commit()
 

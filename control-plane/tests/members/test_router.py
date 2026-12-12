@@ -35,20 +35,15 @@ async def test_add_change_and_remove_a_member(client: httpx.AsyncClient) -> None
     "body",
     [
         {},
-        {"email": "pat@example.com", "subject": "agent"},
+        {"email": "pat@example.com", "name": "agent"},
+        # Service accounts are not registered by an IdP subject: they use tdk_ tokens.
+        {"subject": "service-account-agent"},
         {"email": "not-an-email"},
         {"email": "pat@example.com", "role": "admin"},
     ],
 )
 async def test_invalid_member_is_rejected(client: httpx.AsyncClient, body: dict) -> None:
     assert (await client.post(MEMBERS, json=body)).status_code == 422
-
-
-async def test_subject_needs_an_idp(client: httpx.AsyncClient) -> None:
-    # Authentication is off here: a subject would belong to no issuer.
-    response = await client.post(MEMBERS, json={"subject": "service-account-agent"})
-
-    assert response.status_code == 400
 
 
 async def test_register_and_remove_a_user(client: httpx.AsyncClient) -> None:

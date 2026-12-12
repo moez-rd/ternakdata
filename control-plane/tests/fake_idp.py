@@ -22,7 +22,6 @@ CONFIG = OidcConfig(
     issuer=ISSUER,
     client_id="ternakdata",
     client_secret="client-secret",
-    audience="ternakdata-api",
     scopes="openid profile email",
     groups_claim="groups",
 )
@@ -79,9 +78,10 @@ class FakeIdp:
         return code
 
     def token(self, **claims: Any) -> str:
-        """A token signed by this IdP: an access token for the API unless claims say otherwise."""
+        """A token signed by this IdP: an ID token for the control plane, of Alice, unless
+        claims say otherwise."""
         now = int(time.time())
-        payload = {"iss": ISSUER, "aud": CONFIG.audience, "iat": now, "exp": now + 300, **ALICE}
+        payload = {"iss": ISSUER, "aud": CONFIG.client_id, "iat": now, "exp": now + 300, **ALICE}
         payload["jti"] = uuid.uuid4().hex  # every token differs, as with a real IdP
         payload.update(claims)
         payload = {k: v for k, v in payload.items() if v is not None}

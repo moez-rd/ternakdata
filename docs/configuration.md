@@ -66,7 +66,6 @@ as the local platform admin). See [Authentication & Users](./authentication.md).
 | `OIDC_ISSUER` | *(unset)* | Browser-facing OIDC issuer URL |
 | `OIDC_INTERNAL_URL` | *(unset)* | IdP base URL as the control plane reaches it (discovery, JWKS, token calls), when `OIDC_ISSUER` is a localhost URL |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | *(unset)* | Confidential OIDC client credentials for the control plane |
-| `OIDC_AUDIENCE` | *(unset)* | Required `aud` claim on API and MCP bearer tokens (must differ from `OIDC_CLIENT_ID`) |
 | `OIDC_SCOPES` | `openid profile email` | OIDC scopes requested at browser login |
 | `OIDC_GROUPS_CLAIM` | `groups` | Claim listing a user's group names |
 | `SESSION_LIFETIME` | `PT8H` | Browser session lifetime (ISO 8601 duration) |

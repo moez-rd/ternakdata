@@ -21,6 +21,9 @@ IMMUTABLE = "public, max-age=31536000, immutable"
 # Everything else, index.html first, is checked with the server on every load (ETag),
 # so a new build is picked up at once.
 REVALIDATE = "no-cache"
+# No other site may frame the console: its consent page lets agents act as people, and a
+# framed page could trick them into clicking Allow.
+NO_FRAMES = {"Content-Security-Policy": "frame-ancestors 'none'", "X-Frame-Options": "DENY"}
 
 
 class ConsoleFiles(StaticFiles):
@@ -47,6 +50,7 @@ class ConsoleFiles(StaticFiles):
             response = await super().get_response("index.html", scope)
         is_asset = len(file.parts) > 1 and file.parts[0] == "assets"
         response.headers["Cache-Control"] = IMMUTABLE if is_asset else REVALIDATE
+        response.headers.update(NO_FRAMES)
         return response
 
 

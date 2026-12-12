@@ -25,7 +25,7 @@ function NewServiceAccountPage() {
         title="New service account"
       />
       {me.is_platform_admin ? (
-        <CreateServiceAccountForm authEnabled={me.auth_enabled} />
+        <CreateServiceAccountForm />
       ) : (
         <p className="text-muted">Only platform admins create service accounts.</p>
       )}
@@ -33,16 +33,15 @@ function NewServiceAccountPage() {
   )
 }
 
-function CreateServiceAccountForm({ authEnabled }: { authEnabled: boolean }) {
+function CreateServiceAccountForm() {
   const navigate = useNavigate()
   const create = useCreateServiceAccount()
   const [name, setName] = useState('')
-  const [subject, setSubject] = useState('')
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     create.mutate(
-      { name, subject: subject.trim() === '' ? null : subject },
+      { name },
       {
         onSuccess: (account) =>
           navigate({ to: '/service-accounts/$account', params: { account: account.id } }),
@@ -66,20 +65,6 @@ function CreateServiceAccountForm({ authEnabled }: { authEnabled: boolean }) {
           <code>finance-dashboard</code>. Project owners add it by this name.
         </small>
       </label>
-      {authEnabled && (
-        <label>
-          Subject at the identity provider (optional)
-          <input
-            autoComplete="off"
-            value={subject}
-            onChange={(event) => setSubject(event.target.value)}
-          />
-          <small className="text-muted">
-            Only if it also gets tokens there with its client credentials: the sub claim of those
-            tokens. Leave it empty to use only tokens from Ternakdata.
-          </small>
-        </label>
-      )}
       <ErrorMessage error={create.error} />
       <div className="mb-2 flex items-center gap-4">
         <Button type="submit" disabled={create.isPending}>

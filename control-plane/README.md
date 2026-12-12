@@ -1,8 +1,9 @@
 # Control plane
 
 Ternakdata's HTTP control plane (FastAPI, async SQLAlchemy, Alembic): serves the REST API
-(`/api/v1`), the MCP server (`/mcp`), OpenID Connect login (`/auth`), the internal run-spec
-API for the orchestrator (`/internal/v1`), and the built web console (`/console`).
+(`/api/v1`), the MCP server (`/mcp`) and its authorization server (`/oauth`), OpenID Connect
+login (`/auth`), the internal run-spec API for the orchestrator (`/internal/v1`), and the
+built web console (`/console`).
 
 ```sh
 docker compose up -d             # starts it with the rest of compose.yaml (including migrations)

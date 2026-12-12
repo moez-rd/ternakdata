@@ -21,6 +21,8 @@ from control_plane.issuer.service import Issuer
 from control_plane.jobs.service import JobService
 from control_plane.mcp_server.server import OpenServices, Services
 from control_plane.members.service import MemberService
+from control_plane.oauth.clients import ClientResolver
+from control_plane.oauth.service import OAuthService
 from control_plane.ports import (
     CatalogServer,
     ObjectStorage,
@@ -97,12 +99,19 @@ def get_issuer(runtime: RuntimeDep) -> Issuer:
 IssuerDep = Annotated[Issuer, Depends(get_issuer)]
 
 
-def get_idp_issuer(runtime: RuntimeDep) -> str | None:
-    """The IdP's issuer, which users registered by subject belong to. None without an IdP."""
-    return runtime.idp_issuer
+def get_client_resolver(runtime: RuntimeDep) -> ClientResolver:
+    """Finds MCP clients: registered ones, and those with a metadata document."""
+    return runtime.clients
 
 
-IdpIssuerDep = Annotated[str | None, Depends(get_idp_issuer)]
+ClientResolverDep = Annotated[ClientResolver, Depends(get_client_resolver)]
+
+
+def get_oauth_service(session: SessionDep, principal: PrincipalDep) -> OAuthService:
+    return OAuthService(session, principal)
+
+
+OAuthServiceDep = Annotated[OAuthService, Depends(get_oauth_service)]
 
 
 def get_project_service(
@@ -182,10 +191,8 @@ def get_run_service(session: SessionDep, principal: PrincipalDep) -> RunService:
 RunServiceDep = Annotated[RunService, Depends(get_run_service)]
 
 
-def get_member_service(
-    session: SessionDep, principal: PrincipalDep, issuer: IdpIssuerDep
-) -> MemberService:
-    return MemberService(session, principal, issuer)
+def get_member_service(session: SessionDep, principal: PrincipalDep) -> MemberService:
+    return MemberService(session, principal)
 
 
 MemberServiceDep = Annotated[MemberService, Depends(get_member_service)]
@@ -194,28 +201,27 @@ MemberServiceDep = Annotated[MemberService, Depends(get_member_service)]
 def get_user_service(
     session: SessionDep,
     principal: PrincipalDep,
-    issuer: IdpIssuerDep,
     catalog_server: CatalogServerDep,
 ) -> UserService:
-    return UserService(session, principal, issuer, catalog_server)
+    return UserService(session, principal, catalog_server)
 
 
 UserServiceDep = Annotated[UserService, Depends(get_user_service)]
 
 
 def get_service_account_service(
-    session: SessionDep, principal: PrincipalDep, issuer: IdpIssuerDep
+    session: SessionDep, principal: PrincipalDep
 ) -> ServiceAccountService:
-    return ServiceAccountService(session, principal, issuer)
+    return ServiceAccountService(session, principal)
 
 
 ServiceAccountServiceDep = Annotated[ServiceAccountService, Depends(get_service_account_service)]
 
 
 def get_sharing_service(
-    session: SessionDep, engine: QueryEngineDep, principal: PrincipalDep, issuer: IdpIssuerDep
+    session: SessionDep, engine: QueryEngineDep, principal: PrincipalDep
 ) -> SharingService:
-    return SharingService(session, engine, principal, issuer)
+    return SharingService(session, engine, principal)
 
 
 SharingServiceDep = Annotated[SharingService, Depends(get_sharing_service)]
@@ -235,9 +241,7 @@ def services_opener(app: FastAPI) -> OpenServices:
                 ),
                 queries=QueryService(session, runtime.query_engine, principal),
                 ingestions=IngestionService(session, principal),
-                sharing=SharingService(
-                    session, runtime.query_engine, principal, runtime.idp_issuer
-                ),
+                sharing=SharingService(session, runtime.query_engine, principal),
             )
 
     return open_services

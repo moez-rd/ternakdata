@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.auth.principal import Identity, Principal
-from control_plane.users.models import User, default_name, name_from
+from control_plane.users.models import User
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,6 @@ async def admit(
         user.is_platform_admin = True
     user.username = identity.username
     user.display_name = identity.display_name
-    await _name_from_idp(db, user, identity)
     if db.new or db.is_modified(user):
         try:
             await db.commit()
@@ -52,19 +51,6 @@ async def admit(
             logger.warning("%s could not be admitted: its email is taken", identity.username)
             return None
     return user
-
-
-async def _name_from_idp(db: AsyncSession, user: User, identity: Identity) -> None:
-    """Names a service account registered by its subject after its IdP username, if free.
-
-    Only while it still has the name made from its subject: once an admin renamed it,
-    that name stays.
-    """
-    if user.subject is None or user.name != default_name(user.subject):
-        return
-    name = name_from(identity.username)
-    if name is not None and await db.scalar(select(User.id).where(User.name == name)) is None:
-        user.name = name
 
 
 def principal_of(user: User, groups: tuple[str, ...]) -> Principal:

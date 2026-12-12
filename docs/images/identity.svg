@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" width="1000" height="600" role="img" aria-label="Who trusts whom: logins at the identity provider, machine identities from the control plane's issuer, and the internal token">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" width="1000" height="600" role="img" aria-label="Who trusts whom: logins at the identity provider, agents signing in at the control plane, machine identities from its issuer, and the internal token">
   <style>
     text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
     .t { font-size: 15px; font-weight: 600; }
@@ -28,9 +28,13 @@
   <text class="s" x="140" y="292" text-anchor="middle">Says who someone is,</text>
   <text class="s" x="140" y="308" text-anchor="middle">not what they may do.</text>
 
+  <rect class="ext" x="40" y="360" width="200" height="70" rx="10"/>
+  <text class="t" x="140" y="390" text-anchor="middle">AI agent</text>
+  <text class="s" x="140" y="410" text-anchor="middle">acts for the person who connects it</text>
+
   <rect class="ext" x="40" y="460" width="200" height="70" rx="10"/>
   <text class="t" x="140" y="490" text-anchor="middle">Service account</text>
-  <text class="s" x="140" y="510" text-anchor="middle">an app, a job or an AI agent</text>
+  <text class="s" x="140" y="510" text-anchor="middle">an app or a job</text>
 
   <!-- Middle: the control plane decides, and issues machine identities -->
   <rect class="own" x="360" y="150" width="300" height="310" rx="10"/>
@@ -42,8 +46,8 @@
   <text class="b" x="378" y="292">   project member.</text>
   <text class="b" x="378" y="320">• Consumers call only the</text>
   <text class="b" x="378" y="338">   endpoints shared with them.</text>
-  <text class="b" x="378" y="366">• Service account tokens must be for</text>
-  <text class="b" x="378" y="384">   <tspan style="font-family:ui-monospace,Consolas,monospace">ternakdata-api</tspan> (OIDC_AUDIENCE).</text>
+  <text class="b" x="378" y="366">• Authorization server of /mcp: an agent</text>
+  <text class="b" x="378" y="384">   signs in as its person, with consent.</text>
   <text class="b" x="378" y="412">• Issuer of every machine identity: its</text>
   <text class="b" x="378" y="430">   own token, and the runs' run tokens.</text>
 
@@ -51,8 +55,8 @@
   <rect class="svc" x="760" y="150" width="200" height="100" rx="10"/>
   <text class="t" x="860" y="178" text-anchor="middle">Lakekeeper</text>
   <text class="s" x="860" y="198" text-anchor="middle">trusts only the control</text>
-  <text class="s" x="860" y="214" text-anchor="middle">plane's issuer, audience</text>
-  <text class="s" x="860" y="230" text-anchor="middle">lakekeeper; then allows all</text>
+  <text class="s" x="860" y="214" text-anchor="middle">plane's issuer; checks</text>
+  <text class="s" x="860" y="230" text-anchor="middle">grants in OpenFGA</text>
 
   <rect class="own" x="760" y="300" width="200" height="80" rx="10"/>
   <text class="t" x="860" y="328" text-anchor="middle">Runners and Spark</text>
@@ -69,10 +73,10 @@
   <path class="ln" d="M240,75 H510 V148"/>
   <text class="l" x="375" y="68" text-anchor="middle">session cookie</text>
 
-  <path class="ln" d="M140,460 V322"/>
-  <text class="l" x="148" y="395">client credentials</text>
+  <path class="ln" d="M240,395 H358"/>
+  <text class="l" x="299" y="387" text-anchor="middle">tdo_ token: /mcp</text>
   <path class="ln" d="M240,495 H510 V462"/>
-  <text class="l" x="375" y="488" text-anchor="middle">bearer token: /api, /mcp</text>
+  <text class="l" x="375" y="488" text-anchor="middle">tdk_ token: /api, /mcp</text>
 
   <path class="ln" d="M360,270 H242"/>
   <text class="l" x="300" y="262" text-anchor="middle">login code</text>
@@ -90,5 +94,5 @@
   <path class="ln" d="M760,495 H600 V462"/>
   <text class="l" x="680" y="488" text-anchor="middle">INTERNAL_TOKEN</text>
 
-  <text class="s" x="40" y="575">Without OIDC_ISSUER there is no login: every request acts as a local platform admin. Lakekeeper always checks its tokens.</text>
+  <text class="s" x="40" y="575">Without OIDC_ISSUER there is no login: a request without a token acts as a local platform admin. Lakekeeper always checks its tokens.</text>
 </svg>

@@ -14,6 +14,7 @@ import control_plane.ingestions.models  # noqa: F401
 import control_plane.issuer.models  # noqa: F401
 import control_plane.jobs.models  # noqa: F401
 import control_plane.members.models  # noqa: F401
+import control_plane.oauth.models  # noqa: F401
 import control_plane.orchestrators.models  # noqa: F401
 import control_plane.projects.models  # noqa: F401
 import control_plane.runs.models  # noqa: F401

@@ -1,46 +1,89 @@
 # AI Agents & MCP
 
 Ternakdata includes a built-in [Model Context Protocol (MCP)](https://modelcontextprotocol.io)
-server at `/mcp` (Streamable HTTP) alongside the REST API, and **service accounts** for
-giving AI agents, dashboards and backend scripts least-privilege access.
+server at `/mcp` (Streamable HTTP) alongside the REST API. Two kinds of caller use it:
 
-## Service accounts and tokens
-
-A **service account** is a non-human user identity with a unique lowercase name (for
-example `finance-dashboard` or `analyst-agent`). It holds project memberships or
-[consumer](./data-sharing.md#consumers) grants just
-like a person, and authenticates with either—or both—of two token types:
-
-| Token kind | Issued by | Best when |
+| Caller | Gets in with | Acts as |
 |---|---|---|
-| **Ternakdata token (`tdk_…`)** | Platform admin on **Service accounts** → `<account>` → **Create token** | Apps or agents should not depend on an external IdP, or you run without OIDC |
-| **IdP bearer token** | Your OIDC identity provider (`client_credentials` grant) | Your IdP already manages machine clients and short-lived tokens |
+| A person's AI agent (Claude Code, Cursor, …) | Signing in through Ternakdata: `tdo_…` tokens | That person, with their access |
+| An app, script or scheduled job | A service account token: `tdk_…` | The service account |
 
-### Ternakdata tokens (`tdk_…`)
+Without an IdP (`OIDC_ISSUER` unset) there is no sign-in: a request without a token acts as
+the local platform admin, and a `tdk_…` token as its service account.
 
-- Shown **only once** at creation. Ternakdata stores only the token's SHA-256 hash and
-  checks it on every request, so revoking a token on the service account's page takes
-  effect immediately.
-- Optional expiration timestamp (`expires_at`).
-- Works even when OIDC login is turned off: requests without a token act as the local
-  admin, while requests carrying `Authorization: Bearer tdk_…` act strictly with that
-  service account's permissions.
-- Issue a separate token per application or agent so you can rotate or revoke one without
-  disrupting others.
+## Signing an agent in
 
-### IdP client-credentials tokens
+Configure the MCP client with the URL only:
 
-- Bind a service account to an IdP client's `sub` claim (either when creating the service
-  account under **Service accounts**, or when adding it by subject under a project's
-  **Members** or a share's **Consumers**).
-- The token issued by the IdP must carry the API audience configured in `OIDC_AUDIENCE`.
+```json
+{
+  "mcpServers": {
+    "ternakdata": {
+      "type": "http",
+      "url": "http://127.0.0.1:8000/mcp"
+    }
+  }
+}
+```
 
-## Connecting an MCP client
+The control plane is the OAuth 2.1 authorization server of its MCP server:
 
-The MCP server runs on the control plane at `/mcp` over **stateless Streamable HTTP**.
+1. The agent calls `/mcp` without a token. The answer is `401` with
+   `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp", scope="mcp"`.
+2. That document (RFC 9728) names Ternakdata itself as the authorization server; its
+   metadata is at `/.well-known/oauth-authorization-server` (RFC 8414).
+3. The agent opens the browser at `/oauth/authorize`: authorization code with PKCE
+   (`S256`), `resource` set to the `/mcp` URL (RFC 8707), scope `mcp`. The person logs in
+   at the IdP if they have no console session. The IdP's tokens never leave the control
+   plane.
+4. The console asks the person to **Connect** the app or **Cancel**. The answer is
+   remembered per person and app; `prompt=consent` asks again.
+5. The browser goes back to the agent with the code, `state` and `iss` (RFC 9207). The
+   agent trades the code at `/oauth/token` for an access and a refresh token.
 
-Configure any Streamable-HTTP MCP client (such as Claude Code, Cursor, Antigravity or
-custom MCP SDK clients) with `Authorization: Bearer <token>`:
+The authorization server's addresses follow the URL the agent used, so the agent must use
+the address people use. Behind a reverse proxy, add its hostname to `ALLOWED_HOSTS` and the
+proxy to `FORWARDED_ALLOW_IPS` ([configuration](./configuration.md#services-and-network)).
+
+### Clients
+
+There is no Dynamic Client Registration. An agent is one of:
+
+| Client | Its client ID | Setup |
+|---|---|---|
+| **Client ID Metadata Document** | The HTTPS URL of a JSON document the app publishes, with `client_id` (that same URL), `client_name` and `redirect_uris` | None |
+| **Registered MCP client** | A UUID from the console's **MCP clients** page | A platform admin registers its name and redirect URIs, and the app is configured with the client ID |
+
+- Every client is public: no secret, PKCE instead.
+- Redirect URIs match exactly. On loopback (`http://127.0.0.1`, `http://[::1]`,
+  `http://localhost`) any port matches, for apps that listen on a free port (RFC 8252).
+- Metadata documents are fetched from public addresses only, within 5 seconds and 5 KiB,
+  and kept for 10 minutes. The consent page shows the host that serves the document,
+  since the app names itself.
+
+### Tokens
+
+| Token | Lasts | |
+|---|---|---|
+| Access (`tdo_…`) | 1 hour | Accepted by `/mcp` only, at the URL it was issued for |
+| Refresh (`tdr_…`) | 30 days unused | Replaced at each use. A refresh token used twice signs the app out |
+
+- Opaque, and stored as SHA-256 hashes, so revoking works at once.
+- The console's **Connected apps** page lists a person's agents; **Disconnect** revokes
+  their tokens, and the next sign-in asks again. Removing a user removes their agents.
+
+## Service account tokens (`tdk_…`)
+
+A **service account** is a non-human user with a unique lowercase name (for example
+`finance-dashboard`). It holds project memberships or
+[consumer](./data-sharing.md#consumers) grants just like a person, and calls `/api/v1` and
+`/mcp` with tokens a platform admin creates on **Service accounts** → `<account>`:
+
+- Shown **only once**. Ternakdata stores only the token's SHA-256 hash and checks it on
+  every request, so revoking a token takes effect immediately.
+- Optional expiry: 30 days, 90 days, 1 year or never.
+- Works without an IdP too.
+- Issue one token per app so you can revoke one without the others.
 
 ```json
 {
@@ -48,19 +91,11 @@ custom MCP SDK clients) with `Authorization: Bearer <token>`:
     "ternakdata": {
       "type": "http",
       "url": "http://127.0.0.1:8000/mcp",
-      "headers": {
-        "Authorization": "Bearer tdk_..."
-      }
+      "headers": { "Authorization": "Bearer tdk_..." }
     }
   }
 }
 ```
-
-When OIDC is enabled and a client calls `/mcp` without a token, Ternakdata responds `401`
-with a `WWW-Authenticate` header pointing to
-`/.well-known/oauth-protected-resource/mcp` (RFC 9728), advertising the OIDC issuer. When
-exposing `/mcp` under a custom domain behind a reverse proxy, add that hostname to
-`ALLOWED_HOSTS` in [`.env`](./configuration.md#services-and-network).
 
 ## Available MCP tools
 
@@ -84,11 +119,10 @@ no MCP tool can alter schemas, connections, ingestions, shares or access grants.
 
 ### Recommended agent patterns
 
-- **Restricted business assistant (consumer)**: Create a service account, do
-  *not* add it as a project member, and make it a consumer of a share of curated query
-  endpoints. The agent calls `list_shared_with_me` and `call_endpoint` with typed
-  parameters and cannot run arbitrary SQL or inspect raw tables.
-- **Data analyst agent (project member)**: Add the service account as a project member so
-  it can discover schemas (`list_catalogs` → `list_namespaces` → `list_tables` →
-  `describe_table`), run ad-hoc Spark SQL (`run_query`), and trigger refreshes
-  (`run_ingestion` → `list_runs`).
+- **Business assistant**: a person who is only a consumer of a share of curated query
+  endpoints connects their agent. It calls `list_shared_with_me` and `call_endpoint` with
+  typed parameters, and cannot run arbitrary SQL or inspect raw tables. For an unattended
+  one, make a service account the consumer instead.
+- **Data analyst agent**: a project member's agent discovers schemas (`list_catalogs` →
+  `list_namespaces` → `list_tables` → `describe_table`), runs ad-hoc Spark SQL
+  (`run_query`), and triggers refreshes (`run_ingestion` → `list_runs`).

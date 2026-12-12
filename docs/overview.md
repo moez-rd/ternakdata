@@ -22,7 +22,7 @@ breaking changes at any time.
 | **Automate** | Trigger ingestions and transformations on cron schedules or after upstream runs succeed, with retries | [Jobs & Runs](./jobs-and-runs.md) |
 | **Query** | Run Spark SQL in the console | [Query](./query.md) |
 | **Share** | Give consumers parameterized SQL as JSON/CSV query endpoints, in shares | [Data sharing](./data-sharing.md) |
-| **Connect AI & Apps** | Give apps and AI agents scoped service account tokens (`tdk_…` or OIDC) for the REST API and `/mcp` | [AI Agents & MCP](./agents-and-mcp.md) |
+| **Connect AI & Apps** | AI agents sign in to `/mcp` as their person; apps and jobs use service account tokens (`tdk_…`) for the REST API and `/mcp` | [AI Agents & MCP](./agents-and-mcp.md) |
 
 ## Start here
 

@@ -12,28 +12,26 @@ Email = Annotated[
         strip_whitespace=True, to_lower=True, max_length=320, pattern=r"^[^@\s]+@[^@\s]+$"
     ),
 ]
-Subject = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
 ServiceAccountName = Annotated[str, StringConstraints(strip_whitespace=True, pattern=NAME_PATTERN)]
 
 
 class UserRef(BaseModel):
-    """Who: a person by email, or a service account by its name or its subject at the IdP.
+    """Who: a person by email, or a service account by its name.
 
-    Someone not registered yet is registered by email or subject: a person can then log in
-    with an IdP account whose verified email is this one. A name must be a service
-    account's that exists.
+    A person not registered yet is registered by email: they can then log in with an IdP
+    account whose verified email is this one. A name must be a service account's that
+    exists.
     """
 
     model_config = ConfigDict(extra="forbid")
 
     email: Email | None = None
     name: ServiceAccountName | None = None
-    subject: Subject | None = None
 
     @model_validator(mode="after")
     def _one_of(self) -> Self:
-        if [self.email, self.name, self.subject].count(None) != 2:
-            raise ValueError("Give one of email, name or subject")
+        if (self.email is None) == (self.name is None):
+            raise ValueError("Give one of email or name")
         return self
 
 

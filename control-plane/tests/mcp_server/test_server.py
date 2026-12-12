@@ -50,7 +50,7 @@ def services(
         catalogs=CatalogService(session, catalog_server, object_storage, LOCAL_PRINCIPAL),
         queries=QueryService(session, query_engine, LOCAL_PRINCIPAL),
         ingestions=IngestionService(session, LOCAL_PRINCIPAL),
-        sharing=SharingService(session, query_engine, LOCAL_PRINCIPAL, None),
+        sharing=SharingService(session, query_engine, LOCAL_PRINCIPAL),
     )
 
 

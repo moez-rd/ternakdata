@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import require_platform_admin
 from control_plane.auth.principal import Principal
-from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.errors import ConflictError, NotFoundError
 from control_plane.members.models import ProjectMember
 from control_plane.projects.models import Project
 from control_plane.service_accounts.models import ServiceAccountToken
@@ -33,10 +33,9 @@ class ServiceAccountService:
     project's members or to an endpoint's consumers.
     """
 
-    def __init__(self, session: AsyncSession, principal: Principal, issuer: str | None) -> None:
+    def __init__(self, session: AsyncSession, principal: Principal) -> None:
         self.session = session
         self.principal = principal
-        self.issuer = issuer
 
     async def list(self) -> Sequence[User]:
         self._require_admin()
@@ -46,18 +45,8 @@ class ServiceAccountService:
 
     async def create(self, data: ServiceAccountCreate) -> User:
         self._require_admin()
-        if data.subject is not None and self.issuer is None:
-            raise InvalidRequestError("A subject only means something with an IdP configured")
         await self._name_free(data.name)
-        if data.subject is not None and await self.session.scalar(
-            select(User.id).where(User.issuer == self.issuer, User.subject == data.subject)
-        ):
-            raise ConflictError(f"A user with the subject '{data.subject}' is already registered")
-        user = User(
-            name=data.name,
-            issuer=self.issuer if data.subject is not None else None,
-            subject=data.subject,
-        )
+        user = User(name=data.name)
         self.session.add(user)
         await self._commit()
         return user
@@ -80,7 +69,6 @@ class ServiceAccountService:
         return ServiceAccountDetail(
             id=user.id,
             name=user.name or "",
-            subject=user.subject,
             created_at=user.created_at,
             projects=[ProjectAccess(project=p, role=r) for p, r in projects],
             shares=[ShareAccess(project=p, share=s) for p, s in shares],
@@ -168,6 +156,6 @@ class ServiceAccountService:
         try:
             await self.session.commit()
         except IntegrityError:
-            # Two requests taking the same name or subject at once.
+            # Two requests taking the same name at once.
             await self.session.rollback()
-            raise ConflictError("The name or subject was taken meanwhile") from None
+            raise ConflictError("The name was taken meanwhile") from None

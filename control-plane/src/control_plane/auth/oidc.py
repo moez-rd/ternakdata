@@ -5,10 +5,10 @@ Google, a university's own):
 
 - OIDC Discovery, to find the IdP's endpoints from its issuer URL
 - Authorization Code flow with PKCE, for people logging in to the console
-- JWT validation against the IdP's published keys (JWKS), for ID and access tokens
+- JWT validation of ID tokens against the IdP's published keys (JWKS)
 
-Machines never get IdP tokens from here: Ternakdata issues their identities itself
-(control_plane/issuer).
+The IdP's tokens prove who logged in, and are never accepted as bearer tokens. Machines
+and agents get their identities from Ternakdata itself (issuer/, oauth/).
 """
 
 import hmac
@@ -39,9 +39,6 @@ class OidcConfig:
     issuer: str
     client_id: str
     client_secret: str
-    # The `aud` that access tokens for this API must carry. Differs from client_id, so
-    # an ID token (whose audience is the client) is never accepted as an access token.
-    audience: str
     scopes: str
     groups_claim: str
     # Optional base URL for backchannel calls (discovery, JWKS, token requests) when the
@@ -161,10 +158,6 @@ class OidcClient:
         if not hmac.compare_digest(str(claims.get("nonce", "")), nonce):
             raise InvalidTokenError("ID token nonce does not match the login")
         return claims
-
-    async def verify_access_token(self, token: str) -> dict[str, Any]:
-        """The claims of a bearer token sent to the API or MCP server."""
-        return await self._verify(token, audience=self.config.audience)
 
     async def end_session_url(
         self, *, id_token_hint: str, post_logout_redirect_uri: str, state: str

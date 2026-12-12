@@ -4,7 +4,8 @@ the data, call the query endpoints of shares, and refresh data by running ingest
 Served at /mcp on the control plane's port (Streamable HTTP). The tools call the same
 services as the REST API, as their caller: an agent sees only the projects its identity
 is a member of, and the shares given to it. Only run_ingestion changes anything.
-With an IdP configured, every request needs a bearer token from it (see `CallerGuard`).
+With an IdP configured, every request needs a token: an agent's, from the authorization
+server (oauth/), or a service account's `tdk_` token (see `CallerGuard`).
 """
 
 from collections.abc import Callable, Generator, Iterable, Sequence
@@ -23,7 +24,7 @@ from pydantic import BaseModel, Field
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from control_plane.auth.authenticator import Authenticator
+from control_plane.auth.authenticator import Authenticator, bearer_token, carries_own_token
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
 from control_plane.catalogs.schemas import TableDescription
 from control_plane.catalogs.service import CatalogService
@@ -31,6 +32,8 @@ from control_plane.errors import AppError
 from control_plane.ingestions.models import Ingestion
 from control_plane.ingestions.schemas import IngestionSource, source_of
 from control_plane.ingestions.service import IngestionService
+from control_plane.oauth.resource import RESOURCE_METADATA_PATH, base_url, mcp_url
+from control_plane.oauth.tokens import SCOPE, access_user, is_access_token
 from control_plane.ports import QueryResult
 from control_plane.projects.service import ProjectService
 from control_plane.queries.schemas import MAX_ROWS
@@ -46,10 +49,7 @@ from control_plane.sharing.models import QueryEndpoint, Share
 from control_plane.sharing.objects.query_endpoint import EndpointParameter, parameters_of
 from control_plane.sharing.schemas import SharedShareRead
 from control_plane.sharing.service import SharingService
-
-MCP_PATH = "/mcp"
-# RFC 9728: tells MCP clients which IdP issues tokens for this server.
-RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource" + MCP_PATH
+from control_plane.users.admission import principal_of
 
 INSTRUCTIONS = """\
 Ternakdata is a lakehouse. Data is organised as Project > Catalog > Namespace > Table.
@@ -396,16 +396,17 @@ def mount_mcp(
         app.router.routes.append(
             Route(route.path, CallerGuard(route.endpoint, authenticator), methods=route.methods)
         )
-    oidc = authenticator.oidc
-    if oidc is None:
+    if not authenticator.enabled:
         return
 
     @app.get(RESOURCE_METADATA_PATH, include_in_schema=False)
     async def resource_metadata(request: Request) -> dict[str, object]:
+        # Ternakdata is the MCP server's authorization server too.
         return {
-            "resource": _base_url(request) + MCP_PATH,
+            "resource": mcp_url(request),
             "resource_name": "Ternakdata",
-            "authorization_servers": [oidc.config.issuer],
+            "authorization_servers": [base_url(request)],
+            "scopes_supported": [SCOPE],
             "bearer_methods_supported": ["header"],
         }
 
@@ -413,9 +414,11 @@ def mount_mcp(
 class CallerGuard:
     """Finds out who calls the MCP server, and lets only registered users through.
 
-    MCP clients send no cookies, so unlike the API only a bearer token counts. The
-    answer to a request without one points to the resource metadata, where clients
-    find the IdP. The caller is left on the request, for `caller_from_request`.
+    MCP clients send no cookies, so unlike the API only a bearer token counts: an agent's
+    access token, valid only for this server's URL, or a service account's `tdk_` token.
+    The answer to a request without a valid one points to the resource metadata, where
+    clients find the authorization server. The caller is left on the request, for
+    `caller_from_request`.
     """
 
     def __init__(self, app: ASGIApp, authenticator: Authenticator) -> None:
@@ -425,41 +428,44 @@ class CallerGuard:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         request = Request(scope)
         authorization = request.headers.get("authorization")
-        if not self.authenticator.enabled and not (
-            authorization is not None and self.authenticator.carries_own_token(authorization)
-        ):
-            principal = LOCAL_PRINCIPAL
-        elif authorization is None:
-            await self._unauthorized(request, invalid=False)(scope, receive, send)
-            return
-        else:
+        token = bearer_token(authorization) if authorization is not None else None
+        if token is not None and is_access_token(token):
+            async with request.app.state.runtime.open_db() as db:
+                user = await access_user(db, token, mcp_url(request))
+            if user is None:
+                await self._unauthorized(request, invalid=True)(scope, receive, send)
+                return
+            principal = principal_of(user, ())
+        elif authorization is not None and carries_own_token(authorization):
             try:
                 async with request.app.state.runtime.open_db() as db:
                     principal = await self.authenticator.from_bearer(db, authorization)
-            except HTTPException as exc:
-                if exc.status_code == 401:
-                    response = self._unauthorized(request, invalid=True)
-                else:
-                    response = JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
-                await response(scope, receive, send)
+            except HTTPException:
+                await self._unauthorized(request, invalid=True)(scope, receive, send)
                 return
+        elif not self.authenticator.enabled:
+            principal = LOCAL_PRINCIPAL
+        else:
+            invalid = authorization is not None
+            await self._unauthorized(request, invalid=invalid)(scope, receive, send)
+            return
         scope.setdefault("state", {})["principal"] = principal
         await self.app(scope, receive, send)
 
     @staticmethod
     def _unauthorized(request: Request, *, invalid: bool) -> JSONResponse:
-        metadata = _base_url(request) + RESOURCE_METADATA_PATH
+        metadata = base_url(request) + RESOURCE_METADATA_PATH
         # RFC 6750: no error code when no token was sent at all.
         error = 'error="invalid_token", ' if invalid else ""
         return JSONResponse(
-            {"detail": "A bearer token from the identity provider is required"},
+            {"detail": "Sign in to Ternakdata: a valid access token is required"},
             status_code=401,
-            headers={"WWW-Authenticate": f'Bearer {error}resource_metadata="{metadata}"'},
+            headers={
+                "WWW-Authenticate": (
+                    f'Bearer {error}resource_metadata="{metadata}", scope="{SCOPE}"'
+                )
+            },
         )
-
-
-def _base_url(request: Request) -> str:
-    return str(request.base_url).rstrip("/")
 
 
 @contextmanager

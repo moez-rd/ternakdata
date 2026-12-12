@@ -20,6 +20,7 @@ from control_plane.db import Base
 from control_plane.issuer.keys import KeyRing
 from control_plane.issuer.service import Issuer
 from control_plane.main import create_app
+from control_plane.oauth.clients import ClientResolver
 from control_plane.ports import (
     CatalogNotEmptyError,
     CatalogObjectNotFoundError,
@@ -286,6 +287,25 @@ def fake_probes() -> dict[str, Probe[Any]]:
     return {"postgres": FakePostgresProbe(), "rest_api": FakeRestApiProbe()}
 
 
+class FakeClientDocuments:
+    """The web, as far as Client ID Metadata Documents go: URL → what it serves."""
+
+    def __init__(self) -> None:
+        self.documents: dict[str, Any] = {}
+        self.fetches = 0
+        self.transport = httpx.MockTransport(self._handle)
+
+    def publish(self, client_id: str, **metadata: Any) -> None:
+        self.documents[client_id] = {"client_id": client_id, **metadata}
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        self.fetches += 1
+        document = self.documents.get(str(request.url))
+        if document is None:
+            return httpx.Response(404)
+        return httpx.Response(200, json=document)
+
+
 INTERNAL_TOKEN = "test-internal-token"
 
 
@@ -450,6 +470,11 @@ async def issuer(session: AsyncSession, secret_box: SecretBox) -> Issuer:
 
 
 @pytest.fixture
+def client_documents() -> FakeClientDocuments:
+    return FakeClientDocuments()
+
+
+@pytest.fixture
 def principal() -> Principal:
     """Who the services act for in service tests: the local user, who may do everything."""
     return LOCAL_PRINCIPAL
@@ -472,6 +497,7 @@ def app(
     secret_box: SecretBox,
     issuer: Issuer,
     authenticator: Authenticator,
+    client_documents: FakeClientDocuments,
     monkeypatch: pytest.MonkeyPatch,
 ) -> FastAPI:
     app = create_app(authenticator)
@@ -485,6 +511,9 @@ def app(
         query_engine=query_engine,
         probes={"postgres": postgres_probe, "rest_api": rest_api_probe},
         run_environment=RUN_ENVIRONMENT,
+        clients=ClientResolver(
+            httpx.AsyncClient(transport=client_documents.transport), allow_private=True
+        ),
     )
     monkeypatch.setattr(get_settings(), "internal_token", SecretStr(INTERNAL_TOKEN))
     # As in production, whatever the developer's .env says.

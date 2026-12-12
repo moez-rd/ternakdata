@@ -7,6 +7,7 @@ from typing import Any
 from control_plane.auth.authenticator import Authenticator
 from control_plane.db import OpenDb
 from control_plane.issuer.service import Issuer
+from control_plane.oauth.clients import ClientResolver
 from control_plane.ports import (
     CatalogServer,
     ObjectStorage,
@@ -36,9 +37,5 @@ class Runtime:
     # One per connector, by kind.
     probes: Mapping[str, Probe[Any]]
     run_environment: RunEnvironment
-
-    @property
-    def idp_issuer(self) -> str | None:
-        """The IdP's issuer. None without an IdP."""
-        oidc = self.authenticator.oidc
-        return oidc.config.issuer if oidc is not None else None
+    # MCP clients that sign people in, for the authorization server.
+    clients: ClientResolver

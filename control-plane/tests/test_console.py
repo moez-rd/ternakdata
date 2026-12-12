@@ -42,6 +42,9 @@ async def test_index(client: httpx.AsyncClient) -> None:
     assert response.status_code == 200
     assert response.text == INDEX
     assert response.headers["cache-control"] == REVALIDATE
+    # The consent page lets an agent in: no other site may frame it to trick a click.
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["content-security-policy"] == "frame-ancestors 'none'"
 
 
 @pytest.mark.parametrize("path", ["/console/projects", "/console/p/sales/catalogs/prod"])

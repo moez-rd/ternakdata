@@ -78,8 +78,6 @@ class Settings(BaseSettings):
     oidc_issuer: str | None = None
     oidc_client_id: str | None = None
     oidc_client_secret: SecretStr | None = None
-    # The `aud` that bearer tokens for the API and MCP server must carry.
-    oidc_audience: str | None = None
     oidc_scopes: str = "openid profile email"
     # The claim that lists a user's groups. The IdP must be set up to add it.
     oidc_groups_claim: str = "groups"
@@ -114,7 +112,6 @@ class Settings(BaseSettings):
         "oidc_issuer",
         "oidc_client_id",
         "oidc_client_secret",
-        "oidc_audience",
         "oidc_internal_url",
         "console_dir",
         mode="before",
@@ -136,16 +133,11 @@ class Settings(BaseSettings):
         if self.oidc_issuer is None:
             return self
         missing = [
-            name
-            for name in ("oidc_client_id", "oidc_client_secret", "oidc_audience")
-            if getattr(self, name) is None
+            name for name in ("oidc_client_id", "oidc_client_secret") if getattr(self, name) is None
         ]
         if missing:
             names = ", ".join(name.upper() for name in missing)
             raise ValueError(f"OIDC_ISSUER is set, so {names} must be set too")
-        if self.oidc_audience == self.oidc_client_id:
-            # An ID token's audience is the client: it would pass as an access token.
-            raise ValueError("OIDC_AUDIENCE must differ from OIDC_CLIENT_ID")
         return self
 
     def oidc_config(self) -> OidcConfig | None:
@@ -153,14 +145,12 @@ class Settings(BaseSettings):
             self.oidc_issuer is None
             or self.oidc_client_id is None
             or self.oidc_client_secret is None
-            or self.oidc_audience is None
         ):
             return None
         return OidcConfig(
             issuer=self.oidc_issuer,
             client_id=self.oidc_client_id,
             client_secret=self.oidc_client_secret.get_secret_value(),
-            audience=self.oidc_audience,
             scopes=self.oidc_scopes,
             groups_claim=self.oidc_groups_claim,
             internal_url=self.oidc_internal_url,

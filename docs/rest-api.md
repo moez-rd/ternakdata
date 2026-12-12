@@ -13,9 +13,11 @@ Every `/api/v1` endpoint except `GET /api/v1/health` authenticates the caller us
 | Method | Header / Cookie | Used by |
 |---|---|---|
 | **Ternakdata token** | `Authorization: Bearer tdk_…` | Service accounts, scripts, dashboards (works with or without OIDC) |
-| **IdP access token** | `Authorization: Bearer <jwt>` | Service accounts and apps using OIDC `client_credentials` (`aud` must match `OIDC_AUDIENCE`) |
 | **Browser session** | Session cookie from `/auth/login` | The web console (state-changing requests validate same-origin `Origin` / `Referer`) |
 | **Local dev mode** | *(none, when `OIDC_ISSUER` is unset)* | Acts as the local platform admin |
+
+Other bearer tokens are refused (`401`), the IdP's included. Agents' `tdo_…` tokens work at
+[`/mcp`](./agents-and-mcp.md#tokens) only.
 
 ## Errors
 
@@ -53,6 +55,11 @@ Errors return standard HTTP status codes with a JSON `detail` message:
 | `GET, PATCH, DELETE /api/v1/service-accounts/{account_id}` | Platform admin | Inspect, update or delete a service account |
 | `GET, POST /api/v1/service-accounts/{account_id}/tokens` | Platform admin | List tokens or issue a new `tdk_…` token |
 | `DELETE /api/v1/service-accounts/{account_id}/tokens/{token_id}` | Platform admin | Revoke a token immediately |
+| `GET, POST /api/v1/authorizations/{authorization_id}` | The person signing in | An agent's sign-in request; answer it (`{"allow": true}`) to get the URL back to the agent |
+| `GET /api/v1/connected-apps` | Any signed-in | The caller's [connected apps](./agents-and-mcp.md#tokens) |
+| `DELETE /api/v1/connected-apps/{app_id}` | Any signed-in | Disconnect one of them: its tokens stop working at once |
+| `GET, POST /api/v1/mcp-clients` | Platform admin | List or register [MCP clients](./agents-and-mcp.md#clients) |
+| `DELETE /api/v1/mcp-clients/{client_id}` | Platform admin | Delete one, with every connected app that uses it |
 | `GET /api/v1/shares` | Any signed-in | List the shares given to the caller as a consumer, with their query endpoints |
 | `GET /api/v1/sharing-protocols` | Any signed-in | List the protocols a share may enable |
 
@@ -67,7 +74,7 @@ Errors return standard HTTP status codes with a JSON `detail` message:
 | `POST /api/v1/projects/{slug}/retry` | Owner | Retry Lakekeeper provisioning for a failed project |
 | `DELETE /api/v1/projects/{slug}` | Platform admin | Delete a project (once all its catalogs are deleted) |
 | `GET /api/v1/projects/{project}/members` | Member | List project members |
-| `POST /api/v1/projects/{project}/members` | Owner | Add a person (by email) or service account (by name or subject) |
+| `POST /api/v1/projects/{project}/members` | Owner | Add a person (by email) or service account (by name) |
 | `PATCH, DELETE /api/v1/projects/{project}/members/{user_id}` | Owner | Change member role (`owner` / `member`) or remove member |
 | `GET /api/v1/projects/{project}/catalogs` | Member | List catalogs in the project |
 | `POST /api/v1/projects/{project}/catalogs` | Owner | Create a catalog (Lakekeeper warehouse + RustFS bucket) |

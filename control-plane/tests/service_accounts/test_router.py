@@ -44,7 +44,7 @@ async def test_create_list_rename_and_delete(client: httpx.AsyncClient) -> None:
     account_id = await create_account(client)
 
     listed = (await client.get(ACCOUNTS)).json()
-    assert [(a["name"], a["subject"]) for a in listed] == [("finance-dashboard", None)]
+    assert [a["name"] for a in listed] == ["finance-dashboard"]
     renamed = await client.patch(f"{ACCOUNTS}/{account_id}", json={"name": "finance-bi"})
     assert renamed.json()["name"] == "finance-bi"
     assert (await client.delete(f"{ACCOUNTS}/{account_id}")).status_code == 204
@@ -66,10 +66,11 @@ async def test_invalid_name_is_rejected(client: httpx.AsyncClient, name: str) ->
     assert (await client.post(ACCOUNTS, json={"name": name})).status_code == 422
 
 
-async def test_subject_needs_an_idp(client: httpx.AsyncClient) -> None:
+async def test_no_subject_at_the_idp(client: httpx.AsyncClient) -> None:
+    # They call with tdk_ tokens only: the IdP's tokens are not accepted.
     response = await client.post(ACCOUNTS, json={"name": "agent", "subject": "abc"})
 
-    assert response.status_code == 400
+    assert response.status_code == 422
 
 
 async def test_people_are_not_service_accounts(client: httpx.AsyncClient) -> None:

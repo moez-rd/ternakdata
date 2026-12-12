@@ -34,7 +34,7 @@ function ServiceAccountsPage() {
         }
       />
       {me.is_platform_admin ? (
-        <ServiceAccountList authEnabled={me.auth_enabled} />
+        <ServiceAccountList />
       ) : (
         <p className="text-muted">Only platform admins manage service accounts.</p>
       )}
@@ -42,16 +42,16 @@ function ServiceAccountsPage() {
   )
 }
 
-function ServiceAccountList({ authEnabled }: { authEnabled: boolean }) {
+function ServiceAccountList() {
   const { data: accounts } = useSuspenseQuery(serviceAccountsQuery())
 
   return (
     <>
       <p className="text-muted">
-        For an app, a scheduled job or an AI agent. It calls the API and the MCP server with a token
-        from its page
-        {authEnabled && ', or with its client credentials at the identity provider'}. Project owners
-        give it access by adding it to their project's members or to an endpoint's consumers.
+        For an app or a scheduled job. It calls the API and the MCP server with a token from its
+        page. Project owners give it access by adding it to their project's members or to an
+        endpoint's consumers. An AI agent that acts for a person signs in as that person instead,
+        under Connected apps.
       </p>
       {accounts.length === 0 ? (
         <p className="text-muted">No service accounts yet.</p>
@@ -60,7 +60,6 @@ function ServiceAccountList({ authEnabled }: { authEnabled: boolean }) {
           <thead>
             <tr>
               <th>Name</th>
-              <th>Subject</th>
               <th>Created</th>
             </tr>
           </thead>
@@ -71,13 +70,6 @@ function ServiceAccountList({ authEnabled }: { authEnabled: boolean }) {
                   <Link to="/service-accounts/$account" params={{ account: account.id }}>
                     {account.name}
                   </Link>
-                </td>
-                <td>
-                  {account.subject ? (
-                    <code>{account.subject}</code>
-                  ) : (
-                    <span className="text-muted">None</span>
-                  )}
                 </td>
                 <td>{formatDateTime(account.created_at)}</td>
               </tr>

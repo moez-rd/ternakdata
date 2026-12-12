@@ -3,8 +3,9 @@
 Ternakdata delegates human logins to any standards-compliant **OpenID Connect (OIDC)
 identity provider** (Keycloak, Microsoft Entra ID, Google, Okta, Auth0, …). The identity
 provider (IdP) proves *who* someone is; Ternakdata decides *whether* they may enter and
-*what* they may access. Machines inside the platform never get IdP tokens: Ternakdata
-issues their identities itself ([Machine identities](#machine-identities)).
+*what* they may access. No IdP token is accepted outside the login: a person's AI agent
+signs in through Ternakdata ([AI agents](#ai-agents)), and Ternakdata issues machine
+identities itself ([Machine identities](#machine-identities)).
 
 Without `OIDC_ISSUER` configured, authentication is off and unauthenticated requests act
 as the local platform admin (for local development). Service account tokens (`tdk_…`)
@@ -41,7 +42,6 @@ The IdP needs one **confidential client** for the control plane (`OIDC_CLIENT_ID
 | Flow | Authorization Code with PKCE (`S256`) |
 | Redirect URI | `https://<your-host>/auth/callback` (locally `http://localhost:8000/auth/callback` or `http://127.0.0.1:8000/auth/callback`) |
 | Post-logout redirect URI | `https://<your-host>/console/login` (the sign-in page), if the IdP has an `end_session_endpoint`. Without one, logging out ends only the Ternakdata session |
-| API audience (`OIDC_AUDIENCE`) | The `aud` that IdP bearer tokens sent by scripts and service accounts to `/api/v1` and `/mcp` must carry. It **must differ** from `OIDC_CLIENT_ID`, so ID tokens cannot be replayed as access tokens |
 | Groups claim (`OIDC_GROUPS_CLAIM`) | Optional, `groups` by default. Shown on the user, not used for access |
 
 The login asks the IdP to let the person pick an account (`prompt=select_account`).
@@ -52,7 +52,6 @@ The login asks the IdP to let the person pick an account (`prompt=select_account
 |---|---|
 | `OIDC_ISSUER` | `https://accounts.google.com` |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | An OAuth client of type *Web application* (Google Cloud console → APIs & Services → Credentials), with the redirect URI above |
-| `OIDC_AUDIENCE` | Any value other than the client ID, such as `ternakdata-api`. Google's access tokens are opaque, so no Google token passes as an API token: scripts and agents use `tdk_…` tokens |
 | `PLATFORM_ADMINS` | Your Google email |
 
 Google sends no groups claim and has no `end_session_endpoint`: logging out ends the
@@ -65,6 +64,13 @@ set `OIDC_INTERNAL_URL` to the address it reaches inside compose (for example
 `http://keycloak:8080/realms/ternakdata`). Discovery, JWKS and token calls use it; browser
 redirects and the tokens' `iss` stay on `OIDC_ISSUER`.
 
+## AI agents
+
+The control plane is the OAuth authorization server of its MCP server. A person's agent
+signs in through the control plane's own login, the person consents in the console, and
+the agent gets Ternakdata's opaque tokens: the IdP knows nothing of it. The flow, clients
+and tokens are in [AI Agents & MCP](./agents-and-mcp.md#signing-an-agent-in).
+
 ## Machine identities
 
 The control plane is an OIDC **issuer** of its own, at `ISSUER_URL`
@@ -74,7 +80,7 @@ The control plane is an OIDC **issuer** of its own, at `ISSUER_URL`
 |---|---|
 | `/.well-known/openid-configuration` | Discovery |
 | `/.well-known/jwks.json` | The public keys tokens are signed with |
-| `/oauth/token` | Renews a run token (RFC 8693 token exchange) |
+| `/oauth/token` | Renews a run token (RFC 8693 token exchange). Also issues [agents' tokens](./agents-and-mcp.md#tokens) |
 
 - Lakekeeper trusts this issuer only (`LAKEKEEPER__OPENID_PROVIDER_URI`, audience
   `lakekeeper`), with authentication always on. It starts once the control plane is
@@ -142,5 +148,5 @@ A catalog's Lakekeeper warehouse id is its Ternakdata id (`GET /api/v1/projects/
 and a project's Lakekeeper project id is its Ternakdata id. Without an IdP there is no
 signed-in admin, so no token.
 
-For a ready-to-run local setup with realm, users and an example service account, see
+For a ready-to-run local setup with a realm and users, see
 [Keycloak IdP](/examples/idp-keycloak).

@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from control_plane.auth.authenticator import SESSION_COOKIE, Authenticator
 from control_plane.auth.oidc import OidcClient
 from control_plane.auth.router import LOGIN_COOKIE
-from control_plane.mcp_server.server import RESOURCE_METADATA_PATH
+from control_plane.oauth.resource import RESOURCE_METADATA_PATH
 from tests.fake_idp import ALICE, BOB, CONFIG, ISSUER, FakeIdp
 
 pytestmark = pytest.mark.anyio
@@ -45,6 +45,15 @@ async def log_in(
     code = idp.login(start.headers["location"], {**who, **claims})
     state = query(start.headers["location"])["state"]
     return await client.get("/auth/callback", params={"code": code, "state": state})
+
+
+@pytest.fixture
+async def alice(app: FastAPI, idp: FakeIdp) -> AsyncGenerator[httpx.AsyncClient]:
+    """A browser of its own, logged in as Alice, the platform admin."""
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as browser:
+        await log_in(browser, idp)
+        yield browser
 
 
 def query(url: str) -> dict[str, str]:
@@ -204,10 +213,16 @@ async def test_api_needs_a_login(client: httpx.AsyncClient) -> None:
     assert response.headers["www-authenticate"] == "Bearer"
 
 
-async def test_api_with_bearer_token(client: httpx.AsyncClient, idp: FakeIdp) -> None:
-    headers = {"Authorization": f"Bearer {idp.token()}"}
+@pytest.mark.parametrize("audience", ["ternakdata-api", CONFIG.client_id])
+async def test_idp_tokens_are_not_accepted(
+    client: httpx.AsyncClient, idp: FakeIdp, audience: str
+) -> None:
+    # The IdP proves who logs in, nothing else: none of its tokens is a bearer token here.
+    token = idp.token(aud=audience)
 
-    assert (await client.get("/api/v1/projects", headers=headers)).status_code == 200
+    response = await client.get("/api/v1/projects", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 401
 
 
 @pytest.mark.parametrize(
@@ -221,14 +236,6 @@ async def test_api_with_bad_authorization(
     await log_in(client, idp)
 
     response = await client.get("/api/v1/projects", headers={"Authorization": authorization})
-
-    assert response.status_code == 401
-
-
-async def test_id_token_is_not_an_access_token(client: httpx.AsyncClient, idp: FakeIdp) -> None:
-    id_token = idp.token(aud=CONFIG.client_id, nonce="n")
-
-    response = await client.get("/api/v1/projects", headers={"Authorization": f"Bearer {id_token}"})
 
     assert response.status_code == 401
 
@@ -258,10 +265,9 @@ async def test_cross_origin_logout_is_refused(client: httpx.AsyncClient, idp: Fa
 # --- Who gets in ---------------------------------------------------------------------
 
 
-async def register(client: httpx.AsyncClient, idp: FakeIdp, **ref: str) -> dict[str, object]:
-    """Alice, the platform admin, registers someone with her own token."""
-    alice = {"Authorization": f"Bearer {idp.token()}"}
-    response = await client.post("/api/v1/users", json=ref, headers=alice)
+async def register(alice: httpx.AsyncClient, **ref: str) -> dict[str, object]:
+    """Alice, the platform admin, registers someone."""
+    response = await alice.post("/api/v1/users", json=ref)
     assert response.status_code == 201, response.text
     return response.json()
 
@@ -286,9 +292,9 @@ async def test_unregistered_person_at_an_idp_like_google(
 
 
 async def test_registered_email_gets_in_at_first_login(
-    client: httpx.AsyncClient, idp: FakeIdp
+    client: httpx.AsyncClient, idp: FakeIdp, alice: httpx.AsyncClient
 ) -> None:
-    registered = await register(client, idp, email="Bob@Example.com")
+    registered = await register(alice, email="Bob@Example.com")
     assert registered["pending"] is True
 
     response = await log_in(client, idp, who=BOB)
@@ -300,8 +306,10 @@ async def test_registered_email_gets_in_at_first_login(
     assert (await client.get("/api/v1/projects")).json() == []
 
 
-async def test_unverified_email_does_not_count(client: httpx.AsyncClient, idp: FakeIdp) -> None:
-    await register(client, idp, email="bob@example.com")
+async def test_unverified_email_does_not_count(
+    client: httpx.AsyncClient, idp: FakeIdp, alice: httpx.AsyncClient
+) -> None:
+    await register(alice, email="bob@example.com")
 
     response = await log_in(client, idp, who=BOB, email_verified=False)
 
@@ -309,9 +317,9 @@ async def test_unverified_email_does_not_count(client: httpx.AsyncClient, idp: F
 
 
 async def test_email_is_bound_to_the_first_identity(
-    client: httpx.AsyncClient, idp: FakeIdp
+    client: httpx.AsyncClient, idp: FakeIdp, alice: httpx.AsyncClient
 ) -> None:
-    await register(client, idp, email="bob@example.com")
+    await register(alice, email="bob@example.com")
     await log_in(client, idp, who=BOB)
     client.cookies.clear()
 
@@ -329,47 +337,41 @@ async def test_platform_admins_setting_needs_a_verified_email(
     assert lands_on_login_page(response) == "no-access"
 
 
-async def test_unregistered_bearer_token_is_refused(
-    client: httpx.AsyncClient, idp: FakeIdp
-) -> None:
-    token = idp.token(**BOB)
-
-    response = await client.get("/api/v1/projects", headers={"Authorization": f"Bearer {token}"})
-
-    assert response.status_code == 403
+async def service_account_token(alice: httpx.AsyncClient, name: str) -> tuple[str, str]:
+    """A service account Alice makes, and a token of it: (its id, the token)."""
+    account = (await alice.post("/api/v1/service-accounts", json={"name": name})).json()
+    created = await alice.post(
+        f"/api/v1/service-accounts/{account['id']}/tokens", json={"name": "ci"}
+    )
+    return account["id"], created.json()["token"]
 
 
 async def test_service_account_token_works_with_an_idp(
-    client: httpx.AsyncClient, idp: FakeIdp
+    client: httpx.AsyncClient, alice: httpx.AsyncClient
 ) -> None:
-    alice = {"Authorization": f"Bearer {idp.token()}"}
-    account = (
-        await client.post("/api/v1/service-accounts", json={"name": "nightly"}, headers=alice)
-    ).json()
-    created = await client.post(
-        f"/api/v1/service-accounts/{account['id']}/tokens", json={"name": "ci"}, headers=alice
-    )
-    token = {"Authorization": f"Bearer {created.json()['token']}"}
+    account_id, token = await service_account_token(alice, "nightly")
 
-    me = (await client.get("/api/v1/me", headers=token)).json()
+    me = (await client.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"})).json()
 
-    assert (me["user_id"], me["username"]) == (account["id"], "nightly")
+    assert (me["user_id"], me["username"]) == (account_id, "nightly")
     bad = {"Authorization": "Bearer tdk_revoked-or-made-up"}
     assert (await client.get("/api/v1/me", headers=bad)).status_code == 401
 
 
-async def test_removed_user_is_logged_out(client: httpx.AsyncClient, idp: FakeIdp) -> None:
-    bob = await register(client, idp, email="bob@example.com")
+async def test_removed_user_is_logged_out(
+    client: httpx.AsyncClient, idp: FakeIdp, alice: httpx.AsyncClient
+) -> None:
+    bob = await register(alice, email="bob@example.com")
     await log_in(client, idp, who=BOB)
-    alice = {"Authorization": f"Bearer {idp.token()}"}
 
-    await client.delete(f"/api/v1/users/{bob['id']}", headers=alice)
+    await alice.delete(f"/api/v1/users/{bob['id']}")
 
     assert (await client.get("/api/v1/me")).status_code == 401
 
 
 # --- MCP server ---------------------------------------------------------------------
-# Only the answers before the MCP server itself: its tools are tested in mcp_server/.
+# Only the answers before the MCP server itself: its tools are tested in mcp_server/, and
+# signing agents in in oauth/.
 
 MCP_HEADERS = {"Accept": "application/json, text/event-stream", "Host": "127.0.0.1"}
 
@@ -388,33 +390,35 @@ async def test_mcp_needs_a_bearer_token(mcp_client: httpx.AsyncClient, idp: Fake
 
     assert response.status_code == 401
     assert response.headers["www-authenticate"] == (
-        f'Bearer resource_metadata="http://127.0.0.1{RESOURCE_METADATA_PATH}"'
+        f'Bearer resource_metadata="http://127.0.0.1{RESOURCE_METADATA_PATH}", scope="mcp"'
     )
 
 
-async def test_mcp_with_invalid_token(mcp_client: httpx.AsyncClient) -> None:
+@pytest.mark.parametrize("token", ["nope", "tdo_made-up", "tdk_made-up"])
+async def test_mcp_with_invalid_token(mcp_client: httpx.AsyncClient, token: str) -> None:
     response = await mcp_client.post(
-        "/mcp", json={}, headers={**MCP_HEADERS, "Authorization": "Bearer nope"}
+        "/mcp", json={}, headers={**MCP_HEADERS, "Authorization": f"Bearer {token}"}
     )
 
     assert response.status_code == 401
     assert 'error="invalid_token"' in response.headers["www-authenticate"]
 
 
-async def test_mcp_tools_act_as_the_caller(
-    app: FastAPI, mcp_client: httpx.AsyncClient, idp: FakeIdp
-) -> None:
-    alice = {"Authorization": f"Bearer {idp.token()}"}
-    for slug in ("sales", "finance"):
-        await mcp_client.post(
-            "/api/v1/projects", json={"slug": slug, "display_name": slug}, headers=alice
-        )
-    await mcp_client.post(
-        "/api/v1/projects/sales/members", json={"subject": "service-account-agent"}, headers=alice
+async def test_mcp_refuses_idp_tokens(mcp_client: httpx.AsyncClient, idp: FakeIdp) -> None:
+    response = await mcp_client.post(
+        "/mcp", json={}, headers={**MCP_HEADERS, "Authorization": f"Bearer {idp.token()}"}
     )
-    agent = idp.token(sub="service-account-agent", preferred_username="agent", email=None)
 
-    # Started by the app's lifespan, which the test client does not run.
+    assert response.status_code == 401
+
+
+async def test_mcp_with_a_service_account_token(
+    app: FastAPI, mcp_client: httpx.AsyncClient, alice: httpx.AsyncClient
+) -> None:
+    await alice.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    _, token = await service_account_token(alice, "bot")
+    await alice.post("/api/v1/projects/sales/members", json={"name": "bot"})
+
     async with app.state.mcp_server.session_manager.run():
         response = await mcp_client.post(
             "/mcp",
@@ -425,70 +429,23 @@ async def test_mcp_tools_act_as_the_caller(
                 "params": {"name": "list_projects", "arguments": {}},
             },
             # With a port: the MCP server checks the Host header against 127.0.0.1:*.
-            headers={**MCP_HEADERS, "Host": "127.0.0.1:8000", "Authorization": f"Bearer {agent}"},
+            headers={**MCP_HEADERS, "Host": "127.0.0.1:8000", "Authorization": f"Bearer {token}"},
         )
 
     assert response.status_code == 200, response.text
     projects = response.json()["result"]["structuredContent"]["result"]
     assert [p["slug"] for p in projects] == ["sales"]
-    # Added by subject, it got a made-up name; its first call renamed it after the IdP's.
-    (member,) = (await mcp_client.get("/api/v1/projects/sales/members", headers=alice)).json()
-    assert member["name"] == "agent"
-
-
-async def test_mcp_with_a_service_account_token(
-    app: FastAPI, mcp_client: httpx.AsyncClient, idp: FakeIdp
-) -> None:
-    alice = {"Authorization": f"Bearer {idp.token()}"}
-    await mcp_client.post(
-        "/api/v1/projects", json={"slug": "sales", "display_name": "Sales"}, headers=alice
-    )
-    account = (
-        await mcp_client.post("/api/v1/service-accounts", json={"name": "bot"}, headers=alice)
-    ).json()
-    await mcp_client.post("/api/v1/projects/sales/members", json={"name": "bot"}, headers=alice)
-    created = await mcp_client.post(
-        f"/api/v1/service-accounts/{account['id']}/tokens", json={"name": "x"}, headers=alice
-    )
-
-    async with app.state.mcp_server.session_manager.run():
-        response = await mcp_client.post(
-            "/mcp",
-            json={
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "tools/call",
-                "params": {"name": "list_projects", "arguments": {}},
-            },
-            headers={
-                **MCP_HEADERS,
-                "Host": "127.0.0.1:8000",
-                "Authorization": f"Bearer {created.json()['token']}",
-            },
-        )
-
-    assert response.status_code == 200, response.text
-    projects = response.json()["result"]["structuredContent"]["result"]
-    assert [p["slug"] for p in projects] == ["sales"]
-
-
-async def test_mcp_refuses_unregistered_identity(
-    mcp_client: httpx.AsyncClient, idp: FakeIdp
-) -> None:
-    response = await mcp_client.post(
-        "/mcp", json={}, headers={**MCP_HEADERS, "Authorization": f"Bearer {idp.token(**BOB)}"}
-    )
-
-    assert response.status_code == 403
 
 
 async def test_mcp_resource_metadata(mcp_client: httpx.AsyncClient) -> None:
     response = await mcp_client.get(RESOURCE_METADATA_PATH)
 
+    # Ternakdata is its own authorization server, at the address the agent used.
     assert response.json() == {
         "resource": "http://127.0.0.1/mcp",
         "resource_name": "Ternakdata",
-        "authorization_servers": [ISSUER],
+        "authorization_servers": ["http://127.0.0.1"],
+        "scopes_supported": ["mcp"],
         "bearer_methods_supported": ["header"],
     }
 
@@ -500,4 +457,6 @@ async def test_no_auth_routes_without_idp() -> None:
     paths = {getattr(route, "path", None) for route in app.routes}
 
     assert "/auth/login" not in paths
+    assert "/oauth/authorize" not in paths
+    assert "/.well-known/oauth-authorization-server" not in paths
     assert RESOURCE_METADATA_PATH not in paths

@@ -49,12 +49,10 @@ class SharingService:
         session: AsyncSession,
         engine: QueryEngine,
         principal: Principal,
-        issuer: str | None,
     ) -> None:
         self.session = session
         self.engine = engine
         self.principal = principal
-        self.issuer = issuer
 
     # --- Shares ---------------------------------------------------------------------------
 
@@ -121,7 +119,7 @@ class SharingService:
     async def add_consumer(self, project_slug: str, slug: str, data: ConsumerAdd) -> ConsumerRead:
         """Gives the share to someone; registers them if they are not yet."""
         share = await self._share(await self._project(project_slug, owner=True), slug)
-        user = await find_or_register(self.session, data, self.issuer)
+        user = await find_or_register(self.session, data)
         await self.session.flush()
         if await self.session.get(ShareConsumer, (share.id, user.id)) is not None:
             raise ConflictError(f"Already a consumer of share '{slug}'")
@@ -367,7 +365,6 @@ def _consumer(consumer: ShareConsumer, user: User) -> ConsumerRead:
         user_id=user.id,
         email=user.email,
         name=user.name,
-        subject=user.subject,
         display_name=user.display_name,
         pending=user.pending,
         added_at=consumer.created_at,

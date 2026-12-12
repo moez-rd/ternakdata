@@ -37,6 +37,9 @@ from control_plane.lakekeeper.client import LakekeeperClient, S3Storage
 from control_plane.lakekeeper.grants import keep_reapplying
 from control_plane.mcp_server.server import create_mcp_server, mount_mcp
 from control_plane.members import router as members
+from control_plane.oauth import api as oauth_api
+from control_plane.oauth import router as oauth
+from control_plane.oauth.clients import ClientResolver
 from control_plane.orchestrators import router as orchestrators
 from control_plane.projects import router as projects
 from control_plane.queries import router as queries
@@ -130,6 +133,7 @@ def create_app(
                     auth=IssuerAuth(issuer, CONTROL_PLANE, CATALOG_SERVER_AUDIENCE),
                 ) as http,
                 app.state.mcp_server.session_manager.run(),
+                ClientResolver() as clients,
                 anyio.create_task_group() as background,
             ):
                 catalog_server = LakekeeperClient(http, storage)
@@ -157,6 +161,7 @@ def create_app(
                         run_token_lifetime=resolved_settings.run_token_lifetime,
                         allow_private_sources=resolved_settings.allow_private_sources,
                     ),
+                    clients=clients,
                 )
                 background.start_soon(keys.keep_refreshing)
                 background.start_soon(prepare_catalog_server, catalog_server)
@@ -196,8 +201,11 @@ def create_app(
     app.include_router(users.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(catalog_server_tokens.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(service_accounts.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(oauth_api.router, prefix="/api/v1", dependencies=signed_in)
     if resolved_auth.enabled:
         app.include_router(auth.router)
+        # The MCP server's authorization server: signing in needs the IdP.
+        app.include_router(oauth.router)
 
     app.state.mcp_server = create_mcp_server(services_opener(app))
     mount_mcp(app, app.state.mcp_server, resolved_auth, resolved_settings.allowed_hosts)

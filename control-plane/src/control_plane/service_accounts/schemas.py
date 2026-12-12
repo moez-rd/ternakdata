@@ -5,7 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from control_plane.members.models import ProjectRole
-from control_plane.users.schemas import ServiceAccountName, Subject
+from control_plane.users.schemas import ServiceAccountName
 
 TokenName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
@@ -14,8 +14,6 @@ class ServiceAccountCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: ServiceAccountName
-    # Its subject at the IdP, if it also calls with the IdP's tokens (client credentials).
-    subject: Subject | None = None
 
 
 class ServiceAccountUpdate(BaseModel):
@@ -29,7 +27,6 @@ class ServiceAccountRead(BaseModel):
 
     id: UUID
     name: str
-    subject: str | None
     created_at: datetime
 
 

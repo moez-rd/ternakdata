@@ -162,6 +162,9 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "(issuer IS NULL) = (subject IS NULL)", name=op.f("ck_users_issuer_with_subject")
         ),
+        sa.CheckConstraint(
+            "subject IS NULL OR email IS NOT NULL", name=op.f("ck_users_only_people_have_subjects")
+        ),
         sa.CheckConstraint("email = lower(email)", name=op.f("ck_users_email_lowercase")),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_users")),
         sa.UniqueConstraint("email", name=op.f("uq_users_email")),
@@ -204,6 +207,122 @@ def upgrade() -> None:
         op.f("ix_service_account_tokens_user_id"),
         "service_account_tokens",
         ["user_id"],
+        unique=False,
+    )
+    op.create_table(
+        "mcp_clients",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("name", sa.String(length=100), nullable=False),
+        sa.Column("redirect_uris", sa.ARRAY(sa.Text()), nullable=False),
+        sa.Column("created_by", sa.Uuid(), nullable=True),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.ForeignKeyConstraint(
+            ["created_by"],
+            ["users.id"],
+            name=op.f("fk_mcp_clients_created_by_users"),
+            ondelete="SET NULL",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_mcp_clients")),
+    )
+    op.create_table(
+        "connected_apps",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.Column("client_id", sa.String(length=2048), nullable=False),
+        sa.Column("client_name", sa.String(length=255), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column("last_used_at", sa.DateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["user_id"],
+            ["users.id"],
+            name=op.f("fk_connected_apps_user_id_users"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_connected_apps")),
+        sa.UniqueConstraint(
+            "user_id", "client_id", name=op.f("uq_connected_apps_user_id_client_id")
+        ),
+    )
+    op.create_index(op.f("ix_connected_apps_user_id"), "connected_apps", ["user_id"], unique=False)
+    op.create_table(
+        "oauth_tokens",
+        sa.Column("token_hash", sa.LargeBinary(length=32), nullable=False),
+        sa.Column("app_id", sa.Uuid(), nullable=False),
+        sa.Column(
+            "kind",
+            sa.Enum(
+                "access",
+                "refresh",
+                name="kind",
+                native_enum=False,
+                create_constraint=True,
+                length=10,
+            ),
+            nullable=False,
+        ),
+        sa.Column("resource", sa.Text(), nullable=False),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("used_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.ForeignKeyConstraint(
+            ["app_id"],
+            ["connected_apps.id"],
+            name=op.f("fk_oauth_tokens_app_id_connected_apps"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("token_hash", name=op.f("pk_oauth_tokens")),
+    )
+    op.create_index(op.f("ix_oauth_tokens_app_id"), "oauth_tokens", ["app_id"], unique=False)
+    op.create_index(
+        op.f("ix_oauth_tokens_expires_at"), "oauth_tokens", ["expires_at"], unique=False
+    )
+    op.create_table(
+        "oauth_authorizations",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.Column("client_id", sa.String(length=2048), nullable=False),
+        sa.Column("client_name", sa.String(length=255), nullable=False),
+        sa.Column("redirect_uri", sa.Text(), nullable=False),
+        sa.Column("state", sa.Text(), nullable=True),
+        sa.Column("code_challenge", sa.String(length=128), nullable=False),
+        sa.Column("resource", sa.Text(), nullable=False),
+        sa.Column("issuer", sa.Text(), nullable=False),
+        sa.Column("code_hash", sa.LargeBinary(length=32), nullable=True),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.ForeignKeyConstraint(
+            ["user_id"],
+            ["users.id"],
+            name=op.f("fk_oauth_authorizations_user_id_users"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_oauth_authorizations")),
+        sa.UniqueConstraint("code_hash", name=op.f("uq_oauth_authorizations_code_hash")),
+    )
+    op.create_index(
+        op.f("ix_oauth_authorizations_expires_at"),
+        "oauth_authorizations",
+        ["expires_at"],
         unique=False,
     )
     op.create_table(
@@ -727,6 +846,14 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_user_sessions_expires_at"), table_name="user_sessions")
     op.drop_table("signing_keys")
     op.drop_table("user_sessions")
+    op.drop_index(op.f("ix_oauth_authorizations_expires_at"), table_name="oauth_authorizations")
+    op.drop_table("oauth_authorizations")
+    op.drop_index(op.f("ix_oauth_tokens_expires_at"), table_name="oauth_tokens")
+    op.drop_index(op.f("ix_oauth_tokens_app_id"), table_name="oauth_tokens")
+    op.drop_table("oauth_tokens")
+    op.drop_index(op.f("ix_connected_apps_user_id"), table_name="connected_apps")
+    op.drop_table("connected_apps")
+    op.drop_table("mcp_clients")
     op.drop_index(op.f("ix_service_account_tokens_user_id"), table_name="service_account_tokens")
     op.drop_table("service_account_tokens")
     op.drop_index(op.f("ix_project_members_user_id"), table_name="project_members")

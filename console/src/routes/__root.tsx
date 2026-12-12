@@ -14,9 +14,11 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 })
 
 function RootLayout() {
-  // The sign-in page stands alone: the sidebar asks the API who is signed in.
+  // Sign-in pages stand alone: the sidebar asks the API who is signed in, and an agent's
+  // consent page shows nothing but the question.
   const signingIn = useMatch({ from: '/login', shouldThrow: false })
-  if (signingIn) {
+  const consenting = useMatch({ from: '/authorize', shouldThrow: false })
+  if (signingIn || consenting) {
     return <Outlet />
   }
   return (

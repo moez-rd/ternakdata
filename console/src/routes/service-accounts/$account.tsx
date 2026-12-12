@@ -95,14 +95,6 @@ function AccessCard({ account }: { account: ServiceAccountDetail }) {
     <Card>
       <h2>What it may reach</h2>
       <Details>
-        <dt>Subject</dt>
-        <dd>
-          {account.subject ? (
-            <code>{account.subject}</code>
-          ) : (
-            <span className="text-muted">None: it uses only tokens from Ternakdata</span>
-          )}
-        </dd>
         <dt>Projects</dt>
         <dd>
           {account.projects.length === 0 ? (

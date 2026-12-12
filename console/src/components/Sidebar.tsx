@@ -141,6 +141,12 @@ export function Sidebar() {
                 Shared with me
               </Link>
             )}
+            {me?.auth_enabled && (
+              <Link to="/connected-apps">
+                <Icon name="connected-apps" />
+                Connected apps
+              </Link>
+            )}
             {me?.auth_enabled && me.is_platform_admin && (
               <Link to="/users">
                 <Icon name="users" />
@@ -152,6 +158,13 @@ export function Sidebar() {
               <Link to="/service-accounts">
                 <Icon name="service-accounts" />
                 Service accounts
+              </Link>
+            )}
+            {/* Agents sign in through the IdP: without one, there is nothing to register. */}
+            {me?.auth_enabled && me.is_platform_admin && (
+              <Link to="/mcp-clients">
+                <Icon name="mcp-clients" />
+                MCP clients
               </Link>
             )}
           </nav>

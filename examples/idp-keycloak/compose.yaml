@@ -48,7 +48,6 @@ services:
       OIDC_INTERNAL_URL: http://keycloak:8080/realms/ternakdata
       OIDC_CLIENT_ID: ternakdata
       OIDC_CLIENT_SECRET: ternakdata-example-secret
-      OIDC_AUDIENCE: ternakdata-api
       PLATFORM_ADMINS: alice@example.com
     depends_on:
       keycloak:
