@@ -1,7 +1,8 @@
 """QueryEngine backed by a Spark Connect server, with Iceberg catalogs on Lakekeeper.
 
 Every run opens its own Spark Connect session and sets up only the catalogs it is
-given, so one caller's session never holds another project's catalogs. The Spark
+given, so one caller's session never holds another project's catalogs. Each catalog
+signs in as its reader: Lakekeeper refuses a write, and any catalog not given. The Spark
 Connect client blocks, so it runs in worker threads.
 """
 
@@ -28,8 +29,9 @@ from control_plane.ports import (
     ResultColumn,
 )
 
-# Returns a token for the catalog server, valid for at least the given seconds.
-CatalogToken = Callable[[float], str]
+# Returns a token to read one catalog (by id) on the catalog server, valid for at least
+# the given seconds.
+CatalogToken = Callable[[uuid.UUID, float], str]
 
 
 class SparkConnectEngine:
@@ -54,10 +56,7 @@ class SparkConnectEngine:
         max_rows: int,
         args: Mapping[str, QueryArg] | None = None,
     ) -> QueryResult:
-        # The token must outlast the query: Spark sends it with every catalog call,
-        # and Lakekeeper checks it again for each file read (remote signing).
-        token = self._catalog_token(self._timeout + 30)
-        conf = self._session_conf(catalogs, token)
+        conf = self._session_conf(catalogs)
         spark = await to_thread.run_sync(self._open, conf)
         try:
             with anyio.fail_after(self._timeout):
@@ -79,13 +78,16 @@ class SparkConnectEngine:
         except Exception as exc:
             raise QueryEngineError(f"Could not reach the query engine: {exc}") from exc
 
-    def _session_conf(self, catalogs: Sequence[QueryCatalog], token: str) -> dict[str, str]:
+    def _session_conf(self, catalogs: Sequence[QueryCatalog]) -> dict[str, str]:
         conf = {
             # Already refused by check_query; set here as well, in the session itself.
             "spark.sql.variable.substitute": "false",
             "spark.sql.runSQLOnFiles": "false",
         }
         for catalog in catalogs:
+            # The token must outlast the query: Spark sends it with every catalog call,
+            # and Lakekeeper checks it again for each file read (remote signing).
+            token = self._catalog_token(catalog.catalog_id, self._timeout + 30)
             prefix = f"spark.sql.catalog.{catalog.name}"
             conf |= {
                 prefix: "org.apache.iceberg.spark.SparkCatalog",

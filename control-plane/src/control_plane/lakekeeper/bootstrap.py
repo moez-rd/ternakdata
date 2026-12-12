@@ -23,7 +23,12 @@ async def bootstrap(http: httpx.AsyncClient, wait: float = 2, max_wait: float = 
             if await _bootstrapped(http):
                 logger.info("Lakekeeper is bootstrapped")
                 return
-            response = await http.post(BOOTSTRAP_PATH, json={"accept-terms-of-use": True})
+            # As operator, not admin: an admin manages projects but cannot reach data,
+            # and the control plane also lists namespaces and tables.
+            response = await http.post(
+                BOOTSTRAP_PATH,
+                json={"accept-terms-of-use": True, "is-operator": True, "user-type": "application"},
+            )
             # Another control plane may have bootstrapped it meanwhile.
             if response.is_success or await _bootstrapped(http):
                 logger.info("Lakekeeper is bootstrapped")

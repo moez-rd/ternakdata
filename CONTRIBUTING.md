@@ -49,7 +49,7 @@ As a result:
 
 - **The architecture can change at any time, and breaking changes are normal.** Redesigning the architecture, replacing a technology, moving or renaming parts of the code, and changing APIs are routine work here, not exceptions. Make such a change completely: update or remove everything that depends on the old design, including code, tests, configuration, compose files and docs. Do not keep the old design next to the new one, and do not add compatibility layers, deprecation paths or fallbacks for it.
 - **Database schema changes go into a single migration file.** Edit the existing initial migration. Do not add a new migration file for each change.
-- **After a breaking change, wipe all data and rebuild from scratch.** A breaking change is anything that makes existing data stale: an edited migration, a changed storage layout, or a renamed or removed field. Do not preserve, migrate or back up the old data, and do not ask first. Wipe every store together, so PostgreSQL, Lakekeeper and RustFS never disagree:
+- **After a breaking change, wipe all data and rebuild from scratch.** A breaking change is anything that makes existing data stale: an edited migration, a changed storage layout, or a renamed or removed field. Do not preserve, migrate or back up the old data, and do not ask first. Wipe every store together, so PostgreSQL (with OpenFGA's grants), Lakekeeper and RustFS never disagree:
 
   ```sh
   docker compose down -v   # removes only this project's volumes

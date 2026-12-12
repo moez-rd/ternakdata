@@ -16,8 +16,9 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 | [Orchestrator](https://github.com/moez-rd/ternakdata/tree/main/orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts runners, keeps logs, retries, cancels |
 | [dlt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dlt) | dlt | One run of an ingestion: PostgreSQL or MySQL tables, or REST API resources, into Iceberg |
 | [dbt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt) | dbt-spark, over Spark Connect | One run of a dbt transformation: a dbt project from Git |
-| PostgreSQL 17 | | Two databases: `ternakdata` (control plane and orchestrator) and `lakekeeper` |
+| PostgreSQL 17 | | Three databases: `ternakdata` (control plane and orchestrator), `lakekeeper` and `openfga` |
 | Lakekeeper | | Iceberg REST catalog. Trusts only the control plane's issuer |
+| OpenFGA | | Lakekeeper's authorization: which subject may do what on which catalog |
 | RustFS | | S3-compatible storage for table files |
 | Spark Connect 4.1 | Iceberg extensions | The only engine: queries, endpoint calls and dbt |
 
@@ -70,6 +71,10 @@ its [connector](#connectors).
 - Ternakdata issues every machine identity itself: the control plane is an OIDC
   **issuer** (`control_plane/issuer/`) that signs its own token and the runs' run tokens,
   and Lakekeeper trusts only it ([Machine identities](/authentication#machine-identities)).
+- Lakekeeper enforces which catalogs each of those tokens may touch, with grants kept in
+  OpenFGA. Each catalog has a **reader** and a **writer** subject; run tokens and query
+  sessions sign in as them, so a token reaches only its catalogs, and a reader cannot
+  write ([Catalog grants](/authentication#catalog-grants)).
 - Only **registered** users get in. A **person** is registered by email and logs in at
   the IdP.
 - A **service account** is a user for an app, a job or an AI agent, with a unique name. It
@@ -94,7 +99,7 @@ To anyone who is not a member, a project does not exist (404).
 ## Repository
 
 ```text
-compose.yaml       PostgreSQL, Lakekeeper, RustFS, Spark Connect, control plane (+ console), orchestrator
+compose.yaml       PostgreSQL, OpenFGA, Lakekeeper, RustFS, Spark Connect, control plane (+ console), orchestrator
 deploy/compose/    database init scripts, the Spark image
 control-plane/     src/control_plane/<feature>/ (models, schemas, service, router), migrations/, tests/, Dockerfile (bundles the console)
 console/           src/routes/ (pages), src/api/ (typed client), src/components/, src/connectors/ (per-kind form overrides)
@@ -186,9 +191,7 @@ not enable it. `GET /api/v1/sharing-protocols` lists them for the console. MCP's
 
 ## Known gaps
 
-- **Lakekeeper allows everything** to any valid token of the control plane's issuer:
-  a reader run token can write, and a run token of one catalog can reach every other.
-  Spark Connect has no authentication at all, and ingestion runs get RustFS's root
+- **Spark Connect has no authentication** at all, and ingestion runs get RustFS's root
   credentials. Both are safe only while bound to `127.0.0.1`.
 - **No alerts** when a run fails.
 - **No Iceberg maintenance**: snapshots, small files and orphan files pile up.
@@ -197,7 +200,7 @@ not enable it. `GET /api/v1/sharing-protocols` lists them for the console. MCP's
 ## Deliberately deferred
 
 - Grants per catalog, a viewer role, mapping IdP groups to roles, invitation emails.
-- OpenFGA, so that Lakekeeper enforces Ternakdata's access.
+- Grants below a catalog (namespaces, tables), and catalog grants to members and groups.
 - Table objects, and the Postgres, Iceberg REST and Flight SQL protocols.
 - Caching for endpoints.
 - Other engines: Spark is the only one.

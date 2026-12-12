@@ -25,7 +25,8 @@ initialized. After `bun run setup-env --force`, wipe volumes with `docker compos
 | `POSTGRES_PORT` | `5432` | Host port bound on `127.0.0.1` for PostgreSQL |
 | `LAKEKEEPER_DB_PASSWORD` | *(generated)* | Password for PostgreSQL role `lakekeeper` |
 | `CONTROL_PLANE_DB_PASSWORD` | *(generated)* | Password for PostgreSQL role `ternakdata` |
-| `LAKEKEEPER_PORT` | `8181` | Host port bound on `127.0.0.1` for Lakekeeper |
+| `OPENFGA_DB_PASSWORD` | *(generated)* | Password for PostgreSQL role `openfga`: OpenFGA, which keeps Lakekeeper's [grants](./authentication.md#catalog-grants). OpenFGA publishes no port |
+| `LAKEKEEPER_PORT` | `8181` | Host port bound on `127.0.0.1` for Lakekeeper, for [debugging](./authentication.md#debugging-lakekeeper) |
 | `LAKEKEEPER_ENCRYPTION_KEY` | *(generated)* | Encrypts storage credentials in Lakekeeper's database |
 | `RUSTFS_PORT` | `9000` | Host port bound on `127.0.0.1` for RustFS S3 API |
 | `RUSTFS_CONSOLE_PORT` | `9001` | Host port bound on `127.0.0.1` for RustFS web console |

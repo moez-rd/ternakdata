@@ -28,7 +28,7 @@ Needs Docker and [uv](https://docs.astral.sh/uv/) (plus [Bun](https://bun.sh) if
 
 ```sh
 bun run setup-env              # creates .env and its secrets
-docker compose up -d           # PostgreSQL, Lakekeeper, RustFS, Spark Connect, control plane (+ console), orchestrator
+docker compose up -d           # PostgreSQL, OpenFGA, Lakekeeper, RustFS, Spark Connect, control plane (+ console), orchestrator
 ```
 
 Open <http://localhost:8000/console/>. Without an identity provider, login is off and everyone acts as an admin. To try one,

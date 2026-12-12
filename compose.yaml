@@ -1,14 +1,15 @@
 name: ternakdata
 
-# PostgreSQL (control plane + Lakekeeper databases), Lakekeeper (catalog server),
-# RustFS (object storage), Spark Connect (SQL engine), the control plane (with the
+# PostgreSQL (control plane, Lakekeeper and OpenFGA databases), Lakekeeper (catalog
+# server), OpenFGA (Lakekeeper's authorization), RustFS (object storage), Spark Connect (SQL engine), the control plane (with the
 # bundled web console) and the orchestrator (with the dlt and dbt runners).
 #
 # Run `bun run setup-env` before `docker compose up` to create .env.
 #
 # The control plane issues every machine identity (ISSUER_URL): Lakekeeper trusts only
 # its tokens, so Lakekeeper starts once the control plane is healthy, and the control
-# plane bootstraps Lakekeeper itself.
+# plane bootstraps Lakekeeper itself. OpenFGA holds who may use which catalog; the control
+# plane writes those grants through Lakekeeper.
 #
 # Long-running services restart on their own when they stop (restart: unless-stopped),
 # but not after `docker compose stop` or `down`.
@@ -21,6 +22,13 @@ x-lakekeeper-env: &lakekeeper-env
   LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:?run bun run setup-env}
   LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://lakekeeper:${LAKEKEEPER_DB_PASSWORD:?run bun run setup-env}@postgres:5432/lakekeeper
   LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://lakekeeper:${LAKEKEEPER_DB_PASSWORD:?run bun run setup-env}@postgres:5432/lakekeeper
+  # Grants live in OpenFGA (gRPC port). `migrate` installs Lakekeeper's model there.
+  LAKEKEEPER__AUTHZ_BACKEND: openfga
+  LAKEKEEPER__OPENFGA__ENDPOINT: http://openfga:8081
+
+x-openfga-env: &openfga-env
+  OPENFGA_DATASTORE_ENGINE: postgres
+  OPENFGA_DATASTORE_URI: postgres://openfga:${OPENFGA_DB_PASSWORD:?run bun run setup-env}@postgres:5432/openfga?sslmode=disable
 
 x-control-plane-build: &control-plane-build
   context: .
@@ -66,6 +74,7 @@ services:
       # Read by the init script to create the application roles.
       LAKEKEEPER_DB_PASSWORD: ${LAKEKEEPER_DB_PASSWORD:?run bun run setup-env}
       CONTROL_PLANE_DB_PASSWORD: ${CONTROL_PLANE_DB_PASSWORD:?run bun run setup-env}
+      OPENFGA_DB_PASSWORD: ${OPENFGA_DB_PASSWORD:?run bun run setup-env}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -80,6 +89,37 @@ services:
       timeout: 5s
       retries: 10
 
+  # One-shot: creates OpenFGA's tables.
+  openfga-migrate:
+    image: openfga/openfga:v1.14.0
+    command: ["migrate"]
+    restart: "no"
+    environment: *openfga-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Lakekeeper's authorization: which subject may do what on which catalog. Only
+  # Lakekeeper talks to it, on the compose network, so it publishes no port and has
+  # no playground.
+  openfga:
+    image: openfga/openfga:v1.14.0
+    command: ["run"]
+    restart: unless-stopped
+    environment:
+      <<: *openfga-env
+      OPENFGA_PLAYGROUND_ENABLED: "false"
+      # Lakekeeper writes up to 100 tuples at once.
+      OPENFGA_MAX_TUPLES_PER_WRITE: "100"
+    healthcheck:
+      test: ["CMD", "grpc_health_probe", "-addr=127.0.0.1:8081"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      openfga-migrate:
+        condition: service_completed_successfully
+
   lakekeeper-migrate:
     image: quay.io/lakekeeper/catalog:v0.15.1
     command: ["migrate"]
@@ -88,11 +128,14 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      openfga:
+        condition: service_healthy
 
   lakekeeper:
     image: quay.io/lakekeeper/catalog:v0.15.1
     command: ["serve"]
     restart: unless-stopped
+    # On 127.0.0.1 only: platform admins debug through its APIs from this machine.
     ports:
       - "127.0.0.1:${LAKEKEEPER_PORT:-8181}:8181"
     # LAKEKEEPER__BASE_URI is left unset so addresses follow the Host header.
@@ -102,6 +145,7 @@ services:
       # its run tokens and its own token. People never call Lakekeeper directly.
       LAKEKEEPER__OPENID_PROVIDER_URI: ${ISSUER_URL:-http://control-plane:8000}
       LAKEKEEPER__OPENID_AUDIENCE: lakekeeper
+      LAKEKEEPER__SERVE_SWAGGER_UI: "false"
     extra_hosts: &host-gateway
       # For a control plane run on the host: ISSUER_URL=http://host.docker.internal:8000.
       - "host.docker.internal:host-gateway"
@@ -114,6 +158,8 @@ services:
     depends_on:
       lakekeeper-migrate:
         condition: service_completed_successfully
+      openfga:
+        condition: service_healthy
       # Lakekeeper reads the issuer's keys at start.
       control-plane:
         condition: service_healthy

@@ -48,6 +48,7 @@ Errors return standard HTTP status codes with a JSON `detail` message:
 | `GET /api/v1/orchestrators` | Any signed-in | Active orchestrator instances seen in the last 30 seconds |
 | `GET, POST /api/v1/users` | Platform admin | List or register people |
 | `PATCH, DELETE /api/v1/users/{user_id}` | Platform admin | Toggle `is_platform_admin` or delete a user |
+| `POST /api/v1/catalog-server/tokens` | Platform admin | A 15-minute Lakekeeper token for [debugging](./authentication.md#debugging-lakekeeper) |
 | `GET, POST /api/v1/service-accounts` | Platform admin | List or create service accounts |
 | `GET, PATCH, DELETE /api/v1/service-accounts/{account_id}` | Platform admin | Inspect, update or delete a service account |
 | `GET, POST /api/v1/service-accounts/{account_id}/tokens` | Platform admin | List tokens or issue a new `tdk_…` token |

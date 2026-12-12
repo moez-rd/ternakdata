@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.access import require_platform_admin
 from control_plane.auth.principal import Principal
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.issuer.subjects import admin_subject
+from control_plane.ports import CatalogServer
 from control_plane.users.models import User, default_name
 from control_plane.users.schemas import UserCreate, UserRef, UserUpdate
 
@@ -43,12 +45,23 @@ async def find_or_register(session: AsyncSession, ref: UserRef, issuer: str | No
 
 
 class UserService:
-    """Registered people. Platform admins only. Service accounts are in service_accounts."""
+    """Registered people. Platform admins only. Service accounts are in service_accounts.
 
-    def __init__(self, session: AsyncSession, principal: Principal, issuer: str | None) -> None:
+    A platform admin may do everything on the catalog server too: the role is granted
+    and revoked there in the same request, which fails if the catalog server does.
+    """
+
+    def __init__(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        issuer: str | None,
+        catalog_server: CatalogServer,
+    ) -> None:
         self.session = session
         self.principal = principal
         self.issuer = issuer
+        self.catalog_server = catalog_server
 
     async def list(self) -> Sequence[User]:
         require_platform_admin(self.principal, "manage users")
@@ -64,6 +77,9 @@ class UserService:
         if user not in self.session.new:
             raise ConflictError("This user is already registered")
         user.is_platform_admin = data.is_platform_admin
+        await self._flush()
+        if user.is_platform_admin:
+            await self.catalog_server.set_operator(admin_subject(user.id), True)
         await self._commit()
         return user
 
@@ -73,6 +89,7 @@ class UserService:
             # Someone has to stay able to manage users.
             raise ConflictError("You cannot take away your own platform admin role")
         user.is_platform_admin = data.is_platform_admin
+        await self.catalog_server.set_operator(admin_subject(user.id), user.is_platform_admin)
         await self._commit()
         return user
 
@@ -80,6 +97,8 @@ class UserService:
         user = await self._get(user_id)
         if user.id == self.principal.user_id:
             raise ConflictError("You cannot remove yourself")
+        if user.is_platform_admin:
+            await self.catalog_server.set_operator(admin_subject(user.id), False)
         # Their memberships and console sessions go with them (ON DELETE CASCADE).
         await self.session.delete(user)
         await self.session.commit()
@@ -90,6 +109,14 @@ class UserService:
         if user is None or user.is_service_account:
             raise NotFoundError(f"User '{user_id}' not found")
         return user
+
+    async def _flush(self) -> None:
+        """Gives a new user its id, before the catalog server needs it."""
+        try:
+            await self.session.flush()
+        except IntegrityError:
+            await self.session.rollback()
+            raise ConflictError("This user is already registered") from None
 
     async def _commit(self) -> None:
         try:

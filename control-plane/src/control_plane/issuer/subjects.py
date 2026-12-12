@@ -18,5 +18,15 @@ class Access(StrEnum):
 
 
 def catalog_subject(catalog_id: UUID, access: Access) -> str:
-    """Who reads, or writes, one catalog: what runs sign in to the catalog server as."""
+    """Who reads, or writes, one catalog: what runs and query sessions sign in to the
+    catalog server as."""
     return f"catalog:{catalog_id}:{access}"
+
+
+# Platform admins, who may do everything on the catalog server while they are admins.
+ADMIN_PREFIX = "user:"
+
+
+def admin_subject(user_id: UUID) -> str:
+    """A platform admin, debugging the catalog server with a token of their own."""
+    return f"{ADMIN_PREFIX}{user_id}"

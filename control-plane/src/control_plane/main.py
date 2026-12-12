@@ -1,4 +1,5 @@
 import logging
+import uuid
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -12,6 +13,7 @@ from control_plane.auth import router as auth
 from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.deps import get_principal
 from control_plane.auth.oidc import OidcClient
+from control_plane.catalog_server import router as catalog_server_tokens
 from control_plane.catalogs import router as catalogs
 from control_plane.connections import router as connections
 from control_plane.connectors import router as connectors
@@ -23,10 +25,16 @@ from control_plane.ingestions import router as ingestions
 from control_plane.issuer import router as issuer_endpoints
 from control_plane.issuer.keys import KeyRing
 from control_plane.issuer.service import Issuer, IssuerAuth
-from control_plane.issuer.subjects import CATALOG_SERVER_AUDIENCE, CONTROL_PLANE
+from control_plane.issuer.subjects import (
+    CATALOG_SERVER_AUDIENCE,
+    CONTROL_PLANE,
+    Access,
+    catalog_subject,
+)
 from control_plane.jobs import router as jobs
 from control_plane.lakekeeper.bootstrap import bootstrap
 from control_plane.lakekeeper.client import LakekeeperClient, S3Storage
+from control_plane.lakekeeper.grants import keep_reapplying
 from control_plane.mcp_server.server import create_mcp_server, mount_mcp
 from control_plane.members import router as members
 from control_plane.orchestrators import router as orchestrators
@@ -103,9 +111,15 @@ def create_app(
         keys = KeyRing(session_factory, secret_box)
         issuer = Issuer(resolved_settings.issuer_url, keys)
 
-        def catalog_token(valid_for: float) -> str:
+        def catalog_token(catalog_id: uuid.UUID, valid_for: float) -> str:
+            # Query sessions only read: the catalog's reader, not the control plane.
+            subject = catalog_subject(catalog_id, Access.READER)
             lifetime = timedelta(seconds=valid_for)
-            return issuer.issue(CONTROL_PLANE, CATALOG_SERVER_AUDIENCE, lifetime).value
+            return issuer.issue(subject, CATALOG_SERVER_AUDIENCE, lifetime).value
+
+        async def prepare_catalog_server(catalog_server: LakekeeperClient) -> None:
+            await bootstrap(http)
+            await keep_reapplying(session_factory, catalog_server)
 
         try:
             await keys.refresh()
@@ -118,12 +132,13 @@ def create_app(
                 app.state.mcp_server.session_manager.run(),
                 anyio.create_task_group() as background,
             ):
+                catalog_server = LakekeeperClient(http, storage)
                 app.state.runtime = Runtime(
                     open_db=session_factory,
                     authenticator=resolved_auth,
                     secret_box=secret_box,
                     issuer=issuer,
-                    catalog_server=LakekeeperClient(http, storage),
+                    catalog_server=catalog_server,
                     object_storage=S3ObjectStorage(s3),
                     query_engine=SparkConnectEngine(
                         resolved_settings.spark_connect_url,
@@ -144,7 +159,7 @@ def create_app(
                     ),
                 )
                 background.start_soon(keys.keep_refreshing)
-                background.start_soon(bootstrap, http)
+                background.start_soon(prepare_catalog_server, catalog_server)
                 yield
                 background.cancel_scope.cancel()
         finally:
@@ -179,6 +194,7 @@ def create_app(
     app.include_router(orchestrators.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(members.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(users.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(catalog_server_tokens.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(service_accounts.router, prefix="/api/v1", dependencies=signed_in)
     if resolved_auth.enabled:
         app.include_router(auth.router)

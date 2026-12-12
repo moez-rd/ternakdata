@@ -9,6 +9,8 @@ use the MCP tool `run_query`:
 
 - **Read-only single statement**: Accepts one `SELECT` or `WITH … SELECT` query. DDL/DML
   statements (`CREATE`, `INSERT`, `DROP`, …) and multi-statement batches are rejected.
+  Lakekeeper enforces it as well: the session reads each catalog as its
+  [catalog reader](./authentication.md#catalog-grants), which may not write.
 - **Full table names**: Always reference tables as `catalog.namespace.table` (for example
   `lab.shop_mart.fct_daily_sales`), using any active catalog of the current project.
 - **Row cap & timeout**: Returns up to `max_rows` rows (1–10,000; default `1,000` in the

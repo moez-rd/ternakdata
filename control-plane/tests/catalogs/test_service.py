@@ -6,7 +6,7 @@ from control_plane.catalogs.models import CatalogStatus
 from control_plane.catalogs.schemas import CatalogCreate, CatalogUpdate
 from control_plane.catalogs.service import CatalogService
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
-from control_plane.ports import CatalogNotEmptyError
+from control_plane.ports import CatalogNotEmptyError, CatalogServerError
 from control_plane.projects.schemas import ProjectCreate
 from control_plane.projects.service import ProjectService
 from tests.conftest import FakeCatalogServer, FakeObjectStorage, make_table
@@ -49,6 +49,30 @@ async def test_create_provisions_bucket_and_catalog(
     assert catalog.bucket == f"ternakdata-{catalog.id}"
     assert object_storage.buckets == {catalog.bucket}
     assert catalog_server.catalogs == {catalog.id: catalog.bucket}
+
+
+async def test_create_grants_the_catalog_to_its_reader_and_writer(
+    service: CatalogService, catalog_server: FakeCatalogServer
+) -> None:
+    catalog = await service.create("sales", new_catalog())
+
+    assert catalog_server.grants == {
+        catalog.id: (f"catalog:{catalog.id}:reader", f"catalog:{catalog.id}:writer")
+    }
+
+
+async def test_create_marks_failed_when_grants_fail(
+    service: CatalogService, catalog_server: FakeCatalogServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def refuse(*args: object, **kwargs: object) -> None:
+        raise CatalogServerError("Lakekeeper returned 500: grants")
+
+    monkeypatch.setattr(catalog_server, "grant_catalog", refuse)
+
+    catalog = await service.create("sales", new_catalog())
+
+    assert catalog.status == CatalogStatus.FAILED
+    assert catalog.status_message == "Lakekeeper returned 500: grants"
 
 
 async def test_create_marks_failed_when_storage_is_down(
@@ -120,6 +144,7 @@ async def test_delete_removes_catalog_and_bucket(
     await service.delete("sales", "prod", confirm_slug="prod")
 
     assert catalog_server.catalogs == {}
+    assert catalog_server.grants == {}
     assert object_storage.buckets == set()
     with pytest.raises(NotFoundError):
         await service.get("sales", "prod")

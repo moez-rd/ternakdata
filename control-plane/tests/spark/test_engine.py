@@ -18,12 +18,12 @@ def engine() -> SparkConnectEngine:
         "sc://spark:15002",
         "http://lakekeeper:8181/catalog",
         timeout=60,
-        catalog_token=lambda valid_for: f"token-for-{valid_for:g}s",
+        catalog_token=lambda catalog_id, valid_for: f"{catalog_id}-for-{valid_for:g}s",
     )
 
 
 def test_session_has_only_the_given_catalogs() -> None:
-    conf = engine()._session_conf([CATALOG], token="t0ken")
+    conf = engine()._session_conf([CATALOG])
 
     assert conf["spark.sql.catalog.prod"] == "org.apache.iceberg.spark.SparkCatalog"
     assert conf["spark.sql.catalog.prod.uri"] == "http://lakekeeper:8181/catalog"
@@ -33,13 +33,14 @@ def test_session_has_only_the_given_catalogs() -> None:
     assert catalogs == {"prod"}
 
 
-def test_token_goes_to_every_catalog() -> None:
+def test_each_catalog_gets_its_own_token_that_outlasts_the_query() -> None:
     other = QueryCatalog("lab", PROJECT, uuid.uuid7())
 
-    conf = engine()._session_conf([CATALOG, other], token="t0ken")
+    conf = engine()._session_conf([CATALOG, other])
 
-    for name in ("prod", "lab"):
-        assert conf[f"spark.sql.catalog.{name}.token"] == "t0ken"
+    for catalog in (CATALOG, other):
+        name = catalog.name
+        assert conf[f"spark.sql.catalog.{name}.token"] == f"{catalog.catalog_id}-for-90s"
         assert conf[f"spark.sql.catalog.{name}.token-refresh-enabled"] == "false"
 
 

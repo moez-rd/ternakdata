@@ -82,6 +82,8 @@ class FakeCatalogServer:
         self.non_empty: set[UUID] = set()  # catalogs that still hold namespaces
         # catalog id → namespace → table name → table. Fill with add_namespace/add_table.
         self.contents: dict[UUID, dict[Namespace, dict[str, Table]]] = {}
+        self.grants: dict[UUID, tuple[str, str]] = {}  # catalog id → (reader, writer)
+        self.operator_subjects: set[str] = set()
         self.fail = False
 
     async def create_project(self, project_id: UUID, name: str) -> str:
@@ -104,6 +106,23 @@ class FakeCatalogServer:
         if catalog_id in self.non_empty:
             raise CatalogNotEmptyError("The catalog still holds namespaces or tables.")
         self.catalogs.pop(catalog_id, None)
+        self.grants.pop(catalog_id, None)
+
+    async def grant_catalog(self, catalog_id: UUID, reader: str, writer: str) -> None:
+        self._check()
+        assert catalog_id in self.catalogs, "grants need the catalog"
+        self.grants[catalog_id] = (reader, writer)
+
+    async def operators(self) -> set[str]:
+        self._check()
+        return set(self.operator_subjects)
+
+    async def set_operator(self, subject: str, operator: bool) -> None:
+        self._check()
+        if operator:
+            self.operator_subjects.add(subject)
+        else:
+            self.operator_subjects.discard(subject)
 
     def add_namespace(self, catalog_id: UUID, namespace: Namespace) -> None:
         """Adds the namespace and each of its parents, as creating it in Spark would need."""

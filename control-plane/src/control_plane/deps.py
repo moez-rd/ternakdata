@@ -192,9 +192,12 @@ MemberServiceDep = Annotated[MemberService, Depends(get_member_service)]
 
 
 def get_user_service(
-    session: SessionDep, principal: PrincipalDep, issuer: IdpIssuerDep
+    session: SessionDep,
+    principal: PrincipalDep,
+    issuer: IdpIssuerDep,
+    catalog_server: CatalogServerDep,
 ) -> UserService:
-    return UserService(session, principal, issuer)
+    return UserService(session, principal, issuer, catalog_server)
 
 
 UserServiceDep = Annotated[UserService, Depends(get_user_service)]

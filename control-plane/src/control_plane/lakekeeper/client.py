@@ -1,4 +1,4 @@
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Set
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
@@ -17,6 +17,19 @@ from control_plane.ports import (
 
 PROJECT_PATH = "/management/v1/project"
 WAREHOUSE_PATH = "/management/v1/warehouse"
+SERVER_ASSIGNMENTS_PATH = "/management/v1/permissions/server/assignments"
+WAREHOUSE_ASSIGNMENTS_PATH = "/management/v1/permissions/warehouse/{}/assignments"
+USER_PATH = "/management/v1/user"
+# Lakekeeper's user id for a subject of its OpenID provider, the issuer.
+USER_PREFIX = "oidc~"
+# Unrestricted access to everything: what the control plane and platform admins get.
+OPERATOR = "operator"
+# Warehouse assignments of a catalog's subjects, inherited by its namespaces and tables.
+# `select` reads; `write` changes what tables hold; `create` makes namespaces and tables;
+# `modify` drops and renames them, as dbt does to replace a model. `modify` implies
+# `write` and `select`: they are listed to be read at a glance.
+READER_GRANTS = ("select",)
+WRITER_GRANTS = ("select", "write", "create", "modify")
 # Iceberg REST catalog API. Lakekeeper's prefix for a warehouse is its id.
 CATALOG_PATH = "/catalog/v1"
 NAMESPACE_SEPARATOR = "\x1f"
@@ -111,6 +124,89 @@ class LakekeeperClient:
         if response.status_code not in (httpx.codes.NO_CONTENT, httpx.codes.NOT_FOUND):
             raise _error(response)
 
+    async def grant_catalog(self, catalog_id: UUID, reader: str, writer: str) -> None:
+        # Compared with what is there first: Lakekeeper refuses to write an assignment
+        # twice, and this runs again at every start.
+        for subject in (reader, writer):
+            await self._register_user(subject, "application")
+        path = WAREHOUSE_ASSIGNMENTS_PATH.format(catalog_id)
+        wanted = {(kind, _user(reader)) for kind in READER_GRANTS} | {
+            (kind, _user(writer)) for kind in WRITER_GRANTS
+        }
+        current = await self._assignments(path)
+        users = {_user(reader), _user(writer)}
+        await self._update_assignments(
+            path,
+            writes=wanted - current,
+            # Other grants these two subjects have, from an older version of this list.
+            deletes={(kind, user) for kind, user in current - wanted if user in users},
+        )
+
+    async def operators(self) -> set[str]:
+        current = await self._assignments(SERVER_ASSIGNMENTS_PATH)
+        return {
+            user.removeprefix(USER_PREFIX)
+            for kind, user in current
+            if kind == OPERATOR and user.startswith(USER_PREFIX)
+        }
+
+    async def set_operator(self, subject: str, operator: bool) -> None:
+        current = await self._assignments(SERVER_ASSIGNMENTS_PATH)
+        assignment = (OPERATOR, _user(subject))
+        if operator and assignment not in current:
+            await self._register_user(subject, "human")
+            await self._update_assignments(SERVER_ASSIGNMENTS_PATH, writes={assignment})
+        elif not operator and assignment in current:
+            await self._update_assignments(SERVER_ASSIGNMENTS_PATH, deletes={assignment})
+
+    async def _register_user(self, subject: str, user_type: str) -> None:
+        """Registers `subject` as a Lakekeeper user before its first request. Lakekeeper
+        would otherwise create it on that request, and several first requests at once (a
+        run opening the catalog in parallel) race to create it: all but one fail with 500.
+        Users stay after their grants go, so Lakekeeper's audit log keeps naming them."""
+        response = await self._send(
+            "POST",
+            USER_PATH,
+            json={
+                "id": _user(subject),
+                "name": subject,
+                "user-type": user_type,
+                "update-if-exists": True,
+            },
+        )
+        if not response.is_success:
+            raise _error(response)
+
+    async def _assignments(self, path: str) -> set[tuple[str, str]]:
+        """The (type, user) pairs assigned at `path`. Assignments to roles are left out."""
+        response = await self._send("GET", path)
+        if response.status_code != httpx.codes.OK:
+            raise _error(response)
+        return {
+            (item["type"], item["user"])
+            for item in response.json()["assignments"]
+            if "user" in item
+        }
+
+    async def _update_assignments(
+        self,
+        path: str,
+        writes: Set[tuple[str, str]] = frozenset(),
+        deletes: Set[tuple[str, str]] = frozenset(),
+    ) -> None:
+        if not writes and not deletes:
+            return
+        response = await self._send(
+            "POST",
+            path,
+            json={
+                "writes": [{"type": kind, "user": user} for kind, user in sorted(writes)],
+                "deletes": [{"type": kind, "user": user} for kind, user in sorted(deletes)],
+            },
+        )
+        if not response.is_success:
+            raise _error(response)
+
     async def list_namespaces(self, catalog_id: UUID, parent: Namespace = ()) -> list[Namespace]:
         params = {"parent": NAMESPACE_SEPARATOR.join(parent)} if parent else {}
         pages = self._pages(f"{CATALOG_PATH}/{catalog_id}/namespaces", params, "namespaces")
@@ -157,6 +253,10 @@ class LakekeeperClient:
             return await self._http.request(method, path, headers=headers, params=params, json=json)
         except httpx.HTTPError as exc:
             raise CatalogServerError(f"Lakekeeper is unreachable ({type(exc).__name__})") from exc
+
+
+def _user(subject: str) -> str:
+    return USER_PREFIX + subject
 
 
 def _namespace_path(namespace: Namespace) -> str:

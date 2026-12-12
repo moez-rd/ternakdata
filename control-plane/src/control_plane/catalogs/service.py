@@ -10,6 +10,7 @@ from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog, CatalogStatus, bucket_name
 from control_plane.catalogs.schemas import CatalogCreate, CatalogUpdate
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.issuer.subjects import Access, catalog_subject
 from control_plane.ports import (
     CatalogServer,
     CatalogServerError,
@@ -19,6 +20,15 @@ from control_plane.ports import (
     Table,
 )
 from control_plane.projects.models import Project, ProjectStatus
+
+
+async def grant_catalog(catalog_server: CatalogServer, catalog_id: uuid.UUID) -> None:
+    """Lets the catalog's reader and writer subjects (run tokens, query sessions) use it."""
+    await catalog_server.grant_catalog(
+        catalog_id,
+        reader=catalog_subject(catalog_id, Access.READER),
+        writer=catalog_subject(catalog_id, Access.WRITER),
+    )
 
 
 class CatalogService:
@@ -138,12 +148,13 @@ class CatalogService:
         return await find_project(self.session, self.principal, slug, owner=owner)
 
     async def _provision(self, catalog: Catalog) -> None:
-        # Both steps are idempotent, so a retry repeats them safely.
+        # Every step is idempotent, so a retry repeats them safely.
         try:
             await self.object_storage.create_bucket(catalog.bucket)
             await self.catalog_server.create_catalog(
                 catalog.project_id, catalog.id, catalog.slug, catalog.bucket
             )
+            await grant_catalog(self.catalog_server, catalog.id)
         except (ObjectStorageError, CatalogServerError) as exc:
             catalog.status = CatalogStatus.FAILED
             catalog.status_message = str(exc)

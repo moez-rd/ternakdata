@@ -32,6 +32,8 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Run | One execution of a target |
 | Issuer | The control plane as an OIDC issuer: signs the tokens of every machine identity, and Lakekeeper trusts only it. The IdP proves who people are |
 | Run token | A run's short-lived token for one catalog, reader or writer, renewed while the run runs |
+| Catalog reader | The identity that may only read one catalog: what query sessions and reading runs sign in as |
+| Catalog writer | The identity that may read and change one catalog: what a run that writes it signs in as |
 
 ## Sharing
 

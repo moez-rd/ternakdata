@@ -104,6 +104,24 @@ class CatalogServer(Protocol):
         """
         ...
 
+    async def grant_catalog(self, catalog_id: UUID, reader: str, writer: str) -> None:
+        """Let subject `reader` read the catalog, and subject `writer` read and write it.
+
+        Idempotent. Deleting the catalog removes these grants.
+        """
+        ...
+
+    async def operators(self) -> set[str]:
+        """The subjects that may do everything on the catalog server."""
+        ...
+
+    async def set_operator(self, subject: str, operator: bool) -> None:
+        """Make `subject` one who may do everything on the catalog server, or no longer.
+
+        Idempotent.
+        """
+        ...
+
     async def list_namespaces(self, catalog_id: UUID, parent: Namespace = ()) -> list[Namespace]:
         """The namespaces directly below `parent`; the top level when it is empty.
 

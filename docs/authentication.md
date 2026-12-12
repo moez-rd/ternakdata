@@ -78,12 +78,13 @@ The control plane is an OIDC **issuer** of its own, at `ISSUER_URL`
 
 - Lakekeeper trusts this issuer only (`LAKEKEEPER__OPENID_PROVIDER_URI`, audience
   `lakekeeper`), with authentication always on. It starts once the control plane is
-  healthy, and the control plane bootstraps it, becoming its first admin.
+  healthy, and the control plane bootstraps it, becoming its operator (every right).
 - Tokens are JWTs signed with RSA keys kept in PostgreSQL, sealed with
   `SECRETS_ENCRYPTION_KEY`. A new key is published an hour before it signs and replaces
   the old one every 7 days; the old one stays published until its tokens expire.
-- Subjects: `ternakdata` (the control plane: managing catalogs, query sessions),
-  `catalog:<id>:writer` and `catalog:<id>:reader` (runs).
+- Subjects: `ternakdata` (the control plane: managing catalogs and grants),
+  `catalog:<id>:writer` and `catalog:<id>:reader` (runs, query sessions), and
+  `user:<id>` (a platform admin debugging Lakekeeper).
 - A **run token** is a run's token for one catalog: writer for the catalog the run writes,
   reader for the others. It lasts `RUN_TOKEN_LIFETIME` (10 minutes) and names its run
   (`run_id`). The runner, or Spark for it, renews it at `/oauth/token` while the run is
@@ -91,8 +92,55 @@ The control plane is an OIDC **issuer** of its own, at `ISSUER_URL`
   [Jobs & Runs](./jobs-and-runs.md#run-tokens).
 - No IdP secret leaves the control plane: a run spec holds run tokens only.
 
-Lakekeeper still allows everything to any valid token from this issuer (no grants yet);
-see [Known gaps](./architecture.md#known-gaps).
+## Catalog grants
+
+Lakekeeper checks every request against grants kept in OpenFGA
+(`LAKEKEEPER__AUTHZ_BACKEND=openfga`). The control plane writes them:
+
+| Subject | Lakekeeper assignments | Used by |
+|---|---|---|
+| `catalog:<id>:reader` | `select` on the catalog's warehouse | Query sessions (SQL, endpoint calls, MCP), runs that only read the catalog |
+| `catalog:<id>:writer` | `select`, `write`, `create`, `modify` on the warehouse | Runs that write the catalog: create namespaces and tables, commit, drop and rename |
+| `user:<id>` | `operator` on the server | A platform admin, while the role lasts |
+| `ternakdata` | `operator` on the server | The control plane: warehouses, grants, browsing catalogs |
+
+- A token reaches only the catalogs granted to its subject: another catalog is a 404, a
+  write with a reader token a 403.
+- Creating a catalog writes its grants in the same request; if Lakekeeper refuses, the
+  catalog is `failed` and can be retried. Deleting the warehouse deletes its grants.
+- Making someone a platform admin, or taking the role away, changes their grant in the
+  same request, which fails if Lakekeeper does. `PLATFORM_ADMINS` promotions at login
+  get the grant at the next start or with their first debugging token.
+- At every start the control plane reapplies all of them, idempotently.
+
+## Debugging Lakekeeper
+
+People reach data through Ternakdata. To look at Lakekeeper itself, a platform admin
+asks for a token: it lasts 15 minutes, is not renewable, and is logged with its subject.
+Lakekeeper's port is on `127.0.0.1` only, its Swagger UI is off, and its web UI cannot
+log in (the issuer has no login).
+
+```sh
+# Logged in to the console as a platform admin: its ternakdata_session cookie. A POST with
+# a cookie must name the console's origin.
+TOKEN=$(curl -s -X POST http://localhost:8000/api/v1/catalog-server/tokens \
+  -H "Cookie: ternakdata_session=$SESSION" -H "Origin: http://localhost:8000" \
+  | jq -r .access_token)
+LK=http://127.0.0.1:8181
+
+H="Authorization: Bearer $TOKEN"
+
+curl -s -H "$H" $LK/management/v1/whoami
+curl -s -H "$H" $LK/management/v1/project-list
+curl -s -H "$H" -H "x-project-id: <project-id>" $LK/management/v1/warehouse
+curl -s -H "$H" $LK/management/v1/permissions/warehouse/<catalog-id>/assignments
+curl -s -H "$H" $LK/catalog/v1/<catalog-id>/namespaces
+curl -s -H "$H" $LK/catalog/v1/<catalog-id>/namespaces/<namespace>/tables/<table>
+```
+
+A catalog's Lakekeeper warehouse id is its Ternakdata id (`GET /api/v1/projects/<p>/catalogs`),
+and a project's Lakekeeper project id is its Ternakdata id. Without an IdP there is no
+signed-in admin, so no token.
 
 For a ready-to-run local setup with realm, users and an example service account, see
 [Keycloak IdP](/examples/idp-keycloak).

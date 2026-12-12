@@ -19,6 +19,7 @@ from control_plane.jobs.service import JobService
 from control_plane.members.models import ProjectRole
 from control_plane.members.schemas import MemberAdd, MemberUpdate
 from control_plane.members.service import MemberService
+from control_plane.ports import CatalogServerError
 from control_plane.projects.schemas import ProjectCreate, ProjectUpdate
 from control_plane.projects.service import ProjectService
 from control_plane.queries.service import QueryService
@@ -88,7 +89,9 @@ class Actors:
         members = self.members(admin)
         await members.add("sales", MemberAdd(email="olivia@example.com", role=ProjectRole.OWNER))
         await members.add("sales", MemberAdd(email="max@example.com"))
-        await UserService(self.session, admin, ISSUER).create(UserCreate(email="nina@example.com"))
+        await UserService(self.session, admin, ISSUER, self.catalog_server).create(
+            UserCreate(email="nina@example.com")
+        )
         for name in ("olivia", "max", "nina"):
             user = await admit(self.session, identity(name), frozenset())
             assert user is not None
@@ -99,6 +102,9 @@ class Actors:
 
     def catalogs(self, principal: Principal) -> CatalogService:
         return CatalogService(self.session, self.catalog_server, self.object_storage, principal)
+
+    def users_of(self, principal: Principal) -> UserService:
+        return UserService(self.session, principal, ISSUER, self.catalog_server)
 
     def queries(self, principal: Principal) -> QueryService:
         return QueryService(self.session, self.query_engine, principal)
@@ -558,13 +564,43 @@ async def test_owner_hands_over_and_leaves(actors: Actors) -> None:
 
 async def test_only_platform_admins_manage_users(actors: Actors) -> None:
     with pytest.raises(ForbiddenError):
-        await UserService(actors.session, actors.users["olivia"], ISSUER).list()
+        await actors.users_of(actors.users["olivia"]).list()
+
+
+async def test_platform_admins_are_operators_of_the_catalog_server_while_admin(
+    actors: Actors,
+) -> None:
+    users = actors.users_of(LOCAL_PRINCIPAL)
+    grace = await users.create(UserCreate(email="grace@example.com", is_platform_admin=True))
+    subject = f"user:{grace.id}"
+    assert actors.catalog_server.operator_subjects == {subject}
+
+    await users.update(grace.id, UserUpdate(is_platform_admin=False))
+    assert actors.catalog_server.operator_subjects == set()
+
+    await users.update(grace.id, UserUpdate(is_platform_admin=True))
+    await users.delete(grace.id)
+    assert actors.catalog_server.operator_subjects == set()
+
+
+async def test_admin_role_is_not_changed_when_the_catalog_server_fails(actors: Actors) -> None:
+    users = actors.users_of(LOCAL_PRINCIPAL)
+    nina = actors.users["nina"]
+    assert nina.user_id is not None
+    actors.catalog_server.fail = True
+
+    with pytest.raises(CatalogServerError):
+        await users.update(nina.user_id, UserUpdate(is_platform_admin=True))
+
+    await actors.session.rollback()
+    actors.catalog_server.fail = False
+    assert not any(u.is_platform_admin for u in await users.list() if u.id == nina.user_id)
 
 
 async def test_admins_cannot_lock_themselves_out(actors: Actors) -> None:
     admin_user = await admit(actors.session, identity("ada"), frozenset({"ada@example.com"}))
     assert admin_user is not None
-    users = UserService(actors.session, principal_of(admin_user, ()), ISSUER)
+    users = actors.users_of(principal_of(admin_user, ()))
 
     with pytest.raises(ConflictError):
         await users.update(admin_user.id, UserUpdate(is_platform_admin=False))
@@ -576,7 +612,7 @@ async def test_removing_a_user_removes_their_memberships(actors: Actors) -> None
     max_ = actors.users["max"]
     assert max_.user_id is not None
 
-    await UserService(actors.session, LOCAL_PRINCIPAL, ISSUER).delete(max_.user_id)
+    await actors.users_of(LOCAL_PRINCIPAL).delete(max_.user_id)
 
     members = await actors.members(LOCAL_PRINCIPAL).list("sales")
     assert [m.email for m in members] == ["olivia@example.com"]

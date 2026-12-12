@@ -49,13 +49,15 @@
   <text class="s" x="220" y="276" text-anchor="middle">source of truth · issuer of machine identities</text>
 
   <!-- PostgreSQL -->
-  <rect class="svc" x="440" y="170" width="160" height="120" rx="10"/>
+  <rect class="svc" x="440" y="170" width="160" height="148" rx="10"/>
   <text class="t" x="520" y="196" text-anchor="middle">PostgreSQL</text>
   <text class="s" x="520" y="215" text-anchor="middle">:5432</text>
   <rect class="chip" stroke="#1a7f37" x="455" y="230" width="130" height="22" rx="5"/>
   <text class="m" x="520" y="245" text-anchor="middle">ternakdata</text>
   <rect class="chip" stroke="#1a7f37" x="455" y="258" width="130" height="22" rx="5"/>
   <text class="m" x="520" y="273" text-anchor="middle">lakekeeper</text>
+  <rect class="chip" stroke="#1a7f37" x="455" y="286" width="130" height="22" rx="5"/>
+  <text class="m" x="520" y="301" text-anchor="middle">openfga</text>
 
   <!-- Orchestrator and runners -->
   <rect class="own" x="640" y="170" width="320" height="80" rx="10"/>
@@ -83,7 +85,7 @@
   <text class="s" x="295" y="429" text-anchor="middle">the only SQL engine</text>
   <rect class="svc" x="385" y="372" width="180" height="66" rx="8"/>
   <text class="t" x="475" y="395" text-anchor="middle">Lakekeeper</text>
-  <text class="s" x="475" y="413" text-anchor="middle">:8181</text>
+  <text class="s" x="475" y="413" text-anchor="middle">:8181 · grants in OpenFGA</text>
   <text class="s" x="475" y="429" text-anchor="middle">Iceberg REST catalog</text>
   <text class="s" x="305" y="459" text-anchor="middle" style="font-size:11px">tables are reached through Lakekeeper; their files live in RustFS</text>
 

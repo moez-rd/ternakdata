@@ -89,6 +89,7 @@ TARGETS: tuple[Target, ...] = (
             "POSTGRES_PASSWORD",
             "LAKEKEEPER_DB_PASSWORD",
             "CONTROL_PLANE_DB_PASSWORD",
+            "OPENFGA_DB_PASSWORD",
             "LAKEKEEPER_ENCRYPTION_KEY",
             "RUSTFS_SECRET_KEY",
             "SECRETS_ENCRYPTION_KEY",
