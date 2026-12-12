@@ -24,12 +24,18 @@ Status: unstable, with breaking changes at any time. See [CONTRIBUTING.md](CONTR
 
 ## Run it
 
-Needs Docker (plus [Bun](https://bun.sh) if using `bun run`).
+To try it, you need only Docker. The installer asks a few questions, then starts PostgreSQL, OpenFGA,
+Lakekeeper, RustFS, Spark Connect, the control plane (with the console) and the orchestrator:
 
 ```sh
-sh scripts/setup-env.sh        # creates .env and its secrets (Windows: powershell -File scripts/setup-env.ps1)
-docker compose up -d           # PostgreSQL, OpenFGA, Lakekeeper, RustFS, Spark Connect, control plane (+ console), orchestrator
+curl -fsSL https://moez-rd.github.io/ternakdata/install.sh | sh
 ```
+
+```powershell
+irm https://moez-rd.github.io/ternakdata/install.ps1 | iex
+```
+
+To work on Ternakdata, clone it: see [Development](https://moez-rd.github.io/ternakdata/development).
 
 Open <http://localhost:8000/console/>. Without an identity provider, login is off and everyone acts as an admin. To try one,
 and some data to work with:

@@ -5,29 +5,52 @@ Iceberg, query it with Spark SQL, and share a parameterized query endpoint.
 
 ## Prerequisites
 
-- **Docker** (with `docker compose`)
-- **[Bun](https://bun.sh)** (for `bun run` shortcuts)
+**Docker** with Compose 2.23.1 or later (Docker Desktop on Windows and macOS, Docker Engine
+on Linux). Nothing else: no clone, no Python, no Bun.
 
-## 1. Start the platform
+## 1. Install
 
-Clone the repository and create `.env` with random secrets (on Windows:
-`powershell -File scripts/setup-env.ps1`):
-
-```sh
-git clone https://github.com/moez-rd/ternakdata.git
-cd ternakdata
-sh scripts/setup-env.sh
-```
-
-Start Ternakdata together with the example shop PostgreSQL source (database migrations run
-automatically on startup):
+Linux and macOS:
 
 ```sh
-docker compose -f compose.yaml -f examples/source-postgres/compose.yaml up -d
+curl -fsSL https://moez-rd.github.io/ternakdata/install.sh | sh
 ```
 
-Open `http://localhost:8000/console/`. Without an identity provider configured, login is
-off and you act as the local platform admin.
+Windows PowerShell:
+
+```powershell
+irm https://moez-rd.github.io/ternakdata/install.ps1 | iex
+```
+
+The installer asks a few questions, each with a default (press Enter to take it). For this
+walkthrough keep the folder and **yes** to the example shop database, and choose **no
+login**:
+
+| Question | Default |
+|---|---|
+| Install folder | `./ternakdata` |
+| Include the example shop database | yes |
+| Login: none, example Keycloak, or your own OpenID Connect IdP | none |
+| Control plane and Keycloak ports | asked only when 8000 or 8180 is taken |
+
+It downloads the compose files into the folder, creates `.env` with random secrets, pulls
+the images and starts everything. When it ends it prints the console address.
+
+Open `http://localhost:8000/console/`. Without an identity provider, login is off and you
+act as the local platform admin. With the example Keycloak, log in as `alice` / `alice`
+(see [Keycloak IdP](/examples/idp-keycloak)).
+
+Later, from the install folder, use plain `docker compose`:
+
+| To | Run |
+|---|---|
+| Stop | `docker compose stop` |
+| Start again | `docker compose up -d` |
+| Read the logs | `docker compose logs -f` |
+| Upgrade | run the installer again and choose upgrade (keeps your data) |
+| Uninstall | `docker compose down -v`, then delete the folder |
+
+The installer is for trying Ternakdata, not for production.
 
 ## 2. Create a project and a catalog
 
@@ -40,7 +63,7 @@ off and you act as the local platform admin.
 
 The example shop database runs inside Docker Compose as `source-postgres` (port `5432`
 inside Compose, published on host port `5433`). See [PostgreSQL Source](/examples/source-postgres)
-for its schema details and how to simulate incremental changes with `changes.sql`.
+for its schema details and how to simulate incremental changes.
 
 1. Open **Connections** → **New connection** (PostgreSQL):
 

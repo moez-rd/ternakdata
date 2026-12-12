@@ -18,13 +18,14 @@ Everything here uses public credentials and development mode (HTTP, in-memory da
 
 ## Run it
 
-From the repo root:
+The [installer](/quickstart) offers it (**example Keycloak**). In a clone of the repository
+(see [Development](/development)):
 
 ```sh
 docker compose -f compose.yaml -f examples/idp-keycloak/compose.yaml up -d
 ```
 
-The overlay runs Keycloak and configures the control plane (`OIDC_*` and `PLATFORM_ADMINS=alice@example.com`). To include the overlay in plain `docker compose` commands (and `bun run up`/`down`), add to the root `.env`:
+The overlay runs Keycloak and configures the control plane (`OIDC_*` and `PLATFORM_ADMINS=alice@example.com`). To include the overlay in plain `docker compose` commands, add to the root `.env`:
 
 ```sh
 COMPOSE_FILE=compose.yaml,examples/idp-keycloak/compose.yaml

@@ -20,7 +20,7 @@ Server `source-mysql`, published at `127.0.0.1:3307` (override with `SOURCE_MYSQ
 
 ## Run it
 
-From the repo root:
+In a clone of the repository (see [Development](/development)):
 
 ```sh
 docker compose -f compose.yaml -f examples/source-mysql/compose.yaml up -d

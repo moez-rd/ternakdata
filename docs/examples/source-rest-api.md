@@ -20,7 +20,7 @@ The data is generated, not random: every start serves the same shop. It lives in
 
 ## Run it
 
-From the repo root:
+In a clone of the repository (see [Development](/development)):
 
 ```sh
 docker compose -f compose.yaml -f examples/source-rest-api/compose.yaml up -d

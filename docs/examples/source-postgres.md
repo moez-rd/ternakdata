@@ -22,7 +22,8 @@ Server `source-postgres`, published at `127.0.0.1:5433` (override with `SOURCE_P
 
 ## Run it
 
-From the repo root:
+The [installer](/quickstart) offers it (**example shop database**), and it is in the install
+folder as `example-shop.yaml`. In a clone of the repository (see [Development](/development)):
 
 ```sh
 docker compose -f compose.yaml -f examples/source-postgres/compose.yaml up -d

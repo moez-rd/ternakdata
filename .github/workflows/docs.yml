@@ -8,6 +8,15 @@ on:
       - "package.json"
       - "bun.lock"
       - ".github/workflows/docs.yml"
+      # The installer and the files it downloads are published with the site.
+      - "scripts/install.sh"
+      - "scripts/install.ps1"
+      - "scripts/setup-env.sh"
+      - "scripts/setup-env.ps1"
+      - "compose.yaml"
+      - ".env.example"
+      - "examples/source-postgres/compose.yaml"
+      - "examples/idp-keycloak/compose.yaml"
   workflow_dispatch:
 
 permissions:

@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "docusaurus start",
-    "build": "tsc && docusaurus build",
+    "build": "tsc && docusaurus build && bun publish-installer.mjs",
     "preview": "docusaurus serve"
   },
   "dependencies": {
