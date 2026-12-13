@@ -49,3 +49,20 @@ class FolderListing(BaseModel):
 
 class FolderDeleted(BaseModel):
     deleted_files: int
+
+
+class UploadCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: str = Field(description="The file's path in the volume, such as a/b.csv")
+    size: int = Field(ge=0, description="The file's size in bytes")
+
+
+class UploadRead(BaseModel):
+    id: UUID
+    path: str = Field(description="The file's logical path, volume://…")
+    size: int
+    part_size: int = Field(description="Bytes in each part; the last part holds the rest")
+    parts: int = Field(description="How many parts to send, numbered from 1")
+    received: list[int] = Field(description="The numbers of the parts received")
+    expires_at: datetime = Field(description="When the upload is aborted if not completed")

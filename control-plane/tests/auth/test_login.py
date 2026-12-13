@@ -253,6 +253,20 @@ async def test_cross_origin_change_is_refused(client: httpx.AsyncClient, idp: Fa
     assert own.status_code == 201
 
 
+async def test_cross_origin_upload_is_refused(client: httpx.AsyncClient, idp: FakeIdp) -> None:
+    await log_in(client, idp)
+    volume = "/api/v1/projects/sales/catalogs/prod/volumes/shop_raw/landing"
+    foreign = {"Origin": "http://evil.test"}
+
+    for method, url in [
+        ("POST", f"{volume}/uploads"),
+        ("PUT", f"{volume}/uploads/0196f4a4-0000-7000-8000-000000000000/parts/1"),
+        ("POST", f"{volume}/uploads/0196f4a4-0000-7000-8000-000000000000/complete"),
+    ]:
+        response = await client.request(method, url, content=b"x", headers=foreign)
+        assert response.status_code == 403, (method, url)
+
+
 async def test_cross_origin_logout_is_refused(client: httpx.AsyncClient, idp: FakeIdp) -> None:
     await log_in(client, idp)
 

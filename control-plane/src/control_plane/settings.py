@@ -4,10 +4,13 @@ from pathlib import Path
 from typing import Annotated, Any, Self
 from urllib.parse import quote
 
-from pydantic import PositiveInt, SecretStr, field_validator, model_validator
+from pydantic import ByteSize, Field, PositiveInt, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from control_plane.auth.oidc import OidcConfig
+
+# The most parts an upload may have, as S3 allows.
+MAX_PARTS = 10_000
 
 # The repository's root .env, the same one compose reads.
 _ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
@@ -57,6 +60,15 @@ class Settings(BaseSettings):
     # How long a run may last, the same as the orchestrator's. A run's storage keys last
     # this long, within the 15 minutes to 12 hours the object storage allows.
     run_timeout_seconds: PositiveInt = 3600
+
+    # Uploads to volumes, which go through the control plane in parts: the largest file, the
+    # size of each part (5 MiB to 512 MiB; at most 10,000 parts make a file), and how many
+    # uploads one caller may have open at once. Sizes take units: 16MiB, 10GiB.
+    volume_max_file_size: ByteSize = ByteSize(10 * 1024**3)
+    volume_part_size: Annotated[ByteSize, Field(ge=5 * 1024**2, le=512 * 1024**2)] = ByteSize(
+        16 * 1024**2
+    )
+    volume_max_uploads: PositiveInt = 4
 
     # The secret the orchestrator signs in to the internal API with, to get the specs of
     # the runs it starts. A long random string, the same as the orchestrator's. Unset:
@@ -147,6 +159,14 @@ class Settings(BaseSettings):
                 internal_key, internal_value = internal[key]
                 filled.setdefault(internal_key, internal_value)
         return filled
+
+    @model_validator(mode="after")
+    def _uploads_fit_in_parts(self) -> Self:
+        if self.volume_max_file_size > self.volume_part_size * MAX_PARTS:
+            raise ValueError(
+                f"VOLUME_MAX_FILE_SIZE is more than {MAX_PARTS} parts of VOLUME_PART_SIZE"
+            )
+        return self
 
     @field_validator("platform_admins", mode="before")
     @classmethod

@@ -1,7 +1,16 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from control_plane.db import Base
@@ -35,3 +44,30 @@ class Volume(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class VolumeUpload(Base):
+    """A file being uploaded in parts, bound to who started it, its volume and its path.
+
+    The parts themselves are only in the object storage, as one multipart upload.
+    """
+
+    __tablename__ = "volume_uploads"
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    # Deleting a volume aborts its uploads first (VolumeService.delete).
+    volume_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("volumes.id", ondelete="CASCADE"))
+    # Relative to the volume, as volumes/paths.py checked it.
+    path: Mapped[str] = mapped_column(Text)
+    # Null for the local user, while authentication is off, and once its user is removed:
+    # the upload then belongs to no one, and the cleanup aborts it when it expires.
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    # The object storage's id of the multipart upload.
+    storage_upload_id: Mapped[str] = mapped_column(Text)
+    size: Mapped[int] = mapped_column(BigInteger)
+    part_size: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

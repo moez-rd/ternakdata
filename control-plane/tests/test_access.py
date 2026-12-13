@@ -1,5 +1,6 @@
 """The access rules (control_plane.access), as every service applies them."""
 
+from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
@@ -38,9 +39,10 @@ from control_plane.users.admission import admit, principal_of
 from control_plane.users.models import User
 from control_plane.users.schemas import UserCreate, UserUpdate
 from control_plane.users.service import UserService
-from control_plane.volumes.schemas import VolumeCreate, VolumeUpdate
+from control_plane.volumes.schemas import UploadCreate, VolumeCreate, VolumeUpdate
 from control_plane.volumes.service import VolumeService
 from tests.conftest import (
+    UPLOAD_LIMITS,
     FakeCatalogServer,
     FakeObjectStorage,
     FakePostgresProbe,
@@ -113,6 +115,7 @@ class Actors:
             self.catalog_server,
             self.object_storage,
             self.volume_storage,
+            UPLOAD_LIMITS,
             principal,
         )
 
@@ -226,6 +229,34 @@ async def test_owners_manage_volumes_and_members_work_with_their_files(actors: A
     ]:
         with pytest.raises(NotFoundError):
             await call
+
+
+async def test_an_upload_is_its_starters_alone(actors: Actors) -> None:
+    olivia, max_ = actors.users["olivia"], actors.users["max"]
+    volume = ("sales", "prod", "shop_raw", "landing")
+    await actors.volumes(olivia).create(
+        "sales", "prod", VolumeCreate(namespace="shop_raw", name="landing")
+    )
+    upload = (
+        await actors.volumes(olivia).start_upload(*volume, UploadCreate(path="a.csv", size=3))
+    )[2].id
+
+    async def part() -> AsyncIterator[bytes]:
+        yield b"abc"
+
+    hijacker = actors.volumes(max_)
+    for call in [
+        hijacker.get_upload(*volume, upload),
+        hijacker.send_part(*volume, upload, 1, 3, part()),
+        hijacker.complete_upload(*volume, upload),
+        hijacker.abort_upload(*volume, upload),
+    ]:
+        with pytest.raises(NotFoundError):
+            await call
+
+    await actors.volumes(olivia).send_part(*volume, upload, 1, 3, part())
+    await actors.volumes(olivia).complete_upload(*volume, upload)
+    assert actors.volume_storage.keys()[0].endswith("/a.csv")
 
 
 async def test_members_query_their_projects_only(actors: Actors) -> None:

@@ -13,7 +13,13 @@ from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
-from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError, UpstreamError
+from control_plane.errors import (
+    AppError,
+    ConflictError,
+    InvalidRequestError,
+    NotFoundError,
+    UpstreamError,
+)
 
 
 class CatalogServerError(UpstreamError):
@@ -174,6 +180,16 @@ class VolumeObjectNotFoundError(NotFoundError):
     """No file, or no folder, at this path of the volume."""
 
 
+class VolumeUploadNotFoundError(NotFoundError):
+    """The object storage has no such upload: it was completed or aborted."""
+
+
+class VolumeRangeError(AppError):
+    """The requested byte range starts past the end of the file."""
+
+    status_code = 416
+
+
 @dataclass(frozen=True)
 class VolumeEntry:
     """A file or a folder of a volume, as listings show it: nothing specific to S3."""
@@ -194,6 +210,27 @@ class VolumeListing:
     cursor: str | None
 
 
+@dataclass(frozen=True)
+class VolumePart:
+    """A part an upload has received."""
+
+    number: int
+    size: int
+
+
+@dataclass(frozen=True)
+class VolumeDownload:
+    """A file, or a range of it, being read. Iterate `body` to the end, or close it."""
+
+    body: AsyncIterator[bytes]
+    # Bytes in `body`.
+    length: int
+    # As HTTP has it ("bytes 0-99/1234"), when only a range is read.
+    content_range: str | None
+    etag: str
+    modified_at: datetime
+
+
 class VolumeStorage(Protocol):
     """The files of volumes, in their catalog's bucket under `volumes/<volume id>/`.
 
@@ -211,8 +248,14 @@ class VolumeStorage(Protocol):
         """The file's details. Raises VolumeObjectNotFoundError when it is missing."""
         ...
 
-    def read(self, bucket: str, volume_id: UUID, path: str) -> AsyncIterator[bytes]:
-        """The file's bytes, in chunks. Raises VolumeObjectNotFoundError when it is missing."""
+    async def download(
+        self, bucket: str, volume_id: UUID, path: str, byte_range: str | None
+    ) -> VolumeDownload:
+        """The file's bytes, or the range of them (as HTTP's Range header, "bytes=0-99").
+
+        Raises VolumeObjectNotFoundError when it is missing, VolumeRangeError when the range
+        starts past its end.
+        """
         ...
 
     async def write(self, bucket: str, volume_id: UUID, path: str, data: bytes) -> VolumeEntry:
@@ -221,6 +264,43 @@ class VolumeStorage(Protocol):
 
     async def delete_file(self, bucket: str, volume_id: UUID, path: str) -> None:
         """Raises VolumeObjectNotFoundError when it is missing."""
+        ...
+
+    async def start_upload(self, bucket: str, volume_id: UUID, path: str) -> str:
+        """Start an upload in parts to the file; return the storage's id for it."""
+        ...
+
+    async def send_part(
+        self,
+        bucket: str,
+        volume_id: UUID,
+        path: str,
+        upload_id: str,
+        number: int,
+        length: int,
+        body: AsyncIterator[bytes],
+    ) -> None:
+        """Stream part `number` (from 1) of `length` bytes, replacing one sent before.
+
+        Raises InvalidRequestError when `body` is not `length` bytes long, and
+        VolumeUploadNotFoundError when the upload is gone.
+        """
+        ...
+
+    async def list_parts(
+        self, bucket: str, volume_id: UUID, path: str, upload_id: str
+    ) -> Sequence[VolumePart]:
+        """The parts received, by number. Raises VolumeUploadNotFoundError when it is gone."""
+        ...
+
+    async def complete_upload(
+        self, bucket: str, volume_id: UUID, path: str, upload_id: str
+    ) -> VolumeEntry:
+        """Join the parts received into the file, replacing one that is there."""
+        ...
+
+    async def abort_upload(self, bucket: str, volume_id: UUID, path: str, upload_id: str) -> None:
+        """Drop the upload and its parts. Idempotent."""
         ...
 
     async def delete_folder(self, bucket: str, volume_id: UUID, folder: str) -> int:

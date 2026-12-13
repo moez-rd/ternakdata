@@ -145,6 +145,7 @@ def get_volume_service(
         runtime.catalog_server,
         runtime.object_storage,
         runtime.volume_storage,
+        runtime.upload_limits,
         principal,
     )
 

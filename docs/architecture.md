@@ -44,7 +44,9 @@ its [connector](#connectors).
   `volumes/<volume id>/`, apart from the tables' files, and have logical paths
   `volume://<catalog>/<namespace>/<volume>/<path>`. `control_plane/volumes/paths.py` checks
   every path and builds every key; `control_plane/volumes/storage.py` is the only code
-  that reaches RustFS for them ([Volumes](/volumes)).
+  that reaches RustFS for them ([Volumes](/volumes)). Files go through the control plane
+  both ways, uploads in parts (multipart uploads), streamed. Open uploads are rows of
+  `volume_uploads`; a background task aborts those older than 24 hours.
 - A **share** gives data of a project to **consumers**, who need not be members. It holds
   **query endpoints** (fixed queries with typed `:parameters`) and is read over the
   protocols it enables. See [Sharing objects and protocols](#sharing-objects-and-protocols).

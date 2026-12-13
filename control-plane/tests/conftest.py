@@ -18,6 +18,7 @@ from sqlalchemy.pool import NullPool
 from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
 from control_plane.db import Base
+from control_plane.errors import InvalidRequestError
 from control_plane.issuer.keys import KeyRing
 from control_plane.issuer.service import Issuer
 from control_plane.main import create_app
@@ -36,9 +37,13 @@ from control_plane.ports import (
     Snapshot,
     StorageKeys,
     Table,
+    VolumeDownload,
     VolumeEntry,
     VolumeListing,
     VolumeObjectNotFoundError,
+    VolumePart,
+    VolumeRangeError,
+    VolumeUploadNotFoundError,
 )
 from control_plane.runs.environment import RunEnvironment
 from control_plane.runs.models import Run, RunLog, RunStatus
@@ -46,6 +51,7 @@ from control_plane.runtime import Runtime
 from control_plane.sealing import SecretBox
 from control_plane.settings import get_settings
 from control_plane.volumes.paths import object_key
+from control_plane.volumes.uploads import UploadLimits
 from ternakdata_connectors.base import (
     Probe,
     RequestError,
@@ -209,13 +215,21 @@ class FakeObjectStorage:
             raise ObjectStorageError("Object storage is unreachable")
 
 
+# Small, so that tests upload files of several parts.
+UPLOAD_LIMITS = UploadLimits(max_file_size=100, part_size=10, max_uploads=2)
+
+
 class FakeVolumeStorage:
     """In-memory VolumeStorage: objects by (bucket, key), keys built as the real one builds
-    them. Set `fail = True` to simulate unreachable storage."""
+    them. Set `fail = True` to simulate unreachable storage, `fail_part` to fail sending
+    that part once, after part of it has arrived."""
 
     def __init__(self) -> None:
         self.objects: dict[tuple[str, str], tuple[bytes, datetime]] = {}
+        # Open uploads by id: their bucket, key and the parts received.
+        self.uploads: dict[str, tuple[str, str, dict[int, bytes]]] = {}
         self.fail = False
+        self.fail_part: int | None = None
 
     async def list(
         self, bucket: str, volume_id: UUID, folder: str, cursor: str | None, limit: int
@@ -242,9 +256,28 @@ class FakeVolumeStorage:
         key = self._existing(bucket, volume_id, path)
         return self._entry(bucket, key, object_key(volume_id, ""))
 
-    async def read(self, bucket: str, volume_id: UUID, path: str) -> AsyncIterator[bytes]:
+    async def download(
+        self, bucket: str, volume_id: UUID, path: str, byte_range: str | None
+    ) -> VolumeDownload:
         self._check()
-        yield self.objects[(bucket, self._existing(bucket, volume_id, path))][0]
+        key = self._existing(bucket, volume_id, path)
+        data, modified_at = self.objects[(bucket, key)]
+        start, end, content_range = 0, len(data), None
+        if byte_range is not None:
+            first, last = byte_range.removeprefix("bytes=").split("-")
+            if first:
+                start, end = int(first), min(len(data), int(last) + 1 if last else len(data))
+            else:
+                start = max(0, len(data) - int(last))
+            if start >= len(data):
+                raise VolumeRangeError("The range starts past the end of the file")
+            content_range = f"bytes {start}-{end - 1}/{len(data)}"
+
+        async def body() -> AsyncIterator[bytes]:
+            yield data[start:end]
+
+        etag = hashlib.md5(data, usedforsecurity=False).hexdigest()
+        return VolumeDownload(body(), end - start, content_range, etag, modified_at)
 
     async def write(self, bucket: str, volume_id: UUID, path: str, data: bytes) -> VolumeEntry:
         self._check()
@@ -263,8 +296,61 @@ class FakeVolumeStorage:
             del self.objects[found]
         return len(doomed)
 
+    async def start_upload(self, bucket: str, volume_id: UUID, path: str) -> str:
+        self._check()
+        upload_id = f"upload-{len(self.uploads) + 1}-{path}"
+        self.uploads[upload_id] = (bucket, object_key(volume_id, path), {})
+        return upload_id
+
+    async def send_part(
+        self,
+        bucket: str,
+        volume_id: UUID,
+        path: str,
+        upload_id: str,
+        number: int,
+        length: int,
+        body: AsyncIterator[bytes],
+    ) -> None:
+        self._check()
+        parts = self._upload(upload_id)[2]
+        data = b""
+        async for chunk in body:
+            data += chunk
+            if self.fail_part == number:
+                self.fail_part = None
+                raise ObjectStorageError("Object storage is unreachable")
+        if len(data) != length:
+            raise InvalidRequestError(f"Part {number} is not {length} bytes long")
+        parts[number] = data
+
+    async def list_parts(
+        self, bucket: str, volume_id: UUID, path: str, upload_id: str
+    ) -> Sequence[VolumePart]:
+        self._check()
+        parts = self._upload(upload_id)[2]
+        return [VolumePart(number, len(parts[number])) for number in sorted(parts)]
+
+    async def complete_upload(
+        self, bucket: str, volume_id: UUID, path: str, upload_id: str
+    ) -> VolumeEntry:
+        self._check()
+        in_bucket, key, parts = self.uploads.pop(upload_id)
+        data = b"".join(parts[number] for number in sorted(parts))
+        self.objects[(in_bucket, key)] = (data, datetime.now(UTC))
+        return await self.head(bucket, volume_id, path)
+
+    async def abort_upload(self, bucket: str, volume_id: UUID, path: str, upload_id: str) -> None:
+        self._check()
+        self.uploads.pop(upload_id, None)
+
     def keys(self) -> Sequence[str]:
         return sorted(key for _, key in self.objects)
+
+    def _upload(self, upload_id: str) -> tuple[str, str, dict[int, bytes]]:
+        if upload_id not in self.uploads:
+            raise VolumeUploadNotFoundError("The upload is gone")
+        return self.uploads[upload_id]
 
     def _existing(self, bucket: str, volume_id: UUID, path: str) -> str:
         key = object_key(volume_id, path)
@@ -608,6 +694,7 @@ def app(
         catalog_server=catalog_server,
         object_storage=object_storage,
         volume_storage=volume_storage,
+        upload_limits=UPLOAD_LIMITS,
         query_engine=query_engine,
         probes={"postgres": postgres_probe, "rest_api": rest_api_probe},
         run_environment=RUN_ENVIRONMENT,

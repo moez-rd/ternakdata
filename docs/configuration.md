@@ -54,6 +54,9 @@ initialized. After `--force`, wipe volumes with `docker compose down -v`.
 | `CONTROL_PLANE_URL` | `http://control-plane:8000` | Control plane URL reached by the orchestrator |
 | `QUERY_TIMEOUT` | `PT2M` | ISO 8601 duration limit per SQL query or endpoint call |
 | `ALLOW_PRIVATE_SOURCES` | `false` | Allow REST API connections to call loopback or private IPs (development only) |
+| `VOLUME_MAX_FILE_SIZE` | `10GiB` | Largest file [uploaded to a volume](./volumes.md#uploading-and-downloading). At most 10,000 parts of `VOLUME_PART_SIZE` |
+| `VOLUME_PART_SIZE` | `16MiB` | Bytes in each part of an upload (`5MiB` to `512MiB`) |
+| `VOLUME_MAX_UPLOADS` | `4` | Uploads one person or service account may have open at once |
 | `MAX_CONCURRENT_RUNS` | `4` | Maximum simultaneous runs per orchestrator replica |
 | `RUN_TIMEOUT_SECONDS` | `3600` | Maximum duration (seconds) of a single run before it is stopped. Read by the orchestrator and the control plane: an ingestion run's [storage keys](./jobs-and-runs.md#storage-keys) last this long (15 minutes to 12 hours) |
 | `RUN_CPUS` | `2` | CPUs each [run container](./architecture.md#run-containers) may use |

@@ -55,3 +55,19 @@ def test_given_addresses_are_kept(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.database_url == "postgresql+asyncpg://ternakdata:x@postgres:5432/ternakdata"
     assert settings.lakekeeper_url_internal is None
     assert settings.s3_endpoint_internal is None
+
+
+def test_upload_sizes_take_units_and_fit_in_parts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CONTROL_PLANE_S3_ACCESS_KEY", "key")
+    monkeypatch.setenv("CONTROL_PLANE_S3_SECRET_KEY", "secret")
+    monkeypatch.setenv("VOLUME_MAX_FILE_SIZE", "1GiB")
+    monkeypatch.setenv("VOLUME_PART_SIZE", "8MiB")
+
+    settings = Settings(_env_file=None)
+
+    assert (settings.volume_max_file_size, settings.volume_part_size) == (2**30, 8 * 2**20)
+    for name, value in [("VOLUME_PART_SIZE", "1MiB"), ("VOLUME_MAX_FILE_SIZE", "100GiB")]:
+        monkeypatch.setenv(name, value)
+        with pytest.raises(ValueError, match="(?i)volume"):
+            Settings(_env_file=None)
+        monkeypatch.setenv(name, {"VOLUME_PART_SIZE": "8MiB"}.get(name, "1GiB"))

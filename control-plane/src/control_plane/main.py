@@ -59,6 +59,7 @@ from control_plane.transformations import router as transformations
 from control_plane.users import router as users
 from control_plane.volumes import router as volumes
 from control_plane.volumes.storage import S3VolumeStorage
+from control_plane.volumes.uploads import UploadLimits, keep_aborting_expired_uploads
 from ternakdata_connectors.base import Options
 from ternakdata_connectors.registry import probes
 
@@ -139,6 +140,8 @@ def create_app(
                 ) as http,
                 app.state.mcp_server.session_manager.run(),
                 ClientResolver() as clients,
+                # Streams the files of volumes. A timeout counts the wait for one chunk.
+                httpx.AsyncClient(timeout=httpx.Timeout(60, connect=5)) as volume_http,
                 anyio.create_task_group() as background,
             ):
                 catalog_server = LakekeeperClient(http, storage)
@@ -149,7 +152,17 @@ def create_app(
                     issuer=issuer,
                     catalog_server=catalog_server,
                     object_storage=S3ObjectStorage(s3, sts),
-                    volume_storage=S3VolumeStorage(s3),
+                    volume_storage=S3VolumeStorage(
+                        s3,
+                        volume_http,
+                        resolved_settings.s3_access_key,
+                        resolved_settings.s3_secret_key.get_secret_value(),
+                    ),
+                    upload_limits=UploadLimits(
+                        max_file_size=resolved_settings.volume_max_file_size,
+                        part_size=resolved_settings.volume_part_size,
+                        max_uploads=resolved_settings.volume_max_uploads,
+                    ),
                     query_engine=SparkConnectEngine(
                         resolved_settings.spark_connect_url,
                         catalog_uri=internal_catalog_uri,
@@ -171,6 +184,9 @@ def create_app(
                 )
                 background.start_soon(keys.keep_refreshing)
                 background.start_soon(prepare_catalog_server, catalog_server)
+                background.start_soon(
+                    keep_aborting_expired_uploads, session_factory, app.state.runtime.volume_storage
+                )
                 yield
                 background.cancel_scope.cancel()
         finally:

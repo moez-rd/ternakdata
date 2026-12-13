@@ -285,6 +285,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/files/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download File
+         * @description The file's content. PNG, JPEG, WebP and PDF files show in the browser; every other
+         *     file is downloaded.
+         */
+        get: operations["download_file_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__files_content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Upload
+         * @description Start uploading a file in parts. Send every part, then complete the upload; the
+         *     file replaces the one at its path then. An upload not completed within 24 hours is
+         *     aborted.
+         */
+        post: operations["start_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/uploads/{upload_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Upload
+         * @description The upload and the parts it has received: to resume it, send the others.
+         */
+        get: operations["get_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Abort Upload
+         * @description Abort the upload and drop the parts sent.
+         */
+        delete: operations["abort_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/uploads/{upload_id}/parts/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Send Part
+         * @description Send part `number` as the raw body: `part_size` bytes, the last part the rest.
+         *     Sending a part again replaces it.
+         */
+        put: operations["send_part_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__parts__number__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/uploads/{upload_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Upload
+         * @description Join the parts into the file. Fails, naming them, while parts are missing.
+         */
+        post: operations["complete_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_slug}/query": {
         parameters: {
             query?: never;
@@ -3334,6 +3442,55 @@ export interface components {
             /** @description After: the target whose runs start the job */
             target: components["schemas"]["TargetRef"] | null;
         };
+        /** UploadCreate */
+        UploadCreate: {
+            /**
+             * Path
+             * @description The file's path in the volume, such as a/b.csv
+             */
+            path: string;
+            /**
+             * Size
+             * @description The file's size in bytes
+             */
+            size: number;
+        };
+        /** UploadRead */
+        UploadRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Path
+             * @description The file's logical path, volume://…
+             */
+            path: string;
+            /** Size */
+            size: number;
+            /**
+             * Part Size
+             * @description Bytes in each part; the last part holds the rest
+             */
+            part_size: number;
+            /**
+             * Parts
+             * @description How many parts to send, numbered from 1
+             */
+            parts: number;
+            /**
+             * Received
+             * @description The numbers of the parts received
+             */
+            received: number[];
+            /**
+             * Expires At
+             * Format: date-time
+             * @description When the upload is aborted if not completed
+             */
+            expires_at: string;
+        };
         /**
          * UserCreate
          * @description A person to register. Service accounts are made under /service-accounts.
@@ -4287,6 +4444,244 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_file_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__files_content_get: {
+        parameters: {
+            query: {
+                /** @description The file's path in the volume, such as a/b.csv */
+                path: string;
+            };
+            header?: {
+                /** @description One byte range, such as bytes=0-1023 */
+                Range?: string | null;
+            };
+            path: {
+                project_slug: string;
+                catalog_slug: string;
+                namespace: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description The range asked for */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description The range starts past the end of the file */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                catalog_slug: string;
+                namespace: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                catalog_slug: string;
+                namespace: string;
+                name: string;
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    abort_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                catalog_slug: string;
+                namespace: string;
+                name: string;
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_part_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__parts__number__put: {
+        parameters: {
+            query?: never;
+            header: {
+                "content-length": number;
+            };
+            path: {
+                project_slug: string;
+                catalog_slug: string;
+                namespace: string;
+                name: string;
+                upload_id: string;
+                /** @description From 1 */
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    complete_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                catalog_slug: string;
+                namespace: string;
+                name: string;
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryRead"];
+                };
             };
             /** @description Validation Error */
             422: {

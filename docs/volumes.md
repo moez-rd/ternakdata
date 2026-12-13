@@ -28,7 +28,7 @@ file; there are no empty folders.
 | Who | May |
 |---|---|
 | Project owner | Create, rename and delete volumes. Deleting a volume deletes every file in it |
-| Project member | List volumes and their folders, see a file's details, delete files and folders |
+| Project member | List volumes and their folders, upload, download and delete files, delete folders |
 
 Deleting a catalog deletes its volumes and their files.
 
@@ -45,10 +45,37 @@ the `path` query parameter.
 | `GET /{namespace}/{name}/folders?path=raw` | One level of a folder: its folders and files, in pages (`limit`, `cursor`) |
 | `DELETE /{namespace}/{name}/folders?path=raw` | Delete every file under a folder |
 | `GET`, `DELETE /{namespace}/{name}/files?path=raw/a.csv` | A file's details (size, time, etag), or delete it |
+| `GET /{namespace}/{name}/files/content?path=raw/a.csv` | Download it ([below](#uploading-and-downloading)) |
+| `POST /{namespace}/{name}/uploads` | Start an upload: `{"path": "raw/a.csv", "size": 52428800}` |
+| `GET`, `DELETE /{namespace}/{name}/uploads/{id}` | An upload and the parts it has received, or abort it |
+| `PUT /{namespace}/{name}/uploads/{id}/parts/{n}` | Send part `n` (from 1) as the raw body |
+| `POST /{namespace}/{name}/uploads/{id}/complete` | Join the parts into the file |
 
 Each entry of a listing has `name`, `path` (logical), `folder`, and for files `size`,
 `modified_at` and `etag`. Listings are read live from storage, so files that another
 tool writes show up at once.
 
-Uploading and downloading files, the console, and reading volumes from runs and Spark
-come next.
+## Uploading and downloading
+
+Files pass through the control plane, so the object storage never has to be reachable
+from outside. Neither way holds a whole file in memory or on disk.
+
+An upload goes in parts, so a large file survives a broken connection:
+
+1. Start it with the file's path and size. The answer gives its `id`, `part_size` and the
+   number of `parts`.
+2. Send each part, in any order: `part_size` bytes, the last part the rest. An empty file
+   is one empty part. A part sent again replaces the first.
+3. Complete it. While parts are missing, completing fails and names them; `GET` the upload
+   to see which parts arrived, and send the others.
+
+The file then replaces any file at its path. An upload belongs to whoever started it:
+no one else sees it or sends its parts. One not completed within 24 hours is aborted, and
+its parts are dropped. Sizes and limits are [settings](./configuration.md)
+(`VOLUME_MAX_FILE_SIZE`, `VOLUME_PART_SIZE`, `VOLUME_MAX_UPLOADS`).
+
+A download streams the file, or the one byte range in a `Range` header (`bytes=0-1023`).
+PNG, JPEG, WebP and PDF files show in the browser; every other file is downloaded, never
+shown, so a page or an image with a script in it cannot run as the console.
+
+The console's screens, and reading volumes from runs and Spark, come next.

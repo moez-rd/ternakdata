@@ -205,6 +205,42 @@ def upgrade() -> None:
         sa.UniqueConstraint("name", name=op.f("uq_users_name")),
     )
     op.create_table(
+        "volume_uploads",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("volume_id", sa.Uuid(), nullable=False),
+        sa.Column("path", sa.Text(), nullable=False),
+        sa.Column("created_by", sa.Uuid(), nullable=True),
+        sa.Column("storage_upload_id", sa.Text(), nullable=False),
+        sa.Column("size", sa.BigInteger(), nullable=False),
+        sa.Column("part_size", sa.BigInteger(), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["created_by"],
+            ["users.id"],
+            name=op.f("fk_volume_uploads_created_by_users"),
+            ondelete="SET NULL",
+        ),
+        sa.ForeignKeyConstraint(
+            ["volume_id"],
+            ["volumes.id"],
+            name=op.f("fk_volume_uploads_volume_id_volumes"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_volume_uploads")),
+    )
+    op.create_index(
+        op.f("ix_volume_uploads_created_by"), "volume_uploads", ["created_by"], unique=False
+    )
+    op.create_index(
+        op.f("ix_volume_uploads_expires_at"), "volume_uploads", ["expires_at"], unique=False
+    )
+    op.create_table(
         "service_account_tokens",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("user_id", sa.Uuid(), nullable=False),
@@ -891,6 +927,9 @@ def downgrade() -> None:
     op.drop_table("service_account_tokens")
     op.drop_index(op.f("ix_project_members_user_id"), table_name="project_members")
     op.drop_table("project_members")
+    op.drop_index(op.f("ix_volume_uploads_expires_at"), table_name="volume_uploads")
+    op.drop_index(op.f("ix_volume_uploads_created_by"), table_name="volume_uploads")
+    op.drop_table("volume_uploads")
     op.drop_table("users")
     op.drop_table("connections")
     op.drop_table("volumes")

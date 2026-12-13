@@ -16,6 +16,7 @@ from control_plane.ports import (
 )
 from control_plane.runs.environment import RunEnvironment
 from control_plane.sealing import SecretBox
+from control_plane.volumes.uploads import UploadLimits
 from ternakdata_connectors.base import Probe
 
 
@@ -34,8 +35,9 @@ class Runtime:
     issuer: Issuer
     catalog_server: CatalogServer
     object_storage: ObjectStorage
-    # The files of volumes.
+    # The files of volumes, and the limits of uploads to them.
     volume_storage: VolumeStorage
+    upload_limits: UploadLimits
     query_engine: QueryEngine
     # One per connector, by kind.
     probes: Mapping[str, Probe[Any]]
