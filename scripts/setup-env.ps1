@@ -51,7 +51,7 @@ function New-Secret {
     -join ($bytes | ForEach-Object { $_.ToString('x2') })
 }
 
-function Read-Lines([string]$path) {
+function Read-LineList([string]$path) {
     $text = [System.IO.File]::ReadAllText($path)
     $lines = $text -split '\r?\n'
     if ($lines[-1] -eq '') {
@@ -61,16 +61,16 @@ function Read-Lines([string]$path) {
     , $lines
 }
 
-function Get-Keys([string[]]$lines) {
+function Get-KeyList([string[]]$lines) {
     foreach ($line in $lines) { if ($line -match $keyLine) { $Matches[1] } }
 }
 
 if ($mode -eq 'check') {
     if (-not (Test-Path -LiteralPath $envFull -PathType Leaf)) { Write-Output "$envPath is missing: run setup-env"; exit 1 }
-    $lines = Read-Lines $envFull
-    $present = @(Get-Keys $lines)
+    $lines = Read-LineList $envFull
+    $present = @(Get-KeyList $lines)
     $problems = 0
-    foreach ($key in (Get-Keys (Read-Lines $example))) {
+    foreach ($key in (Get-KeyList (Read-LineList $example))) {
         if ($present -notcontains $key) { Write-Output "  $key is missing"; $problems++ }
     }
     foreach ($line in $lines) {
@@ -84,10 +84,10 @@ if ($mode -eq 'check') {
 $exists = Test-Path -LiteralPath $envFull -PathType Leaf
 if ($mode -eq 'force' -or -not $exists) {
     if ($exists) { Write-Output "$envPath recreated from .env.example" } else { Write-Output "$envPath created from .env.example" }
-    $sourceLines = Read-Lines $example
+    $sourceLines = Read-LineList $example
     $fromEnv = $false
 } else {
-    $sourceLines = Read-Lines $envFull
+    $sourceLines = Read-LineList $envFull
     $fromEnv = $true
 }
 
@@ -104,8 +104,8 @@ foreach ($line in $sourceLines) {
 
 # Keys of .env.example that .env lacks, with the example's value (or a new secret).
 if ($fromEnv) {
-    $present = @(Get-Keys $out)
-    foreach ($line in (Read-Lines $example)) {
+    $present = @(Get-KeyList $out)
+    foreach ($line in (Read-LineList $example)) {
         if ($line -notmatch $keyLine) { continue }
         $key = $Matches[1]
         if ($present -contains $key) { continue }
