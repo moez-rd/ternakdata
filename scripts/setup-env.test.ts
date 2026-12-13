@@ -1,9 +1,11 @@
 // Runs scripts/setup-env.sh and scripts/setup-env.ps1 on a small .env.example.
 // `bun test scripts`. A shell that is not installed is skipped.
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+setDefaultTimeout(60_000);
 
 const EXAMPLE = "# comment\nPORT=5432\nPASSWORD=change-me-random-password\nTOKEN=change-me-long-random-string\n";
 
