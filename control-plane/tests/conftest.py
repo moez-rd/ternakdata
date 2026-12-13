@@ -1,5 +1,6 @@
 import asyncio
-from collections.abc import AsyncGenerator, Generator, Mapping, Sequence
+import hashlib
+from collections.abc import AsyncGenerator, AsyncIterator, Generator, Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -35,12 +36,16 @@ from control_plane.ports import (
     Snapshot,
     StorageKeys,
     Table,
+    VolumeEntry,
+    VolumeListing,
+    VolumeObjectNotFoundError,
 )
 from control_plane.runs.environment import RunEnvironment
 from control_plane.runs.models import Run, RunLog, RunStatus
 from control_plane.runtime import Runtime
 from control_plane.sealing import SecretBox
 from control_plane.settings import get_settings
+from control_plane.volumes.paths import object_key
 from ternakdata_connectors.base import (
     Probe,
     RequestError,
@@ -136,6 +141,10 @@ class FakeCatalogServer:
         self.add_namespace(catalog_id, table.namespace)
         self.contents[catalog_id][table.namespace][table.name] = table
 
+    async def create_namespace(self, catalog_id: UUID, namespace: Namespace) -> None:
+        self._check()
+        self.add_namespace(catalog_id, namespace)
+
     async def list_namespaces(self, catalog_id: UUID, parent: Namespace = ()) -> list[Namespace]:
         self._check()
         contents = self.contents.get(catalog_id, {})
@@ -194,6 +203,80 @@ class FakeObjectStorage:
             session_token="temporary-session",
             expires_at=datetime.now(UTC) + lifetime,
         )
+
+    def _check(self) -> None:
+        if self.fail:
+            raise ObjectStorageError("Object storage is unreachable")
+
+
+class FakeVolumeStorage:
+    """In-memory VolumeStorage: objects by (bucket, key), keys built as the real one builds
+    them. Set `fail = True` to simulate unreachable storage."""
+
+    def __init__(self) -> None:
+        self.objects: dict[tuple[str, str], tuple[bytes, datetime]] = {}
+        self.fail = False
+
+    async def list(
+        self, bucket: str, volume_id: UUID, folder: str, cursor: str | None, limit: int
+    ) -> VolumeListing:
+        self._check()
+        root, prefix = object_key(volume_id, ""), object_key(volume_id, folder)
+        found: dict[str, VolumeEntry] = {}
+        for (in_bucket, key), _ in self.objects.items():
+            if in_bucket != bucket or not key.startswith(prefix) or key == prefix:
+                continue
+            rest = key.removeprefix(prefix)
+            if "/" in rest:
+                path = folder + rest.split("/", 1)[0] + "/"
+                found[path] = VolumeEntry(path=path, folder=True)
+            else:
+                found[key.removeprefix(root)] = self._entry(bucket, key, root)
+        entries = [found[path] for path in sorted(found)]
+        start = int(cursor or 0)
+        end = start + limit
+        return VolumeListing(entries[start:end], str(end) if end < len(entries) else None)
+
+    async def head(self, bucket: str, volume_id: UUID, path: str) -> VolumeEntry:
+        self._check()
+        key = self._existing(bucket, volume_id, path)
+        return self._entry(bucket, key, object_key(volume_id, ""))
+
+    async def read(self, bucket: str, volume_id: UUID, path: str) -> AsyncIterator[bytes]:
+        self._check()
+        yield self.objects[(bucket, self._existing(bucket, volume_id, path))][0]
+
+    async def write(self, bucket: str, volume_id: UUID, path: str, data: bytes) -> VolumeEntry:
+        self._check()
+        self.objects[(bucket, object_key(volume_id, path))] = (data, datetime.now(UTC))
+        return await self.head(bucket, volume_id, path)
+
+    async def delete_file(self, bucket: str, volume_id: UUID, path: str) -> None:
+        self._check()
+        del self.objects[(bucket, self._existing(bucket, volume_id, path))]
+
+    async def delete_folder(self, bucket: str, volume_id: UUID, folder: str) -> int:
+        self._check()
+        prefix = object_key(volume_id, folder)
+        doomed = [k for k in self.objects if k[0] == bucket and k[1].startswith(prefix)]
+        for found in doomed:
+            del self.objects[found]
+        return len(doomed)
+
+    def keys(self) -> Sequence[str]:
+        return sorted(key for _, key in self.objects)
+
+    def _existing(self, bucket: str, volume_id: UUID, path: str) -> str:
+        key = object_key(volume_id, path)
+        if (bucket, key) not in self.objects:
+            raise VolumeObjectNotFoundError(f"No file at '{path}'")
+        return key
+
+    def _entry(self, bucket: str, key: str, root: str) -> VolumeEntry:
+        data, modified_at = self.objects[(bucket, key)]
+        etag = hashlib.md5(data, usedforsecurity=False).hexdigest()
+        path = key.removeprefix(root)
+        return VolumeEntry(path, False, len(data), modified_at, etag)
 
     def _check(self) -> None:
         if self.fail:
@@ -386,6 +469,11 @@ def object_storage() -> FakeObjectStorage:
 
 
 @pytest.fixture
+def volume_storage() -> FakeVolumeStorage:
+    return FakeVolumeStorage()
+
+
+@pytest.fixture
 def query_engine() -> FakeQueryEngine:
     return FakeQueryEngine()
 
@@ -501,6 +589,7 @@ def app(
     session: AsyncSession,
     catalog_server: FakeCatalogServer,
     object_storage: FakeObjectStorage,
+    volume_storage: FakeVolumeStorage,
     query_engine: FakeQueryEngine,
     postgres_probe: FakePostgresProbe,
     rest_api_probe: FakeRestApiProbe,
@@ -518,6 +607,7 @@ def app(
         issuer=issuer,
         catalog_server=catalog_server,
         object_storage=object_storage,
+        volume_storage=volume_storage,
         query_engine=query_engine,
         probes={"postgres": postgres_probe, "rest_api": rest_api_probe},
         run_environment=RUN_ENVIRONMENT,

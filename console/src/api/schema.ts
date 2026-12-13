@@ -200,6 +200,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Volumes */
+        get: operations["list_volumes_api_v1_projects__project_slug__catalogs__catalog_slug__volumes_get"];
+        put?: never;
+        /** Create Volume */
+        post: operations["create_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Volume */
+        get: operations["get_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Volume
+         * @description Deletes the volume and every file in it.
+         */
+        delete: operations["delete_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__delete"];
+        options?: never;
+        head?: never;
+        /** Rename Volume */
+        patch: operations["rename_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Folder
+         * @description One level of the folder: the folders and files directly in it.
+         */
+        get: operations["list_folder_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__folders_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Folder
+         * @description Deletes every file under the folder, in its subfolders too.
+         */
+        delete: operations["delete_folder_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__folders_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get File
+         * @description The file's details, not its content.
+         */
+        get: operations["get_file_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__files_get"];
+        put?: never;
+        post?: never;
+        /** Delete File */
+        delete: operations["delete_file_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__files_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_slug}/query": {
         parameters: {
             query?: never;
@@ -1676,6 +1761,54 @@ export interface components {
             parameters?: components["schemas"]["EndpointParameter"][] | null;
             /** Max Rows */
             max_rows?: number | null;
+        };
+        /** EntryRead */
+        EntryRead: {
+            /**
+             * Name
+             * @description The last part of the path; a folder's ends with '/'
+             */
+            name: string;
+            /**
+             * Path
+             * @description Its logical path, volume://…; a folder's ends with '/'
+             */
+            path: string;
+            /** Folder */
+            folder: boolean;
+            /**
+             * Size
+             * @description Bytes; files only
+             */
+            size: number | null;
+            /**
+             * Modified At
+             * @description Files only
+             */
+            modified_at: string | null;
+            /**
+             * Etag
+             * @description Changes when the file's content does; files only
+             */
+            etag: string | null;
+        };
+        /** FolderDeleted */
+        FolderDeleted: {
+            /** Deleted Files */
+            deleted_files: number;
+        };
+        /** FolderListing */
+        FolderListing: {
+            /**
+             * Entries
+             * @description Folders and files directly in it, by path
+             */
+            entries: components["schemas"]["EntryRead"][];
+            /**
+             * Cursor
+             * @description Pass it as `cursor` for the next page; null at the end
+             */
+            cursor: string | null;
         };
         /** GitSettings */
         GitSettings: {
@@ -3257,6 +3390,53 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** VolumeCreate */
+        VolumeCreate: {
+            /**
+             * Namespace
+             * @description Created if it does not exist
+             */
+            namespace: string;
+            /** Name */
+            name: string;
+        };
+        /** VolumeRead */
+        VolumeRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Catalog */
+            catalog: string;
+            /** Namespace */
+            namespace: string;
+            /** Name */
+            name: string;
+            /**
+             * Path
+             * @description Its logical path: volume://<catalog>/<namespace>/<volume>/
+             */
+            path: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** VolumeUpdate */
+        VolumeUpdate: {
+            /**
+             * Name
+             * @description The new name. No file moves
+             */
+            name: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -3781,6 +3961,332 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TableDescription"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_volumes_api_v1_projects__project_slug__catalogs__catalog_slug__volumes_get: {
+        parameters: {
+            query?: {
+                /** @description Only the volumes of this one */
+                namespace?: string | null;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                catalog_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolumeRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                catalog_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VolumeCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolumeRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                catalog_slug: string;
+                namespace: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolumeRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__delete: {
+        parameters: {
+            query: {
+                /** @description Must equal the name, as a safety check */
+                confirm_name: string;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                catalog_slug: string;
+                namespace: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                catalog_slug: string;
+                namespace: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VolumeUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolumeRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_folder_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__folders_get: {
+        parameters: {
+            query?: {
+                /** @description The folder's path in the volume, such as a/b; empty for the volume */
+                path?: string;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                catalog_slug: string;
+                namespace: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderListing"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_folder_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__folders_delete: {
+        parameters: {
+            query: {
+                /** @description The folder's path in the volume, such as a/b; empty for the volume */
+                path: string;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                catalog_slug: string;
+                namespace: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderDeleted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_file_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__files_get: {
+        parameters: {
+            query: {
+                /** @description The file's path in the volume, such as a/b.csv */
+                path: string;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                catalog_slug: string;
+                namespace: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_file_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__files_delete: {
+        parameters: {
+            query: {
+                /** @description The file's path in the volume, such as a/b.csv */
+                path: string;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                catalog_slug: string;
+                namespace: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

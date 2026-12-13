@@ -13,6 +13,7 @@ queries and query endpoints—belongs to a **project**.
 | **Catalog** | An Iceberg warehouse in Lakekeeper with its own S3 bucket in RustFS (`ternakdata-<id>`) | First part of a SQL table name (`lab`) |
 | **Namespace** | An Iceberg namespace inside a catalog (what Spark SQL and dbt call a schema). Can be nested | Middle part of a SQL table name (`shop_raw`, or `bronze.crm`) |
 | **Table / View** | An Apache Iceberg table (format v2, Parquet) or SQL view | `catalog.namespace.table` (`lab.shop_raw.orders`) |
+| **Volume** | A folder of files in a namespace, beside its tables ([Volumes](./volumes.md)) | `volume://lab/shop_raw/landing/orders.csv` |
 
 Projects and catalogs have a **slug** (`lowercase-letters-digits-hyphens`), fixed at
 creation, and a **display name** that can be changed later.
@@ -36,8 +37,8 @@ except for the shares given to them as a consumer.
 | Role | Scope | Permissions |
 |---|---|---|
 | **Platform admin** | Whole platform | Register and remove people, manage service accounts and tokens, create and delete projects, full owner access to every project |
-| **Project owner** | One project | Add and remove project members, update project settings, create, update and delete catalogs, connections, ingestions, transformations, jobs and shares, test and browse connections, give shares to consumers, plus everything a member can do |
-| **Project member** | One project | Browse catalogs and table schemas, run SQL queries, view connections, ingestions, transformations, jobs and shares, call the endpoints of the project's shares, start and cancel runs |
+| **Project owner** | One project | Add and remove project members, update project settings, create, update and delete catalogs, volumes, connections, ingestions, transformations, jobs and shares, test and browse connections, give shares to consumers, plus everything a member can do |
+| **Project member** | One project | Browse catalogs and table schemas, list, read and delete the files of volumes, run SQL queries, view connections, ingestions, transformations, jobs and shares, call the endpoints of the project's shares, start and cancel runs |
 | **Consumer** | Specific shares | List the shares given to them and call their query endpoints—cannot see an endpoint's SQL query or anything else in the project |
 
 ## Adding members

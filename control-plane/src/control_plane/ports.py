@@ -1,12 +1,12 @@
 """Output ports: the outside systems the services drive, described from their side.
 
-Adapters: lakekeeper/client.py implements CatalogServer, s3/client.py ObjectStorage and
-spark/engine.py QueryEngine. deps.py picks the adapters; tests use in-memory fakes. A
-connection reaches its system through its connector's Probe (ternakdata_connectors), which
-Runtime.probes holds the same way.
+Adapters: lakekeeper/client.py implements CatalogServer, s3/client.py ObjectStorage,
+volumes/storage.py VolumeStorage and spark/engine.py QueryEngine. deps.py picks the
+adapters; tests use in-memory fakes. A connection reaches its system through its
+connector's Probe (ternakdata_connectors), which Runtime.probes holds the same way.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -122,6 +122,10 @@ class CatalogServer(Protocol):
         """
         ...
 
+    async def create_namespace(self, catalog_id: UUID, namespace: Namespace) -> None:
+        """Create the namespace. Idempotent: an existing one is left as it is."""
+        ...
+
     async def list_namespaces(self, catalog_id: UUID, parent: Namespace = ()) -> list[Namespace]:
         """The namespaces directly below `parent`; the top level when it is empty.
 
@@ -163,6 +167,64 @@ class ObjectStorage(Protocol):
     async def keys_for(self, bucket: str, prefix: str, lifetime: timedelta) -> StorageKeys:
         """Keys that reach only the objects under `prefix` in `bucket`, for `lifetime`.
         They cannot be revoked: they expire."""
+        ...
+
+
+class VolumeObjectNotFoundError(NotFoundError):
+    """No file, or no folder, at this path of the volume."""
+
+
+@dataclass(frozen=True)
+class VolumeEntry:
+    """A file or a folder of a volume, as listings show it: nothing specific to S3."""
+
+    # Relative to the volume, with no leading slash; a folder's ends with "/".
+    path: str
+    folder: bool
+    # Files only: folders have no size, time or etag of their own.
+    size: int | None = None
+    modified_at: datetime | None = None
+    etag: str | None = None
+
+
+@dataclass(frozen=True)
+class VolumeListing:
+    entries: Sequence[VolumeEntry]
+    # Pass it back for the next page; None on the last page.
+    cursor: str | None
+
+
+class VolumeStorage(Protocol):
+    """The files of volumes, in their catalog's bucket under `volumes/<volume id>/`.
+
+    Paths are relative to the volume and already checked (volumes/paths.py): folders are
+    "" (the volume itself) or end with "/".
+    """
+
+    async def list(
+        self, bucket: str, volume_id: UUID, folder: str, cursor: str | None, limit: int
+    ) -> VolumeListing:
+        """One level of `folder`: its files and the folders directly in it, by path."""
+        ...
+
+    async def head(self, bucket: str, volume_id: UUID, path: str) -> VolumeEntry:
+        """The file's details. Raises VolumeObjectNotFoundError when it is missing."""
+        ...
+
+    def read(self, bucket: str, volume_id: UUID, path: str) -> AsyncIterator[bytes]:
+        """The file's bytes, in chunks. Raises VolumeObjectNotFoundError when it is missing."""
+        ...
+
+    async def write(self, bucket: str, volume_id: UUID, path: str, data: bytes) -> VolumeEntry:
+        """Create or overwrite the file."""
+        ...
+
+    async def delete_file(self, bucket: str, volume_id: UUID, path: str) -> None:
+        """Raises VolumeObjectNotFoundError when it is missing."""
+        ...
+
+    async def delete_folder(self, bucket: str, volume_id: UUID, folder: str) -> int:
+        """Delete every file under `folder` ("" for the whole volume); return how many."""
         ...
 
 

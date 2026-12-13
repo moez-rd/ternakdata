@@ -39,6 +39,12 @@ its [connector](#connectors).
   and is called by its slug in Spark SQL.
 - A **namespace** is an Iceberg namespace, which Spark SQL and dbt call a schema. A table
   is addressed in full as `catalog.namespace.table`.
+- A **volume** is a folder of files in a namespace, beside its tables, kept in the
+  control plane's database. Its files sit in the catalog's bucket under
+  `volumes/<volume id>/`, apart from the tables' files, and have logical paths
+  `volume://<catalog>/<namespace>/<volume>/<path>`. `control_plane/volumes/paths.py` checks
+  every path and builds every key; `control_plane/volumes/storage.py` is the only code
+  that reaches RustFS for them ([Volumes](/volumes)).
 - A **share** gives data of a project to **consumers**, who need not be members. It holds
   **query endpoints** (fixed queries with typed `:parameters`) and is read over the
   protocols it enables. See [Sharing objects and protocols](#sharing-objects-and-protocols).
@@ -116,8 +122,8 @@ that looks, within 30 seconds.
 | Who | May |
 |---|---|
 | Platform admin | Register people, manage service accounts and their tokens, register MCP clients, create and delete projects, everything in every project |
-| Project owner | Manage members (people and service accounts), settings, catalogs, connections, ingestions, transformations, jobs and shares (their endpoints and consumers) |
-| Project member | Explore catalogs and tables, run SQL queries, call the endpoints of the project's shares, view definitions, and start and cancel runs |
+| Project owner | Manage members (people and service accounts), settings, catalogs, volumes, connections, ingestions, transformations, jobs and shares (their endpoints and consumers) |
+| Project member | Explore catalogs and tables, work with the files of volumes, run SQL queries, call the endpoints of the project's shares, view definitions, and start and cancel runs |
 | Consumer | Read the shares given to them, nothing else |
 
 To anyone who is not a member, a project does not exist (404).

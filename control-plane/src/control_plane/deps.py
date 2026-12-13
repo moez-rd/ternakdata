@@ -38,6 +38,7 @@ from control_plane.service_accounts.service import ServiceAccountService
 from control_plane.sharing.service import SharingService
 from control_plane.transformations.service import TransformationService
 from control_plane.users.service import UserService
+from control_plane.volumes.service import VolumeService
 from ternakdata_connectors.base import Probe
 
 
@@ -132,6 +133,23 @@ def get_catalog_service(
 
 
 CatalogServiceDep = Annotated[CatalogService, Depends(get_catalog_service)]
+
+
+def get_volume_service(
+    session: SessionDep,
+    runtime: RuntimeDep,
+    principal: PrincipalDep,
+) -> VolumeService:
+    return VolumeService(
+        session,
+        runtime.catalog_server,
+        runtime.object_storage,
+        runtime.volume_storage,
+        principal,
+    )
+
+
+VolumeServiceDep = Annotated[VolumeService, Depends(get_volume_service)]
 
 
 def get_query_service(

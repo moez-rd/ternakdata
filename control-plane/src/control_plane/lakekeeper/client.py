@@ -207,6 +207,16 @@ class LakekeeperClient:
         if not response.is_success:
             raise _error(response)
 
+    async def create_namespace(self, catalog_id: UUID, namespace: Namespace) -> None:
+        response = await self._send(
+            "POST",
+            f"{CATALOG_PATH}/{catalog_id}/namespaces",
+            json={"namespace": list(namespace)},
+        )
+        if response.status_code == httpx.codes.CONFLICT:
+            return
+        _raise_for_catalog_status(response)
+
     async def list_namespaces(self, catalog_id: UUID, parent: Namespace = ()) -> list[Namespace]:
         params = {"parent": NAMESPACE_SEPARATOR.join(parent)} if parent else {}
         pages = self._pages(f"{CATALOG_PATH}/{catalog_id}/namespaces", params, "namespaces")

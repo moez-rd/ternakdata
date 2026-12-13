@@ -12,6 +12,7 @@ from control_plane.ports import (
     CatalogServer,
     ObjectStorage,
     QueryEngine,
+    VolumeStorage,
 )
 from control_plane.runs.environment import RunEnvironment
 from control_plane.sealing import SecretBox
@@ -33,6 +34,8 @@ class Runtime:
     issuer: Issuer
     catalog_server: CatalogServer
     object_storage: ObjectStorage
+    # The files of volumes.
+    volume_storage: VolumeStorage
     query_engine: QueryEngine
     # One per connector, by kind.
     probes: Mapping[str, Probe[Any]]

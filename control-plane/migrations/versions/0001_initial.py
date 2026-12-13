@@ -104,6 +104,39 @@ def upgrade() -> None:
         sa.UniqueConstraint("project_id", "slug", name=op.f("uq_catalogs_project_id_slug")),
     )
     op.create_table(
+        "volumes",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("catalog_id", sa.Uuid(), nullable=False),
+        sa.Column("namespace", sa.String(length=63), nullable=False),
+        sa.Column("name", sa.String(length=63), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.CheckConstraint("name ~ '^[a-z_][a-z0-9_]{0,62}$'", name=op.f("ck_volumes_name_format")),
+        sa.CheckConstraint(
+            "namespace ~ '^[A-Za-z_][A-Za-z0-9_]{0,62}$'", name=op.f("ck_volumes_namespace_format")
+        ),
+        sa.ForeignKeyConstraint(
+            ["catalog_id"],
+            ["catalogs.id"],
+            name=op.f("fk_volumes_catalog_id_catalogs"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_volumes")),
+        sa.UniqueConstraint(
+            "catalog_id", "namespace", "name", name=op.f("uq_volumes_catalog_id_namespace_name")
+        ),
+    )
+    op.create_table(
         "connections",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("project_id", sa.Uuid(), nullable=False),
@@ -860,6 +893,7 @@ def downgrade() -> None:
     op.drop_table("project_members")
     op.drop_table("users")
     op.drop_table("connections")
+    op.drop_table("volumes")
     op.drop_table("catalogs")
     op.drop_table("projects")
     # ### end Alembic commands ###

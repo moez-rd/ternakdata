@@ -57,6 +57,8 @@ from control_plane.spark.engine import SparkConnectEngine
 from control_plane.transformations import kinds_router as transformation_kinds
 from control_plane.transformations import router as transformations
 from control_plane.users import router as users
+from control_plane.volumes import router as volumes
+from control_plane.volumes.storage import S3VolumeStorage
 from ternakdata_connectors.base import Options
 from ternakdata_connectors.registry import probes
 
@@ -147,6 +149,7 @@ def create_app(
                     issuer=issuer,
                     catalog_server=catalog_server,
                     object_storage=S3ObjectStorage(s3, sts),
+                    volume_storage=S3VolumeStorage(s3),
                     query_engine=SparkConnectEngine(
                         resolved_settings.spark_connect_url,
                         catalog_uri=internal_catalog_uri,
@@ -186,6 +189,7 @@ def create_app(
     app.include_router(auth.me_router, prefix="/api/v1")
     app.include_router(projects.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(catalogs.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(volumes.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(queries.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(connectors.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(connections.router, prefix="/api/v1", dependencies=signed_in)

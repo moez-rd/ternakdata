@@ -23,6 +23,7 @@ import control_plane.sharing.models  # noqa: F401
 import control_plane.targets.models  # noqa: F401
 import control_plane.transformations.models  # noqa: F401
 import control_plane.users.models  # noqa: F401
+import control_plane.volumes.models  # noqa: F401
 from control_plane.db import Base
 from control_plane.settings import get_settings
 

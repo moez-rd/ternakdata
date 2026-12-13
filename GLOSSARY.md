@@ -9,8 +9,9 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | --- | --- |
 | Project | The top container. Has its own members, catalogs, connections, ingestions, transformations, jobs and shares of data |
 | Catalog | A set of Iceberg namespaces in a project, kept in its own storage bucket |
-| Namespace | A group of tables in a catalog |
+| Namespace | A group of tables and volumes in a catalog |
 | Table | An Iceberg table in a namespace |
+| Volume | A folder of files in a namespace, beside its tables, under the catalog's access. Files have a logical path, `volume://<catalog>/<namespace>/<volume>/<path>` |
 | Platform admin | Creates projects and registers users |
 | Owner | A project member who manages the project and its resources |
 | Member | A person or service account that works in a project |

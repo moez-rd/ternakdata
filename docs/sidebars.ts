@@ -11,6 +11,7 @@ const sidebars: SidebarsConfig = {
       collapsible: false,
       items: [
         doc("projects-and-catalogs", "Projects & Catalogs"),
+        doc("volumes", "Volumes"),
         doc("ingestion", "Connections & Ingestions"),
         doc("transformations", "Transformations"),
         doc("jobs-and-runs", "Jobs & Runs"),

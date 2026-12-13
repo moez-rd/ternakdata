@@ -38,12 +38,15 @@ from control_plane.users.admission import admit, principal_of
 from control_plane.users.models import User
 from control_plane.users.schemas import UserCreate, UserUpdate
 from control_plane.users.service import UserService
+from control_plane.volumes.schemas import VolumeCreate, VolumeUpdate
+from control_plane.volumes.service import VolumeService
 from tests.conftest import (
     FakeCatalogServer,
     FakeObjectStorage,
     FakePostgresProbe,
     FakeQueryEngine,
     FakeRestApiProbe,
+    FakeVolumeStorage,
 )
 
 pytestmark = pytest.mark.anyio
@@ -75,6 +78,7 @@ class Actors:
         self.session = session
         self.catalog_server = catalog_server
         self.object_storage = object_storage
+        self.volume_storage = FakeVolumeStorage()
         self.query_engine = FakeQueryEngine()
         self.postgres_probe = FakePostgresProbe()
         self.probes = {"postgres": self.postgres_probe, "rest_api": FakeRestApiProbe()}
@@ -102,6 +106,15 @@ class Actors:
 
     def catalogs(self, principal: Principal) -> CatalogService:
         return CatalogService(self.session, self.catalog_server, self.object_storage, principal)
+
+    def volumes(self, principal: Principal) -> VolumeService:
+        return VolumeService(
+            self.session,
+            self.catalog_server,
+            self.object_storage,
+            self.volume_storage,
+            principal,
+        )
 
     def users_of(self, principal: Principal) -> UserService:
         return UserService(self.session, principal, self.catalog_server)
@@ -186,6 +199,33 @@ async def test_members_work_with_catalogs(actors: Actors) -> None:
 
     assert [c.slug for c in await catalogs.list("sales")] == ["prod"]
     assert await catalogs.list_namespaces("sales", "prod") == []
+
+
+async def test_owners_manage_volumes_and_members_work_with_their_files(actors: Actors) -> None:
+    olivia, max_, nina = (actors.users[name] for name in ("olivia", "max", "nina"))
+    landing = VolumeCreate(namespace="shop_raw", name="landing")
+
+    with pytest.raises(ForbiddenError):
+        await actors.volumes(max_).create("sales", "prod", landing)
+    catalog, volume = await actors.volumes(olivia).create("sales", "prod", landing)
+    await actors.volume_storage.write(catalog.bucket, volume.id, "raw/a.csv", b"a")
+
+    files = actors.volumes(max_)
+    assert [v.name for v in (await files.list("sales", "prod"))[1]] == ["landing"]
+    listing = (await files.list_folder("sales", "prod", "shop_raw", "landing", "raw", None, 10))[2]
+    assert [e.path for e in listing.entries] == ["raw/a.csv"]
+    await files.delete_file("sales", "prod", "shop_raw", "landing", "raw/a.csv")
+    with pytest.raises(ForbiddenError):
+        await files.rename("sales", "prod", "shop_raw", "landing", VolumeUpdate(name="inbox"))
+    with pytest.raises(ForbiddenError):
+        await files.delete("sales", "prod", "shop_raw", "landing", "landing")
+
+    for call in [
+        actors.volumes(nina).list("sales", "prod"),
+        actors.volumes(nina).list_folder("sales", "prod", "shop_raw", "landing", "", None, 10),
+    ]:
+        with pytest.raises(NotFoundError):
+            await call
 
 
 async def test_members_query_their_projects_only(actors: Actors) -> None:
