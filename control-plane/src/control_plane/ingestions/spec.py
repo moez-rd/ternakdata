@@ -1,6 +1,7 @@
 from typing import Any
 
 from control_plane.ingestions.models import Ingestion
+from control_plane.ports import StorageKeys
 from control_plane.runs.environment import RunEnvironment
 
 
@@ -9,9 +10,11 @@ def ingestion_spec(
     secret: str | None,
     environment: RunEnvironment,
     catalog_auth: dict[str, Any],
+    storage_keys: StorageKeys,
 ) -> dict[str, Any]:
-    """The dlt runner's RunSpec (runners/dlt/src/dlt_runner/spec.py) for one run,
-    with the connection's `secret` and the catalog's `catalog_auth`. Holds secrets."""
+    """The dlt runner's RunSpec (runners/dlt/src/dlt_runner/spec.py) for one run, with the
+    connection's `secret`, the catalog's `catalog_auth` and `storage_keys` limited to the
+    ingestion's namespace. Holds secrets."""
     catalog = ingestion.catalog
     connection = ingestion.connection
     return {
@@ -32,7 +35,8 @@ def ingestion_spec(
         "storage": {
             "endpoint": environment.storage_endpoint,
             "region": environment.storage_region,
-            "access_key": environment.storage_access_key,
-            "secret_key": environment.storage_secret_key,
+            "access_key": storage_keys.access_key,
+            "secret_key": storage_keys.secret_key,
+            "session_token": storage_keys.session_token,
         },
     }

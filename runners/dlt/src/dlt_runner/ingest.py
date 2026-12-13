@@ -40,6 +40,7 @@ def _ingest(spec: RunSpec) -> list[TableResult]:
         credentials={
             "aws_access_key_id": spec.storage.access_key,
             "aws_secret_access_key": spec.storage.secret_key.get_secret_value(),
+            "aws_session_token": spec.storage.session_token.get_secret_value(),
             "endpoint_url": spec.storage.endpoint,
             "region_name": spec.storage.region,
         },

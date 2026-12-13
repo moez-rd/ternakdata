@@ -58,6 +58,9 @@ its [connector](#connectors).
   `runs.result`. The control plane types that result by target family.
 - A run signs in to Lakekeeper with **run tokens**, one per catalog of its spec, which
   it renews at the control plane while it runs ([Run tokens](/jobs-and-runs#run-tokens)).
+- Table files go through Lakekeeper (remote signing). An ingestion run also gets
+  temporary RustFS keys for dlt's own files, limited to its namespace
+  ([Storage keys](/jobs-and-runs#storage-keys)). No run gets RustFS's root key.
 - Runs can be cancelled, and they fail after `RUN_TIMEOUT_SECONDS`. Runs of an
   orchestrator that dies fail once their lease runs out.
 - Details: [orchestrator/README.md](https://github.com/moez-rd/ternakdata/blob/main/orchestrator/README.md).
@@ -193,8 +196,8 @@ not enable it. `GET /api/v1/sharing-protocols` lists them for the console. MCP's
 
 ## Known gaps
 
-- **Spark Connect has no authentication** at all, and ingestion runs get RustFS's root
-  credentials. Both are safe only while bound to `127.0.0.1`.
+- **Spark Connect has no authentication** at all. It is safe only while bound to
+  `127.0.0.1`.
 - **No alerts** when a run fails.
 - **No Iceberg maintenance**: snapshots, small files and orphan files pile up.
 - **Three connectors**: PostgreSQL, MySQL / MariaDB (no binlog CDC: changes come from a cursor column), and REST APIs that answer JSON to GET.

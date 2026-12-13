@@ -3,7 +3,8 @@
 The orchestrator has no secrets of its own: it asks the control plane for each run's
 spec (through runs/internal.py), and the control plane decrypts what it needs here. A
 run signs in to the catalog server with run tokens (runs/tokens.py), never with a secret
-of the IdP.
+of the IdP. The dlt runner also writes its own files beside the tables, with storage
+keys that reach only its namespace and expire when the run must have ended.
 """
 
 from typing import Any
@@ -18,6 +19,7 @@ from control_plane.ingestions.models import Ingestion
 from control_plane.ingestions.spec import ingestion_spec
 from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import Access
+from control_plane.ports import ObjectStorage
 from control_plane.runs.environment import RunEnvironment
 from control_plane.runs.models import Run
 from control_plane.runs.schemas import IngestionRunRequest
@@ -55,6 +57,7 @@ async def build_spec(
     secret_box: SecretBox,
     environment: RunEnvironment,
     issuer: Issuer,
+    object_storage: ObjectStorage,
 ) -> tuple[str, dict[str, Any]]:
     """The runner for the run and its spec. The spec holds secrets: never log it.
 
@@ -65,7 +68,9 @@ async def build_spec(
     try:
         match target:
             case Ingestion() as ingestion:
-                return "dlt", _ingestion(ingestion, run, secret_box, environment, auth)
+                return "dlt", await _ingestion(
+                    ingestion, run, secret_box, environment, auth, object_storage
+                )
             case Transformation() as transformation:
                 return kind_of(transformation.transformation_kind).runner, await _transformation(
                     session, transformation, run, secret_box, environment, auth
@@ -75,16 +80,22 @@ async def build_spec(
     raise RunCannotStart("The run belongs to no runnable target")
 
 
-def _ingestion(
+async def _ingestion(
     ingestion: Ingestion,
     run: Run,
     secret_box: SecretBox,
     environment: RunEnvironment,
     auth: RunAuth,
+    object_storage: ObjectStorage,
 ) -> dict[str, Any]:
     _check_active(ingestion.catalog)
     secret = secret_of(ingestion.connection, secret_box)
-    spec = ingestion_spec(ingestion, secret, environment, auth(ingestion.catalog, Access.WRITER))
+    # dlt keeps everything of the ingestion, its tables too, under <bucket>/<namespace>/.
+    keys = await object_storage.keys_for(
+        ingestion.catalog.bucket, ingestion.namespace, environment.storage_key_lifetime
+    )
+    catalog_auth = auth(ingestion.catalog, Access.WRITER)
+    spec = ingestion_spec(ingestion, secret, environment, catalog_auth, keys)
     request = IngestionRunRequest.model_validate(run.parameters)
     spec["full_refresh"] = request.full_refresh
     spec["select"] = None

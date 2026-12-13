@@ -41,13 +41,15 @@ class Target(Strict):
 
 
 class Storage(Strict):
-    """Direct access to the object storage, for dlt's state files. Table data goes through
-    the catalog server instead (remote signing)."""
+    """Direct access to the object storage, for dlt's own files (its state and load
+    records). Table data goes through the catalog server instead (remote signing). The keys
+    are temporary and reach only <bucket>/<namespace>/."""
 
     endpoint: str
     region: str = "us-east-1"
     access_key: str
     secret_key: SecretStr
+    session_token: SecretStr
 
 
 class RunSpec(Strict):

@@ -14,7 +14,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
 from control_plane.db import SessionDep
-from control_plane.deps import IssuerDep, RunEnvironmentDep, SecretBoxDep
+from control_plane.deps import IssuerDep, ObjectStorageDep, RunEnvironmentDep, SecretBoxDep
 from control_plane.runs.models import Run, RunStatus
 from control_plane.runs.specs import RunCannotStart, build_spec
 from control_plane.settings import get_settings
@@ -56,6 +56,7 @@ async def get_run_spec(
     secret_box: SecretBoxDep,
     environment: RunEnvironmentDep,
     issuer: IssuerDep,
+    object_storage: ObjectStorageDep,
 ) -> RunSpecRead:
     """The runner to start for the run, and the spec to give it. 422 when the run cannot
     start as its target is now, with why: the orchestrator fails the run with that."""
@@ -65,7 +66,9 @@ async def get_run_spec(
     if run.status != RunStatus.RUNNING:
         raise HTTPException(status.HTTP_409_CONFLICT, f"Run {run_id} is not running")
     try:
-        runner, spec = await build_spec(session, run, secret_box, environment, issuer)
+        runner, spec = await build_spec(
+            session, run, secret_box, environment, issuer, object_storage
+        )
     except RunCannotStart as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     return RunSpecRead(runner=runner, spec=spec)

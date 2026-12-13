@@ -42,6 +42,7 @@ def spec(**changes: Any) -> dict[str, Any]:
             "endpoint": "http://rustfs:9000",
             "access_key": "key",
             "secret_key": "s3-secret",
+            "session_token": "s3-session",
         },
     }
     data.update(changes)

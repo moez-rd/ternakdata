@@ -18,7 +18,7 @@ from control_plane.deps import get_secret_box
 from control_plane.issuer.service import Issuer
 from control_plane.sealing import SecretBox
 from control_plane.settings import get_settings
-from tests.conftest import ISSUER_URL, RUN_ENVIRONMENT, FakeOrchestrator
+from tests.conftest import ISSUER_URL, RUN_ENVIRONMENT, FakeObjectStorage, FakeOrchestrator
 from tests.fake_idp import CONFIG
 
 pytestmark = pytest.mark.anyio
@@ -171,6 +171,49 @@ async def test_an_ingestion_run_writes_with_a_run_token(
     assert claims["sub"] == f"catalog:{await catalog_id(client, 'lab')}:writer"
     assert claims["run_id"] == run_id
     assert claims["exp"] - claims["iat"] == 600
+
+
+async def test_an_ingestion_run_gets_storage_keys_for_its_namespace_only(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, object_storage: FakeObjectStorage
+) -> None:
+    run_id = await queue(client, "ingestions")
+
+    storage = (await orchestrator.claimed_spec(run_id))["spec"]["storage"]
+
+    [bucket] = object_storage.buckets
+    assert object_storage.keys == [(bucket, "shop_raw", RUN_ENVIRONMENT.storage_key_lifetime)]
+    assert storage == {
+        "endpoint": RUN_ENVIRONMENT.storage_endpoint,
+        "region": RUN_ENVIRONMENT.storage_region,
+        "access_key": "temporary-1",
+        "secret_key": "temporary-secret",
+        "session_token": "temporary-session",
+    }
+
+
+async def test_no_run_gets_the_storage_root_key(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+) -> None:
+    settings = get_settings()
+
+    for kind in ("ingestions", "transformations"):
+        spec = (await orchestrator.claimed_spec(await queue(client, kind)))["spec"]
+        assert settings.s3_secret_key.get_secret_value() not in json.dumps(spec)
+        access_keys = {value for key, value in walk(spec) if key == "access_key"}
+        assert settings.s3_access_key not in access_keys
+
+
+async def test_a_run_does_not_start_without_storage_keys(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, object_storage: FakeObjectStorage
+) -> None:
+    run_id = await queue(client, "ingestions")
+    await orchestrator.claim(run_id)
+    object_storage.fail = True
+
+    response = await orchestrator.spec(run_id)
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Object storage is unreachable"
 
 
 async def test_a_transformation_writes_its_catalog_and_reads_the_others(

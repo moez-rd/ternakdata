@@ -1,21 +1,29 @@
+import json
 from collections.abc import Generator
 from contextlib import contextmanager
-from typing import TYPE_CHECKING
+from datetime import timedelta
+from typing import TYPE_CHECKING, Any
 
 import boto3
 from anyio import to_thread
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
-from control_plane.ports import ObjectStorageError
+from control_plane.ports import ObjectStorageError, StorageKeys
 
 if TYPE_CHECKING:
     # Types only, from the types-boto3[s3] dev dependency.
     from types_boto3_s3 import S3Client
     from types_boto3_s3.type_defs import ObjectIdentifierTypeDef
+    from types_boto3_sts import STSClient
 
 # DeleteObjects accepts at most this many keys per request.
 DELETE_BATCH = 1000
+# The lifetimes RustFS's AssumeRole accepts; it clamps others to this range.
+SHORTEST_KEYS = timedelta(minutes=15)
+LONGEST_KEYS = timedelta(hours=12)
+# RustFS ignores the role, but boto3 requires an ARN of at least 20 characters.
+ROLE_ARN = "arn:aws:iam::000000000000:role/ternakdata-run"
 
 
 def create_s3_client(endpoint: str, region: str, access_key: str, secret_key: str) -> S3Client:
@@ -23,13 +31,7 @@ def create_s3_client(endpoint: str, region: str, access_key: str, secret_key: st
 
     boto3 clients are thread-safe, so one client serves every worker thread.
     """
-    # Its own session, so nothing is read from ~/.aws or AWS_* environment variables.
-    session = boto3.session.Session(
-        aws_access_key_id=access_key,
-        aws_secret_access_key=secret_key,
-        region_name=region,
-    )
-    return session.client(
+    return _session(region, access_key, secret_key).client(
         "s3",
         endpoint_url=endpoint,
         config=Config(
@@ -48,20 +50,88 @@ def create_s3_client(endpoint: str, region: str, access_key: str, secret_key: st
     )
 
 
+def create_sts_client(endpoint: str, region: str, access_key: str, secret_key: str) -> STSClient:
+    """A boto3 STS client for the same service: RustFS serves STS on its S3 endpoint."""
+    return _session(region, access_key, secret_key).client(
+        "sts",
+        endpoint_url=endpoint,
+        config=Config(connect_timeout=5, read_timeout=30, retries={"max_attempts": 2}),
+    )
+
+
+def _session(region: str, access_key: str, secret_key: str) -> boto3.session.Session:
+    # Its own session, so nothing is read from ~/.aws or AWS_* environment variables.
+    return boto3.session.Session(
+        aws_access_key_id=access_key,
+        aws_secret_access_key=secret_key,
+        region_name=region,
+    )
+
+
+def prefix_policy(bucket: str, prefix: str) -> dict[str, Any]:
+    """An IAM policy that reaches only the objects under `prefix/` in `bucket`."""
+    return {
+        "Version": "2012-10-17",
+        "Statement": [
+            {
+                "Effect": "Allow",
+                "Action": ["s3:*"],
+                # The bare prefix too: fsspec looks it up as a key before listing it.
+                "Resource": [
+                    f"arn:aws:s3:::{bucket}/{prefix}",
+                    f"arn:aws:s3:::{bucket}/{prefix}/*",
+                ],
+            },
+            {
+                "Effect": "Allow",
+                "Action": ["s3:ListBucket"],
+                "Resource": [f"arn:aws:s3:::{bucket}"],
+                "Condition": {"StringLike": {"s3:prefix": [prefix, f"{prefix}/*"]}},
+            },
+            {
+                # fsspec checks that the bucket exists before writing, or tries to create it.
+                "Effect": "Allow",
+                "Action": ["s3:GetBucketLocation"],
+                "Resource": [f"arn:aws:s3:::{bucket}"],
+            },
+        ],
+    }
+
+
 class S3ObjectStorage:
     """ObjectStorage backed by an S3-compatible service (RustFS).
 
     The boto3 client blocks, so every call runs in a worker thread.
     """
 
-    def __init__(self, client: S3Client) -> None:
+    def __init__(self, client: S3Client, sts: STSClient) -> None:
         self._client = client
+        self._sts = sts
 
     async def create_bucket(self, name: str) -> None:
         await to_thread.run_sync(self._create_bucket, name)
 
     async def delete_bucket(self, name: str) -> None:
         await to_thread.run_sync(self._delete_bucket, name)
+
+    async def keys_for(self, bucket: str, prefix: str, lifetime: timedelta) -> StorageKeys:
+        return await to_thread.run_sync(self._keys_for, bucket, prefix, lifetime)
+
+    def _keys_for(self, bucket: str, prefix: str, lifetime: timedelta) -> StorageKeys:
+        seconds = max(SHORTEST_KEYS, min(LONGEST_KEYS, lifetime)).total_seconds()
+        with _errors():
+            credentials = self._sts.assume_role(
+                RoleArn=ROLE_ARN,
+                RoleSessionName="ternakdata-run",
+                DurationSeconds=int(seconds),
+                Policy=json.dumps(prefix_policy(bucket, prefix)),
+            )["Credentials"]
+        return StorageKeys(
+            access_key=credentials["AccessKeyId"],
+            secret_key=credentials["SecretAccessKey"],
+            session_token=credentials["SessionToken"],
+            expires_at=credentials["Expiration"],
+        )
 
     def _create_bucket(self, name: str) -> None:
         with _errors():

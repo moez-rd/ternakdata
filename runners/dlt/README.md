@@ -50,7 +50,7 @@ placeholders:
     "bucket": "ternakdata-<catalog id>",
     "auth": {"token": "…", "exchange_url": "http://control-plane:8000/oauth/token"}
   },
-  "storage": {"endpoint": "http://rustfs:9000", "access_key": "…", "secret_key": "…"},
+  "storage": {"endpoint": "http://rustfs:9000", "access_key": "…", "secret_key": "…", "session_token": "…"},
   "full_refresh": false
 }
 ```
@@ -136,7 +136,8 @@ stdout carries exactly one line, the result; logs go to stderr.
   `127.0.0.1 rustfs` in the hosts file), because Lakekeeper signs file URLs with that
   host.
 - dlt also writes its own state files (`_dlt_loads`, `_dlt_pipeline_state`,
-  `_dlt_version`) into the bucket, beside the tables, with the `storage` credentials.
+  `_dlt_version`) into the bucket, beside the tables, with the `storage` keys. These are
+  temporary STS keys that reach only `<bucket>/<namespace>/` and last as long as a run may.
   Table data itself goes through the catalog server (remote signing).
 - The run token lives about 10 minutes. A background thread trades it at the token
   exchange (RFC 8693) when a quarter of its lifetime is left, for as long as the run lasts;

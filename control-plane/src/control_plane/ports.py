@@ -7,8 +7,8 @@ Runtime.probes holds the same way.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from datetime import date, datetime
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
@@ -141,6 +141,16 @@ class CatalogServer(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class StorageKeys:
+    """Temporary keys to the object storage, limited to one prefix of one bucket."""
+
+    access_key: str
+    secret_key: str = field(repr=False)
+    session_token: str = field(repr=False)
+    expires_at: datetime
+
+
 class ObjectStorage(Protocol):
     async def create_bucket(self, name: str) -> None:
         """Create the bucket. Idempotent: an existing bucket is left as it is."""
@@ -148,6 +158,11 @@ class ObjectStorage(Protocol):
 
     async def delete_bucket(self, name: str) -> None:
         """Delete the bucket and every object in it. Idempotent."""
+        ...
+
+    async def keys_for(self, bucket: str, prefix: str, lifetime: timedelta) -> StorageKeys:
+        """Keys that reach only the objects under `prefix` in `bucket`, for `lifetime`.
+        They cannot be revoked: they expire."""
         ...
 
 

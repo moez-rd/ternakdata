@@ -237,7 +237,7 @@ async def test_spec_of_a_claimed_run(
     assert target["namespace"] == "shop_raw"
     assert set(target["auth"]) == {"token", "exchange_url"}
     assert target["bucket"]
-    assert spec["storage"]["secret_key"] == "storage-secret"
+    assert spec["storage"]["session_token"] == "temporary-session"
 
 
 async def test_run_of_some_tables(

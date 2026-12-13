@@ -35,7 +35,8 @@ one, see [Adding a connector](https://github.com/moez-rd/ternakdata/blob/main/CO
 
 An ingestion writes into one target **catalog** and **namespace**. Table files are written
 through Lakekeeper (remote signing) into the catalog's RustFS bucket, while dlt stores its
-incremental cursor state alongside the tables in the same bucket—nothing is kept on the
+incremental cursor state beside the tables, under the namespace, with
+[keys limited to that namespace](./jobs-and-runs.md#storage-keys). Nothing is kept on the
 runner's local disk between runs.
 
 ### Write modes

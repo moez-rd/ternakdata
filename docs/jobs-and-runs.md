@@ -51,6 +51,20 @@ writer for the catalog it writes, reader for the others. The spec holds no IdP s
 - Once the run has ended or a cancel was asked for, renewal is refused, and its tokens
   stop working within one lifetime.
 
+## Storage keys
+
+Table files are read and written through Lakekeeper, which signs each file request for a
+valid run token (remote signing). dlt also keeps its own files (its state, with the
+cursors, and its load records) beside the tables, outside any table, so an ingestion run
+gets **storage keys** too:
+
+- Temporary RustFS keys (STS `AssumeRole`), made by the control plane when the run starts.
+- They reach only `<catalog bucket>/<namespace>/`: the ingestion's tables and dlt's files,
+  nothing else in the catalog or in other catalogs.
+- They last `RUN_TIMEOUT_SECONDS`, within the 15 minutes to 12 hours RustFS allows, and
+  are not renewed. They cannot be revoked: they expire.
+- Transformations get none: Spark reaches files through Lakekeeper only.
+
 ## Jobs
 
 A job binds to either one ingestion or one transformation (fixed at creation) and defines:

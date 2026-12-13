@@ -46,6 +46,8 @@ x-control-plane-env: &control-plane-env
   INTERNAL_TOKEN: ${INTERNAL_TOKEN:?create .env with scripts/setup-env.sh or .ps1}
   ISSUER_URL: ${ISSUER_URL:-http://control-plane:8000}
   RUN_TOKEN_LIFETIME: ${RUN_TOKEN_LIFETIME:-PT10M}
+  # How long a run may last, as the orchestrator's: an ingestion run's storage keys last this long.
+  RUN_TIMEOUT_SECONDS: ${RUN_TIMEOUT_SECONDS:-3600}
   QUERY_TIMEOUT: ${QUERY_TIMEOUT:-PT2M}
   ALLOW_LOCAL_REPOSITORIES: ${ALLOW_LOCAL_REPOSITORIES:-false}
   ALLOW_PRIVATE_SOURCES: ${ALLOW_PRIVATE_SOURCES:-false}

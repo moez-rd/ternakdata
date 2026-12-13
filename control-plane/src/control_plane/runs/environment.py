@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import timedelta
 
 
@@ -11,8 +11,8 @@ class RunEnvironment:
     catalog_uri: str
     storage_endpoint: str
     storage_region: str
-    storage_access_key: str
-    storage_secret_key: str = field(repr=False)
+    # How long a run's storage keys last: as long as a run may (RUN_TIMEOUT_SECONDS).
+    storage_key_lifetime: timedelta = timedelta(hours=1)
     # Spark Connect, as the dbt runner reaches it.
     spark_remote: str = ""
     # How long a run token lasts before it must be renewed.

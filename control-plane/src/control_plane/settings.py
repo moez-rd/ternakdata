@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Annotated, Any, Self
 from urllib.parse import quote
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import PositiveInt, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from control_plane.auth.oidc import OidcConfig
@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     issuer_url: str = "http://control-plane:8000"
     # How long a run token lasts. Runs renew theirs while they run.
     run_token_lifetime: timedelta = timedelta(minutes=10)
+    # How long a run may last, the same as the orchestrator's. A run's storage keys last
+    # this long, within the 15 minutes to 12 hours the object storage allows.
+    run_timeout_seconds: PositiveInt = 3600
 
     # The secret the orchestrator signs in to the internal API with, to get the specs of
     # the runs it starts. A long random string, the same as the orchestrator's. Unset:

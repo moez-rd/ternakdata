@@ -47,7 +47,7 @@ from control_plane.runs import internal
 from control_plane.runs import router as runs
 from control_plane.runs.environment import RunEnvironment
 from control_plane.runtime import Runtime
-from control_plane.s3.client import S3ObjectStorage, create_s3_client
+from control_plane.s3.client import S3ObjectStorage, create_s3_client, create_sts_client
 from control_plane.sealing import SecretBox
 from control_plane.service_accounts import router as service_accounts
 from control_plane.settings import Settings, get_settings
@@ -85,6 +85,12 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         engine, session_factory = create_engine_and_sessions(resolved_settings.database_url)
         s3 = create_s3_client(
+            resolved_settings.s3_endpoint,
+            resolved_settings.s3_region,
+            resolved_settings.s3_access_key,
+            resolved_settings.s3_secret_key.get_secret_value(),
+        )
+        sts = create_sts_client(
             resolved_settings.s3_endpoint,
             resolved_settings.s3_region,
             resolved_settings.s3_access_key,
@@ -143,7 +149,7 @@ def create_app(
                     secret_box=secret_box,
                     issuer=issuer,
                     catalog_server=catalog_server,
-                    object_storage=S3ObjectStorage(s3),
+                    object_storage=S3ObjectStorage(s3, sts),
                     query_engine=SparkConnectEngine(
                         resolved_settings.spark_connect_url,
                         catalog_uri=internal_catalog_uri,
@@ -155,8 +161,9 @@ def create_app(
                         catalog_uri=internal_catalog_uri,
                         storage_endpoint=s3_endpoint_internal,
                         storage_region=resolved_settings.s3_region,
-                        storage_access_key=resolved_settings.s3_access_key,
-                        storage_secret_key=resolved_settings.s3_secret_key.get_secret_value(),
+                        storage_key_lifetime=timedelta(
+                            seconds=resolved_settings.run_timeout_seconds
+                        ),
                         spark_remote=spark_connect_url_internal,
                         run_token_lifetime=resolved_settings.run_token_lifetime,
                         allow_private_sources=resolved_settings.allow_private_sources,

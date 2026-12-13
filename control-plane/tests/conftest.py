@@ -33,6 +33,7 @@ from control_plane.ports import (
     QueryResult,
     ResultColumn,
     Snapshot,
+    StorageKeys,
     Table,
 )
 from control_plane.runs.environment import RunEnvironment
@@ -173,6 +174,8 @@ class FakeObjectStorage:
     def __init__(self) -> None:
         self.buckets: set[str] = set()
         self.fail = False
+        # The (bucket, prefix, lifetime) of every keys_for call.
+        self.keys: list[tuple[str, str, timedelta]] = []
 
     async def create_bucket(self, name: str) -> None:
         self._check()
@@ -181,6 +184,16 @@ class FakeObjectStorage:
     async def delete_bucket(self, name: str) -> None:
         self._check()
         self.buckets.discard(name)
+
+    async def keys_for(self, bucket: str, prefix: str, lifetime: timedelta) -> StorageKeys:
+        self._check()
+        self.keys.append((bucket, prefix, lifetime))
+        return StorageKeys(
+            access_key=f"temporary-{len(self.keys)}",
+            secret_key="temporary-secret",
+            session_token="temporary-session",
+            expires_at=datetime.now(UTC) + lifetime,
+        )
 
     def _check(self) -> None:
         if self.fail:
@@ -354,8 +367,6 @@ RUN_ENVIRONMENT = RunEnvironment(
     catalog_uri="http://lakekeeper.test/catalog",
     storage_endpoint="http://s3.test:9000",
     storage_region="us-east-1",
-    storage_access_key="storage-user",
-    storage_secret_key="storage-secret",
     spark_remote="sc://spark.test:15002",
 )
 

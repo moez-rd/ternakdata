@@ -67,7 +67,8 @@ def safe_message(error: BaseException, spec: RunSpec) -> str:
 
 
 def _secrets(spec: RunSpec) -> list[str]:
-    values = [spec.storage.secret_key, spec.secret, spec.target.auth.token]
+    storage = spec.storage
+    values = [storage.secret_key, storage.session_token, spec.secret, spec.target.auth.token]
     return [value.get_secret_value() for value in values if value and value.get_secret_value()]
 
 
