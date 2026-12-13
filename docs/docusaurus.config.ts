@@ -35,6 +35,28 @@ const config: Config = {
       } satisfies Preset.Options,
     ],
   ],
+  plugins: [
+    [
+      "@scalar/docusaurus",
+      {
+        label: "API",
+        route: "/api",
+        // The navbar's Reference leads to rest-api.md, which links here.
+        showNavLink: false,
+        // The page loads Scalar from this CDN; pinned so a release cannot change the page unseen.
+        cdn: "https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.88.0",
+        configuration: {
+          // Written by `bun run docs:openapi` from the control plane's code.
+          url: "/ternakdata/openapi.json",
+          // A static site cannot call a reader's control plane: its own /docs can.
+          hideTestRequestButton: true,
+          hideClientButton: true,
+          showDeveloperTools: "never",
+          agent: { disabled: true },
+        },
+      },
+    ],
+  ],
   themes: [
     [
       "@easyops-cn/docusaurus-search-local",
@@ -54,6 +76,10 @@ const config: Config = {
         { to: "/rest-api", label: "Reference", position: "left" },
         { href: repo, label: "GitHub", position: "right" },
       ],
+    },
+    footer: {
+      copyright:
+        'Built with ❤️ by <a href="https://github.com/moez-rd">moez-rd</a>. Powered by <a href="https://docusaurus.io">Docusaurus</a>.',
     },
     docs: { sidebar: { hideable: true } },
     tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 },

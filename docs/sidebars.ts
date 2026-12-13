@@ -48,7 +48,11 @@ const sidebars: SidebarsConfig = {
       type: "category",
       label: "Reference",
       collapsible: false,
-      items: [doc("rest-api", "REST API"), doc("architecture", "Architecture")],
+      items: [
+        doc("rest-api", "REST API"),
+        { type: "link", label: "API reference", href: "/api" },
+        doc("architecture", "Architecture"),
+      ],
     },
   ],
 };
