@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { namespacesQuery, tablesQuery } from '@/api/catalogs'
+import { volumesQuery } from '@/api/volumes'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/components/ui/Collapsible'
@@ -10,7 +11,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/components/
 const OPEN_UP_TO = 5
 
 /**
- * The namespaces of a catalog and the tables in them. A namespace's contents are read from
+ * The namespaces of a catalog and the tables and volumes in them. A namespace's contents are read from
  * the catalog server when it is opened, so a large catalog costs nothing until explored.
  */
 export function CatalogTree({ projectSlug, catalog }: { projectSlug: string; catalog: string }) {
@@ -25,8 +26,8 @@ export function CatalogTree({ projectSlug, catalog }: { projectSlug: string; cat
   if (top.data.length === 0) {
     return (
       <p className="text-muted">
-        No namespaces yet. An ingestion creates its namespace on its first run;{' '}
-        <code>CREATE NAMESPACE</code> in a query does too.
+        No namespaces yet. An ingestion creates its namespace on its first run, and a new
+        volume its own; <code>CREATE NAMESPACE</code> in a query does too.
       </p>
     )
   }
@@ -87,14 +88,18 @@ function NamespaceContents({
 }) {
   const children = useQuery(namespacesQuery(projectSlug, catalog, namespace))
   const tables = useQuery(tablesQuery(projectSlug, catalog, namespace))
+  // Every volume of the catalog in one request, shared by its namespaces. Volumes live in
+  // single-level namespaces only.
+  const allVolumes = useQuery(volumesQuery(projectSlug, catalog))
 
-  if (children.isPending || tables.isPending) {
+  if (children.isPending || tables.isPending || allVolumes.isPending) {
     return <p className="my-1 ml-9 text-muted">Reading…</p>
   }
-  if (children.isError || tables.isError) {
-    return <ErrorMessage error={children.error ?? tables.error} />
+  if (children.isError || tables.isError || allVolumes.isError) {
+    return <ErrorMessage error={children.error ?? tables.error ?? allVolumes.error} />
   }
-  if (children.data.length === 0 && tables.data.length === 0) {
+  const volumes = allVolumes.data.filter((volume) => volume.namespace === namespace.join('.'))
+  if (children.data.length === 0 && tables.data.length === 0 && volumes.length === 0) {
     return <p className="my-1 ml-9 text-muted">Empty</p>
   }
   return (
@@ -117,6 +122,23 @@ function NamespaceContents({
           >
             <Icon name="table" className="text-muted" />
             {table}
+          </Link>
+        </li>
+      ))}
+      {volumes.map((volume) => (
+        <li key={volume.id} className="my-1 pl-[1.4rem]">
+          <Link
+            to="/p/$project/catalogs/$catalog/volumes/$namespace/$volume"
+            params={{
+              project: projectSlug,
+              catalog,
+              namespace: volume.namespace,
+              volume: volume.name,
+            }}
+            className="inline-flex items-center gap-1.5"
+          >
+            <Icon name="volume" className="text-muted" />
+            {volume.name}
           </Link>
         </li>
       ))}

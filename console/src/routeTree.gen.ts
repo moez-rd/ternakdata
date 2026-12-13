@@ -48,6 +48,7 @@ import { Route as PProjectSharingShareIndexRouteImport } from './routes/p/$proje
 import { Route as PProjectCatalogsCatalogTablesSplatRouteImport } from './routes/p/$project/catalogs/$catalog/tables/$'
 import { Route as PProjectSharingShareEndpointsEndpointRouteImport } from './routes/p/$project/sharing/$share/endpoints/$endpoint'
 import { Route as PProjectSharingShareEndpointsNewRouteImport } from './routes/p/$project/sharing/$share/endpoints/new'
+import { Route as PProjectCatalogsCatalogVolumesNamespaceVolumeRouteImport } from './routes/p/$project/catalogs/$catalog/volumes/$namespace/$volume'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -256,6 +257,12 @@ const PProjectSharingShareEndpointsNewRoute =
     path: '/sharing/$share/endpoints/new',
     getParentRoute: () => PProjectRouteRoute,
   } as any)
+const PProjectCatalogsCatalogVolumesNamespaceVolumeRoute =
+  PProjectCatalogsCatalogVolumesNamespaceVolumeRouteImport.update({
+    id: '/catalogs/$catalog/volumes/$namespace/$volume',
+    path: '/catalogs/$catalog/volumes/$namespace/$volume',
+    getParentRoute: () => PProjectRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -297,6 +304,7 @@ export interface FileRoutesByFullPath {
   '/p/$project/catalogs/$catalog/tables/$': typeof PProjectCatalogsCatalogTablesSplatRoute
   '/p/$project/sharing/$share/endpoints/$endpoint': typeof PProjectSharingShareEndpointsEndpointRoute
   '/p/$project/sharing/$share/endpoints/new': typeof PProjectSharingShareEndpointsNewRoute
+  '/p/$project/catalogs/$catalog/volumes/$namespace/$volume': typeof PProjectCatalogsCatalogVolumesNamespaceVolumeRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -337,6 +345,7 @@ export interface FileRoutesByTo {
   '/p/$project/catalogs/$catalog/tables/$': typeof PProjectCatalogsCatalogTablesSplatRoute
   '/p/$project/sharing/$share/endpoints/$endpoint': typeof PProjectSharingShareEndpointsEndpointRoute
   '/p/$project/sharing/$share/endpoints/new': typeof PProjectSharingShareEndpointsNewRoute
+  '/p/$project/catalogs/$catalog/volumes/$namespace/$volume': typeof PProjectCatalogsCatalogVolumesNamespaceVolumeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -379,6 +388,7 @@ export interface FileRoutesById {
   '/p/$project/catalogs/$catalog/tables/$': typeof PProjectCatalogsCatalogTablesSplatRoute
   '/p/$project/sharing/$share/endpoints/$endpoint': typeof PProjectSharingShareEndpointsEndpointRoute
   '/p/$project/sharing/$share/endpoints/new': typeof PProjectSharingShareEndpointsNewRoute
+  '/p/$project/catalogs/$catalog/volumes/$namespace/$volume': typeof PProjectCatalogsCatalogVolumesNamespaceVolumeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -422,6 +432,7 @@ export interface FileRouteTypes {
     | '/p/$project/catalogs/$catalog/tables/$'
     | '/p/$project/sharing/$share/endpoints/$endpoint'
     | '/p/$project/sharing/$share/endpoints/new'
+    | '/p/$project/catalogs/$catalog/volumes/$namespace/$volume'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -462,6 +473,7 @@ export interface FileRouteTypes {
     | '/p/$project/catalogs/$catalog/tables/$'
     | '/p/$project/sharing/$share/endpoints/$endpoint'
     | '/p/$project/sharing/$share/endpoints/new'
+    | '/p/$project/catalogs/$catalog/volumes/$namespace/$volume'
   id:
     | '__root__'
     | '/'
@@ -503,6 +515,7 @@ export interface FileRouteTypes {
     | '/p/$project/catalogs/$catalog/tables/$'
     | '/p/$project/sharing/$share/endpoints/$endpoint'
     | '/p/$project/sharing/$share/endpoints/new'
+    | '/p/$project/catalogs/$catalog/volumes/$namespace/$volume'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -797,6 +810,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PProjectSharingShareEndpointsNewRouteImport
       parentRoute: typeof PProjectRouteRoute
     }
+    '/p/$project/catalogs/$catalog/volumes/$namespace/$volume': {
+      id: '/p/$project/catalogs/$catalog/volumes/$namespace/$volume'
+      path: '/catalogs/$catalog/volumes/$namespace/$volume'
+      fullPath: '/p/$project/catalogs/$catalog/volumes/$namespace/$volume'
+      preLoaderRoute: typeof PProjectCatalogsCatalogVolumesNamespaceVolumeRouteImport
+      parentRoute: typeof PProjectRouteRoute
+    }
   }
 }
 
@@ -826,6 +846,7 @@ interface PProjectRouteRouteChildren {
   PProjectCatalogsCatalogTablesSplatRoute: typeof PProjectCatalogsCatalogTablesSplatRoute
   PProjectSharingShareEndpointsEndpointRoute: typeof PProjectSharingShareEndpointsEndpointRoute
   PProjectSharingShareEndpointsNewRoute: typeof PProjectSharingShareEndpointsNewRoute
+  PProjectCatalogsCatalogVolumesNamespaceVolumeRoute: typeof PProjectCatalogsCatalogVolumesNamespaceVolumeRoute
 }
 
 const PProjectRouteRouteChildren: PProjectRouteRouteChildren = {
@@ -857,6 +878,8 @@ const PProjectRouteRouteChildren: PProjectRouteRouteChildren = {
   PProjectSharingShareEndpointsEndpointRoute:
     PProjectSharingShareEndpointsEndpointRoute,
   PProjectSharingShareEndpointsNewRoute: PProjectSharingShareEndpointsNewRoute,
+  PProjectCatalogsCatalogVolumesNamespaceVolumeRoute:
+    PProjectCatalogsCatalogVolumesNamespaceVolumeRoute,
 }
 
 const PProjectRouteRouteWithChildren = PProjectRouteRoute._addFileChildren(

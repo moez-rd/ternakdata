@@ -12,3 +12,16 @@ export function formatDuration(fromIso: string, toIso: string): string {
   }
   return `${Math.floor(seconds / 60)} min ${seconds % 60} s`
 }
+
+const UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
+
+/** A size in bytes as people read it: "512 B", "3.4 MiB". */
+export function formatBytes(bytes: number): string {
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < UNITS.length - 1) {
+    value /= 1024
+    unit++
+  }
+  return unit === 0 ? `${value} B` : `${value.toFixed(value < 10 ? 1 : 0)} ${UNITS[unit]}`
+}

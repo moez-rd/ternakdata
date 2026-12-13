@@ -15,6 +15,7 @@ import { DeleteForm } from '@/components/DeleteForm'
 import { Details } from '@/components/ui/Details'
 import { DisplayNameForm } from '@/components/DisplayNameForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
+import { NewVolumeForm } from '@/components/NewVolumeForm'
 import { Notice } from '@/components/ui/Notice'
 import { StatusBadge } from '@/components/StatusBadge'
 import { formatDateTime } from '@/lib/format'
@@ -86,9 +87,12 @@ function CatalogPage() {
       </Card>
       {catalog.status === 'active' && (
         <Card>
-          <h2>Tables</h2>
+          <h2>Tables and volumes</h2>
           <CatalogTree projectSlug={projectSlug} catalog={slug} />
         </Card>
+      )}
+      {canManage && catalog.status === 'active' && (
+        <NewVolumeForm projectSlug={projectSlug} catalog={slug} />
       )}
       {canManage && (
         <>
@@ -103,8 +107,8 @@ function CatalogPage() {
           >
             <p>
               This deletes the catalog on the catalog server (Lakekeeper) and its bucket, with
-              every file in it. It cannot be undone. The catalog server refuses while the catalog
-              still holds namespaces or tables.
+              every file in it, its volumes' too. It cannot be undone. The catalog server refuses
+              while the catalog still holds namespaces or tables.
             </p>
           </DeleteForm>
         </>

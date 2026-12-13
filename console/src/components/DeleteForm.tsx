@@ -28,6 +28,7 @@ export function DeleteForm({
   noun:
     | 'project'
     | 'catalog'
+    | 'volume'
     | 'connection'
     | 'ingestion'
     | 'transformation'

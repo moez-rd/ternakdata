@@ -32,6 +32,25 @@ file; there are no empty folders.
 
 Deleting a catalog deletes its volumes and their files.
 
+## In the console
+
+A catalog's page lists its volumes in their namespaces, beside the tables. Owners create a
+volume there (**New volume**: namespace and name), and rename or delete it on its page.
+
+On a volume's page:
+
+| To | Do |
+|---|---|
+| Open a folder | Click it; the path above the table leads back up |
+| Upload | **Upload files**, one or many, into the folder shown. Each shows its progress. A file that stops (a broken connection) has **Resume**, which sends only the parts still missing; **Cancel** drops it |
+| Download | **Download** on the file |
+| Look at a PNG, JPEG, WebP or PDF | **Preview** opens it in a new tab. Other types only download |
+| Use a file elsewhere | **Copy path** gives its `volume://…` path |
+| Delete a file or a folder | **Delete**, then confirm. A folder goes with every file in it |
+
+A folder shows 200 entries at a time; **Show more** reads the next ones. Leaving the page
+cancels the uploads still going.
+
 ## API
 
 Under `/api/v1/projects/{project}/catalogs/{catalog}/volumes`. A path in a volume goes in
@@ -78,4 +97,4 @@ A download streams the file, or the one byte range in a `Range` header (`bytes=0
 PNG, JPEG, WebP and PDF files show in the browser; every other file is downloaded, never
 shown, so a page or an image with a script in it cannot run as the console.
 
-The console's screens, and reading volumes from runs and Spark, come next.
+Reading volumes from runs and Spark comes next.

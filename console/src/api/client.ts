@@ -25,6 +25,10 @@ export type McpClientCreate = components['schemas']['McpClientCreate']
 export type QueryRun = components['schemas']['QueryRun']
 export type QueryResult = components['schemas']['QueryResultRead']
 export type TableDescription = components['schemas']['TableDescription']
+export type Volume = components['schemas']['VolumeRead']
+export type VolumeCreate = components['schemas']['VolumeCreate']
+export type VolumeEntry = components['schemas']['EntryRead']
+export type Upload = components['schemas']['UploadRead']
 // One variant per connector, as the API declares them.
 export type Connection =
   paths['/api/v1/projects/{project_slug}/connections/{slug}']['get']['responses'][200]['content']['application/json']
