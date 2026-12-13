@@ -32,8 +32,10 @@ initialized. After `--force`, wipe volumes with `docker compose down -v`.
 | `LAKEKEEPER_ENCRYPTION_KEY` | *(generated)* | Encrypts storage credentials in Lakekeeper's database |
 | `RUSTFS_PORT` | `9000` | Host port bound on `127.0.0.1` for RustFS S3 API |
 | `RUSTFS_CONSOLE_PORT` | `9001` | Host port bound on `127.0.0.1` for RustFS web console |
-| `RUSTFS_ACCESS_KEY` | `ternakdata` | RustFS root access key |
+| `RUSTFS_ACCESS_KEY` | `ternakdata` | RustFS root access key, also the RustFS web console login. Only RustFS and `rustfs-setup` get it |
 | `RUSTFS_SECRET_KEY` | *(generated)* | RustFS root secret key |
+| `CONTROL_PLANE_S3_ACCESS_KEY` | `ternakdata-control-plane` | The control plane's own [RustFS user](./architecture.md#object-storage-access), which Lakekeeper also uses. `rustfs-setup` creates it at every start |
+| `CONTROL_PLANE_S3_SECRET_KEY` | *(generated)* | Its secret key. A changed value takes effect at the next `docker compose up` |
 | `S3_REGION` | `us-east-1` | S3 region name passed to clients and runners |
 | `SPARK_CONNECT_PORT` | `15002` | Host port bound on `127.0.0.1` for the shared Spark Connect server |
 | `CONTROL_PLANE_PORT` | `8000` | Host port for the control plane and web console |

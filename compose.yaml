@@ -46,8 +46,9 @@ x-control-plane-env: &control-plane-env
   LAKEKEEPER_URL: http://lakekeeper:8181
   S3_ENDPOINT: http://rustfs:9000
   S3_REGION: ${S3_REGION:-us-east-1}
-  S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?create .env with scripts/setup-env.sh or .ps1}
-  S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:?create .env with scripts/setup-env.sh or .ps1}
+  # The control plane's own RustFS user (made by rustfs-setup), not the root key.
+  S3_ACCESS_KEY: ${CONTROL_PLANE_S3_ACCESS_KEY:?create .env with scripts/setup-env.sh or .ps1}
+  S3_SECRET_KEY: ${CONTROL_PLANE_S3_SECRET_KEY:?create .env with scripts/setup-env.sh or .ps1}
   SPARK_CONNECT_URL: sc://spark-connect:15002
   SECRETS_ENCRYPTION_KEY: ${SECRETS_ENCRYPTION_KEY:?create .env with scripts/setup-env.sh or .ps1}
   INTERNAL_TOKEN: ${INTERNAL_TOKEN:?create .env with scripts/setup-env.sh or .ps1}
@@ -198,6 +199,24 @@ services:
       retries: 10
       start_period: 5s
 
+  # Creates the control plane's RustFS user, allowed only the catalog buckets (ternakdata-*)
+  # and no admin operation. The only service besides RustFS with the root key.
+  rustfs-setup:
+    build: *control-plane-build
+    image: ghcr.io/moez-rd/ternakdata/control-plane:${TERNAKDATA_IMAGE_TAG:-latest}
+    command: ["python", "-m", "control_plane.s3.setup"]
+    restart: "no"
+    environment:
+      S3_ENDPOINT: http://rustfs:9000
+      S3_REGION: ${S3_REGION:-us-east-1}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?create .env with scripts/setup-env.sh or .ps1}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?create .env with scripts/setup-env.sh or .ps1}
+      S3_ACCESS_KEY: ${CONTROL_PLANE_S3_ACCESS_KEY:?create .env with scripts/setup-env.sh or .ps1}
+      S3_SECRET_KEY: ${CONTROL_PLANE_S3_SECRET_KEY:?create .env with scripts/setup-env.sh or .ps1}
+    depends_on:
+      rustfs:
+        condition: service_healthy
+
   # Spark Connect: the shared SQL engine, for SQL the control plane has checked (queries,
   # endpoint calls). Runs never use it: each starts a Spark of its own. No catalog is
   # configured here: each client session sets the catalogs of its own project.
@@ -268,8 +287,8 @@ services:
     depends_on:
       control-plane-migrate:
         condition: service_completed_successfully
-      rustfs:
-        condition: service_healthy
+      rustfs-setup:
+        condition: service_completed_successfully
       spark-connect:
         condition: service_healthy
 

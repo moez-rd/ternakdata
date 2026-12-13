@@ -25,7 +25,8 @@ class Settings(BaseSettings):
     database_url: str
     lakekeeper_url: str
 
-    # Object storage (RustFS). The control plane creates and deletes buckets here.
+    # Object storage (RustFS). The control plane creates and deletes buckets here, with its
+    # own RustFS user (compose's rustfs-setup), limited to the catalog buckets.
     s3_endpoint: str
     # Optional override for Lakekeeper and runs when the control plane runs on the host
     # instead of inside compose. Unset: uses s3_endpoint.
@@ -102,8 +103,8 @@ class Settings(BaseSettings):
     postgres_port: int = 5432
     lakekeeper_port: int = 8181
     rustfs_port: int = 9000
-    rustfs_access_key: str | None = None
-    rustfs_secret_key: SecretStr | None = None
+    control_plane_s3_access_key: str | None = None
+    control_plane_s3_secret_key: SecretStr | None = None
     spark_connect_port: int = 15002
 
     @model_validator(mode="before")
@@ -129,8 +130,8 @@ class Settings(BaseSettings):
             f"@127.0.0.1:{part('postgres_port', 5432)}/ternakdata",
             "lakekeeper_url": f"http://127.0.0.1:{part('lakekeeper_port', 8181)}",
             "s3_endpoint": f"http://127.0.0.1:{part('rustfs_port', 9000)}",
-            "s3_access_key": given.get("rustfs_access_key"),
-            "s3_secret_key": given.get("rustfs_secret_key"),
+            "s3_access_key": given.get("control_plane_s3_access_key"),
+            "s3_secret_key": given.get("control_plane_s3_secret_key"),
             "spark_connect_url": f"sc://127.0.0.1:{part('spark_connect_port', 15002)}",
         }
         internal = {

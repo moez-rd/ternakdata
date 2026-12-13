@@ -30,9 +30,13 @@ class CatalogStatus(StrEnum):
     FAILED = "failed"
 
 
+# Every catalog bucket starts with it: the control plane's RustFS user reaches only these.
+BUCKET_PREFIX = "ternakdata-"
+
+
 def bucket_name(catalog_id: uuid.UUID) -> str:
     """One bucket per catalog. The id keeps it unique and within S3's 63-character limit."""
-    return f"ternakdata-{catalog_id}"
+    return f"{BUCKET_PREFIX}{catalog_id}"
 
 
 class Catalog(Base):

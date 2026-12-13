@@ -27,6 +27,10 @@ bun run control-plane:check      # ruff lint, ruff format --check, ty typecheck
 bun run control-plane:test       # pytest against an isolated PostgreSQL schema
 ```
 
+The tests of the control plane's RustFS user (`tests/test_s3_setup.py`) also run against a
+real RustFS when `TEST_RUSTFS_URL`, `TEST_RUSTFS_ACCESS_KEY` and `TEST_RUSTFS_SECRET_KEY`
+(its root key, such as the stack's on `http://127.0.0.1:9000`) are set, as in CI.
+
 On the host it reads the root `.env` too. The addresses compose gives it (`DATABASE_URL`,
 `LAKEKEEPER_URL`, `S3_*`, `SPARK_CONNECT_URL`) are built from that file's passwords and
 ports with host `127.0.0.1`; run specs keep the compose service names (`*_INTERNAL`),

@@ -80,6 +80,19 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # For the tests of the control plane's RustFS user (TEST_RUSTFS_*).
+      rustfs:
+        image: rustfs/rustfs:1.0.7
+        env:
+          RUSTFS_ACCESS_KEY: ternakdata
+          RUSTFS_SECRET_KEY: test-rustfs-secret
+        ports:
+          - 9000:9000
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:9000/health/ready"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -96,6 +109,9 @@ jobs:
       - run: uv --directory control-plane run pytest
         env:
           DATABASE_URL: postgresql+asyncpg://ternakdata:test-password@127.0.0.1:5432/ternakdata
+          TEST_RUSTFS_URL: http://127.0.0.1:9000
+          TEST_RUSTFS_ACCESS_KEY: ternakdata
+          TEST_RUSTFS_SECRET_KEY: test-rustfs-secret
 
   connectors:
     name: Connectors

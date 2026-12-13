@@ -24,8 +24,8 @@ def test_on_the_host_addresses_come_from_the_root_env_parts(
 ) -> None:
     monkeypatch.setenv("CONTROL_PLANE_DB_PASSWORD", "pass/word")
     monkeypatch.setenv("POSTGRES_PORT", "6000")
-    monkeypatch.setenv("RUSTFS_ACCESS_KEY", "ternakdata")
-    monkeypatch.setenv("RUSTFS_SECRET_KEY", "secret")
+    monkeypatch.setenv("CONTROL_PLANE_S3_ACCESS_KEY", "ternakdata-control-plane")
+    monkeypatch.setenv("CONTROL_PLANE_S3_SECRET_KEY", "secret")
 
     settings = Settings(_env_file=None)
 
@@ -37,7 +37,7 @@ def test_on_the_host_addresses_come_from_the_root_env_parts(
     assert settings.lakekeeper_url_internal == "http://lakekeeper:8181"
     assert settings.s3_endpoint == "http://127.0.0.1:9000"
     assert settings.s3_endpoint_internal == "http://rustfs:9000"
-    assert settings.s3_access_key == "ternakdata"
+    assert settings.s3_access_key == "ternakdata-control-plane"
     assert settings.s3_secret_key.get_secret_value() == "secret"
     assert settings.spark_connect_url == "sc://127.0.0.1:15002"
 

@@ -19,7 +19,7 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 | PostgreSQL 17 | | Three databases: `ternakdata` (control plane and orchestrator), `lakekeeper` and `openfga` |
 | Lakekeeper | | Iceberg REST catalog. Trusts only the control plane's issuer |
 | OpenFGA | | Lakekeeper's authorization: which subject may do what on which catalog |
-| RustFS | | S3-compatible storage for table files |
+| RustFS | | S3-compatible storage for table files, one bucket per catalog |
 | Spark Connect 4.1 | Iceberg extensions | The only engine. The shared server runs the SQL the control plane checks (queries, endpoint calls); each dbt run starts its own |
 
 The whole stack runs from [compose.yaml](https://github.com/moez-rd/ternakdata/blob/main/compose.yaml):
@@ -121,6 +121,15 @@ that looks, within 30 seconds.
 | Consumer | Read the shares given to them, nothing else |
 
 To anyone who is not a member, a project does not exist (404).
+
+### Object storage access
+
+| Who | RustFS key | Reaches |
+|---|---|---|
+| RustFS, `rustfs-setup` | Root (`RUSTFS_ACCESS_KEY`) | Everything. `rustfs-setup` (`control_plane/s3/setup.py`) creates the control plane's user at every start |
+| Control plane, Lakekeeper | The control plane's own user (`CONTROL_PLANE_S3_ACCESS_KEY`) | Catalog buckets (`ternakdata-*`) only: create, empty and delete them, read and write their objects. No other bucket, no bucket policy or setting, no user or policy change |
+| Ingestion runs | Temporary keys made from that user | Their namespace's prefix ([Storage keys](/jobs-and-runs#storage-keys)) |
+| Other runs, Spark | None | Table files through Lakekeeper's remote signing |
 
 ## Repository
 
