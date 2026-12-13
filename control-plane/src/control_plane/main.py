@@ -102,9 +102,6 @@ def create_app(
         s3_endpoint_internal = (
             resolved_settings.s3_endpoint_internal or resolved_settings.s3_endpoint
         )
-        spark_connect_url_internal = (
-            resolved_settings.spark_connect_url_internal or resolved_settings.spark_connect_url
-        )
         internal_catalog_uri = lakekeeper_url_internal.rstrip("/") + "/catalog"
         if not resolved_auth.enabled:
             logger.warning("No IdP configured (OIDC_ISSUER): authentication is off")
@@ -164,7 +161,6 @@ def create_app(
                         storage_key_lifetime=timedelta(
                             seconds=resolved_settings.run_timeout_seconds
                         ),
-                        spark_remote=spark_connect_url_internal,
                         run_token_lifetime=resolved_settings.run_token_lifetime,
                         allow_private_sources=resolved_settings.allow_private_sources,
                     ),

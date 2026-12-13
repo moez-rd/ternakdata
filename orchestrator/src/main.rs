@@ -1,14 +1,16 @@
-//! Ternakdata's orchestrator: runs the runs the control plane queues, with the runners
-//! in runners/, and the runs jobs ask for: on their schedules, after other runs, and to
-//! retry. Headless: the control plane and the console own jobs, runs and their history.
+//! Ternakdata's orchestrator: runs the runs the control plane queues, and the runs jobs
+//! ask for: on their schedules, after other runs, and to retry. Each run runs in a
+//! container of its own, made from the runner image (runners/). Headless: the control
+//! plane and the console own jobs, runs and their history.
 
 mod config;
 mod control_plane;
 mod db;
+mod docker;
+mod launcher;
 mod logs;
 mod outcome;
 mod presence;
-mod process;
 mod scheduler;
 mod worker;
 
@@ -17,11 +19,12 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use tokio::sync::watch;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
 
 use crate::config::Config;
 use crate::control_plane::ControlPlane;
+use crate::docker::DockerLauncher;
 use crate::worker::Worker;
 
 #[tokio::main]
@@ -46,15 +49,28 @@ async fn run() -> Result<()> {
         .await
         .context("cannot connect to the database (DATABASE_URL)")?;
     let control_plane = ControlPlane::new(&config.control_plane_url, &config.internal_token)?;
+    let launcher = Arc::new(DockerLauncher::connect(config.containers.clone()).await?);
+    if !launcher.has_image().await {
+        // Not fatal: runs fail and say so, where people look.
+        warn!(
+            image = %config.containers.image,
+            "the runner image is not there: runs cannot start until it is pulled or built"
+        );
+    }
     info!(
         worker = %config.worker_id,
         max_concurrent_runs = config.max_concurrent_runs,
         control_plane = %config.control_plane_url,
+        runner_image = %config.containers.image,
         "orchestrator started"
     );
 
     let (stop, stopped) = watch::channel(false);
-    let reaper = tokio::spawn(worker::reap(pool.clone(), stopped.clone()));
+    let reaper = tokio::spawn(worker::reap(
+        pool.clone(),
+        launcher.clone(),
+        stopped.clone(),
+    ));
     let scheduler = tokio::spawn(scheduler::run(pool.clone(), stopped.clone()));
     let presence = tokio::spawn(presence::run(
         pool.clone(),
@@ -62,7 +78,7 @@ async fn run() -> Result<()> {
         config.max_concurrent_runs,
         stopped.clone(),
     ));
-    let worker = Arc::new(Worker::new(pool, config, control_plane));
+    let worker = Arc::new(Worker::new(pool, config, control_plane, launcher));
     let worker = tokio::spawn(worker.run(stopped));
 
     stop_signal().await;

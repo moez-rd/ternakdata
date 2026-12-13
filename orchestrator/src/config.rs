@@ -13,9 +13,8 @@ pub struct Config {
     pub control_plane_url: String,
     /// The secret the orchestrator signs in to the control plane's internal API with.
     pub internal_token: String,
-    /// How to start each runner, by name: a program and its arguments. The control plane
-    /// names the runner of each run.
-    pub runners: HashMap<String, Vec<String>>,
+    /// How each run's container is made.
+    pub containers: Containers,
     /// Runs at once, over all targets.
     pub max_concurrent_runs: usize,
     /// How long one run may take before it is stopped.
@@ -24,11 +23,29 @@ pub struct Config {
     pub worker_id: String,
 }
 
+/// How run containers are made: one per run, from one image, with the same limits.
+#[derive(Clone, Debug)]
+pub struct Containers {
+    /// Holds every runner, as `<name>-runner` on its PATH.
+    pub image: String,
+    /// The network of runs that may reach only the platform (transformations).
+    pub network: String,
+    /// The network of runs that may reach the internet too (ingestions).
+    pub internet_network: String,
+    /// Labels this deployment's run containers: an orchestrator removes leftovers of its
+    /// own scope only. The runs network's name, which is unique on a Docker Engine.
+    pub scope: String,
+    /// CPUs a run may use.
+    pub cpus: f64,
+    /// Memory a run may use, in bytes, its Spark included. It gets no swap.
+    pub memory: i64,
+}
+
 impl Config {
     /// From environment variables, then the nearest `.env` (the root one, on the host).
     ///
-    /// The file's values are only read here, never put into the environment: the runners
-    /// inherit the orchestrator's environment, and the root .env holds every password.
+    /// The file's values are only read here, never put into the environment: the root
+    /// .env holds every password.
     pub fn load() -> Result<Self> {
         let file: HashMap<String, String> = match dotenvy::dotenv_iter() {
             Ok(entries) => entries
@@ -78,6 +95,24 @@ impl Config {
             ),
             (None, None) => bail!("DATABASE_URL is not set"),
         };
+        let cpus = match optional("RUN_CPUS") {
+            None => 2.0,
+            Some(value) => value
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|cpus| cpus.is_finite() && *cpus >= 0.1)
+                .with_context(|| {
+                    format!("RUN_CPUS: '{value}' is not a number of CPUs (0.1 or more)")
+                })?,
+        };
+        let memory = optional("RUN_MEMORY").unwrap_or_else(|| "4g".to_owned());
+        let memory = bytes(&memory)
+            .with_context(|| format!("RUN_MEMORY: '{memory}' is not a size such as 4g or 512m"))?;
+        if memory < MIN_RUN_MEMORY {
+            bail!("RUN_MEMORY must be at least 512m: a run's Spark needs it");
+        }
+        let network = optional("RUNS_NETWORK").unwrap_or_else(|| "ternakdata_runs".to_owned());
         Ok(Self {
             database_url,
             control_plane_url: optional("CONTROL_PLANE_URL")
@@ -88,7 +123,15 @@ impl Config {
                 .trim_end_matches('/')
                 .to_owned(),
             internal_token: required("INTERNAL_TOKEN")?,
-            runners: runners(optional("RUNNERS").as_deref().unwrap_or(DEFAULT_RUNNERS))?,
+            containers: Containers {
+                image: optional("RUNNER_IMAGE").unwrap_or_else(|| DEFAULT_RUNNER_IMAGE.to_owned()),
+                scope: network.clone(),
+                network,
+                internet_network: optional("RUNS_INTERNET_NETWORK")
+                    .unwrap_or_else(|| "ternakdata_runs-internet".to_owned()),
+                cpus,
+                memory,
+            },
             max_concurrent_runs: usize::try_from(max_concurrent_runs)
                 .context("MAX_CONCURRENT_RUNS is too large")?,
             run_timeout: Duration::from_secs(run_timeout),
@@ -96,6 +139,9 @@ impl Config {
         })
     }
 }
+
+const DEFAULT_RUNNER_IMAGE: &str = "ghcr.io/moez-rd/ternakdata/runner:latest";
+const MIN_RUN_MEMORY: i64 = 512 * 1024 * 1024;
 
 /// Percent-encodes everything but RFC 3986's unreserved characters, for a URL's password.
 fn url_encode(text: &str) -> String {
@@ -109,27 +155,20 @@ fn url_encode(text: &str) -> String {
         .collect()
 }
 
-/// What RUNNERS is when unset: the runners of this repository, run with uv.
-const DEFAULT_RUNNERS: &str = "dlt=uv --directory ../runners/dlt run --frozen dlt-runner;\
-    dbt=uv --directory ../runners/dbt run --frozen dbt-runner";
-
-/// The runners as RUNNERS gives them: `name=command` entries separated by `;`, each command a
-/// program and its arguments separated by spaces.
-fn runners(text: &str) -> Result<HashMap<String, Vec<String>>> {
-    let mut runners = HashMap::new();
-    for entry in text.split(';').map(str::trim).filter(|e| !e.is_empty()) {
-        let (name, command) = entry
-            .split_once('=')
-            .with_context(|| format!("RUNNERS: '{entry}' is not name=command"))?;
-        let command: Vec<String> = command.split_whitespace().map(str::to_owned).collect();
-        if name.trim().is_empty() || command.is_empty() {
-            bail!("RUNNERS: '{entry}' is not name=command");
-        }
-        if runners.insert(name.trim().to_owned(), command).is_some() {
-            bail!("RUNNERS: '{}' is listed twice", name.trim());
-        }
-    }
-    Ok(runners)
+/// A size as Docker writes it: a whole number, with k, m or g for KiB, MiB or GiB.
+fn bytes(text: &str) -> Option<i64> {
+    let text = text.trim().to_ascii_lowercase();
+    let (number, unit) = match text.strip_suffix(['k', 'm', 'g']) {
+        Some(number) => (number, &text[number.len()..]),
+        None => (text.as_str(), ""),
+    };
+    let factor: i64 = match unit {
+        "k" => 1 << 10,
+        "m" => 1 << 20,
+        "g" => 1 << 30,
+        _ => 1,
+    };
+    number.parse::<i64>().ok()?.checked_mul(factor)
 }
 
 /// The host and the process: unique while this orchestrator runs.
@@ -146,15 +185,6 @@ fn worker_id() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn runners_are_named_commands() {
-        let runners = runners("dlt=a --x 1; dbt=/opt/b").unwrap();
-
-        assert_eq!(runners["dlt"], ["a", "--x", "1"]);
-        assert_eq!(runners["dbt"], ["/opt/b"]);
-        assert!(super::runners(DEFAULT_RUNNERS).unwrap().contains_key("dbt"));
-    }
 
     fn load(pairs: &[(&str, &str)]) -> Result<Config> {
         let values: HashMap<String, String> = pairs
@@ -201,9 +231,43 @@ mod tests {
     }
 
     #[test]
-    fn bad_runners_are_refused() {
-        for text in ["dlt", "=a", "dlt=", "a=b;a=c"] {
-            assert!(runners(text).is_err(), "{text}");
+    fn run_containers_have_defaults() {
+        let config = load(&[("DATABASE_URL", "postgres://x"), ("INTERNAL_TOKEN", "t")]).unwrap();
+
+        assert_eq!(config.containers.image, DEFAULT_RUNNER_IMAGE);
+        assert_eq!(config.containers.network, "ternakdata_runs");
+        assert_eq!(config.containers.scope, "ternakdata_runs");
+        assert_eq!(
+            config.containers.internet_network,
+            "ternakdata_runs-internet"
+        );
+        assert_eq!(config.containers.cpus, 2.0);
+        assert_eq!(config.containers.memory, 4 << 30);
+    }
+
+    #[test]
+    fn sizes_read_as_docker_writes_them() {
+        assert_eq!(bytes("4g"), Some(4 << 30));
+        assert_eq!(bytes("512M"), Some(512 << 20));
+        assert_eq!(bytes("64k"), Some(64 << 10));
+        assert_eq!(bytes("1000"), Some(1000));
+        for bad in ["", "g", "1.5g", "4gb", "-"] {
+            assert_eq!(bytes(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn bad_limits_are_refused() {
+        let base = [("DATABASE_URL", "postgres://x"), ("INTERNAL_TOKEN", "t")];
+        for (name, value) in [
+            ("RUN_MEMORY", "256m"),
+            ("RUN_MEMORY", "lots"),
+            ("RUN_CPUS", "0"),
+            ("RUN_CPUS", "two"),
+        ] {
+            let mut pairs = base.to_vec();
+            pairs.push((name, value));
+            assert!(load(&pairs).is_err(), "{name}={value}");
         }
     }
 }

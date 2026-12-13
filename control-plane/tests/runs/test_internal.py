@@ -261,7 +261,7 @@ async def test_postgres_ingestion_spec_matches_dlt_runner_contract(
     body = await orchestrator.claimed_spec(queued.json()["id"])
     parsed = ingest_spec.parse_spec(json.dumps(body["spec"]))
 
-    assert body["runner"] == "dlt"
+    assert (body["runner"], body["internet"]) == ("dlt", "run")
     assert (parsed.select, parsed.full_refresh) == (["orders"], True)
     assert parsed.kind == "postgres"
     assert parsed.secret.get_secret_value() == "s3cret"
@@ -332,7 +332,7 @@ async def test_rest_api_ingestion_spec_matches_dlt_runner_contract(
     body = await orchestrator.claimed_spec(queued.json()["id"])
     parsed = ingest_spec.parse_spec(json.dumps(body["spec"]))
 
-    assert body["runner"] == "dlt"
+    assert (body["runner"], body["internet"]) == ("dlt", "run")
     assert parsed.kind == "rest_api"
     assert parsed.allow_private is True
     assert parsed.names == ["orders", "order_items"]
@@ -358,7 +358,7 @@ async def test_transformation_spec_matches_dbt_runner_contract(
     spec = body["spec"]
 
     jsonschema.validate(spec, schema)
-    assert body["runner"] == "dbt"
+    assert (body["runner"], body["internet"]) == ("dbt", "fetch")
     assert (spec["command"], spec["select"], spec["exclude"], spec["full_refresh"]) == (
         "run",
         ["+fct_daily_sales"],

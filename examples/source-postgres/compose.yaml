@@ -20,6 +20,8 @@ services:
       POSTGRES_DB: shop
     ports:
       - "127.0.0.1:${SOURCE_POSTGRES_PORT:-5433}:5432"
+    # The control plane checks it on default; ingestion runs read it on runs-internet.
+    networks: [default, runs-internet]
     volumes:
       - source-postgres-data:/var/lib/postgresql/data
     configs:

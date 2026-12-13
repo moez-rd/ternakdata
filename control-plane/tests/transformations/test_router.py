@@ -101,6 +101,7 @@ async def test_kinds_and_code_sources_are_listed(client: httpx.AsyncClient) -> N
     [
         {"code": code(url="git@example.com:analytics.git")},
         {"code": code(url="ssh://git@example.com/analytics.git")},
+        {"code": code(url="file:///srv/git/analytics")},
         {"code": code(ref="--upload-pack=touch /tmp/x")},
         {"code": code(kind="svn")},
         {"code": {"url": GIT["url"]}},
@@ -121,10 +122,6 @@ async def test_invalid_fields_are_rejected(client: httpx.AsyncClient, change: di
     [
         ({"catalog": "prod"}, "Project 'sales' has no catalog 'prod'"),
         ({"catalog": "broken"}, "Catalog 'broken' is not active"),
-        (
-            {"code": code(url="file:///srv/git/analytics")},
-            "Local repositories (file://) are not allowed here: use an https:// URL",
-        ),
     ],
 )
 async def test_refused(client: httpx.AsyncClient, change: dict, message: str) -> None:
@@ -226,7 +223,7 @@ async def test_spec_of_a_claimed_run(
         "exclude": [],
         "full_refresh": False,
     }
-    assert body["runner"] == "dbt"
+    assert (body["runner"], body["internet"]) == ("dbt", "fetch")
     spec = body["spec"]
     assert spec["transformation"] == f"transformation_{uuid.UUID(transformation['id']).hex}"
     assert spec["code"] == {
@@ -244,7 +241,6 @@ async def test_spec_of_a_claimed_run(
         False,
     )
     spark = spec["spark"]
-    assert spark["remote"] == "sc://spark.test:15002"
     assert (spark["default_catalog"], spark["default_namespace"]) == ("lab", "analytics")
     # Every active catalog of the project, so models can read from them.
     assert [c["name"] for c in spark["catalogs"]] == ["lab", "raw"]

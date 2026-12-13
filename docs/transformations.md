@@ -16,8 +16,9 @@ project) and the only code source is `git`.
 | `catalog` | Target catalog where dbt writes models (`spark.sql.defaultCatalog`) |
 | `namespace` | Default Iceberg namespace for models that do not set `+schema` |
 
-Git URLs are `https://` (or `http://`). `file://` URLs work only with
-`ALLOW_LOCAL_REPOSITORIES=true` in `.env`. `GET /api/v1/transformation-kinds` and
+Git URLs are `https://` (or `http://`). A run fetches the repository and dbt packages
+online, then runs without the internet ([Run containers](./architecture.md#run-containers)).
+`GET /api/v1/transformation-kinds` and
 `GET /api/v1/code-sources` give the JSON Schemas of each kind's settings and run requests
 and each code source's settings; the console builds its forms from them.
 

@@ -289,6 +289,14 @@ pub async fn reap(pool: &PgPool) -> sqlx::Result<Vec<(Uuid, FollowUps)>> {
     Ok(lost)
 }
 
+/// Which of `run_ids` are running: their sandboxes must stay.
+pub async fn running(pool: &PgPool, run_ids: &[Uuid]) -> sqlx::Result<Vec<Uuid>> {
+    sqlx::query_scalar("SELECT id FROM runs WHERE id = ANY($1) AND status = 'running'")
+        .bind(run_ids)
+        .fetch_all(pool)
+        .await
+}
+
 /// A job's schedule, as the scheduler works on it.
 pub struct Schedule {
     pub trigger_id: Uuid,

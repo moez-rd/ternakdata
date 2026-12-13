@@ -18,7 +18,7 @@ Tests in `_staging.yml` and `_marts.yml` check primary keys, order statuses and 
 ## Run it
 
 1. Load `shop_raw` into catalog `lab` using [PostgreSQL Source](/examples/source-postgres).
-2. Push this repository (or folder) to a Git URL reachable from the orchestrator container.
+2. Push this repository (or folder) to a Git server that runs can reach, such as GitHub.
 3. In **Transformations** → **New transformation**:
 
    | Field | Value |
@@ -28,8 +28,6 @@ Tests in `_staging.yml` and `_marts.yml` check primary keys, order statuses and 
    | Project folder | `examples/dbt-shop` |
    | Into catalog | `lab` |
    | Default namespace | `analytics` |
-
-   *(Local `file://` URLs require `ALLOW_LOCAL_REPOSITORIES=true` in `.env` and resolve inside the filesystem where the orchestrator runs.)*
 
 4. Click **Run now**, then query:
 

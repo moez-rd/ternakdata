@@ -1686,7 +1686,7 @@ export interface components {
             kind: "git";
             /**
              * Repository URL
-             * @description https:// (or http://) URL to clone from. file:// works only where the control plane allows local repositories
+             * @description https:// (or http://) URL to clone from
              */
             url: string;
             /**

@@ -7,6 +7,8 @@ of the IdP. The dlt runner also writes its own files beside the tables, with sto
 keys that reach only its namespace and expire when the run must have ended.
 """
 
+from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import select
@@ -51,6 +53,28 @@ class RunAuth:
         return {"token": token.value, "exchange_url": self._issuer.token_endpoint}
 
 
+class Internet(StrEnum):
+    """How long a run's container may reach the internet. Besides, it reaches only the
+    control plane, the catalog server and the object storage."""
+
+    # The whole run: ingestions read outside systems.
+    RUN = "run"
+    # Only while the runner fetches the code (a Git repository, dbt packages): the
+    # orchestrator takes the run off the internet before any of the code runs.
+    FETCH = "fetch"
+
+
+@dataclass(frozen=True)
+class RunnerSpec:
+    """What the orchestrator starts for a run."""
+
+    # The runner, `<runner>-runner` in the runner image.
+    runner: str
+    internet: Internet
+    # Holds secrets: never log it.
+    spec: dict[str, Any]
+
+
 async def build_spec(
     session: AsyncSession,
     run: Run,
@@ -58,8 +82,8 @@ async def build_spec(
     environment: RunEnvironment,
     issuer: Issuer,
     object_storage: ObjectStorage,
-) -> tuple[str, dict[str, Any]]:
-    """The runner for the run and its spec. The spec holds secrets: never log it.
+) -> RunnerSpec:
+    """The runner for the run, and its spec.
 
     Raises RunCannotStart when the target cannot be run, saying why.
     """
@@ -68,13 +92,16 @@ async def build_spec(
     try:
         match target:
             case Ingestion() as ingestion:
-                return "dlt", await _ingestion(
+                spec = await _ingestion(
                     ingestion, run, secret_box, environment, auth, object_storage
                 )
+                return RunnerSpec(runner="dlt", internet=Internet.RUN, spec=spec)
             case Transformation() as transformation:
-                return kind_of(transformation.transformation_kind).runner, await _transformation(
+                spec = await _transformation(
                     session, transformation, run, secret_box, environment, auth
                 )
+                runner = kind_of(transformation.transformation_kind).runner
+                return RunnerSpec(runner=runner, internet=Internet.FETCH, spec=spec)
     except UnreadableSecretError as exc:
         raise RunCannotStart(str(exc)) from None
     raise RunCannotStart("The run belongs to no runnable target")

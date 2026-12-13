@@ -32,6 +32,9 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Target | What a job or run runs: an ingestion or a transformation |
 | Job | Runs a target on a schedule or after another target succeeds, with retries |
 | Run | One execution of a target |
+| Runner | The program that does one kind of run, with only its spec: the dlt runner (ingestions), the dbt runner (transformations) |
+| Run container | The container a run runs in, made from the runner image for that run alone and removed when it ends |
+| Launcher | How the orchestrator starts and removes run containers: `docker` now |
 | Issuer | The control plane as an OIDC issuer: signs the tokens of every machine identity, and Lakekeeper trusts only it. The IdP proves who people are |
 | Run token | A run's short-lived token for one catalog, reader or writer, renewed while the run runs |
 | Storage keys | An ingestion run's temporary object storage keys, limited to its namespace, for dlt's own files |

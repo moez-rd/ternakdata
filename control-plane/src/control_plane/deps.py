@@ -35,7 +35,6 @@ from control_plane.runs.service import RunService
 from control_plane.runtime import Runtime
 from control_plane.sealing import SecretBox
 from control_plane.service_accounts.service import ServiceAccountService
-from control_plane.settings import get_settings
 from control_plane.sharing.service import SharingService
 from control_plane.transformations.service import TransformationService
 from control_plane.users.service import UserService
@@ -166,12 +165,7 @@ IngestionServiceDep = Annotated[IngestionService, Depends(get_ingestion_service)
 def get_transformation_service(
     session: SessionDep, secret_box: SecretBoxDep, principal: PrincipalDep
 ) -> TransformationService:
-    return TransformationService(
-        session,
-        secret_box,
-        principal,
-        allow_local_repositories=get_settings().allow_local_repositories,
-    )
+    return TransformationService(session, secret_box, principal)
 
 
 TransformationServiceDep = Annotated[TransformationService, Depends(get_transformation_service)]

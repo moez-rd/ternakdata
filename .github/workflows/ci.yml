@@ -175,7 +175,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: orchestrator
-      - uses: oven-sh/setup-bun@v2
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test

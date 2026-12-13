@@ -1,4 +1,5 @@
-"""Runs a dbt project with dbt-spark on a Spark Connect session set up here.
+"""Runs a dbt project with dbt-spark, on a Spark Connect session of the run's own Spark
+(dbt_runner.local_spark).
 
 dbt-spark has no Spark Connect method of its own. Its "session" method asks PySpark for
 the process's SparkSession (getOrCreate), so the runner creates that session first, with
@@ -7,11 +8,9 @@ the catalogs of the run, and dbt then works through it.
 
 import json
 import os
-import socket
 import warnings
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 
 from dbt_runner.spec import NodeResult, RunSpec, Spark
 from dbt_runner.tokens import renewing
@@ -22,11 +21,6 @@ warnings.filterwarnings("ignore", message=r".*spark\.sql\.catalogImplementation.
 
 PROFILE = "ternakdata"
 TARGET = "run"
-
-# Spark Connect's own default port, for an address without one.
-SPARK_CONNECT_PORT = 15002
-# Seconds to wait for the Spark Connect server to accept a connection.
-CONNECT_TIMEOUT = 10
 
 # dbt's statuses, by what they mean for the run.
 STATUSES = {
@@ -71,29 +65,13 @@ def token_setting(catalog: str) -> str:
     return f"spark.sql.catalog.{catalog}.token"
 
 
-def check_reachable(remote: str, timeout: float = CONNECT_TIMEOUT) -> None:
-    """Raises DbtFailed when nothing listens at the Spark Connect address.
-
-    The Spark Connect client would retry for about 12 minutes before it gives up: a run
-    against a Spark server that is down should fail at once, saying so.
-    """
-    address = urlsplit(remote.split(";", 1)[0])
-    host = address.hostname or "localhost"
-    port = address.port or SPARK_CONNECT_PORT
-    try:
-        socket.create_connection((host, port), timeout=timeout).close()
-    except OSError as exc:
-        reason = exc.strerror or type(exc).__name__
-        raise DbtFailed(f"Spark Connect at {host}:{port} cannot be reached: {reason}") from None
-
-
-def profiles(spec: RunSpec) -> dict[str, Any]:
+def profiles(spec: RunSpec, remote: str) -> dict[str, Any]:
     """profiles.yml for the run. JSON is YAML too."""
     output = {
         "type": "spark",
         "method": "session",
         # Only shown by dbt: the session is the one set up by the runner.
-        "host": spec.spark.remote,
+        "host": remote,
         "schema": spec.spark.default_namespace,
         # One at a time: every thread would share the one Spark Connect session.
         "threads": 1,
@@ -101,22 +79,23 @@ def profiles(spec: RunSpec) -> dict[str, Any]:
     return {PROFILE: {"target": TARGET, "outputs": {TARGET: output}}}
 
 
-def run_dbt(spec: RunSpec, project: Path, workdir: Path) -> tuple[bool, list[NodeResult]]:
-    """Runs spec.command on the project's nodes it selects. Returns whether dbt
-    succeeded, and every node.
+def run_dbt(
+    spec: RunSpec, project: Path, workdir: Path, remote: str
+) -> tuple[bool, list[NodeResult]]:
+    """Runs spec.command on the project's nodes it selects, on the Spark Connect server at
+    `remote`. Returns whether dbt succeeded, and every node.
 
     Raises DbtFailed when dbt stopped before running any node.
     """
     from pyspark.sql import SparkSession
 
-    check_reachable(spec.spark.remote)
-    os.environ["SPARK_REMOTE"] = spec.spark.remote
+    os.environ["SPARK_REMOTE"] = remote
     conf: dict[str, Any] = session_conf(spec.spark)
-    session = SparkSession.builder.remote(spec.spark.remote).config(map=conf).getOrCreate()
+    session = SparkSession.builder.remote(remote).config(map=conf).getOrCreate()
     auths = {catalog.name: catalog.auth for catalog in spec.spark.catalogs}
     try:
         with renewing(auths, lambda name, token: session.conf.set(token_setting(name), token)):
-            result = _invoke(spec, project, workdir)
+            result = _invoke(spec, project, workdir, remote)
     finally:
         session.stop()
 
@@ -128,31 +107,42 @@ def run_dbt(spec: RunSpec, project: Path, workdir: Path) -> tuple[bool, list[Nod
     return result.success, [node_result(r, spec.spark.default_catalog) for r in results]
 
 
-def _invoke(spec: RunSpec, project: Path, workdir: Path) -> Any:
-    """dbt deps when the project has packages, then the spec's command. Returns dbt's
-    result of the command."""
+def install_packages(project: Path, workdir: Path) -> None:
+    """dbt deps, when the project has packages: part of fetching the code, so the run may
+    still reach the internet. Runs none of the project's code.
+
+    Raises DbtFailed when the packages cannot be installed.
+    """
     from dbt.cli.main import dbtRunner
 
-    profiles_dir = workdir / "profiles"
-    profiles_dir.mkdir()
-    (profiles_dir / "profiles.yml").write_text(json.dumps(profiles(spec)), encoding="utf-8")
-    common = [
+    if not ((project / "packages.yml").is_file() or (project / "dependencies.yml").is_file()):
+        return
+    deps = dbtRunner().invoke(["deps", *_options(project, workdir)])
+    if not deps.success:
+        raise DbtFailed(_message(deps.exception) or "dbt deps failed")
+
+
+def _options(project: Path, workdir: Path) -> list[str]:
+    """What every dbt command of the run is given."""
+    return [
         "--project-dir", str(project),
-        "--profiles-dir", str(profiles_dir),
-        "--profile", PROFILE,
-        "--target", TARGET,
         "--target-path", str(workdir / "target"),
         "--log-path", str(workdir / "logs"),
         "--no-send-anonymous-usage-stats",
         "--no-use-colors",
         "--no-version-check",
     ]  # fmt: skip
-    runner = dbtRunner()
-    if (project / "packages.yml").is_file() or (project / "dependencies.yml").is_file():
-        deps = runner.invoke(["deps", *common])
-        if not deps.success:
-            raise DbtFailed(_message(deps.exception) or "dbt deps failed")
-    return runner.invoke([*spec.dbt_args(), *common])
+
+
+def _invoke(spec: RunSpec, project: Path, workdir: Path, remote: str) -> Any:
+    """The spec's command. Returns dbt's result of it."""
+    from dbt.cli.main import dbtRunner
+
+    profiles_dir = workdir / "profiles"
+    profiles_dir.mkdir()
+    (profiles_dir / "profiles.yml").write_text(json.dumps(profiles(spec, remote)), encoding="utf-8")
+    profile = ["--profiles-dir", str(profiles_dir), "--profile", PROFILE, "--target", TARGET]
+    return dbtRunner().invoke([*spec.dbt_args(), *_options(project, workdir), *profile])
 
 
 def node_result(result: Any, default_catalog: str) -> NodeResult:

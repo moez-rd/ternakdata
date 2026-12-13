@@ -17,9 +17,6 @@ class CodeSourceSettings(BaseModel):
         """Whether the secret saved with `old` may still be sent with these settings."""
         return True
 
-    def check(self, *, allow_local: bool) -> None:
-        """Raises InvalidRequestError for settings this deployment does not allow."""
-
     def runner_spec(self, secret: str | None) -> dict[str, Any]:
         """The `code` field of a runner's spec. Holds the secret."""
         raise NotImplementedError

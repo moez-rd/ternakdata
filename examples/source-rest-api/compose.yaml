@@ -13,6 +13,8 @@ services:
     command: ["python", "-u", "/app/server.py"]
     ports:
       - "127.0.0.1:${SOURCE_REST_API_PORT:-8090}:8000"
+    # The control plane checks it on default; ingestion runs read it on runs-internet.
+    networks: [default, runs-internet]
     configs:
       - source: server
         target: /app/server.py
@@ -28,8 +30,8 @@ services:
 
   control-plane:
     environment:
-      # Lets the control plane and dlt runner reach source-rest-api on Docker's
-      # private network. Example only.
+      # Lets the control plane and ingestion runs reach source-rest-api on Docker's
+      # private networks. Example only.
       ALLOW_PRIVATE_SOURCES: "true"
 
 configs:

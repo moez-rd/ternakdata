@@ -13,19 +13,19 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 |---|---|---|
 | [Control plane](https://github.com/moez-rd/ternakdata/tree/main/control-plane) | Python, FastAPI, SQLAlchemy (async), Alembic | The REST API, the MCP server, OIDC login, the issuer of machine identities, and the built console. The source of truth for projects, access, ingestions, jobs and runs |
 | [Console](https://github.com/moez-rd/ternakdata/tree/main/console) | React 19, TanStack Router and Query, Vite, Bun | The web UI, bundled into the control plane image and served under `/console` |
-| [Orchestrator](https://github.com/moez-rd/ternakdata/tree/main/orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts runners, keeps logs, retries, cancels |
+| [Orchestrator](https://github.com/moez-rd/ternakdata/tree/main/orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts each in a run container, keeps logs, retries, cancels |
 | [dlt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dlt) | dlt | One run of an ingestion: PostgreSQL or MySQL tables, or REST API resources, into Iceberg |
-| [dbt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt) | dbt-spark, over Spark Connect | One run of a dbt transformation: a dbt project from Git |
+| [dbt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt) | dbt-spark, over Spark Connect | One run of a dbt transformation: a dbt project from Git, on a Spark it starts in its run container |
 | PostgreSQL 17 | | Three databases: `ternakdata` (control plane and orchestrator), `lakekeeper` and `openfga` |
 | Lakekeeper | | Iceberg REST catalog. Trusts only the control plane's issuer |
 | OpenFGA | | Lakekeeper's authorization: which subject may do what on which catalog |
 | RustFS | | S3-compatible storage for table files |
-| Spark Connect 4.1 | Iceberg extensions | The only engine: queries, endpoint calls and dbt |
+| Spark Connect 4.1 | Iceberg extensions | The only engine. The shared server runs the SQL the control plane checks (queries, endpoint calls); each dbt run starts its own |
 
 The whole stack runs from [compose.yaml](https://github.com/moez-rd/ternakdata/blob/main/compose.yaml):
 the backing services, the control plane (with the built console bundled into its image),
-and the orchestrator (with the dlt and dbt runners bundled into its image). Published
-ports bind to `127.0.0.1` by default. The control plane reaches the other parts through
+the orchestrator, and the runner image it makes run containers from (both runners, with
+Java and Spark). Published ports bind to `127.0.0.1` by default. The control plane reaches the other parts through
 ports in `control_plane/ports.py` (`CatalogServer`, `ObjectStorage`, `QueryEngine`),
 implemented in `lakekeeper/`, `s3/` and `spark/`, and reaches a connection's system through
 its [connector](#connectors).
@@ -51,10 +51,12 @@ its [connector](#connectors).
   one active run.
 - A **job** runs a target with set parameters, on a cron **schedule**, or **after** another
   target succeeds, and **retries** failed runs. The orchestrator queues these runs itself.
+- Each run runs in a **run container** of its own, made from the runner image and removed
+  when the run ends, never reused. The orchestrator starts `<runner>-runner` in it, the
+  runner the control plane names for the target ([Run containers](#run-containers)).
 - Runners keep nothing between runs. The spec (with secrets) goes in through stdin, the
   log comes out through stderr, and the result is the last line of stdout. The orchestrator
-  starts the runner the control plane names for the target (`RUNNERS` maps names to
-  commands), reads only its `status` and `error`, and stores its `result` as given in
+  reads only the result's `status` and `error`, and stores its `result` as given in
   `runs.result`. The control plane types that result by target family.
 - A run signs in to Lakekeeper with **run tokens**, one per catalog of its spec, which
   it renews at the control plane while it runs ([Run tokens](/jobs-and-runs#run-tokens)).
@@ -64,6 +66,25 @@ its [connector](#connectors).
 - Runs can be cancelled, and they fail after `RUN_TIMEOUT_SECONDS`. Runs of an
   orchestrator that dies fail once their lease runs out.
 - Details: [orchestrator/README.md](https://github.com/moez-rd/ternakdata/blob/main/orchestrator/README.md).
+
+### Run containers
+
+A run sees only its spec: one run cannot read another's secrets, files or processes, nor
+reach what it has no business with.
+
+| | A run container |
+|---|---|
+| Environment | None of the orchestrator's: only the image's own variables |
+| Network | `runs-internet`, then `runs`. Both hold only the control plane, Lakekeeper and RustFS: PostgreSQL, OpenFGA, the shared Spark Connect and the orchestrator are out of reach. `runs` has no internet |
+| Internet | Ingestions: the whole run, as they read outside systems. Transformations: only while the runner fetches the code (Git, dbt packages). It then says so, the orchestrator moves the container to `runs`, and the runner waits for that before any of the code runs |
+| Limits | `RUN_CPUS`, `RUN_MEMORY` (no swap; a run over it is stopped and fails), 4096 processes, `RUN_TIMEOUT_SECONDS` |
+| Privileges | A non-root user, no Linux capabilities, no privilege gain, no Docker socket, no mounts |
+| Spark | A dbt run starts a Spark Connect server in its container, listening on `127.0.0.1` only, with half of `RUN_MEMORY`. A run's code (a UDF, a jar) runs there, never on the shared server |
+| Output | Read live by the orchestrator; Docker keeps no copy |
+
+The orchestrator makes them through the Docker Engine's socket (the `docker`
+**launcher**). A container left by an orchestrator that stopped is removed by the next one
+that looks, within 30 seconds.
 
 ## Identity and access
 
@@ -104,12 +125,11 @@ To anyone who is not a member, a project does not exist (404).
 ## Repository
 
 ```text
-compose.yaml       PostgreSQL, OpenFGA, Lakekeeper, RustFS, Spark Connect, control plane (+ console), orchestrator
-deploy/compose/    the Spark image
+compose.yaml       PostgreSQL, OpenFGA, Lakekeeper, RustFS, Spark Connect, control plane (+ console), orchestrator, runner image
 control-plane/     src/control_plane/<feature>/ (models, schemas, service, router), migrations/, tests/, Dockerfile (bundles the console)
 console/           src/routes/ (pages), src/api/ (typed client), src/components/, src/connectors/ (per-kind form overrides)
-orchestrator/      the Rust orchestrator and its Dockerfile (bundles the runners)
-runners/           dlt/ and dbt/
+orchestrator/      the Rust orchestrator and its Dockerfile
+runners/           dlt/, dbt/, and the Dockerfile of the runner image and the Spark image
 packages/          connectors/: one folder per kind of connection, shared by the control plane and the dlt runner; _template/ to copy; tests/contract/
 examples/          an IdP (Keycloak), a source for each connector (PostgreSQL, MySQL, REST API), a dbt project
 scripts/           install.sh and install.ps1: the installer; setup-env.sh and setup-env.ps1: create .env
@@ -166,7 +186,7 @@ A transformation has two axes, each a registry in
 
 | Axis | Registry | Each entry holds | Today |
 |---|---|---|---|
-| **Kind** (what the code is) | `kinds/registry.py` | Settings and run request models, the runner's name (in `RUNNERS`), and how to build that runner's spec | `dbt.py` |
+| **Kind** (what the code is) | `kinds/registry.py` | Settings and run request models, the runner's name (`<name>-runner` in the runner image), and how to build that runner's spec | `dbt.py` |
 | **Code source** (where the code is) | `code_sources/registry.py` | Settings model, secret label, and its part of a runner's spec (`code`) | `git.py` |
 
 `transformations` stores `kind` and `settings`, `code` (the code source's settings, with its
@@ -177,7 +197,7 @@ A runner owns its spec. The dbt runner exports the spec's JSON Schema (`dbt-runn
 control-plane test checks the specs it builds against that file. The console asks
 `GET /api/v1/transformation-kinds` and `GET /api/v1/code-sources` for the JSON Schemas and
 renders the forms with `SchemaForm.tsx`. Adding a kind or a code source is a module and a
-line in its registry, plus its runner.
+line in its registry, plus its runner, installed in the runner image.
 
 ## Sharing objects and protocols
 
@@ -196,8 +216,13 @@ not enable it. `GET /api/v1/sharing-protocols` lists them for the console. MCP's
 
 ## Known gaps
 
-- **Spark Connect has no authentication** at all. It is safe only while bound to
-  `127.0.0.1`.
+- **Spark Connect has no authentication** at all. The shared server is safe only while
+  bound to `127.0.0.1`, and runs cannot reach it.
+- **Runs share their networks**: a run could reach a port another run opens beyond its
+  own `127.0.0.1`. The runners open none.
+- **No disk limit per run**: Docker cannot cap a container's own files on overlay2.
+- **The orchestrator holds the Docker socket**, which gives root on the host. It runs no
+  user code, and run containers get no socket.
 - **No alerts** when a run fails.
 - **No Iceberg maintenance**: snapshots, small files and orphan files pile up.
 - **Three connectors**: PostgreSQL, MySQL / MariaDB (no binlog CDC: changes come from a cursor column), and REST APIs that answer JSON to GET.

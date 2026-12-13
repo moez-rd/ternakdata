@@ -80,12 +80,8 @@
     },
     "Spark": {
       "additionalProperties": false,
+      "description": "The catalogs of the run's own Spark (dbt_runner.local_spark), which the runner\nstarts in its container.",
       "properties": {
-        "remote": {
-          "pattern": "^sc://\\S+$",
-          "title": "Remote",
-          "type": "string"
-        },
         "catalogs": {
           "items": {
             "$ref": "#/$defs/SparkCatalog"
@@ -108,7 +104,6 @@
         }
       },
       "required": [
-        "remote",
         "catalogs",
         "default_catalog",
         "default_namespace"
@@ -118,7 +113,7 @@
     },
     "SparkCatalog": {
       "additionalProperties": false,
-      "description": "An Iceberg catalog on the Iceberg REST catalog server (Lakekeeper), as Spark names\nit in SQL, and as the Spark server reaches the catalog server.",
+      "description": "An Iceberg catalog on the Iceberg REST catalog server (Lakekeeper), as Spark names\nit in SQL, and as the run reaches the catalog server.",
       "properties": {
         "name": {
           "maxLength": 63,

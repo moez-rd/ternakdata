@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from control_plane.db import SessionDep
 from control_plane.deps import IssuerDep, ObjectStorageDep, RunEnvironmentDep, SecretBoxDep
 from control_plane.runs.models import Run, RunStatus
-from control_plane.runs.specs import RunCannotStart, build_spec
+from control_plane.runs.specs import Internet, RunCannotStart, build_spec
 from control_plane.settings import get_settings
 
 bearer = HTTPBearer(auto_error=False)
@@ -44,8 +44,10 @@ router = APIRouter(
 
 
 class RunSpecRead(BaseModel):
-    # The orchestrator's name for the runner to start (RUNNERS).
+    # The runner to start: `<runner>-runner` in the runner image.
     runner: str
+    # How long the run's container may reach the internet.
+    internet: Internet
     spec: dict[str, Any]
 
 
@@ -66,9 +68,7 @@ async def get_run_spec(
     if run.status != RunStatus.RUNNING:
         raise HTTPException(status.HTTP_409_CONFLICT, f"Run {run_id} is not running")
     try:
-        runner, spec = await build_spec(
-            session, run, secret_box, environment, issuer, object_storage
-        )
+        built = await build_spec(session, run, secret_box, environment, issuer, object_storage)
     except RunCannotStart as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
-    return RunSpecRead(runner=runner, spec=spec)
+    return RunSpecRead(runner=built.runner, internet=built.internet, spec=built.spec)

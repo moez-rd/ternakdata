@@ -66,11 +66,11 @@
   <text class="s" x="800" y="234" text-anchor="middle">claims runs in PostgreSQL</text>
 
   <rect class="own" x="640" y="330" width="320" height="90" rx="10"/>
-  <text class="t" x="800" y="354" text-anchor="middle">Runners · one process per run</text>
+  <text class="t" x="800" y="354" text-anchor="middle">Runs · one container each</text>
   <rect class="chip" stroke="#0969da" x="660" y="368" width="135" height="36" rx="6"/>
   <text class="s" x="727" y="391" text-anchor="middle" style="fill:#1f2328">dlt · ingestions</text>
   <rect class="chip" stroke="#0969da" x="805" y="368" width="135" height="36" rx="6"/>
-  <text class="s" x="872" y="391" text-anchor="middle" style="fill:#1f2328">dbt · dbt-spark</text>
+  <text class="s" x="872" y="391" text-anchor="middle" style="fill:#1f2328">dbt · own Spark</text>
 
   <!-- Lakehouse services -->
   <rect x="30" y="340" width="550" height="130" rx="12" fill="#f6fff8" stroke="#1a7f37" stroke-width="1"/>
@@ -82,7 +82,7 @@
   <rect class="svc" x="215" y="372" width="160" height="66" rx="8"/>
   <text class="t" x="295" y="395" text-anchor="middle">Spark Connect</text>
   <text class="s" x="295" y="413" text-anchor="middle">:15002</text>
-  <text class="s" x="295" y="429" text-anchor="middle">the only SQL engine</text>
+  <text class="s" x="295" y="429" text-anchor="middle">shared, for checked SQL</text>
   <rect class="svc" x="385" y="372" width="180" height="66" rx="8"/>
   <text class="t" x="475" y="395" text-anchor="middle">Lakekeeper</text>
   <text class="s" x="475" y="413" text-anchor="middle">:8181 · grants in OpenFGA</text>
@@ -115,7 +115,7 @@
   <text class="l" x="228" y="318">buckets · catalogs · SQL</text>
   <path class="ln" d="M520,372 V292"/>
   <path class="ln" d="M800,250 V328"/>
-  <text class="l" x="808" y="293">starts</text>
+  <text class="l" x="808" y="293">starts (Docker)</text>
   <path class="ln" d="M640,390 H582"/>
   <text class="l" x="611" y="383" text-anchor="middle">writes</text>
   <path class="ln" d="M800,420 V488"/>

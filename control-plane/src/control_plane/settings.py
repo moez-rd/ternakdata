@@ -27,18 +27,18 @@ class Settings(BaseSettings):
 
     # Object storage (RustFS). The control plane creates and deletes buckets here.
     s3_endpoint: str
-    # Optional override for Lakekeeper, Spark and runners when the control plane runs on
-    # the host instead of inside compose. Unset: uses s3_endpoint.
+    # Optional override for Lakekeeper and runs when the control plane runs on the host
+    # instead of inside compose. Unset: uses s3_endpoint.
     s3_endpoint_internal: str | None = None
     s3_region: str = "us-east-1"
     s3_access_key: str
     s3_secret_key: SecretStr
 
-    # The query engine: a Spark Connect server (sc://host:port).
+    # The query engine: the shared Spark Connect server (sc://host:port), for the SQL the
+    # control plane checks. Runs never use it: each has a Spark of its own.
     spark_connect_url: str
-    # Optional overrides for Spark and runners when the control plane runs on the host.
-    # Unset: uses spark_connect_url / lakekeeper_url.
-    spark_connect_url_internal: str | None = None
+    # Optional override for Spark and runs when the control plane runs on the host.
+    # Unset: uses lakekeeper_url.
     lakekeeper_url_internal: str | None = None
     # How long one query may run before it is stopped.
     query_timeout: timedelta = timedelta(minutes=2)
@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     secrets_encryption_key: SecretStr
 
     # The issuer of machine identities (`iss`): the control plane's URL as Lakekeeper,
-    # Spark and the runners reach it. Lakekeeper's LAKEKEEPER__OPENID_PROVIDER_URI.
+    # Spark and runs reach it. Lakekeeper's LAKEKEEPER__OPENID_PROVIDER_URI.
     issuer_url: str = "http://control-plane:8000"
     # How long a run token lasts. Runs renew theirs while they run.
     run_token_lifetime: timedelta = timedelta(minutes=10)
@@ -61,9 +61,6 @@ class Settings(BaseSettings):
     # the runs it starts. A long random string, the same as the orchestrator's. Unset:
     # nothing can start runs.
     internal_token: SecretStr | None = None
-    # Whether transformations may clone file:// repositories, from the runner's own disk.
-    # For development only: any project owner could read local repositories.
-    allow_local_repositories: bool = False
     # Whether REST API connections may call private addresses (loopback, private networks,
     # link-local), from the control plane (Test, Try) and the dlt runner. For development
     # only: any project owner could read internal services, such as the catalog server.
@@ -139,7 +136,6 @@ class Settings(BaseSettings):
         internal = {
             "lakekeeper_url": ("lakekeeper_url_internal", "http://lakekeeper:8181"),
             "s3_endpoint": ("s3_endpoint_internal", "http://rustfs:9000"),
-            "spark_connect_url": ("spark_connect_url_internal", "sc://spark-connect:15002"),
         }
         filled = dict(data)
         for key, value in defaults.items():
@@ -167,7 +163,6 @@ class Settings(BaseSettings):
 
     @field_validator(
         "s3_endpoint_internal",
-        "spark_connect_url_internal",
         "lakekeeper_url_internal",
         "oidc_issuer",
         "oidc_client_id",

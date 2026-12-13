@@ -1,17 +1,25 @@
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
-from dbt_runner.main import _summary
+import pytest
+
+from dbt_runner import local_spark
+from dbt_runner.main import _summary, run
+from dbt_runner.offline import StillOnline
 from dbt_runner.spec import NodeResult, RunSpec
 
 
-def run_cli(spec: dict[str, Any]) -> subprocess.CompletedProcess[str]:
+def run_cli(
+    spec: dict[str, Any], env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "-m", "dbt_runner"],
         input=json.dumps(spec),
+        env={**os.environ, **(env or {})},
         capture_output=True,
         text=True,
         timeout=120,
@@ -75,16 +83,49 @@ def test_a_failure_without_failed_nodes_names_the_command(spec: dict[str, Any]) 
     assert _summary([], run) == "dbt build failed"
 
 
-def test_a_run_without_spark_fails_with_the_commit(
-    spec: dict[str, Any], repository: Path, closed_port: int
+def test_a_run_whose_spark_cannot_start_fails_with_the_commit(
+    spec: dict[str, Any], repository: Path, tmp_path: Path
 ) -> None:
     spec["code"] |= {"url": repository.as_uri(), "token": None}
-    spec["spark"]["remote"] = f"sc://127.0.0.1:{closed_port}"
 
-    done = run_cli(spec)
+    done = run_cli(spec, env={"SPARK_HOME": str(tmp_path / "no-spark")})
 
     assert done.returncode == 1
     result = json.loads(done.stdout)
     assert result["status"] == "failed"
     assert result["result"]["commit"] is not None
-    assert result["error"].startswith(f"Spark Connect at 127.0.0.1:{closed_port} cannot be")
+    assert result["error"].startswith("The run's Spark could not start")
+
+
+def test_a_run_left_online_runs_none_of_its_code(
+    spec: dict[str, Any], repository: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec["code"] |= {"url": repository.as_uri(), "token": None}
+
+    def left_online() -> None:
+        raise StillOnline("The run was not taken off the internet within 60 seconds")
+
+    def no_spark() -> None:
+        raise AssertionError("Spark started while the run was online")
+
+    monkeypatch.setattr(local_spark, "local_spark", no_spark)
+
+    result = run(RunSpec.model_validate(spec), left_online)
+
+    assert result.status == "failed"
+    assert result.error == "The run was not taken off the internet within 60 seconds"
+    assert result.result is not None
+    assert result.result.commit is not None
+
+
+def test_unknown_arguments_exit_with_2(spec: dict[str, Any]) -> None:
+    done = subprocess.run(
+        [sys.executable, "-m", "dbt_runner", "--offline"],
+        input=json.dumps(spec),
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+    assert done.returncode == 2
+    assert done.stdout == ""

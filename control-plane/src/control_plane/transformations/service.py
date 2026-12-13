@@ -39,14 +39,10 @@ class TransformationService:
         session: AsyncSession,
         secret_box: SecretBox,
         principal: Principal,
-        *,
-        allow_local_repositories: bool = False,
     ) -> None:
         self.session = session
         self.secret_box = secret_box
         self.principal = principal
-        # Repositories on the control plane's own disk (file:// URLs): for development only.
-        self.allow_local_repositories = allow_local_repositories
 
     async def list(self, project_slug: str) -> Sequence[Transformation]:
         project = await self._project(project_slug)
@@ -70,7 +66,6 @@ class TransformationService:
 
     async def create(self, project_slug: str, data: TransformationCreate) -> Transformation:
         project = await self._project(project_slug, owner=True)
-        data.code.check(allow_local=self.allow_local_repositories)
         transformation = Transformation(
             # Known before the insert: the secret is sealed for this row.
             id=uuid.uuid7(),
@@ -110,7 +105,6 @@ class TransformationService:
                 raise InvalidRequestError(f"Not valid {kind.title} settings: {error}") from None
             transformation.settings = settings.model_dump(mode="json")
         if data.code is not None:
-            data.code.check(allow_local=self.allow_local_repositories)
             if not data.code.keeps_secret(code_settings(transformation.code)):
                 # The secret was given for other code: never send it there.
                 transformation.sealed_code_secret = None

@@ -18,7 +18,7 @@ class SpecParts:
 class TransformationKind[S: BaseModel, R: BaseModel]:
     kind: str  # stored in transformations.kind: never rename it
     title: str
-    # The orchestrator's name for the runner that runs it (RUNNERS).
+    # The runner that runs it: `<runner>-runner` in the runner image.
     runner: str
     settings: type[S]
     # What one run is asked to do: the run's (and a job's) parameters.

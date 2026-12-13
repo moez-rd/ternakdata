@@ -1,7 +1,7 @@
 """What a run is given (RunSpec, on stdin) and what it answers (RunResult, on stdout).
 
-The contract with the orchestrator, which starts one runner process per run with the
-spec the control plane made.
+The contract with the orchestrator, which starts the runner in a container of its own
+for each run, with the spec the control plane made.
 Everything a run needs is in the spec, secrets included: the runner reads no
 configuration of its own, and keeps nothing between runs.
 """
@@ -42,7 +42,8 @@ class GitCode(Strict):
     """Code in a Git repository: one branch or tag of it."""
 
     kind: Literal["git"]
-    # https:// or http:// for a Git server, file:// for a repository on this machine.
+    # https:// or http:// for a Git server. file:// (a repository in the container) is
+    # for tests: the control plane gives only Git servers.
     url: Annotated[str, Field(pattern=r"^(https?|file)://\S+$", max_length=500)]
     # A branch or a tag. Never starts with "-", so git cannot take it for an option.
     ref: Annotated[str, Field(pattern=r"^[A-Za-z0-9._][A-Za-z0-9._/-]*$", max_length=255)] = "main"
@@ -58,14 +59,14 @@ class CatalogAuth(Strict):
     (dbt_runner.tokens)."""
 
     token: SecretStr
-    # The control plane's token exchange (RFC 8693), as the Spark server reaches it: trades
+    # The control plane's token exchange (RFC 8693), as the run reaches it: trades
     # a valid run token for a new one.
     exchange_url: str
 
 
 class SparkCatalog(Strict):
     """An Iceberg catalog on the Iceberg REST catalog server (Lakekeeper), as Spark names
-    it in SQL, and as the Spark server reaches the catalog server."""
+    it in SQL, and as the run reaches the catalog server."""
 
     name: Identifier
     uri: str
@@ -75,8 +76,9 @@ class SparkCatalog(Strict):
 
 
 class Spark(Strict):
-    # The Spark Connect server, as sc://host:port.
-    remote: Annotated[str, Field(pattern=r"^sc://\S+$")]
+    """The catalogs of the run's own Spark (dbt_runner.local_spark), which the runner
+    starts in its container."""
+
     # Every catalog the run may read; sources in another one are written in full.
     catalogs: list[SparkCatalog] = Field(min_length=1)
     # Where models are written: the catalog of names without one (dbt's "database") and

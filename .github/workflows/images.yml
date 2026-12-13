@@ -23,14 +23,15 @@ jobs:
       matrix:
         image:
           - name: control-plane
-            context: .
             dockerfile: control-plane/Dockerfile
           - name: orchestrator
-            context: .
             dockerfile: orchestrator/Dockerfile
           - name: spark
-            context: deploy/compose/spark
-            dockerfile: deploy/compose/spark/Dockerfile
+            dockerfile: runners/Dockerfile
+            target: spark
+          - name: runner
+            dockerfile: runners/Dockerfile
+            target: runner
         platform:
           - arch: amd64
             runner: ubuntu-latest
@@ -58,8 +59,9 @@ jobs:
       - id: build
         uses: docker/build-push-action@v6
         with:
-          context: ${{ matrix.image.context }}
+          context: .
           file: ${{ matrix.image.dockerfile }}
+          target: ${{ matrix.image.target }}
           platforms: linux/${{ matrix.platform.arch }}
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
@@ -86,7 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [control-plane, orchestrator, spark]
+        name: [control-plane, orchestrator, spark, runner]
     env:
       IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.name }}
 

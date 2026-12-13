@@ -32,6 +32,7 @@
 
     "orchestrator:dev": "cd orchestrator && cargo run",
     "orchestrator:test": "cd orchestrator && cargo test",
+    "orchestrator:test:isolation": "cd orchestrator && cargo test -- --ignored --test-threads 2",
     "orchestrator:check": "cd orchestrator && cargo fmt --check && cargo clippy --all-targets -- -D warnings",
 
     "console:dev": "bun run --cwd console dev",

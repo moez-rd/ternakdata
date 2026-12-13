@@ -1,12 +1,14 @@
 """Entry point: reads a RunSpec from stdin, runs it, writes a RunResult to stdout.
 
     dbt-runner < spec.json
+    dbt-runner --offline-after-fetch < spec.json   # as the orchestrator starts it
     dbt-runner --print-schema   # the RunSpec's JSON Schema (spec.schema.json)
 
 stdout carries only the result, as one JSON line, so the caller can read it whatever
 dbt prints: dbt's output, which it writes to stdout, goes to stderr. The exit code is 0
 when the run succeeded, 1 when it failed (the result says why) and 2 when the spec
-itself is not valid.
+itself is not valid. With --offline-after-fetch, the code is fetched before the run
+goes offline (dbt_runner.offline).
 """
 
 import json
@@ -15,6 +17,7 @@ import os
 import re
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import TextIO
 
@@ -29,10 +32,17 @@ JWT = re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]+")
 
 
 def main() -> int:
-    if sys.argv[1:] == ["--print-schema"]:
+    arguments = sys.argv[1:]
+    if arguments == ["--print-schema"]:
         # The spec's JSON Schema: the control plane's tests check what it sends against it.
         print(json.dumps(RunSpec.model_json_schema(), indent=2))
         return 0
+    if arguments not in ([], ["--offline-after-fetch"]):
+        print(
+            "usage: dbt-runner [--offline-after-fetch | --print-schema] < spec.json",
+            file=sys.stderr,
+        )
+        return 2
     logging.basicConfig(
         stream=sys.stderr,
         level=logging.INFO,
@@ -49,14 +59,24 @@ def main() -> int:
             result_out, RunResult(status="failed", error=f"Invalid run spec: {fields}"), 2
         )
 
-    result = run(spec)
+    fetched = None
+    if arguments == ["--offline-after-fetch"]:
+        from dbt_runner.offline import go_offline
+
+        def fetched() -> None:
+            go_offline(lambda line: _say(result_out, line))
+
+    result = run(spec, fetched)
     return _finish(result_out, result, 0 if result.status == "succeeded" else 1)
 
 
-def run(spec: RunSpec) -> RunResult:
+def run(spec: RunSpec, fetched: Callable[[], None] | None = None) -> RunResult:
+    """Fetches the code, calls `fetched`, then runs dbt on a Spark of the run's own."""
     # Imported here: dbt takes a while to load, and a bad spec should not wait for it.
     from dbt_runner.git import GitError, checkout, project_dir
-    from dbt_runner.transform import DbtFailed, run_dbt
+    from dbt_runner.local_spark import SparkFailed, local_spark
+    from dbt_runner.offline import StillOnline
+    from dbt_runner.transform import DbtFailed, install_packages, run_dbt
 
     # Git leaves read-only files behind on Windows, which cleanup may fail on: ignored.
     with tempfile.TemporaryDirectory(prefix="ternakdata-dbt-", ignore_cleanup_errors=True) as tmp:
@@ -66,9 +86,15 @@ def run(spec: RunSpec) -> RunResult:
             logger.info("checking out %s at %s", spec.code.url, spec.code.ref)
             commit = checkout(spec.code, workdir / "repo")
             project = project_dir(workdir / "repo", spec.project_dir)
-            logger.info("running dbt %s on commit %s", " ".join(spec.dbt_args()), commit)
-            succeeded, nodes = run_dbt(spec, project, workdir)
-        except (GitError, DbtFailed) as exc:
+            install_packages(project, workdir)
+            if fetched is not None:
+                logger.info("fetched the code: waiting to be taken off the internet")
+                fetched()
+            logger.info("starting the run's Spark")
+            with local_spark() as remote:
+                logger.info("running dbt %s on commit %s", " ".join(spec.dbt_args()), commit)
+                succeeded, nodes = run_dbt(spec, project, workdir, remote)
+        except (GitError, StillOnline, SparkFailed, DbtFailed) as exc:
             return _failed(spec, str(exc), commit)
         except Exception as exc:
             logger.exception("run failed")
@@ -120,9 +146,13 @@ def _take_stdout() -> TextIO:
     return os.fdopen(result_fd, "w", encoding="utf-8")
 
 
-def _finish(out: TextIO, result: RunResult, code: int) -> int:
-    out.write(result.model_dump_json() + "\n")
+def _say(out: TextIO, line: str) -> None:
+    out.write(line + "\n")
     out.flush()
+
+
+def _finish(out: TextIO, result: RunResult, code: int) -> int:
+    _say(out, result.model_dump_json())
     return code
 
 

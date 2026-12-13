@@ -367,7 +367,6 @@ RUN_ENVIRONMENT = RunEnvironment(
     catalog_uri="http://lakekeeper.test/catalog",
     storage_endpoint="http://s3.test:9000",
     storage_region="us-east-1",
-    spark_remote="sc://spark.test:15002",
 )
 
 
@@ -527,8 +526,6 @@ def app(
         ),
     )
     monkeypatch.setattr(get_settings(), "internal_token", SecretStr(INTERNAL_TOKEN))
-    # As in production, whatever the developer's .env says.
-    monkeypatch.setattr(get_settings(), "allow_local_repositories", False)
     return app
 
 

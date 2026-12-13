@@ -29,13 +29,18 @@ bun run control-plane:test       # pytest against an isolated PostgreSQL schema
 
 On the host it reads the root `.env` too. The addresses compose gives it (`DATABASE_URL`,
 `LAKEKEEPER_URL`, `S3_*`, `SPARK_CONNECT_URL`) are built from that file's passwords and
-ports with host `127.0.0.1`; run specs keep the compose service names (`*_INTERNAL`).
-Any of them set in the environment wins.
+ports with host `127.0.0.1`; run specs keep the compose service names (`*_INTERNAL`),
+as runs run in containers on the compose networks. Any of them set in the environment
+wins.
 
-Lakekeeper, Spark and the runners reach the control plane's issuer at `ISSUER_URL`, so a
-control plane on the host must be reachable from the containers too. Set
-`ISSUER_URL=http://host.docker.internal:8000` in the root `.env` and recreate them without the control plane container:
+Lakekeeper and Spark reach the control plane's issuer at `ISSUER_URL`, and the
+orchestrator reaches it at `CONTROL_PLANE_URL`, so a control plane on the host must be
+reachable from the containers too. Set `ISSUER_URL=http://host.docker.internal:8000` and
+`CONTROL_PLANE_URL=http://host.docker.internal:8000` in the root `.env` and recreate them
+without the control plane container:
 `docker compose up -d --no-deps --force-recreate lakekeeper spark-connect orchestrator`.
+Run containers cannot reach the host, so runs cannot renew their run tokens there: a run
+longer than `RUN_TOKEN_LIFETIME` fails. Raise it (up to `PT1H`) while developing.
 Compose maps `host.docker.internal` to the Docker host's gateway. Docker Desktop forwards
 it to the host's `127.0.0.1`; with another engine (a Linux VM, WSL), check that a
 container reaches the control plane there before relying on it. For frontend hot reload, run

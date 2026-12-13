@@ -35,7 +35,7 @@ initialized. After `--force`, wipe volumes with `docker compose down -v`.
 | `RUSTFS_ACCESS_KEY` | `ternakdata` | RustFS root access key |
 | `RUSTFS_SECRET_KEY` | *(generated)* | RustFS root secret key |
 | `S3_REGION` | `us-east-1` | S3 region name passed to clients and runners |
-| `SPARK_CONNECT_PORT` | `15002` | Host port bound on `127.0.0.1` for Spark Connect |
+| `SPARK_CONNECT_PORT` | `15002` | Host port bound on `127.0.0.1` for the shared Spark Connect server |
 | `CONTROL_PLANE_PORT` | `8000` | Host port for the control plane and web console |
 | `CONTROL_PLANE_BIND` | `127.0.0.1` | Host interface bound for the control plane port |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Trusted proxy IPs for `X-Forwarded-Proto` and `X-Forwarded-For` |
@@ -47,15 +47,15 @@ initialized. After `--force`, wipe volumes with `docker compose down -v`.
 |---|---|---|
 | `SECRETS_ENCRYPTION_KEY` | *(generated)* | Encrypts saved connection secrets, code secrets (Git tokens) and the issuer's signing keys |
 | `INTERNAL_TOKEN` | *(generated)* | Shared secret authenticating the orchestrator to `/internal/v1` |
-| `ISSUER_URL` | `http://control-plane:8000` | The control plane's [issuer](./authentication.md#machine-identities) (`iss`), as Lakekeeper, Spark and the runners reach it. Lakekeeper's `LAKEKEEPER__OPENID_PROVIDER_URI` |
+| `ISSUER_URL` | `http://control-plane:8000` | The control plane's [issuer](./authentication.md#machine-identities) (`iss`), as Lakekeeper, Spark and runs reach it. Lakekeeper's `LAKEKEEPER__OPENID_PROVIDER_URI` |
 | `RUN_TOKEN_LIFETIME` | `PT10M` | How long a [run token](./jobs-and-runs.md#run-tokens) lasts (`PT1M` to `PT1H`). Runs renew theirs while they run |
 | `CONTROL_PLANE_URL` | `http://control-plane:8000` | Control plane URL reached by the orchestrator |
 | `QUERY_TIMEOUT` | `PT2M` | ISO 8601 duration limit per SQL query or endpoint call |
 | `ALLOW_PRIVATE_SOURCES` | `false` | Allow REST API connections to call loopback or private IPs (development only) |
-| `ALLOW_LOCAL_REPOSITORIES` | `false` | Allow `file://` Git URLs on transformations (development only) |
 | `MAX_CONCURRENT_RUNS` | `4` | Maximum simultaneous runs per orchestrator replica |
 | `RUN_TIMEOUT_SECONDS` | `3600` | Maximum duration (seconds) of a single run before it is stopped. Read by the orchestrator and the control plane: an ingestion run's [storage keys](./jobs-and-runs.md#storage-keys) last this long (15 minutes to 12 hours) |
-| `RUNNERS` | the dlt and dbt runners | How the orchestrator starts each runner, by name: `name=command` entries separated by `;`. The control plane names the runner of each run (`dlt`, `dbt`), so a new runner needs only an entry here |
+| `RUN_CPUS` | `2` | CPUs each [run container](./architecture.md#run-containers) may use |
+| `RUN_MEMORY` | `4g` | Memory each run container may use (`k`, `m`, `g`; at least `512m`), its Spark included, without swap. A dbt run's Spark gets half |
 | `ORCHESTRATOR_LOG` | `info` | `tracing` log filter (`RUST_LOG`) for the orchestrator |
 
 ## Authentication (OIDC)

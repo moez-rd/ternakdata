@@ -26,7 +26,6 @@ def transformation_spec(
         name=transformation.runner_name,
         code=code_settings(transformation.code).runner_spec(code_secret),
         spark={
-            "remote": environment.spark_remote,
             "catalogs": [
                 {
                     "name": catalog.slug,

@@ -9,10 +9,14 @@ use serde::Deserialize;
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::launcher::Internet;
+
 #[derive(Deserialize)]
 pub struct RunSpec {
-    /// The name of the runner to start, as RUNNERS has it.
+    /// The runner to start: `<runner>-runner` in the runner image.
     pub runner: String,
+    /// How long the run may reach the internet.
+    pub internet: Internet,
     /// Holds secrets.
     pub spec: Value,
 }

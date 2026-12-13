@@ -1,4 +1,3 @@
-import socket
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -25,7 +24,6 @@ def make_spec(**changes: Any) -> dict[str, Any]:
         },
         "project_dir": "dbt",
         "spark": {
-            "remote": "sc://127.0.0.1:15002",
             "catalogs": [
                 {
                     "name": "lab",
@@ -72,11 +70,3 @@ def repository(tmp_path: Path) -> Path:
             check=True,
         )
     return repo
-
-
-@pytest.fixture
-def closed_port() -> int:
-    """A local port nothing listens on."""
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]

@@ -23,14 +23,15 @@ targets succeed, and retrying failed runs.
 | `queued` | Waiting for an orchestrator slot and for its target to be free (and past `not_before` on a retry) |
 | `running` | Claimed by an orchestrator with a 60-second lease, renewed every 20 seconds. Live `stderr` streams into the run log (up to 5 MB) |
 | `succeeded` | Completed with exit code `0`. Records the runner's `result`: row counts per table (ingestions) or commit and node results (transformations). The API leaves out fields it does not know, and shows a result of no known shape as unset |
-| `failed` | Exited non-zero, could not start (for example an undecryptable secret), hit `RUN_TIMEOUT_SECONDS`, or lost its orchestrator lease |
+| `failed` | Exited non-zero, could not start (for example an undecryptable secret), went over `RUN_MEMORY`, hit `RUN_TIMEOUT_SECONDS`, or lost its orchestrator lease |
 | `cancelled` | Stopped by a user before or during execution |
 
 ### Cancelling and timeouts
 
 - **Queued runs** cancel immediately in the control plane.
-- **Running runs** notify the holding orchestrator (`runs_cancel`), which terminates the
-  runner's entire process group (`SIGTERM`, then `SIGKILL` after 10 seconds).
+- **Running runs** notify the holding orchestrator (`runs_cancel`), which stops the run's
+  [container](./architecture.md#run-containers) (`SIGTERM`, then `SIGKILL` after 10
+  seconds) and removes it.
 - **Timeouts**: Any run exceeding `RUN_TIMEOUT_SECONDS` (default `3600`, 1 hour) is
   terminated and marked `failed`.
 - **Orchestrator shutdown or crash**: A graceful stop (`SIGTERM`) interrupts active runs

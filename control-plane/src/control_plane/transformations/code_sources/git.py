@@ -4,7 +4,6 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import Field
 
-from control_plane.errors import InvalidRequestError
 from control_plane.transformations.code_sources.base import (
     CodeSource,
     CodeSourceSettings,
@@ -15,10 +14,8 @@ from control_plane.transformations.code_sources.base import (
 class GitSettings(CodeSourceSettings):
     kind: Literal["git"]
     # The same rules as the runners': settings that save, run.
-    url: Annotated[str, Field(pattern=r"^(https?|file)://\S+$", max_length=500)] = Field(
-        title="Repository URL",
-        description="https:// (or http://) URL to clone from. file:// works only where the "
-        "control plane allows local repositories",
+    url: Annotated[str, Field(pattern=r"^https?://\S+$", max_length=500)] = Field(
+        title="Repository URL", description="https:// (or http://) URL to clone from"
     )
     ref: Annotated[str, Field(pattern=r"^[A-Za-z0-9._][A-Za-z0-9._/-]*$", max_length=255)] = Field(
         default="main", title="Branch or tag"
@@ -35,12 +32,6 @@ class GitSettings(CodeSourceSettings):
     def keeps_secret(self, old: Self) -> bool:
         # A token was given for one server: never send it to another.
         return self.url == old.url
-
-    def check(self, *, allow_local: bool) -> None:
-        if self.url.startswith("file://") and not allow_local:
-            raise InvalidRequestError(
-                "Local repositories (file://) are not allowed here: use an https:// URL"
-            )
 
     def runner_spec(self, secret: str | None) -> dict[str, Any]:
         return {

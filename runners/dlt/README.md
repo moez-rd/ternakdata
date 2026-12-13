@@ -6,8 +6,9 @@ REST API resources (dlt's `rest_api`) into Iceberg tables of a catalog, with
 source is its connector's `read.py`, in [`packages/connectors`](../../packages/connectors)
 (see [Connectors](../../docs/architecture.md#connectors)). Transformations have a runner of their own: [`runners/dbt`](../dbt).
 
-One process runs one run. The [orchestrator](../../orchestrator) starts it, writes the
-run spec (JSON) the control plane made to its stdin, and reads the result from its
+One process runs one run, in a [run container](../../docs/architecture.md#run-containers)
+of the runner image ([`../Dockerfile`](../Dockerfile)). The [orchestrator](../../orchestrator)
+starts it, writes the run spec (JSON) the control plane made to its stdin, and reads the result from its
 stdout; what it writes to stderr becomes the run's log. The runner reads no
 configuration of its own and keeps nothing between runs: dlt keeps the pipeline's state
 (its cursors) in the target bucket, and restores it at the start of each run.
@@ -130,8 +131,9 @@ stdout carries exactly one line, the result; logs go to stderr.
 
 ## Notes
 
-- The runner normally runs inside the orchestrator container on the compose network,
-  where `http://lakekeeper:8181` and `http://rustfs:9000` resolve directly. A runner
+- The runner normally runs in a [run container](../../docs/architecture.md#run-containers),
+  on the `runs-internet` network, where `http://lakekeeper:8181` and `http://rustfs:9000`
+  resolve directly. It starts no Spark. A runner
   started on the host reaches RustFS only if `rustfs` resolves there too (for example
   `127.0.0.1 rustfs` in the hosts file), because Lakekeeper signs file URLs with that
   host.

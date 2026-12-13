@@ -1,8 +1,15 @@
 name: ternakdata
 
 # PostgreSQL (control plane, Lakekeeper and OpenFGA databases), Lakekeeper (catalog
-# server), OpenFGA (Lakekeeper's authorization), RustFS (object storage), Spark Connect (SQL engine), the control plane (with the
-# bundled web console) and the orchestrator (with the dlt and dbt runners).
+# server), OpenFGA (Lakekeeper's authorization), RustFS (object storage), Spark Connect
+# (SQL engine), the control plane (with the bundled web console), the orchestrator, and
+# the runner image it starts each run from.
+#
+# Each run runs in a container of its own, on the `runs-internet` network: ingestions for
+# the whole run, transformations only to fetch their code, before they are moved to
+# `runs`, which has no internet. Those networks hold only the control plane, Lakekeeper
+# and RustFS: a run cannot reach PostgreSQL, OpenFGA, the shared Spark Connect or the
+# orchestrator.
 #
 # Create .env with scripts/setup-env.sh (or setup-env.ps1 on Windows) before `docker compose up`.
 #
@@ -49,7 +56,6 @@ x-control-plane-env: &control-plane-env
   # How long a run may last, as the orchestrator's: an ingestion run's storage keys last this long.
   RUN_TIMEOUT_SECONDS: ${RUN_TIMEOUT_SECONDS:-3600}
   QUERY_TIMEOUT: ${QUERY_TIMEOUT:-PT2M}
-  ALLOW_LOCAL_REPOSITORIES: ${ALLOW_LOCAL_REPOSITORIES:-false}
   ALLOW_PRIVATE_SOURCES: ${ALLOW_PRIVATE_SOURCES:-false}
   ALLOWED_HOSTS: ${ALLOWED_HOSTS:-127.0.0.1,localhost,[::1],control-plane}
   FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
@@ -152,6 +158,7 @@ services:
     extra_hosts: &host-gateway
       # For a control plane run on the host: ISSUER_URL=http://host.docker.internal:8000.
       - "host.docker.internal:host-gateway"
+    networks: &reached-by-runs [default, runs, runs-internet]
     healthcheck:
       test: ["CMD", "/home/nonroot/lakekeeper", "healthcheck"]
       interval: 5s
@@ -183,6 +190,7 @@ services:
       - "127.0.0.1:${RUSTFS_CONSOLE_PORT:-9001}:9001" # web console
     volumes:
       - rustfs-data:/data
+    networks: *reached-by-runs
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
       interval: 5s
@@ -190,10 +198,14 @@ services:
       retries: 10
       start_period: 5s
 
-  # Spark Connect: the SQL engine. No catalog is configured here: each client
-  # session sets the catalogs of its own project (spark.conf.set).
+  # Spark Connect: the shared SQL engine, for SQL the control plane has checked (queries,
+  # endpoint calls). Runs never use it: each starts a Spark of its own. No catalog is
+  # configured here: each client session sets the catalogs of its own project.
   spark-connect:
-    build: ./deploy/compose/spark
+    build:
+      context: .
+      dockerfile: runners/Dockerfile
+      target: spark
     image: ghcr.io/moez-rd/ternakdata/spark:${TERNAKDATA_IMAGE_TAG:-latest}
     # Back up on its own after it stops, as after the host slept: it keeps no state.
     restart: unless-stopped
@@ -241,6 +253,8 @@ services:
     ports:
       - "${CONTROL_PLANE_BIND:-127.0.0.1}:${CONTROL_PLANE_PORT:-8000}:8000"
     environment: *control-plane-env
+    # Runs renew their run tokens at its token exchange.
+    networks: *reached-by-runs
     healthcheck:
       test:
         - CMD
@@ -259,7 +273,18 @@ services:
       spark-connect:
         condition: service_healthy
 
-  # Claims queued runs, fires schedules, and runs the bundled dlt and dbt runners.
+  # The image each run's container is made from. Built and pulled with the stack, but
+  # never started as a service: the orchestrator starts one container per run.
+  runner:
+    build:
+      context: .
+      dockerfile: runners/Dockerfile
+      target: runner
+    image: ghcr.io/moez-rd/ternakdata/runner:${TERNAKDATA_IMAGE_TAG:-latest}
+    scale: 0
+
+  # Claims queued runs, fires schedules, and starts each run in a container of the
+  # runner image, through the Docker Engine's socket.
   orchestrator:
     build:
       context: .
@@ -270,10 +295,20 @@ services:
       DATABASE_URL: postgres://ternakdata:${CONTROL_PLANE_DB_PASSWORD:?create .env with scripts/setup-env.sh or .ps1}@postgres:5432/ternakdata
       CONTROL_PLANE_URL: ${CONTROL_PLANE_URL:-http://control-plane:8000}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?create .env with scripts/setup-env.sh or .ps1}
+      RUNNER_IMAGE: ghcr.io/moez-rd/ternakdata/runner:${TERNAKDATA_IMAGE_TAG:-latest}
+      # As compose names them: another stack on the same Docker Engine has its own.
+      RUNS_NETWORK: ${COMPOSE_PROJECT_NAME}_runs
+      RUNS_INTERNET_NETWORK: ${COMPOSE_PROJECT_NAME}_runs-internet
       MAX_CONCURRENT_RUNS: ${MAX_CONCURRENT_RUNS:-4}
       RUN_TIMEOUT_SECONDS: ${RUN_TIMEOUT_SECONDS:-3600}
+      RUN_CPUS: ${RUN_CPUS:-2}
+      RUN_MEMORY: ${RUN_MEMORY:-4g}
       RUST_LOG: ${ORCHESTRATOR_LOG:-info}
-    # The runners renew their run tokens at the control plane's token exchange (ISSUER_URL).
+    volumes:
+      # Control of the Docker Engine, to start and remove run containers: as much power
+      # as root on the host. Never give this socket to anything that runs user code.
+      - /var/run/docker.sock:/var/run/docker.sock
+    # For a control plane run on the host: CONTROL_PLANE_URL=http://host.docker.internal:8000.
     extra_hosts: *host-gateway
     depends_on:
       postgres:
@@ -313,6 +348,15 @@ configs:
       CREATE DATABASE openfga OWNER openfga;
       REVOKE CONNECT, TEMPORARY ON DATABASE openfga FROM PUBLIC;
       SQL
+
+networks:
+  # Run containers join these, by the names compose gives them (the orchestrator's
+  # RUNS_NETWORK and RUNS_INTERNET_NETWORK). Only the control plane, Lakekeeper and
+  # RustFS are on them.
+  runs:
+    # No route out: transformations, once they have fetched their code.
+    internal: true
+  runs-internet: {}
 
 volumes:
   postgres-data:

@@ -1,11 +1,12 @@
 # dbt runner
 
 Runs a transformation of Ternakdata: a [dbt](https://docs.getdbt.com) project, taken
-from a Git repository, on Spark through Spark Connect, writing Iceberg tables and views
-to the catalogs of the project.
+from a Git repository, on a Spark of the run's own through Spark Connect, writing Iceberg
+tables and views to the catalogs of the project.
 
-One process runs one run. The [orchestrator](../../orchestrator) starts it, writes the
-run spec (JSON) the control plane made to its stdin, and reads the result from its
+One process runs one run, in a [run container](../../docs/architecture.md#run-containers)
+of the runner image ([`../Dockerfile`](../Dockerfile)). The [orchestrator](../../orchestrator)
+starts it, writes the run spec (JSON) the control plane made to its stdin, and reads the result from its
 stdout; what it writes to stderr becomes the run's log. The runner reads no
 configuration of its own and keeps nothing between runs: each run clones the repository
 again, into a temporary folder that is removed afterwards.
@@ -14,20 +15,24 @@ again, into a temporary folder that is removed afterwards.
 uv --directory runners/dbt run dbt-runner < spec.json
 ```
 
-It needs `git` on the `PATH`.
+It needs `git`, Java 21 and Spark 4.1 with the Iceberg jars (`SPARK_HOME`), as the runner
+image has them.
 
 ## How a run goes
 
 1. `git clone --depth 1 --branch <ref>` of the repository, and the commit it got.
-2. A Spark Connect session with every catalog of the run, as Iceberg REST catalogs on
-   Lakekeeper, the default one set as `spark.sql.defaultCatalog`. When nothing answers
-   at the Spark Connect address within 10 seconds, the run fails there and says so,
-   rather than waiting out the client's retries (about 12 minutes).
-3. A `profiles.yml` of its own, with dbt-spark's `session` method: dbt works through
+2. `dbt deps` if the project has `packages.yml` or `dependencies.yml`.
+3. With `--offline-after-fetch` (as the orchestrator starts it): `{"event": "fetched"}` on
+   stdout, then a wait, up to 60 seconds, until the orchestrator has taken the container
+   off the internet (`src/dbt_runner/offline.py`). None of the project runs before.
+4. A Spark Connect server in the container (`src/dbt_runner/local_spark.py`), on
+   `127.0.0.1:15002` only, with half the container's memory, stopped with the run.
+5. A Spark Connect session on it with every catalog of the run, as Iceberg REST catalogs
+   on Lakekeeper, the default one set as `spark.sql.defaultCatalog`.
+6. A `profiles.yml` of its own, with dbt-spark's `session` method: dbt works through
    that session. A profile in the repository is never used, and needs no secrets.
-4. `dbt deps` if the project has `packages.yml` or `dependencies.yml`, then
-   `dbt build` (or `run`, or `test`), on the nodes the spec selects.
-5. One line of result on stdout: the commit, and how every node went.
+7. `dbt build` (or `run`, or `test`), on the nodes the spec selects.
+8. One line of result on stdout: the commit, and how every node went.
 
 ## Writing a project for it
 
@@ -58,7 +63,6 @@ plane's tests check its specs against it. An example, with placeholders:
   },
   "project_dir": "dbt",
   "spark": {
-    "remote": "sc://spark-connect:15002",
     "catalogs": [
       {
         "name": "lab",
@@ -84,12 +88,13 @@ plane's tests check its specs against it. An example, with placeholders:
 
 Each catalog's `auth` is a [run token](../../docs/jobs-and-runs.md#run-tokens): writer for the
 default catalog, reader for the others. The catalogs' `uri` and `exchange_url` are as the
-Spark server reaches them, inside compose: Spark talks to the catalog server, and renews
-the tokens at the control plane's token exchange. A spec holds secrets: never commit one.
+run reaches them, inside compose: Spark talks to the catalog server, and renews the
+tokens at the control plane's token exchange. A spec holds secrets: never commit one.
 
 ## Result
 
-stdout carries exactly one line, the result; dbt's output and the logs go to stderr.
+stdout carries the result, on its last line; dbt's output, Spark's and the logs go to
+stderr. Only `{"event": "fetched"}` may come before it.
 
 ```json
 {"status": "failed", "result": {"commit": "3f2c…", "nodes": [
@@ -101,8 +106,8 @@ stdout carries exactly one line, the result; dbt's output and the logs go to std
 ```
 
 A node's status is `success`, `warn`, `error` or `skipped`. Exit codes: 0 succeeded,
-1 the run failed (`error` says why, with secrets from the spec removed), 2 the spec is
-not valid.
+1 the run failed (`error` says why, with secrets from the spec removed), 2 the spec or
+the arguments are not valid.
 
 ## Notes
 

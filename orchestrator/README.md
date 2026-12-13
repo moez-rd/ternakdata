@@ -2,7 +2,7 @@
 
 Runs the runs of Ternakdata. The control plane queues a run (Run now, in the console or
 with MCP); the orchestrator claims it, starts its runner (one of [`runners/`](../runners))
-with the run's spec, and records how it went on the run. It also queues the runs that
+in a container of its own with the run's spec, and records how it went on the run. It also queues the runs that
 jobs ask for: on their schedules, after other runs, and to retry failed ones. It is
 headless: jobs, runs, their history and their logs are the control plane's, in its
 database, and the console shows them.
@@ -12,9 +12,12 @@ docker compose up -d             # starts it with the rest of compose.yaml
 docker compose up -d --build     # rebuilds after changing orchestrator/ or runners/
 ```
 
-The image ([`Dockerfile`](Dockerfile)) bundles the compiled orchestrator, both runners in
-their own Python virtual environments, and `git`. It reaches PostgreSQL inside compose and
-the control plane at `CONTROL_PLANE_URL` (`http://control-plane:8000` by default).
+The image ([`Dockerfile`](Dockerfile)) holds only the compiled orchestrator. It reaches
+PostgreSQL inside compose, the control plane at `CONTROL_PLANE_URL`
+(`http://control-plane:8000` by default), and the Docker Engine through its socket,
+mounted from the host, to make run containers from the runner image
+([`runners/Dockerfile`](../runners/Dockerfile)). The socket gives root on the host: the
+orchestrator runs no user code, and run containers get no socket.
 
 ## How a run goes
 
@@ -28,10 +31,14 @@ the control plane at `CONTROL_PLANE_URL` (`http://control-plane:8000` by default
    signed in with `INTERNAL_TOKEN`). The spec holds the secrets the runner needs, and
    its run tokens for the catalog server; the orchestrator passes it on and never logs it. When the target cannot run as it is now,
    a password that cannot be decrypted say, the run fails with the reason.
-4. It starts the runner for the spec, writes the spec to its stdin and reads the result
-   from the last line of its stdout: `{"status", "error", "result"}`. It records the
+4. It makes the run's container ([Run containers](../docs/architecture.md#run-containers)),
+   starts `<runner>-runner` in it, writes the spec to its stdin and reads the result
+   from the last line of its stdout. A transformation's runner fetches its code first,
+   online; when it says so on stdout (`{"event": "fetched"}`), the orchestrator takes the
+   container off the internet, or stops it if it cannot. The result: `{"status", "error", "result"}`. It records the
    status and error, and keeps `result` as given, without looking into it. What the runner writes to stderr goes to the run's
-   log (`run_logs`), a second at most behind, up to 5 MB per run.
+   log (`run_logs`), a second at most behind, up to 5 MB per run. Then it removes the
+   container.
 5. Every 20 seconds it renews the lease, and checks whether someone asked to cancel.
 6. It records the outcome: `succeeded`, `failed` (with why), or `cancelled`, and in the
    same transaction queues the runs that follow from it (see Jobs).
@@ -62,16 +69,17 @@ waiting one does.
 
 - **Cancel**, in the console or the API: a queued run is cancelled at once by the
   control plane. For a running one, the control plane notifies `runs_cancel`; the
-  orchestrator stops the runner and every process it started, and the run ends
-  `cancelled`.
+  orchestrator stops the run's container, and the run ends `cancelled`.
 - **Timeout**: a run that takes longer than `RUN_TIMEOUT_SECONDS` is stopped and fails.
 - **The orchestrator stops** (Ctrl+C, or SIGTERM): it stops its runs, which fail as
   interrupted, and exits.
+- **Out of memory**: a run over `RUN_MEMORY` is stopped by the kernel and fails, saying so.
 - **The orchestrator dies**: its runs' leases run out. Any orchestrator fails them as
   lost within 30 seconds after that.
 
-Stopping a runner on Windows ends its process tree with `taskkill /T /F`; elsewhere the
-runner leads a process group, which gets SIGTERM, then SIGKILL after 10 seconds.
+A stopped container gets SIGTERM, then SIGKILL after 10 seconds, and is removed. Every 30
+seconds, and when it starts, an orchestrator removes the run containers whose runs are
+no longer running: those an orchestrator that stopped left behind.
 
 ## Is one running?
 
@@ -85,28 +93,33 @@ runs only wait. Rows not seen for a day are removed when an orchestrator starts.
 
 In compose, configuration comes from the root `.env` (see [`.env.example`](../.env.example)):
 `CONTROL_PLANE_DB_PASSWORD`, `INTERNAL_TOKEN`, `CONTROL_PLANE_URL`, `MAX_CONCURRENT_RUNS`,
-`RUN_TIMEOUT_SECONDS` and `ORCHESTRATOR_LOG`. `RUNNERS` (default: the two runners of this
-repository) maps runner names to commands: `name=command` entries separated by `;`.
+`RUN_TIMEOUT_SECONDS`, `RUN_CPUS`, `RUN_MEMORY` and `ORCHESTRATOR_LOG`
+([Configuration](../docs/configuration.md)). Compose also sets `RUNNER_IMAGE` from
+`TERNAKDATA_IMAGE_TAG`, and `RUNS_NETWORK` and `RUNS_INTERNET_NETWORK` from its project
+name (`ternakdata_runs`, `ternakdata_runs-internet`, the defaults outside compose).
+Run containers are labelled with their run (`ternakdata.run`) and their deployment
+(`ternakdata.scope`, the runs network's name): an orchestrator removes leftovers of its
+own deployment only, so stacks sharing a Docker Engine leave each other's alone.
 
 On the host (`cargo run`) it reads the nearest `.env`, the root one, without putting it
-into the environment the runners inherit. When `DATABASE_URL` is unset it is built from
+into its environment. When `DATABASE_URL` is unset it is built from
 `CONTROL_PLANE_DB_PASSWORD` and `POSTGRES_PORT` with host `127.0.0.1`, and
 `CONTROL_PLANE_URL` defaults to `http://127.0.0.1:${CONTROL_PLANE_PORT}`.
 
 ## Development
 
-To work on the orchestrator directly on the host (needs Rust, [`uv`](https://docs.astral.sh/uv/)
-and `git`):
+To work on the orchestrator directly on the host (needs Rust, and the Docker Engine at
+`DOCKER_HOST` or its default socket; runs still run in containers on the compose
+networks):
 
 ```sh
 docker compose stop orchestrator
-bun run orchestrator:dev     # cargo run, in this folder
-bun run orchestrator:test    # cargo test: needs bun, which the process tests run
-bun run orchestrator:check   # cargo fmt --check and clippy
+bun run orchestrator:dev              # cargo run, in this folder
+bun run orchestrator:test             # cargo test
+bun run orchestrator:test:isolation   # real run containers: needs the stack and the runner image
+bun run orchestrator:check            # cargo fmt --check and clippy
 ```
 
-Note that a control plane on the host points run specs at compose service names
-(`LAKEKEEPER_URL_INTERNAL`, `S3_ENDPOINT_INTERNAL`, `SPARK_CONNECT_URL_INTERNAL`); point
-them at `127.0.0.1` in the root `.env` while running runners on the host. `ISSUER_URL` must stay the one
-Lakekeeper trusts: runners on the host renew their run tokens there only if its host
-resolves on the host too (for example `127.0.0.1 control-plane` in the hosts file).
+The isolation tests check what a run container can see and reach: no environment,
+only the control plane, Lakekeeper and RustFS on the network, nothing of another run,
+the memory limit, and that containers are removed.

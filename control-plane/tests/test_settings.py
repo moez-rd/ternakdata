@@ -40,7 +40,6 @@ def test_on_the_host_addresses_come_from_the_root_env_parts(
     assert settings.s3_access_key == "ternakdata"
     assert settings.s3_secret_key.get_secret_value() == "secret"
     assert settings.spark_connect_url == "sc://127.0.0.1:15002"
-    assert settings.spark_connect_url_internal == "sc://spark-connect:15002"
 
 
 def test_given_addresses_are_kept(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -56,4 +55,3 @@ def test_given_addresses_are_kept(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.database_url == "postgresql+asyncpg://ternakdata:x@postgres:5432/ternakdata"
     assert settings.lakekeeper_url_internal is None
     assert settings.s3_endpoint_internal is None
-    assert settings.spark_connect_url_internal is None

@@ -1,5 +1,3 @@
-import socket
-import time
 from types import SimpleNamespace
 from typing import Any
 
@@ -7,8 +5,6 @@ import pytest
 
 from dbt_runner.spec import RunSpec
 from dbt_runner.transform import (
-    DbtFailed,
-    check_reachable,
     node_result,
     profiles,
     session_conf,
@@ -35,9 +31,12 @@ def test_session_conf_has_every_catalog(spec: dict[str, Any]) -> None:
 
 
 def test_profiles_use_the_runner_session(spec: dict[str, Any]) -> None:
-    output = profiles(RunSpec.model_validate(spec))["ternakdata"]["outputs"]["run"]
+    output = profiles(RunSpec.model_validate(spec), "sc://127.0.0.1:15002")["ternakdata"][
+        "outputs"
+    ]["run"]
 
     assert output["method"] == "session"
+    assert output["host"] == "sc://127.0.0.1:15002"
     assert output["schema"] == "analytics"
     assert output["threads"] == 1
 
@@ -106,17 +105,3 @@ def test_messages_are_one_short_line() -> None:
     assert result.message is not None
     assert result.message.startswith("Database Error in model fct_sales x")
     assert len(result.message) == 500
-
-
-def test_a_listening_spark_connect_server_is_reachable() -> None:
-    with socket.create_server(("127.0.0.1", 0)) as server:
-        port = server.getsockname()[1]
-        check_reachable(f"sc://127.0.0.1:{port}/;user_id=dbt")
-
-
-def test_an_unreachable_spark_connect_server_fails_at_once(closed_port: int) -> None:
-    started = time.monotonic()
-
-    with pytest.raises(DbtFailed, match=f"Spark Connect at 127.0.0.1:{closed_port} cannot be"):
-        check_reachable(f"sc://127.0.0.1:{closed_port}", timeout=5)
-    assert time.monotonic() - started < 6
