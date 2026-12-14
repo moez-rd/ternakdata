@@ -29,6 +29,7 @@ export function DeleteForm({
     | 'project'
     | 'catalog'
     | 'volume'
+    | 'workspace'
     | 'connection'
     | 'ingestion'
     | 'transformation'

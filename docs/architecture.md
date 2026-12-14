@@ -53,6 +53,8 @@ its [connector](#connectors).
   the content, stored once. A background task deletes blobs nothing uses.
   `control_plane/paths.py` checks paths for volumes and workspaces alike;
   `control_plane/workspaces/file_types/` is the registry of file types, keyed by extension.
+  The console picks an editor by the type's `editor` (`console/src/components/editors/`),
+  never by extension: a new file type of a known editor needs no console code.
 - A **share** gives data of a project to **consumers**, who need not be members. It holds
   **query endpoints** (fixed queries with typed `:parameters`) and is read over the
   protocols it enables. See [Sharing objects and protocols](#sharing-objects-and-protocols).

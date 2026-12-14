@@ -18,5 +18,5 @@ To work on the console with hot reload against a running control plane at port `
 bun run console:dev              # Vite dev server at http://localhost:5173/console/
 bun run console:lint             # ESLint
 bun run console:build            # TypeScript check + production build (dist/)
-bun run console:api-types        # regenerate src/api/schema.ts from http://127.0.0.1:8000/openapi.json
+bun run console:api-types        # regenerate src/api/schema.ts from docs/public/openapi.json (run docs:openapi first)
 ```

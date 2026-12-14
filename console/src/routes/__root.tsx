@@ -1,8 +1,15 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { createRootRouteWithContext, Link, Outlet, useMatch } from '@tanstack/react-router'
+import {
+  createRootRouteWithContext,
+  Link,
+  Outlet,
+  useMatch,
+  useMatches,
+} from '@tanstack/react-router'
 import { Sidebar } from '@/components/Sidebar'
 import { Card } from '@/components/ui/Card'
 import { ToastProvider } from '@/components/ui/Toast'
+import { cn } from '@/lib/cn'
 
 export interface RouterContext {
   queryClient: QueryClient
@@ -18,6 +25,7 @@ function RootLayout() {
   // consent page shows nothing but the question.
   const signingIn = useMatch({ from: '/login', shouldThrow: false })
   const consenting = useMatch({ from: '/authorize', shouldThrow: false })
+  const wide = useMatches({ select: (matches) => matches.some((match) => match.staticData.wide) })
   if (signingIn || consenting) {
     return <Outlet />
   }
@@ -25,7 +33,7 @@ function RootLayout() {
     <ToastProvider>
       <div className="grid min-h-screen grid-cols-[15rem_minmax(0,1fr)] max-md:block">
         <Sidebar />
-        <main className="mx-auto w-full max-w-[960px] px-6 py-8">
+        <main className={cn('mx-auto w-full px-6 py-8', wide ? 'max-w-none' : 'max-w-[960px]')}>
           <Outlet />
         </main>
       </div>

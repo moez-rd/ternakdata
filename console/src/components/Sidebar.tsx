@@ -28,6 +28,7 @@ const NAV_GROUP_CLASS =
 const SWITCHABLE_SECTIONS = [
   'catalogs',
   'query',
+  'workspaces',
   'connections',
   'ingestions',
   'transformations',
@@ -291,6 +292,10 @@ function ProjectNav({ slug }: { slug: string }) {
         </Link>
       </NavGroup>
       <NavGroup label="Build">
+        <Link to="/p/$project/workspaces" params={params}>
+          <Icon name="workspaces" />
+          Workspaces
+        </Link>
         <Link to="/p/$project/connections" params={params}>
           <Icon name="connections" />
           Connections

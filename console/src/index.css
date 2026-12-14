@@ -20,6 +20,13 @@
   --ok-bg: #e7f5ec;
   --warn-bg: #fff4e0;
   --fail-bg: #fdecea;
+  /* Code in the editor: at least 4.5:1 against the surface. */
+  --code-keyword: #8a2c9c;
+  --code-string: #1f6b3d;
+  --code-number: #9a4a00;
+  --code-comment: #56636f;
+  --code-function: #00648b;
+  --code-type: #7a5800;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -38,6 +45,12 @@
     --ok-bg: #173324;
     --warn-bg: #3a2a10;
     --fail-bg: #3d1714;
+    --code-keyword: #d4a5f4;
+    --code-string: #8fd4a4;
+    --code-number: #f0b27a;
+    --code-comment: #93a3b0;
+    --code-function: #63c3e9;
+    --code-type: #e3c46c;
   }
 }
 
@@ -57,6 +70,12 @@
   --ok-bg: #173324;
   --warn-bg: #3a2a10;
   --fail-bg: #3d1714;
+  --code-keyword: #d4a5f4;
+  --code-string: #8fd4a4;
+  --code-number: #f0b27a;
+  --code-comment: #93a3b0;
+  --code-function: #63c3e9;
+  --code-type: #e3c46c;
 }
 
 .light {

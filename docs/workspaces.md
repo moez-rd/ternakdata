@@ -16,7 +16,7 @@ A file's **type** follows its extension. Any other extension is refused.
 |---|---|---|
 | `.sql` | code (SQL) | UTF-8 text, as written |
 | `.py` | code (Python) | UTF-8 text, as written |
-| `.ipynb` | notebook | A valid Jupyter notebook (nbformat 4), **without outputs**: those belong to runs |
+| `.ipynb` | notebook | A valid Jupyter notebook (nbformat 4), **without outputs**: those belong to runs. Empty content makes a notebook without cells |
 | `.txt` | plain | UTF-8 text, as written, such as `requirements.txt` |
 
 `GET /api/v1/workspace-file-types` lists them, for clients to pick an editor.
@@ -31,6 +31,28 @@ A file's **type** follows its extension. Any other extension is refused.
 
 Content is stored once however many files hold it, keyed by Git's blob hash (the `hash`
 of a file, as `git hash-object` gives it).
+
+## In the console
+
+**Workspaces** in a project's sidebar lists the caller's private workspace and the shared
+ones; owners add one with **New workspace**, and rename or delete it at the bottom of its
+page. The private one is at `/p/{project}/workspaces/~`.
+
+A workspace's page has its files as a tree beside the open file. Each folder is read when
+first opened. The editor follows the file type's editor: code highlighted by its language,
+plain text, or a notebook's cells (code and markdown, edited but not run).
+
+| To | Do |
+|---|---|
+| Open a file | Click it, or Enter on it in the tree |
+| Make a file | **New file**, then its path. Folders in the path come with it |
+| Rename or move | Select it, then the pencil or F2. A folder moves with every file in it |
+| Delete | Select it, then the bin or Delete, and confirm |
+| Save | **Save** or Ctrl+S (⌘S). If someone saved since the file was opened, nothing is saved: **Reload** shows their version, after **Copy my version** keeps yours |
+
+The tree takes arrow keys: up and down move, right opens a folder, left closes it or goes
+to its parent. Tab indents in the editor; Esc, then Tab, leaves it. Leaving a file or the
+page with unsaved changes asks first, and a file with unsaved changes is not moved.
 
 ## API
 

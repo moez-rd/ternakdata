@@ -1266,7 +1266,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/control_plane__volumes__schemas__FolderListing"
+                  "$ref": "#/components/schemas/FolderListing"
                 }
               }
             }
@@ -1426,7 +1426,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/control_plane__volumes__schemas__EntryRead"
+                  "$ref": "#/components/schemas/EntryRead"
                 }
               }
             }
@@ -2019,7 +2019,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/control_plane__volumes__schemas__EntryRead"
+                  "$ref": "#/components/schemas/EntryRead"
                 }
               }
             }
@@ -2349,7 +2349,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/control_plane__workspaces__schemas__FolderListing"
+                  "$ref": "#/components/schemas/WorkspaceFolderListing"
                 }
               }
             }
@@ -2411,7 +2411,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FolderChange"
+                  "$ref": "#/components/schemas/WorkspaceFolderChange"
                 }
               }
             }
@@ -2463,7 +2463,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Move"
+                "$ref": "#/components/schemas/WorkspaceMove"
               }
             }
           }
@@ -2474,7 +2474,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FolderChange"
+                  "$ref": "#/components/schemas/WorkspaceFolderChange"
                 }
               }
             }
@@ -2537,7 +2537,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FileRead"
+                  "$ref": "#/components/schemas/WorkspaceFileRead"
                 }
               }
             }
@@ -2587,7 +2587,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FileCreate"
+                "$ref": "#/components/schemas/WorkspaceFileCreate"
               }
             }
           }
@@ -2598,7 +2598,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FileRead"
+                  "$ref": "#/components/schemas/WorkspaceFileRead"
                 }
               }
             }
@@ -2659,7 +2659,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FileSave"
+                "$ref": "#/components/schemas/WorkspaceFileSave"
               }
             }
           }
@@ -2670,7 +2670,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FileRead"
+                  "$ref": "#/components/schemas/WorkspaceFileRead"
                 }
               }
             }
@@ -2794,7 +2794,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Move"
+                "$ref": "#/components/schemas/WorkspaceMove"
               }
             }
           }
@@ -2805,7 +2805,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FileRead"
+                  "$ref": "#/components/schemas/WorkspaceFileRead"
                 }
               }
             }
@@ -2838,7 +2838,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/FileTypeRead"
+                    "$ref": "#/components/schemas/WorkspaceFileTypeRead"
                   },
                   "type": "array",
                   "title": "Response List File Types Api V1 Workspace File Types Get"
@@ -7897,108 +7897,48 @@
         "title": "EndpointUpdate",
         "description": "Only what is given changes. The query and its parameters are checked together."
       },
-      "FileCreate": {
+      "EntryRead": {
         "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The last part of the path; a folder's ends with '/'"
+          },
           "path": {
             "type": "string",
             "title": "Path",
-            "description": "The file's path in the workspace, such as a/b.sql"
+            "description": "Its logical path, volume://…; a folder's ends with '/'"
           },
-          "content": {
-            "type": "string",
-            "title": "Content",
-            "default": ""
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "path"
-        ],
-        "title": "FileCreate"
-      },
-      "FileRead": {
-        "properties": {
-          "path": {
-            "type": "string",
-            "title": "Path"
-          },
-          "file_type": {
-            "type": "string",
-            "title": "File Type",
-            "description": "Its extension, a key of the file types"
-          },
-          "revision": {
-            "type": "integer",
-            "title": "Revision",
-            "description": "Name it when saving this content"
-          },
-          "hash": {
-            "type": "string",
-            "title": "Hash",
-            "description": "Git's blob hash of the content"
+          "folder": {
+            "type": "boolean",
+            "title": "Folder"
           },
           "size": {
-            "type": "integer",
-            "title": "Size"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size",
+            "description": "Bytes; files only"
           },
-          "content": {
-            "type": "string",
-            "title": "Content"
+          "modified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modified At",
+            "description": "Files only"
           },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updated At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "path",
-          "file_type",
-          "revision",
-          "hash",
-          "size",
-          "content",
-          "updated_at"
-        ],
-        "title": "FileRead"
-      },
-      "FileSave": {
-        "properties": {
-          "content": {
-            "type": "string",
-            "title": "Content"
-          },
-          "revision": {
-            "type": "integer",
-            "title": "Revision",
-            "description": "The revision this content edits, as read"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "content",
-          "revision"
-        ],
-        "title": "FileSave"
-      },
-      "FileTypeRead": {
-        "properties": {
-          "extension": {
-            "type": "string",
-            "title": "Extension"
-          },
-          "media_type": {
-            "type": "string",
-            "title": "Media Type"
-          },
-          "editor": {
-            "$ref": "#/components/schemas/Editor",
-            "description": "Which editor the console opens it in"
-          },
-          "language": {
+          "etag": {
             "anyOf": [
               {
                 "type": "string"
@@ -8007,31 +7947,20 @@
                 "type": "null"
               }
             ],
-            "title": "Language"
+            "title": "Etag",
+            "description": "Changes when the file's content does; files only"
           }
         },
         "type": "object",
         "required": [
-          "extension",
-          "media_type",
-          "editor",
-          "language"
+          "name",
+          "path",
+          "folder",
+          "size",
+          "modified_at",
+          "etag"
         ],
-        "title": "FileTypeRead"
-      },
-      "FolderChange": {
-        "properties": {
-          "files": {
-            "type": "integer",
-            "title": "Files",
-            "description": "How many files it held"
-          }
-        },
-        "type": "object",
-        "required": [
-          "files"
-        ],
-        "title": "FolderChange"
+        "title": "EntryRead"
       },
       "FolderDeleted": {
         "properties": {
@@ -8045,6 +7974,36 @@
           "deleted_files"
         ],
         "title": "FolderDeleted"
+      },
+      "FolderListing": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/EntryRead"
+            },
+            "type": "array",
+            "title": "Entries",
+            "description": "Folders and files directly in it, by path"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor",
+            "description": "Pass it as `cursor` for the next page; null at the end"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entries",
+          "cursor"
+        ],
+        "title": "FolderListing"
       },
       "GitSettings": {
         "properties": {
@@ -8930,27 +8889,6 @@
           "role"
         ],
         "title": "MemberUpdate"
-      },
-      "Move": {
-        "properties": {
-          "path": {
-            "type": "string",
-            "title": "Path",
-            "description": "What moves: a file, or a folder"
-          },
-          "to": {
-            "type": "string",
-            "title": "To",
-            "description": "Its new path. Nothing may be there yet"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "path",
-          "to"
-        ],
-        "title": "Move"
       },
       "MysqlConnectionCreate": {
         "properties": {
@@ -11828,162 +11766,7 @@
         ],
         "title": "WorkspaceCreate"
       },
-      "WorkspaceRead": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name",
-            "description": "A shared workspace's; null for the caller's private one"
-          },
-          "private": {
-            "type": "boolean",
-            "title": "Private"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updated At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "private",
-          "created_at",
-          "updated_at"
-        ],
-        "title": "WorkspaceRead"
-      },
-      "WorkspaceUpdate": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
-            "title": "Name",
-            "description": "The new name. No file moves"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "name"
-        ],
-        "title": "WorkspaceUpdate"
-      },
-      "control_plane__volumes__schemas__EntryRead": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "title": "Name",
-            "description": "The last part of the path; a folder's ends with '/'"
-          },
-          "path": {
-            "type": "string",
-            "title": "Path",
-            "description": "Its logical path, volume://…; a folder's ends with '/'"
-          },
-          "folder": {
-            "type": "boolean",
-            "title": "Folder"
-          },
-          "size": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Size",
-            "description": "Bytes; files only"
-          },
-          "modified_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Modified At",
-            "description": "Files only"
-          },
-          "etag": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Etag",
-            "description": "Changes when the file's content does; files only"
-          }
-        },
-        "type": "object",
-        "required": [
-          "name",
-          "path",
-          "folder",
-          "size",
-          "modified_at",
-          "etag"
-        ],
-        "title": "EntryRead"
-      },
-      "control_plane__volumes__schemas__FolderListing": {
-        "properties": {
-          "entries": {
-            "items": {
-              "$ref": "#/components/schemas/control_plane__volumes__schemas__EntryRead"
-            },
-            "type": "array",
-            "title": "Entries",
-            "description": "Folders and files directly in it, by path"
-          },
-          "cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cursor",
-            "description": "Pass it as `cursor` for the next page; null at the end"
-          }
-        },
-        "type": "object",
-        "required": [
-          "entries",
-          "cursor"
-        ],
-        "title": "FolderListing"
-      },
-      "control_plane__workspaces__schemas__EntryRead": {
+      "WorkspaceEntryRead": {
         "properties": {
           "name": {
             "type": "string",
@@ -12059,13 +11842,149 @@
           "revision",
           "updated_at"
         ],
-        "title": "EntryRead"
+        "title": "WorkspaceEntryRead"
       },
-      "control_plane__workspaces__schemas__FolderListing": {
+      "WorkspaceFileCreate": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "The file's path in the workspace, such as a/b.sql"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "WorkspaceFileCreate"
+      },
+      "WorkspaceFileRead": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "file_type": {
+            "type": "string",
+            "title": "File Type",
+            "description": "Its extension, a key of the file types"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "description": "Name it when saving this content"
+          },
+          "hash": {
+            "type": "string",
+            "title": "Hash",
+            "description": "Git's blob hash of the content"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "file_type",
+          "revision",
+          "hash",
+          "size",
+          "content",
+          "updated_at"
+        ],
+        "title": "WorkspaceFileRead"
+      },
+      "WorkspaceFileSave": {
+        "properties": {
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "description": "The revision this content edits, as read"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "content",
+          "revision"
+        ],
+        "title": "WorkspaceFileSave"
+      },
+      "WorkspaceFileTypeRead": {
+        "properties": {
+          "extension": {
+            "type": "string",
+            "title": "Extension"
+          },
+          "media_type": {
+            "type": "string",
+            "title": "Media Type"
+          },
+          "editor": {
+            "$ref": "#/components/schemas/Editor",
+            "description": "Which editor the console opens it in"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "type": "object",
+        "required": [
+          "extension",
+          "media_type",
+          "editor",
+          "language"
+        ],
+        "title": "WorkspaceFileTypeRead"
+      },
+      "WorkspaceFolderChange": {
+        "properties": {
+          "files": {
+            "type": "integer",
+            "title": "Files",
+            "description": "How many files it held"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "title": "WorkspaceFolderChange"
+      },
+      "WorkspaceFolderListing": {
         "properties": {
           "entries": {
             "items": {
-              "$ref": "#/components/schemas/control_plane__workspaces__schemas__EntryRead"
+              "$ref": "#/components/schemas/WorkspaceEntryRead"
             },
             "type": "array",
             "title": "Entries",
@@ -12076,7 +11995,88 @@
         "required": [
           "entries"
         ],
-        "title": "FolderListing"
+        "title": "WorkspaceFolderListing"
+      },
+      "WorkspaceMove": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "What moves: a file, or a folder"
+          },
+          "to": {
+            "type": "string",
+            "title": "To",
+            "description": "Its new path. Nothing may be there yet"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "to"
+        ],
+        "title": "WorkspaceMove"
+      },
+      "WorkspaceRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "A shared workspace's; null for the caller's private one"
+          },
+          "private": {
+            "type": "boolean",
+            "title": "Private"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "private",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "WorkspaceRead"
+      },
+      "WorkspaceUpdate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+            "title": "Name",
+            "description": "The new name. No file moves"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "WorkspaceUpdate"
       }
     }
   }

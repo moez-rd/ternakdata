@@ -32,7 +32,7 @@ class WorkspaceRead(BaseModel):
     updated_at: datetime
 
 
-class EntryRead(BaseModel):
+class WorkspaceEntryRead(BaseModel):
     name: str = Field(description="The last part of the path; a folder's ends with '/'")
     path: str = Field(description="Relative to the workspace; a folder's ends with '/'")
     folder: bool
@@ -42,11 +42,13 @@ class EntryRead(BaseModel):
     updated_at: datetime | None = Field(description="Files only")
 
 
-class FolderListing(BaseModel):
-    entries: list[EntryRead] = Field(description="Folders, then files, directly in it, by name")
+class WorkspaceFolderListing(BaseModel):
+    entries: list[WorkspaceEntryRead] = Field(
+        description="Folders, then files, directly in it, by name"
+    )
 
 
-class FileRead(BaseModel):
+class WorkspaceFileRead(BaseModel):
     path: str
     file_type: str = Field(description="Its extension, a key of the file types")
     revision: int = Field(description="Name it when saving this content")
@@ -56,32 +58,32 @@ class FileRead(BaseModel):
     updated_at: datetime
 
 
-class FileCreate(BaseModel):
+class WorkspaceFileCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     path: FilePath
     content: str = ""
 
 
-class FileSave(BaseModel):
+class WorkspaceFileSave(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     content: str
     revision: int = Field(description="The revision this content edits, as read")
 
 
-class Move(BaseModel):
+class WorkspaceMove(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     path: str = Field(description="What moves: a file, or a folder")
     to: str = Field(description="Its new path. Nothing may be there yet")
 
 
-class FolderChange(BaseModel):
+class WorkspaceFolderChange(BaseModel):
     files: int = Field(description="How many files it held")
 
 
-class FileTypeRead(BaseModel):
+class WorkspaceFileTypeRead(BaseModel):
     extension: str
     media_type: str
     editor: Editor = Field(description="Which editor the console opens it in")

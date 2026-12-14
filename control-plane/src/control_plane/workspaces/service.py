@@ -25,11 +25,11 @@ from control_plane.workspaces.file_types import FileType, file_type
 from control_plane.workspaces.limits import WorkspaceLimits
 from control_plane.workspaces.models import Workspace, WorkspaceFile
 from control_plane.workspaces.schemas import (
-    EntryRead,
-    FileCreate,
-    FileSave,
-    Move,
     WorkspaceCreate,
+    WorkspaceEntryRead,
+    WorkspaceFileCreate,
+    WorkspaceFileSave,
+    WorkspaceMove,
     WorkspaceUpdate,
 )
 
@@ -90,7 +90,7 @@ class WorkspaceService:
 
     async def list_folder(
         self, project_slug: str, workspace_id: uuid.UUID, folder: str
-    ) -> Sequence[EntryRead]:
+    ) -> Sequence[WorkspaceEntryRead]:
         """One level of the folder: its folders, then its files, each by name."""
         prefix = paths.check_folder(folder, MAX_PATH_BYTES)
         workspace = await self.get(project_slug, workspace_id)
@@ -120,7 +120,7 @@ class WorkspaceService:
         return file, await blobs.read(self.session, file.hash)
 
     async def create_file(
-        self, project_slug: str, workspace_id: uuid.UUID, data: FileCreate
+        self, project_slug: str, workspace_id: uuid.UUID, data: WorkspaceFileCreate
     ) -> tuple[WorkspaceFile, bytes]:
         path, kind = _checked_file(data.path)
         content = self._normalized(kind, data.content.encode())
@@ -144,7 +144,7 @@ class WorkspaceService:
         return file, content
 
     async def save(
-        self, project_slug: str, workspace_id: uuid.UUID, path: str, data: FileSave
+        self, project_slug: str, workspace_id: uuid.UUID, path: str, data: WorkspaceFileSave
     ) -> tuple[WorkspaceFile, bytes]:
         """Replaces the content, if it is still at the revision the caller edited."""
         checked, kind = _checked_file(path)
@@ -163,7 +163,7 @@ class WorkspaceService:
         return file, content
 
     async def move_file(
-        self, project_slug: str, workspace_id: uuid.UUID, data: Move
+        self, project_slug: str, workspace_id: uuid.UUID, data: WorkspaceMove
     ) -> tuple[WorkspaceFile, bytes]:
         """Moves or renames a file. A new extension must fit its content."""
         source = paths.check_file(data.path, MAX_PATH_BYTES)
@@ -196,7 +196,9 @@ class WorkspaceService:
         await self.session.delete(file)
         await self.session.commit()
 
-    async def move_folder(self, project_slug: str, workspace_id: uuid.UUID, data: Move) -> int:
+    async def move_folder(
+        self, project_slug: str, workspace_id: uuid.UUID, data: WorkspaceMove
+    ) -> int:
         """Moves or renames a folder with everything in it, at once. Returns its file count."""
         source = paths.check_folder(data.path, MAX_PATH_BYTES)
         target = paths.check_folder(data.to, MAX_PATH_BYTES)
@@ -352,8 +354,8 @@ def _under(workspace: Workspace, prefix: str) -> ColumnElement[bool]:
     )
 
 
-def _folder_entry(prefix: str, name: str) -> EntryRead:
-    return EntryRead(
+def _folder_entry(prefix: str, name: str) -> WorkspaceEntryRead:
+    return WorkspaceEntryRead(
         name=name + "/",
         path=f"{prefix}{name}/",
         folder=True,
@@ -364,8 +366,8 @@ def _folder_entry(prefix: str, name: str) -> EntryRead:
     )
 
 
-def _file_entry(file: WorkspaceFile) -> EntryRead:
-    return EntryRead(
+def _file_entry(file: WorkspaceFile) -> WorkspaceEntryRead:
+    return WorkspaceEntryRead(
         name=file.path.rsplit("/", 1)[-1],
         path=file.path,
         folder=False,

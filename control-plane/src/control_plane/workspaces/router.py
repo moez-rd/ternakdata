@@ -8,14 +8,14 @@ from control_plane.deps import WorkspaceServiceDep
 from control_plane.workspaces.file_types import FILE_TYPES
 from control_plane.workspaces.models import Workspace, WorkspaceFile
 from control_plane.workspaces.schemas import (
-    FileCreate,
-    FileRead,
-    FileSave,
-    FileTypeRead,
-    FolderChange,
-    FolderListing,
-    Move,
     WorkspaceCreate,
+    WorkspaceFileCreate,
+    WorkspaceFileRead,
+    WorkspaceFileSave,
+    WorkspaceFileTypeRead,
+    WorkspaceFolderChange,
+    WorkspaceFolderListing,
+    WorkspaceMove,
     WorkspaceRead,
     WorkspaceUpdate,
 )
@@ -32,10 +32,10 @@ FolderPath = Annotated[
 
 
 @file_types_router.get("/workspace-file-types")
-async def list_file_types() -> list[FileTypeRead]:
+async def list_file_types() -> list[WorkspaceFileTypeRead]:
     """The file types a workspace may hold. A path with another extension is refused."""
     return [
-        FileTypeRead(
+        WorkspaceFileTypeRead(
             extension=t.extension, media_type=t.media_type, editor=t.editor, language=t.language
         )
         for t in FILE_TYPES.values()
@@ -84,38 +84,42 @@ async def delete_workspace(
 @router.get(WORKSPACE + "/folders")
 async def list_folder(
     project_slug: str, workspace_id: UUID, service: WorkspaceServiceDep, path: FolderPath = ""
-) -> FolderListing:
+) -> WorkspaceFolderListing:
     """One level of the folder: the folders and files directly in it."""
-    return FolderListing(entries=await service.list_folder(project_slug, workspace_id, path))
+    return WorkspaceFolderListing(
+        entries=await service.list_folder(project_slug, workspace_id, path)
+    )
 
 
 @router.post(WORKSPACE + "/folders/move")
 async def move_folder(
-    project_slug: str, workspace_id: UUID, data: Move, service: WorkspaceServiceDep
-) -> FolderChange:
+    project_slug: str, workspace_id: UUID, data: WorkspaceMove, service: WorkspaceServiceDep
+) -> WorkspaceFolderChange:
     """Moves or renames a folder with everything in it, at once."""
-    return FolderChange(files=await service.move_folder(project_slug, workspace_id, data))
+    return WorkspaceFolderChange(files=await service.move_folder(project_slug, workspace_id, data))
 
 
 @router.delete(WORKSPACE + "/folders")
 async def delete_folder(
     project_slug: str, workspace_id: UUID, path: FolderPath, service: WorkspaceServiceDep
-) -> FolderChange:
+) -> WorkspaceFolderChange:
     """Deletes every file under the folder, in its subfolders too."""
-    return FolderChange(files=await service.delete_folder(project_slug, workspace_id, path))
+    return WorkspaceFolderChange(
+        files=await service.delete_folder(project_slug, workspace_id, path)
+    )
 
 
 @router.get(WORKSPACE + "/files")
 async def read_file(
     project_slug: str, workspace_id: UUID, path: FilePath, service: WorkspaceServiceDep
-) -> FileRead:
+) -> WorkspaceFileRead:
     return _file(*await service.read(project_slug, workspace_id, path))
 
 
 @router.post(WORKSPACE + "/files", status_code=status.HTTP_201_CREATED)
 async def create_file(
-    project_slug: str, workspace_id: UUID, data: FileCreate, service: WorkspaceServiceDep
-) -> FileRead:
+    project_slug: str, workspace_id: UUID, data: WorkspaceFileCreate, service: WorkspaceServiceDep
+) -> WorkspaceFileRead:
     """Creates a file, with its folders. Its extension must be a known file type."""
     return _file(*await service.create_file(project_slug, workspace_id, data))
 
@@ -125,9 +129,9 @@ async def save_file(
     project_slug: str,
     workspace_id: UUID,
     path: FilePath,
-    data: FileSave,
+    data: WorkspaceFileSave,
     service: WorkspaceServiceDep,
-) -> FileRead:
+) -> WorkspaceFileRead:
     """Saves new content over the revision it edits. If the file has changed since, the
     save is refused with 409, and nothing is overwritten."""
     return _file(*await service.save(project_slug, workspace_id, path, data))
@@ -135,8 +139,8 @@ async def save_file(
 
 @router.post(WORKSPACE + "/files/move")
 async def move_file(
-    project_slug: str, workspace_id: UUID, data: Move, service: WorkspaceServiceDep
-) -> FileRead:
+    project_slug: str, workspace_id: UUID, data: WorkspaceMove, service: WorkspaceServiceDep
+) -> WorkspaceFileRead:
     """Moves or renames a file."""
     return _file(*await service.move_file(project_slug, workspace_id, data))
 
@@ -164,8 +168,8 @@ def _workspace(workspace: Workspace) -> WorkspaceRead:
     )
 
 
-def _file(file: WorkspaceFile, content: bytes) -> FileRead:
-    return FileRead(
+def _file(file: WorkspaceFile, content: bytes) -> WorkspaceFileRead:
+    return WorkspaceFileRead(
         path=file.path,
         file_type=posixpath.splitext(file.path)[1],
         revision=file.revision,

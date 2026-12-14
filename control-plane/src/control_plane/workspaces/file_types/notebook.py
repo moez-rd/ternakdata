@@ -1,4 +1,7 @@
-"""Jupyter notebooks, nbformat 4. Saved without their outputs: those belong to runs."""
+"""Jupyter notebooks, nbformat 4. Saved without their outputs: those belong to runs.
+
+Empty content is a new notebook without cells, so a file starts empty whatever its type.
+"""
 
 import json
 import secrets
@@ -15,6 +18,8 @@ SHOWN_ERROR = 200
 
 
 def normalize(content: bytes) -> bytes:
+    if not content.strip():
+        return _write(nbformat.v4.new_notebook())
     try:
         data: Any = json.loads(decode(content))
     except ValueError:
@@ -34,6 +39,10 @@ def normalize(content: bytes) -> bytes:
     except nbformat.ValidationError as exc:
         message = str(exc).splitlines()[0][:SHOWN_ERROR]
         raise InvalidFileContentError(f"Not a valid notebook: {message}") from None
+    return _write(notebook)
+
+
+def _write(notebook: nbformat.NotebookNode) -> bytes:
     return (nbformat.writes(notebook) + "\n").encode()
 
 

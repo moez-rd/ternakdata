@@ -393,6 +393,163 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_slug}/workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Workspaces
+         * @description The caller's private workspace, then the project's shared ones.
+         */
+        get: operations["list_workspaces_api_v1_projects__project_slug__workspaces_get"];
+        put?: never;
+        /**
+         * Create Workspace
+         * @description Creates a shared workspace. Private ones come with membership.
+         */
+        post: operations["create_workspace_api_v1_projects__project_slug__workspaces_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Workspace */
+        get: operations["get_workspace_api_v1_projects__project_slug__workspaces__workspace_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Workspace
+         * @description Deletes a shared workspace and every file in it.
+         */
+        delete: operations["delete_workspace_api_v1_projects__project_slug__workspaces__workspace_id__delete"];
+        options?: never;
+        head?: never;
+        /** Rename Workspace */
+        patch: operations["rename_workspace_api_v1_projects__project_slug__workspaces__workspace_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Folder
+         * @description One level of the folder: the folders and files directly in it.
+         */
+        get: operations["list_folder_api_v1_projects__project_slug__workspaces__workspace_id__folders_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Folder
+         * @description Deletes every file under the folder, in its subfolders too.
+         */
+        delete: operations["delete_folder_api_v1_projects__project_slug__workspaces__workspace_id__folders_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}/folders/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move Folder
+         * @description Moves or renames a folder with everything in it, at once.
+         */
+        post: operations["move_folder_api_v1_projects__project_slug__workspaces__workspace_id__folders_move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read File */
+        get: operations["read_file_api_v1_projects__project_slug__workspaces__workspace_id__files_get"];
+        /**
+         * Save File
+         * @description Saves new content over the revision it edits. If the file has changed since, the
+         *     save is refused with 409, and nothing is overwritten.
+         */
+        put: operations["save_file_api_v1_projects__project_slug__workspaces__workspace_id__files_put"];
+        /**
+         * Create File
+         * @description Creates a file, with its folders. Its extension must be a known file type.
+         */
+        post: operations["create_file_api_v1_projects__project_slug__workspaces__workspace_id__files_post"];
+        /** Delete File */
+        delete: operations["delete_file_api_v1_projects__project_slug__workspaces__workspace_id__files_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}/files/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move File
+         * @description Moves or renames a file.
+         */
+        post: operations["move_file_api_v1_projects__project_slug__workspaces__workspace_id__files_move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspace-file-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List File Types
+         * @description The file types a workspace may hold. A path with another extension is refused.
+         */
+        get: operations["list_file_types_api_v1_workspace_file_types_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_slug}/query": {
         parameters: {
             query?: never;
@@ -1773,6 +1930,11 @@ export interface components {
              */
             redirect_to: string;
         };
+        /**
+         * Editor
+         * @enum {string}
+         */
+        Editor: "code" | "notebook" | "markdown" | "plain";
         /** EndpointCreate */
         EndpointCreate: {
             /** Slug */
@@ -3594,6 +3756,171 @@ export interface components {
              */
             name: string;
         };
+        /** WorkspaceCreate */
+        WorkspaceCreate: {
+            /** Name */
+            name: string;
+        };
+        /** WorkspaceEntryRead */
+        WorkspaceEntryRead: {
+            /**
+             * Name
+             * @description The last part of the path; a folder's ends with '/'
+             */
+            name: string;
+            /**
+             * Path
+             * @description Relative to the workspace; a folder's ends with '/'
+             */
+            path: string;
+            /** Folder */
+            folder: boolean;
+            /**
+             * File Type
+             * @description Its extension, a key of the file types; files only
+             */
+            file_type: string | null;
+            /**
+             * Size
+             * @description Bytes; files only
+             */
+            size: number | null;
+            /**
+             * Revision
+             * @description Files only
+             */
+            revision: number | null;
+            /**
+             * Updated At
+             * @description Files only
+             */
+            updated_at: string | null;
+        };
+        /** WorkspaceFileCreate */
+        WorkspaceFileCreate: {
+            /**
+             * Path
+             * @description The file's path in the workspace, such as a/b.sql
+             */
+            path: string;
+            /**
+             * Content
+             * @default
+             */
+            content: string;
+        };
+        /** WorkspaceFileRead */
+        WorkspaceFileRead: {
+            /** Path */
+            path: string;
+            /**
+             * File Type
+             * @description Its extension, a key of the file types
+             */
+            file_type: string;
+            /**
+             * Revision
+             * @description Name it when saving this content
+             */
+            revision: number;
+            /**
+             * Hash
+             * @description Git's blob hash of the content
+             */
+            hash: string;
+            /** Size */
+            size: number;
+            /** Content */
+            content: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** WorkspaceFileSave */
+        WorkspaceFileSave: {
+            /** Content */
+            content: string;
+            /**
+             * Revision
+             * @description The revision this content edits, as read
+             */
+            revision: number;
+        };
+        /** WorkspaceFileTypeRead */
+        WorkspaceFileTypeRead: {
+            /** Extension */
+            extension: string;
+            /** Media Type */
+            media_type: string;
+            /** @description Which editor the console opens it in */
+            editor: components["schemas"]["Editor"];
+            /** Language */
+            language: string | null;
+        };
+        /** WorkspaceFolderChange */
+        WorkspaceFolderChange: {
+            /**
+             * Files
+             * @description How many files it held
+             */
+            files: number;
+        };
+        /** WorkspaceFolderListing */
+        WorkspaceFolderListing: {
+            /**
+             * Entries
+             * @description Folders, then files, directly in it, by name
+             */
+            entries: components["schemas"]["WorkspaceEntryRead"][];
+        };
+        /** WorkspaceMove */
+        WorkspaceMove: {
+            /**
+             * Path
+             * @description What moves: a file, or a folder
+             */
+            path: string;
+            /**
+             * To
+             * @description Its new path. Nothing may be there yet
+             */
+            to: string;
+        };
+        /** WorkspaceRead */
+        WorkspaceRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Name
+             * @description A shared workspace's; null for the caller's private one
+             */
+            name: string | null;
+            /** Private */
+            private: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** WorkspaceUpdate */
+        WorkspaceUpdate: {
+            /**
+             * Name
+             * @description The new name. No file moves
+             */
+            name: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -4690,6 +5017,480 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_workspaces_api_v1_projects__project_slug__workspaces_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_workspace_api_v1_projects__project_slug__workspaces_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_workspace_api_v1_projects__project_slug__workspaces__workspace_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_workspace_api_v1_projects__project_slug__workspaces__workspace_id__delete: {
+        parameters: {
+            query: {
+                /** @description Must equal the name, as a safety check */
+                confirm_name: string;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_workspace_api_v1_projects__project_slug__workspaces__workspace_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_folder_api_v1_projects__project_slug__workspaces__workspace_id__folders_get: {
+        parameters: {
+            query?: {
+                /** @description The folder's path in the workspace, such as a/b; empty for the top */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceFolderListing"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_folder_api_v1_projects__project_slug__workspaces__workspace_id__folders_delete: {
+        parameters: {
+            query: {
+                /** @description The folder's path in the workspace, such as a/b; empty for the top */
+                path: string;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceFolderChange"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    move_folder_api_v1_projects__project_slug__workspaces__workspace_id__folders_move_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceMove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceFolderChange"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_file_api_v1_projects__project_slug__workspaces__workspace_id__files_get: {
+        parameters: {
+            query: {
+                /** @description The file's path in the workspace, such as a/b.sql */
+                path: string;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceFileRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_file_api_v1_projects__project_slug__workspaces__workspace_id__files_put: {
+        parameters: {
+            query: {
+                /** @description The file's path in the workspace, such as a/b.sql */
+                path: string;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceFileSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceFileRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_file_api_v1_projects__project_slug__workspaces__workspace_id__files_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceFileCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceFileRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_file_api_v1_projects__project_slug__workspaces__workspace_id__files_delete: {
+        parameters: {
+            query: {
+                /** @description The file's path in the workspace, such as a/b.sql */
+                path: string;
+                /** @description If given, only this revision is deleted; else 409 */
+                revision?: number | null;
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    move_file_api_v1_projects__project_slug__workspaces__workspace_id__files_move_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceMove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceFileRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_file_types_api_v1_workspace_file_types_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceFileTypeRead"][];
                 };
             };
         };

@@ -29,6 +29,11 @@ export type Volume = components['schemas']['VolumeRead']
 export type VolumeCreate = components['schemas']['VolumeCreate']
 export type VolumeEntry = components['schemas']['EntryRead']
 export type Upload = components['schemas']['UploadRead']
+export type Workspace = components['schemas']['WorkspaceRead']
+export type WorkspaceEntry = components['schemas']['WorkspaceEntryRead']
+export type WorkspaceFile = components['schemas']['WorkspaceFileRead']
+export type FileType = components['schemas']['WorkspaceFileTypeRead']
+export type Editor = components['schemas']['Editor']
 // One variant per connector, as the API declares them.
 export type Connection =
   paths['/api/v1/projects/{project_slug}/connections/{slug}']['get']['responses'][200]['content']['application/json']

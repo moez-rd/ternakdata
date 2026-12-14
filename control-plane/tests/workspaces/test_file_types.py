@@ -52,6 +52,13 @@ def test_a_notebook_is_saved_without_its_outputs() -> None:
     assert "".join(cell["source"]) == "spark.sql('select 1')"
 
 
+@pytest.mark.parametrize("content", [b"", b"  \n"])
+def test_an_empty_notebook_is_a_new_one(content: bytes) -> None:
+    saved = json.loads(file_type("n.ipynb").normalize(content))
+
+    assert (saved["nbformat"], saved["cells"]) == (4, [])
+
+
 def test_a_notebook_without_cell_ids_gets_them() -> None:
     old = notebook(nbformat_minor=4)
     del old["cells"][0]["id"]
