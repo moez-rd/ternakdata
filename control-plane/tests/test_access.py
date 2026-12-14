@@ -41,8 +41,11 @@ from control_plane.users.schemas import UserCreate, UserUpdate
 from control_plane.users.service import UserService
 from control_plane.volumes.schemas import UploadCreate, VolumeCreate, VolumeUpdate
 from control_plane.volumes.service import VolumeService
+from control_plane.workspaces.schemas import FileCreate, FileSave, WorkspaceCreate, WorkspaceUpdate
+from control_plane.workspaces.service import WorkspaceService
 from tests.conftest import (
     UPLOAD_LIMITS,
+    WORKSPACE_LIMITS,
     FakeCatalogServer,
     FakeObjectStorage,
     FakePostgresProbe,
@@ -139,6 +142,9 @@ class Actors:
 
     def runs(self, principal: Principal) -> RunService:
         return RunService(self.session, principal)
+
+    def workspaces(self, principal: Principal) -> WorkspaceService:
+        return WorkspaceService(self.session, WORKSPACE_LIMITS, principal)
 
     def members(self, principal: Principal) -> MemberService:
         return MemberService(self.session, principal)
@@ -257,6 +263,80 @@ async def test_an_upload_is_its_starters_alone(actors: Actors) -> None:
     await actors.volumes(olivia).send_part(*volume, upload, 1, 3, part())
     await actors.volumes(olivia).complete_upload(*volume, upload)
     assert actors.volume_storage.keys()[0].endswith("/a.csv")
+
+
+# --- Workspaces -------------------------------------------------------------------------
+
+
+async def test_each_member_gets_a_private_workspace_no_one_else_sees(actors: Actors) -> None:
+    olivia, max_, nina = (actors.users[name] for name in ("olivia", "max", "nina"))
+    [own] = await actors.workspaces(max_).list("sales")
+    assert own.user_id == max_.user_id and own.name is None
+    await actors.workspaces(max_).create_file("sales", own.id, FileCreate(path="a.sql"))
+
+    # Not even owners or platform admins: a private workspace is its member's alone.
+    for other in (olivia, LOCAL_PRINCIPAL):
+        assert own.id not in [w.id for w in await actors.workspaces(other).list("sales")]
+        workspaces = actors.workspaces(other)
+        for call in (
+            workspaces.get("sales", own.id),
+            workspaces.list_folder("sales", own.id, ""),
+            workspaces.read("sales", own.id, "a.sql"),
+            workspaces.create_file("sales", own.id, FileCreate(path="b.sql")),
+            workspaces.save("sales", own.id, "a.sql", FileSave(content="x", revision=1)),
+            workspaces.delete_file("sales", own.id, "a.sql", None),
+            workspaces.delete("sales", own.id, confirm_name=""),
+        ):
+            with pytest.raises(NotFoundError):
+                await call
+    with pytest.raises(NotFoundError):
+        await actors.workspaces(nina).list("sales")
+
+
+async def test_a_private_workspace_goes_when_its_member_leaves(actors: Actors) -> None:
+    max_ = actors.users["max"]
+    assert max_.user_id is not None
+    [own] = await actors.workspaces(max_).list("sales")
+    await actors.workspaces(max_).create_file("sales", own.id, FileCreate(path="a.sql"))
+
+    await actors.members(actors.users["olivia"]).remove("sales", max_.user_id)
+    await actors.members(actors.users["olivia"]).add("sales", MemberAdd(email="max@example.com"))
+
+    [again] = await actors.workspaces(max_).list("sales")
+    assert again.id != own.id
+    assert await actors.workspaces(max_).list_folder("sales", again.id, "") == []
+
+
+async def test_owners_manage_shared_workspaces_and_members_work_in_them(actors: Actors) -> None:
+    olivia, max_ = actors.users["olivia"], actors.users["max"]
+    shared = WorkspaceCreate(name="team")
+
+    with pytest.raises(ForbiddenError):
+        await actors.workspaces(max_).create("sales", shared)
+    team = await actors.workspaces(olivia).create("sales", shared)
+    for call in (
+        actors.workspaces(max_).rename("sales", team.id, WorkspaceUpdate(name="crew")),
+        actors.workspaces(max_).delete("sales", team.id, confirm_name="team"),
+    ):
+        with pytest.raises(ForbiddenError):
+            await call
+
+    files = actors.workspaces(max_)
+    file, _ = await files.create_file("sales", team.id, FileCreate(path="q.sql", content="1"))
+    await files.save("sales", team.id, "q.sql", FileSave(content="2", revision=file.revision))
+    _, content = await actors.workspaces(olivia).read("sales", team.id, "q.sql")
+    assert content == b"2"
+    assert [w.name for w in await files.list("sales")] == [None, "team"]
+
+
+async def test_a_private_workspace_is_not_renamed_or_deleted(actors: Actors) -> None:
+    olivia = actors.users["olivia"]
+    [own] = await actors.workspaces(olivia).list("sales")
+
+    with pytest.raises(ConflictError):
+        await actors.workspaces(olivia).rename("sales", own.id, WorkspaceUpdate(name="mine"))
+    with pytest.raises(ConflictError):
+        await actors.workspaces(olivia).delete("sales", own.id, confirm_name="")
 
 
 async def test_members_query_their_projects_only(actors: Actors) -> None:

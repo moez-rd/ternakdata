@@ -3,7 +3,7 @@ import uuid
 import pytest
 
 from control_plane.volumes.paths import (
-    InvalidVolumePathError,
+    InvalidPathError,
     VolumePath,
     check_file,
     check_folder,
@@ -40,13 +40,13 @@ ESCAPES = [
 
 @pytest.mark.parametrize("path", ESCAPES)
 def test_a_file_path_that_could_leave_its_volume_is_refused(path: str) -> None:
-    with pytest.raises(InvalidVolumePathError):
+    with pytest.raises(InvalidPathError):
         check_file(path)
 
 
 @pytest.mark.parametrize("path", [p for p in ESCAPES if p])
 def test_a_folder_path_that_could_leave_its_volume_is_refused(path: str) -> None:
-    with pytest.raises(InvalidVolumePathError):
+    with pytest.raises(InvalidPathError):
         check_folder(path)
 
 
@@ -65,12 +65,12 @@ def test_folders_end_with_one_slash(path: str, folder: str) -> None:
 
 
 def test_a_folder_is_not_a_file() -> None:
-    with pytest.raises(InvalidVolumePathError, match="folder"):
+    with pytest.raises(InvalidPathError, match="folder"):
         check_file("a/")
 
 
 def test_paths_are_capped_below_the_key_limit() -> None:
-    with pytest.raises(InvalidVolumePathError, match="900 bytes"):
+    with pytest.raises(InvalidPathError, match="900 bytes"):
         check_file("a" * 901)
     assert check_file("ü" * 450)
 
@@ -102,5 +102,5 @@ def test_a_logical_path_parses_and_prints_back() -> None:
     ],
 )
 def test_a_malformed_logical_path_is_refused(text: str) -> None:
-    with pytest.raises(InvalidVolumePathError):
+    with pytest.raises(InvalidPathError):
         VolumePath.parse(text)

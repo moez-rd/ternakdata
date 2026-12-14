@@ -9,7 +9,7 @@ queries and query endpoints—belongs to a **project**.
 
 | Level | What it is | How it is addressed |
 |---|---|---|
-| **Project** | An isolated workspace with its own members, catalogs, ingestions and jobs. Maps 1:1 to a Lakekeeper project | By slug in URLs and tools (`sales`) |
+| **Project** | The top container, with its own members, catalogs, [workspaces](./workspaces.md), ingestions and jobs. Maps 1:1 to a Lakekeeper project | By slug in URLs and tools (`sales`) |
 | **Catalog** | An Iceberg warehouse in Lakekeeper with its own S3 bucket in RustFS (`ternakdata-<id>`) | First part of a SQL table name (`lab`) |
 | **Namespace** | An Iceberg namespace inside a catalog (what Spark SQL and dbt call a schema). Can be nested | Middle part of a SQL table name (`shop_raw`, or `bronze.crm`) |
 | **Table / View** | An Apache Iceberg table (format v2, Parquet) or SQL view | `catalog.namespace.table` (`lab.shop_raw.orders`) |

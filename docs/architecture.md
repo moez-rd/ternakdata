@@ -47,6 +47,12 @@ its [connector](#connectors).
   that reaches RustFS for them ([Volumes](/volumes)). Files go through the control plane
   both ways, uploads in parts (multipart uploads), streamed. Open uploads are rows of
   `volume_uploads`; a background task aborts those older than 24 hours.
+- A **workspace** is a tree of code files in a project, a member's private one or a
+  shared one ([Workspaces](/workspaces)). What people write lives in PostgreSQL:
+  `workspace_files` maps a path to a hash, `workspace_blobs` a hash (Git's blob hash) to
+  the content, stored once. A background task deletes blobs nothing uses.
+  `control_plane/paths.py` checks paths for volumes and workspaces alike;
+  `control_plane/workspaces/file_types/` is the registry of file types, keyed by extension.
 - A **share** gives data of a project to **consumers**, who need not be members. It holds
   **query endpoints** (fixed queries with typed `:parameters`) and is read over the
   protocols it enables. See [Sharing objects and protocols](#sharing-objects-and-protocols).
@@ -124,8 +130,8 @@ that looks, within 30 seconds.
 | Who | May |
 |---|---|
 | Platform admin | Register people, manage service accounts and their tokens, register MCP clients, create and delete projects, everything in every project |
-| Project owner | Manage members (people and service accounts), settings, catalogs, volumes, connections, ingestions, transformations, jobs and shares (their endpoints and consumers) |
-| Project member | Explore catalogs and tables, work with the files of volumes, run SQL queries, call the endpoints of the project's shares, view definitions, and start and cancel runs |
+| Project owner | Manage members (people and service accounts), settings, catalogs, volumes, shared workspaces, connections, ingestions, transformations, jobs and shares (their endpoints and consumers) |
+| Project member | Explore catalogs and tables, work with the files of volumes and workspaces, run SQL queries, call the endpoints of the project's shares, view definitions, and start and cancel runs |
 | Consumer | Read the shares given to them, nothing else |
 
 To anyone who is not a member, a project does not exist (404).

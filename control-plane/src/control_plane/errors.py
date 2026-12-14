@@ -42,6 +42,12 @@ class InvalidRequestError(AppError):
     status_code = 400
 
 
+class TooLargeError(AppError):
+    """Content past a configured size limit."""
+
+    status_code = 413
+
+
 class UpstreamError(AppError):
     """A system we depend on (catalog server, storage, ...) failed or is unreachable."""
 

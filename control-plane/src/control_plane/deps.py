@@ -39,6 +39,7 @@ from control_plane.sharing.service import SharingService
 from control_plane.transformations.service import TransformationService
 from control_plane.users.service import UserService
 from control_plane.volumes.service import VolumeService
+from control_plane.workspaces.service import WorkspaceService
 from ternakdata_connectors.base import Probe
 
 
@@ -151,6 +152,15 @@ def get_volume_service(
 
 
 VolumeServiceDep = Annotated[VolumeService, Depends(get_volume_service)]
+
+
+def get_workspace_service(
+    session: SessionDep, runtime: RuntimeDep, principal: PrincipalDep
+) -> WorkspaceService:
+    return WorkspaceService(session, runtime.workspace_limits, principal)
+
+
+WorkspaceServiceDep = Annotated[WorkspaceService, Depends(get_workspace_service)]
 
 
 def get_query_service(

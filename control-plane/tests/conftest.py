@@ -52,6 +52,7 @@ from control_plane.sealing import SecretBox
 from control_plane.settings import get_settings
 from control_plane.volumes.paths import object_key
 from control_plane.volumes.uploads import UploadLimits
+from control_plane.workspaces.limits import WorkspaceLimits
 from ternakdata_connectors.base import (
     Probe,
     RequestError,
@@ -217,6 +218,7 @@ class FakeObjectStorage:
 
 # Small, so that tests upload files of several parts.
 UPLOAD_LIMITS = UploadLimits(max_file_size=100, part_size=10, max_uploads=2)
+WORKSPACE_LIMITS = WorkspaceLimits(max_file_size=2000, max_size=3000)
 
 
 class FakeVolumeStorage:
@@ -695,6 +697,7 @@ def app(
         object_storage=object_storage,
         volume_storage=volume_storage,
         upload_limits=UPLOAD_LIMITS,
+        workspace_limits=WORKSPACE_LIMITS,
         query_engine=query_engine,
         probes={"postgres": postgres_probe, "rest_api": rest_api_probe},
         run_environment=RUN_ENVIRONMENT,

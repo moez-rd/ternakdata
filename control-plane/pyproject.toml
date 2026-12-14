@@ -17,6 +17,7 @@ dependencies = [
     "httpx>=0.29.0",
     "joserfc>=1.8.0",
     "mcp>=2.3.0",
+    "nbformat>=5.11.1",
     "pydantic-settings>=2.16.4",
     "pyspark-client==4.1.4",
     "sqlalchemy[asyncio]>=2.1.10",

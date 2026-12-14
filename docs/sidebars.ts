@@ -12,6 +12,7 @@ const sidebars: SidebarsConfig = {
       items: [
         doc("projects-and-catalogs", "Projects & Catalogs"),
         doc("volumes", "Volumes"),
+        doc("workspaces", "Workspaces"),
         doc("ingestion", "Connections & Ingestions"),
         doc("transformations", "Transformations"),
         doc("jobs-and-runs", "Jobs & Runs"),

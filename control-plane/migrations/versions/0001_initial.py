@@ -429,6 +429,97 @@ def upgrade() -> None:
         op.f("ix_project_members_user_id"), "project_members", ["user_id"], unique=False
     )
     op.create_table(
+        "workspace_blobs",
+        sa.Column("hash", sa.String(length=64), nullable=False),
+        sa.Column("content", sa.LargeBinary(), nullable=False),
+        sa.Column("size", sa.BigInteger(), nullable=False),
+        sa.Column(
+            "used_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+        ),
+        sa.PrimaryKeyConstraint("hash", name=op.f("pk_workspace_blobs")),
+    )
+    op.create_table(
+        "workspaces",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("project_id", sa.Uuid(), nullable=False),
+        sa.Column("user_id", sa.Uuid(), nullable=True),
+        sa.Column("name", sa.String(length=63), nullable=True),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.CheckConstraint(
+            "name ~ '^[a-z0-9][a-z0-9_-]{0,62}$'", name=op.f("ck_workspaces_name_format")
+        ),
+        sa.CheckConstraint(
+            "(user_id IS NULL) <> (name IS NULL)", name=op.f("ck_workspaces_private_or_shared")
+        ),
+        sa.ForeignKeyConstraint(
+            ["project_id", "user_id"],
+            ["project_members.project_id", "project_members.user_id"],
+            name=op.f("fk_workspaces_project_id_project_members"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["project_id"],
+            ["projects.id"],
+            name=op.f("fk_workspaces_project_id_projects"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_workspaces")),
+        sa.UniqueConstraint("project_id", "name", name=op.f("uq_workspaces_project_id_name")),
+        sa.UniqueConstraint("project_id", "user_id", name=op.f("uq_workspaces_project_id_user_id")),
+    )
+    op.create_table(
+        "workspace_files",
+        sa.Column("workspace_id", sa.Uuid(), nullable=False),
+        sa.Column("path", sa.Text(), nullable=False),
+        sa.Column("hash", sa.String(length=64), nullable=False),
+        sa.Column("size", sa.BigInteger(), nullable=False),
+        sa.Column("revision", sa.Integer(), nullable=False),
+        sa.Column("updated_by", sa.Uuid(), nullable=True),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.ForeignKeyConstraint(
+            ["hash"], ["workspace_blobs.hash"], name=op.f("fk_workspace_files_hash_workspace_blobs")
+        ),
+        sa.ForeignKeyConstraint(
+            ["updated_by"],
+            ["users.id"],
+            name=op.f("fk_workspace_files_updated_by_users"),
+            ondelete="SET NULL",
+        ),
+        sa.ForeignKeyConstraint(
+            ["workspace_id"],
+            ["workspaces.id"],
+            name=op.f("fk_workspace_files_workspace_id_workspaces"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("workspace_id", "path", name=op.f("pk_workspace_files")),
+    )
+    op.create_index(op.f("ix_workspace_files_hash"), "workspace_files", ["hash"], unique=False)
+    op.create_index(
+        op.f("ix_workspace_files_updated_by"), "workspace_files", ["updated_by"], unique=False
+    )
+    op.create_table(
         "user_sessions",
         sa.Column("id", sa.String(length=64), nullable=False),
         sa.Column("user_id", sa.Uuid(), nullable=False),
@@ -925,6 +1016,11 @@ def downgrade() -> None:
     op.drop_table("mcp_clients")
     op.drop_index(op.f("ix_service_account_tokens_user_id"), table_name="service_account_tokens")
     op.drop_table("service_account_tokens")
+    op.drop_index(op.f("ix_workspace_files_updated_by"), table_name="workspace_files")
+    op.drop_index(op.f("ix_workspace_files_hash"), table_name="workspace_files")
+    op.drop_table("workspace_files")
+    op.drop_table("workspaces")
+    op.drop_table("workspace_blobs")
     op.drop_index(op.f("ix_project_members_user_id"), table_name="project_members")
     op.drop_table("project_members")
     op.drop_index(op.f("ix_volume_uploads_expires_at"), table_name="volume_uploads")

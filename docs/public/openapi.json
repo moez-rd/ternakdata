@@ -1266,7 +1266,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FolderListing"
+                  "$ref": "#/components/schemas/control_plane__volumes__schemas__FolderListing"
                 }
               }
             }
@@ -1426,7 +1426,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EntryRead"
+                  "$ref": "#/components/schemas/control_plane__volumes__schemas__EntryRead"
                 }
               }
             }
@@ -2019,7 +2019,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EntryRead"
+                  "$ref": "#/components/schemas/control_plane__volumes__schemas__EntryRead"
                 }
               }
             }
@@ -2030,6 +2030,818 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_slug}/workspaces": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "List Workspaces",
+        "description": "The caller's private workspace, then the project's shared ones.",
+        "operationId": "list_workspaces_api_v1_projects__project_slug__workspaces_get",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkspaceRead"
+                  },
+                  "title": "Response List Workspaces Api V1 Projects  Project Slug  Workspaces Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Create Workspace",
+        "description": "Creates a shared workspace. Private ones come with membership.",
+        "operationId": "create_workspace_api_v1_projects__project_slug__workspaces_post",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Get Workspace",
+        "operationId": "get_workspace_api_v1_projects__project_slug__workspaces__workspace_id__get",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Rename Workspace",
+        "operationId": "rename_workspace_api_v1_projects__project_slug__workspaces__workspace_id__patch",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Delete Workspace",
+        "description": "Deletes a shared workspace and every file in it.",
+        "operationId": "delete_workspace_api_v1_projects__project_slug__workspaces__workspace_id__delete",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "confirm_name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Must equal the name, as a safety check",
+              "title": "Confirm Name"
+            },
+            "description": "Must equal the name, as a safety check"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}/folders": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "List Folder",
+        "description": "One level of the folder: the folders and files directly in it.",
+        "operationId": "list_folder_api_v1_projects__project_slug__workspaces__workspace_id__folders_get",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "The folder's path in the workspace, such as a/b; empty for the top",
+              "default": "",
+              "title": "Path"
+            },
+            "description": "The folder's path in the workspace, such as a/b; empty for the top"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/control_plane__workspaces__schemas__FolderListing"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Delete Folder",
+        "description": "Deletes every file under the folder, in its subfolders too.",
+        "operationId": "delete_folder_api_v1_projects__project_slug__workspaces__workspace_id__folders_delete",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The folder's path in the workspace, such as a/b; empty for the top",
+              "title": "Path"
+            },
+            "description": "The folder's path in the workspace, such as a/b; empty for the top"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderChange"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}/folders/move": {
+      "post": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Move Folder",
+        "description": "Moves or renames a folder with everything in it, at once.",
+        "operationId": "move_folder_api_v1_projects__project_slug__workspaces__workspace_id__folders_move_post",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Move"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderChange"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}/files": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Read File",
+        "operationId": "read_file_api_v1_projects__project_slug__workspaces__workspace_id__files_get",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The file's path in the workspace, such as a/b.sql",
+              "title": "Path"
+            },
+            "description": "The file's path in the workspace, such as a/b.sql"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Create File",
+        "description": "Creates a file, with its folders. Its extension must be a known file type.",
+        "operationId": "create_file_api_v1_projects__project_slug__workspaces__workspace_id__files_post",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Save File",
+        "description": "Saves new content over the revision it edits. If the file has changed since, the\nsave is refused with 409, and nothing is overwritten.",
+        "operationId": "save_file_api_v1_projects__project_slug__workspaces__workspace_id__files_put",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The file's path in the workspace, such as a/b.sql",
+              "title": "Path"
+            },
+            "description": "The file's path in the workspace, such as a/b.sql"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Delete File",
+        "operationId": "delete_file_api_v1_projects__project_slug__workspaces__workspace_id__files_delete",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The file's path in the workspace, such as a/b.sql",
+              "title": "Path"
+            },
+            "description": "The file's path in the workspace, such as a/b.sql"
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "If given, only this revision is deleted; else 409",
+              "title": "Revision"
+            },
+            "description": "If given, only this revision is deleted; else 409"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}/files/move": {
+      "post": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Move File",
+        "description": "Moves or renames a file.",
+        "operationId": "move_file_api_v1_projects__project_slug__workspaces__workspace_id__files_move_post",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Move"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspace-file-types": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "List File Types",
+        "description": "The file types a workspace may hold. A path with another extension is refused.",
+        "operationId": "list_file_types_api_v1_workspace_file_types_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FileTypeRead"
+                  },
+                  "type": "array",
+                  "title": "Response List File Types Api V1 Workspace File Types Get"
                 }
               }
             }
@@ -6848,6 +7660,16 @@
         ],
         "title": "DecisionRead"
       },
+      "Editor": {
+        "type": "string",
+        "enum": [
+          "code",
+          "notebook",
+          "markdown",
+          "plain"
+        ],
+        "title": "Editor"
+      },
       "EndpointCreate": {
         "properties": {
           "slug": {
@@ -7075,48 +7897,108 @@
         "title": "EndpointUpdate",
         "description": "Only what is given changes. The query and its parameters are checked together."
       },
-      "EntryRead": {
+      "FileCreate": {
         "properties": {
-          "name": {
-            "type": "string",
-            "title": "Name",
-            "description": "The last part of the path; a folder's ends with '/'"
-          },
           "path": {
             "type": "string",
             "title": "Path",
-            "description": "Its logical path, volume://…; a folder's ends with '/'"
+            "description": "The file's path in the workspace, such as a/b.sql"
           },
-          "folder": {
-            "type": "boolean",
-            "title": "Folder"
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "FileCreate"
+      },
+      "FileRead": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "file_type": {
+            "type": "string",
+            "title": "File Type",
+            "description": "Its extension, a key of the file types"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "description": "Name it when saving this content"
+          },
+          "hash": {
+            "type": "string",
+            "title": "Hash",
+            "description": "Git's blob hash of the content"
           },
           "size": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Size",
-            "description": "Bytes; files only"
+            "type": "integer",
+            "title": "Size"
           },
-          "modified_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Modified At",
-            "description": "Files only"
+          "content": {
+            "type": "string",
+            "title": "Content"
           },
-          "etag": {
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "file_type",
+          "revision",
+          "hash",
+          "size",
+          "content",
+          "updated_at"
+        ],
+        "title": "FileRead"
+      },
+      "FileSave": {
+        "properties": {
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "description": "The revision this content edits, as read"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "content",
+          "revision"
+        ],
+        "title": "FileSave"
+      },
+      "FileTypeRead": {
+        "properties": {
+          "extension": {
+            "type": "string",
+            "title": "Extension"
+          },
+          "media_type": {
+            "type": "string",
+            "title": "Media Type"
+          },
+          "editor": {
+            "$ref": "#/components/schemas/Editor",
+            "description": "Which editor the console opens it in"
+          },
+          "language": {
             "anyOf": [
               {
                 "type": "string"
@@ -7125,20 +8007,31 @@
                 "type": "null"
               }
             ],
-            "title": "Etag",
-            "description": "Changes when the file's content does; files only"
+            "title": "Language"
           }
         },
         "type": "object",
         "required": [
-          "name",
-          "path",
-          "folder",
-          "size",
-          "modified_at",
-          "etag"
+          "extension",
+          "media_type",
+          "editor",
+          "language"
         ],
-        "title": "EntryRead"
+        "title": "FileTypeRead"
+      },
+      "FolderChange": {
+        "properties": {
+          "files": {
+            "type": "integer",
+            "title": "Files",
+            "description": "How many files it held"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "title": "FolderChange"
       },
       "FolderDeleted": {
         "properties": {
@@ -7152,36 +8045,6 @@
           "deleted_files"
         ],
         "title": "FolderDeleted"
-      },
-      "FolderListing": {
-        "properties": {
-          "entries": {
-            "items": {
-              "$ref": "#/components/schemas/EntryRead"
-            },
-            "type": "array",
-            "title": "Entries",
-            "description": "Folders and files directly in it, by path"
-          },
-          "cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cursor",
-            "description": "Pass it as `cursor` for the next page; null at the end"
-          }
-        },
-        "type": "object",
-        "required": [
-          "entries",
-          "cursor"
-        ],
-        "title": "FolderListing"
       },
       "GitSettings": {
         "properties": {
@@ -8067,6 +8930,27 @@
           "role"
         ],
         "title": "MemberUpdate"
+      },
+      "Move": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "What moves: a file, or a folder"
+          },
+          "to": {
+            "type": "string",
+            "title": "To",
+            "description": "Its new path. Nothing may be there yet"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "to"
+        ],
+        "title": "Move"
       },
       "MysqlConnectionCreate": {
         "properties": {
@@ -10928,6 +11812,271 @@
           "name"
         ],
         "title": "VolumeUpdate"
+      },
+      "WorkspaceCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "WorkspaceCreate"
+      },
+      "WorkspaceRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "A shared workspace's; null for the caller's private one"
+          },
+          "private": {
+            "type": "boolean",
+            "title": "Private"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "private",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "WorkspaceRead"
+      },
+      "WorkspaceUpdate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+            "title": "Name",
+            "description": "The new name. No file moves"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "WorkspaceUpdate"
+      },
+      "control_plane__volumes__schemas__EntryRead": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The last part of the path; a folder's ends with '/'"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "Its logical path, volume://…; a folder's ends with '/'"
+          },
+          "folder": {
+            "type": "boolean",
+            "title": "Folder"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size",
+            "description": "Bytes; files only"
+          },
+          "modified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modified At",
+            "description": "Files only"
+          },
+          "etag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Etag",
+            "description": "Changes when the file's content does; files only"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "path",
+          "folder",
+          "size",
+          "modified_at",
+          "etag"
+        ],
+        "title": "EntryRead"
+      },
+      "control_plane__volumes__schemas__FolderListing": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/control_plane__volumes__schemas__EntryRead"
+            },
+            "type": "array",
+            "title": "Entries",
+            "description": "Folders and files directly in it, by path"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor",
+            "description": "Pass it as `cursor` for the next page; null at the end"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entries",
+          "cursor"
+        ],
+        "title": "FolderListing"
+      },
+      "control_plane__workspaces__schemas__EntryRead": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The last part of the path; a folder's ends with '/'"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "Relative to the workspace; a folder's ends with '/'"
+          },
+          "folder": {
+            "type": "boolean",
+            "title": "Folder"
+          },
+          "file_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Type",
+            "description": "Its extension, a key of the file types; files only"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size",
+            "description": "Bytes; files only"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision",
+            "description": "Files only"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At",
+            "description": "Files only"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "path",
+          "folder",
+          "file_type",
+          "size",
+          "revision",
+          "updated_at"
+        ],
+        "title": "EntryRead"
+      },
+      "control_plane__workspaces__schemas__FolderListing": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/control_plane__workspaces__schemas__EntryRead"
+            },
+            "type": "array",
+            "title": "Entries",
+            "description": "Folders, then files, directly in it, by name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "title": "FolderListing"
       }
     }
   }

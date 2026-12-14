@@ -13,6 +13,7 @@ from control_plane.members.schemas import MemberAdd, MemberRead, MemberUpdate
 from control_plane.projects.models import Project
 from control_plane.users.models import User
 from control_plane.users.service import find_or_register
+from control_plane.workspaces.service import private_workspace
 
 
 class MemberService:
@@ -44,6 +45,8 @@ class MemberService:
             raise ConflictError(f"Already a member of project '{project_slug}'")
         member = ProjectMember(project_id=project.id, user_id=user.id, role=data.role)
         self.session.add(member)
+        # Leaving the project takes it away again (a cascade from the membership).
+        self.session.add(private_workspace(project.id, user.id))
         try:
             await self.session.commit()
         except IntegrityError:

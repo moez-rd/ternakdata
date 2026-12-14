@@ -17,6 +17,7 @@ from control_plane.ports import (
 from control_plane.runs.environment import RunEnvironment
 from control_plane.sealing import SecretBox
 from control_plane.volumes.uploads import UploadLimits
+from control_plane.workspaces.limits import WorkspaceLimits
 from ternakdata_connectors.base import Probe
 
 
@@ -38,6 +39,7 @@ class Runtime:
     # The files of volumes, and the limits of uploads to them.
     volume_storage: VolumeStorage
     upload_limits: UploadLimits
+    workspace_limits: WorkspaceLimits
     query_engine: QueryEngine
     # One per connector, by kind.
     probes: Mapping[str, Probe[Any]]

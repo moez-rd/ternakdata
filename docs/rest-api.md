@@ -46,13 +46,14 @@ The [API reference](/api) lists every endpoint; this is who may call it.
 
 | Endpoints | Role |
 |---|---|
-| A project's own: reading it, queueing and cancelling runs, querying, uploading and deleting files of volumes | Member |
+| A project's own: reading it, queueing and cancelling runs, querying, uploading and deleting files of volumes, writing files of shared workspaces | Member |
 | A project's own: creating, changing and deleting anything in it; testing a connection and reading its source's objects or a sample | Owner |
 | Projects (create, delete), users, service accounts, MCP clients, Lakekeeper tokens | Platform admin |
-| `me`, the projects and shares of the caller, connected apps, connectors, sharing protocols, orchestrators | Any signed-in |
+| The caller's private workspace and its files | Its member alone, not even a platform admin |
+| `me`, the projects and shares of the caller, connected apps, connectors, sharing protocols, workspace file types, orchestrators | Any signed-in |
 | An endpoint's `data` | Member of its project, or a consumer of its share |
 | `authorizations/{id}` | The person signing in |
 | `health` | Anyone |
 
-A platform admin may also call every project's endpoints, as an owner. A caller who is not a
-member of a project gets `404` for it.
+A platform admin may also call every project's endpoints, as an owner, but for the members'
+private workspaces. A caller who is not a member of a project gets `404` for it.

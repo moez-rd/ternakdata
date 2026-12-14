@@ -60,6 +60,9 @@ from control_plane.users import router as users
 from control_plane.volumes import router as volumes
 from control_plane.volumes.storage import S3VolumeStorage
 from control_plane.volumes.uploads import UploadLimits, keep_aborting_expired_uploads
+from control_plane.workspaces import router as workspaces
+from control_plane.workspaces.blobs import keep_deleting_unused_blobs
+from control_plane.workspaces.limits import WorkspaceLimits
 from ternakdata_connectors.base import Options
 from ternakdata_connectors.registry import probes
 
@@ -163,6 +166,10 @@ def create_app(
                         part_size=resolved_settings.volume_part_size,
                         max_uploads=resolved_settings.volume_max_uploads,
                     ),
+                    workspace_limits=WorkspaceLimits(
+                        max_file_size=resolved_settings.workspace_max_file_size,
+                        max_size=resolved_settings.workspace_max_size,
+                    ),
                     query_engine=SparkConnectEngine(
                         resolved_settings.spark_connect_url,
                         catalog_uri=internal_catalog_uri,
@@ -187,6 +194,7 @@ def create_app(
                 background.start_soon(
                     keep_aborting_expired_uploads, session_factory, app.state.runtime.volume_storage
                 )
+                background.start_soon(keep_deleting_unused_blobs, session_factory)
                 yield
                 background.cancel_scope.cancel()
         finally:
@@ -206,6 +214,8 @@ def create_app(
     app.include_router(projects.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(catalogs.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(volumes.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(workspaces.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(workspaces.file_types_router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(queries.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(connectors.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(connections.router, prefix="/api/v1", dependencies=signed_in)
