@@ -3,7 +3,6 @@ from datetime import datetime
 
 from sqlalchemy import (
     BigInteger,
-    CheckConstraint,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -18,12 +17,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from control_plane.db import Base
 
-# Of a shared workspace; a private one has no name.
-NAME_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,62}$"
-
 
 class Workspace(Base):
-    """A tree of code files in a project: a member's private one, or a shared one.
+    """A tree of code files in a project: each member's private one, or the project's shared one.
 
     A private workspace belongs to its membership: it goes when its member leaves the
     project, with every file in it.
@@ -31,10 +27,7 @@ class Workspace(Base):
 
     __tablename__ = "workspaces"
     __table_args__ = (
-        CheckConstraint(f"name ~ '{NAME_PATTERN}'", name="name_format"),
-        CheckConstraint("(user_id IS NULL) <> (name IS NULL)", name="private_or_shared"),
-        UniqueConstraint("project_id", "name"),
-        UniqueConstraint("project_id", "user_id"),
+        UniqueConstraint("project_id", "user_id", postgresql_nulls_not_distinct=True),
         ForeignKeyConstraint(
             ["project_id", "user_id"],
             ["project_members.project_id", "project_members.user_id"],
@@ -45,10 +38,8 @@ class Workspace(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
-    # The member whose private workspace it is; None for a shared one.
+    # The member whose private workspace it is; None for the project's shared one.
     user_id: Mapped[uuid.UUID | None] = mapped_column()
-    # A shared one's; None for a private one.
-    name: Mapped[str | None] = mapped_column(String(63))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

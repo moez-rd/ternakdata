@@ -407,15 +407,11 @@ export interface paths {
         };
         /**
          * List Workspaces
-         * @description The caller's private workspace, then the project's shared ones.
+         * @description The caller's private workspace, if any, then the project's shared one.
          */
         get: operations["list_workspaces_api_v1_projects__project_slug__workspaces_get"];
         put?: never;
-        /**
-         * Create Workspace
-         * @description Creates a shared workspace. Private ones come with membership.
-         */
-        post: operations["create_workspace_api_v1_projects__project_slug__workspaces_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -433,15 +429,10 @@ export interface paths {
         get: operations["get_workspace_api_v1_projects__project_slug__workspaces__workspace_id__get"];
         put?: never;
         post?: never;
-        /**
-         * Delete Workspace
-         * @description Deletes a shared workspace and every file in it.
-         */
-        delete: operations["delete_workspace_api_v1_projects__project_slug__workspaces__workspace_id__delete"];
+        delete?: never;
         options?: never;
         head?: never;
-        /** Rename Workspace */
-        patch: operations["rename_workspace_api_v1_projects__project_slug__workspaces__workspace_id__patch"];
+        patch?: never;
         trace?: never;
     };
     "/api/v1/projects/{project_slug}/workspaces/{workspace_id}/folders": {
@@ -3927,11 +3918,6 @@ export interface components {
              */
             name: string;
         };
-        /** WorkspaceCreate */
-        WorkspaceCreate: {
-            /** Name */
-            name: string;
-        };
         /** WorkspaceEntryRead */
         WorkspaceEntryRead: {
             /**
@@ -4066,11 +4052,6 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /**
-             * Name
-             * @description A shared workspace's; null for the caller's private one
-             */
-            name: string | null;
             /** Private */
             private: boolean;
             /**
@@ -4083,14 +4064,6 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
-        };
-        /** WorkspaceUpdate */
-        WorkspaceUpdate: {
-            /**
-             * Name
-             * @description The new name. No file moves
-             */
-            name: string;
         };
     };
     responses: never;
@@ -5292,41 +5265,6 @@ export interface operations {
             };
         };
     };
-    create_workspace_api_v1_projects__project_slug__workspaces_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WorkspaceCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     get_workspace_api_v1_projects__project_slug__workspaces__workspace_id__get: {
         parameters: {
             query?: never;
@@ -5338,75 +5276,6 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_workspace_api_v1_projects__project_slug__workspaces__workspace_id__delete: {
-        parameters: {
-            query: {
-                /** @description Must equal the name, as a safety check */
-                confirm_name: string;
-            };
-            header?: never;
-            path: {
-                project_slug: string;
-                workspace_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    rename_workspace_api_v1_projects__project_slug__workspaces__workspace_id__patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_slug: string;
-                workspace_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WorkspaceUpdate"];
-            };
-        };
         responses: {
             /** @description Successful Response */
             200: {

@@ -46,8 +46,6 @@ import { Route as PProjectTransformationsIndexRouteImport } from './routes/p/$pr
 import { Route as PProjectTransformationsTransformationRouteRouteImport } from './routes/p/$project/transformations/$transformation/route'
 import { Route as PProjectTransformationsNewRouteImport } from './routes/p/$project/transformations/new'
 import { Route as PProjectWorkspacesIndexRouteImport } from './routes/p/$project/workspaces/index'
-import { Route as PProjectWorkspacesWorkspaceRouteImport } from './routes/p/$project/workspaces/$workspace'
-import { Route as PProjectWorkspacesNewRouteImport } from './routes/p/$project/workspaces/new'
 import { Route as SharedProjectShareEndpointRouteImport } from './routes/shared/$project/$share/$endpoint'
 import { Route as PProjectCatalogCatalogTabsRouteImport } from './routes/p/$project/catalog/$catalog/_tabs'
 import { Route as PProjectConnectionsConnectionIndexRouteImport } from './routes/p/$project/connections/$connection/index'
@@ -272,17 +270,6 @@ const PProjectWorkspacesIndexRoute = PProjectWorkspacesIndexRouteImport.update({
   path: '/workspaces/',
   getParentRoute: () => PProjectRouteRoute,
 } as any)
-const PProjectWorkspacesWorkspaceRoute =
-  PProjectWorkspacesWorkspaceRouteImport.update({
-    id: '/workspaces/$workspace',
-    path: '/workspaces/$workspace',
-    getParentRoute: () => PProjectRouteRoute,
-  } as any)
-const PProjectWorkspacesNewRoute = PProjectWorkspacesNewRouteImport.update({
-  id: '/workspaces/new',
-  path: '/workspaces/new',
-  getParentRoute: () => PProjectRouteRoute,
-} as any)
 const SharedProjectShareEndpointRoute =
   SharedProjectShareEndpointRouteImport.update({
     id: '/shared/$project/$share/$endpoint',
@@ -493,8 +480,6 @@ export interface FileRoutesByFullPath {
   '/p/$project/ingestions/new': typeof PProjectIngestionsNewRoute
   '/p/$project/jobs/new': typeof PProjectJobsNewRoute
   '/p/$project/transformations/new': typeof PProjectTransformationsNewRoute
-  '/p/$project/workspaces/$workspace': typeof PProjectWorkspacesWorkspaceRoute
-  '/p/$project/workspaces/new': typeof PProjectWorkspacesNewRoute
   '/shared/$project/$share/$endpoint': typeof SharedProjectShareEndpointRoute
   '/p/$project/catalog/': typeof PProjectCatalogIndexRoute
   '/p/$project/connections/': typeof PProjectConnectionsIndexRoute
@@ -555,8 +540,6 @@ export interface FileRoutesByTo {
   '/p/$project/ingestions/new': typeof PProjectIngestionsNewRoute
   '/p/$project/jobs/new': typeof PProjectJobsNewRoute
   '/p/$project/transformations/new': typeof PProjectTransformationsNewRoute
-  '/p/$project/workspaces/$workspace': typeof PProjectWorkspacesWorkspaceRoute
-  '/p/$project/workspaces/new': typeof PProjectWorkspacesNewRoute
   '/shared/$project/$share/$endpoint': typeof SharedProjectShareEndpointRoute
   '/p/$project/catalog': typeof PProjectCatalogIndexRoute
   '/p/$project/connections': typeof PProjectConnectionsIndexRoute
@@ -621,8 +604,6 @@ export interface FileRoutesById {
   '/p/$project/ingestions/new': typeof PProjectIngestionsNewRoute
   '/p/$project/jobs/new': typeof PProjectJobsNewRoute
   '/p/$project/transformations/new': typeof PProjectTransformationsNewRoute
-  '/p/$project/workspaces/$workspace': typeof PProjectWorkspacesWorkspaceRoute
-  '/p/$project/workspaces/new': typeof PProjectWorkspacesNewRoute
   '/shared/$project/$share/$endpoint': typeof SharedProjectShareEndpointRoute
   '/p/$project/catalog/': typeof PProjectCatalogIndexRoute
   '/p/$project/connections/': typeof PProjectConnectionsIndexRoute
@@ -694,8 +675,6 @@ export interface FileRouteTypes {
     | '/p/$project/ingestions/new'
     | '/p/$project/jobs/new'
     | '/p/$project/transformations/new'
-    | '/p/$project/workspaces/$workspace'
-    | '/p/$project/workspaces/new'
     | '/shared/$project/$share/$endpoint'
     | '/p/$project/catalog/'
     | '/p/$project/connections/'
@@ -756,8 +735,6 @@ export interface FileRouteTypes {
     | '/p/$project/ingestions/new'
     | '/p/$project/jobs/new'
     | '/p/$project/transformations/new'
-    | '/p/$project/workspaces/$workspace'
-    | '/p/$project/workspaces/new'
     | '/shared/$project/$share/$endpoint'
     | '/p/$project/catalog'
     | '/p/$project/connections'
@@ -821,8 +798,6 @@ export interface FileRouteTypes {
     | '/p/$project/ingestions/new'
     | '/p/$project/jobs/new'
     | '/p/$project/transformations/new'
-    | '/p/$project/workspaces/$workspace'
-    | '/p/$project/workspaces/new'
     | '/shared/$project/$share/$endpoint'
     | '/p/$project/catalog/'
     | '/p/$project/connections/'
@@ -1139,20 +1114,6 @@ declare module '@tanstack/react-router' {
       path: '/workspaces'
       fullPath: '/p/$project/workspaces/'
       preLoaderRoute: typeof PProjectWorkspacesIndexRouteImport
-      parentRoute: typeof PProjectRouteRoute
-    }
-    '/p/$project/workspaces/$workspace': {
-      id: '/p/$project/workspaces/$workspace'
-      path: '/workspaces/$workspace'
-      fullPath: '/p/$project/workspaces/$workspace'
-      preLoaderRoute: typeof PProjectWorkspacesWorkspaceRouteImport
-      parentRoute: typeof PProjectRouteRoute
-    }
-    '/p/$project/workspaces/new': {
-      id: '/p/$project/workspaces/new'
-      path: '/workspaces/new'
-      fullPath: '/p/$project/workspaces/new'
-      preLoaderRoute: typeof PProjectWorkspacesNewRouteImport
       parentRoute: typeof PProjectRouteRoute
     }
     '/shared/$project/$share/$endpoint': {
@@ -1603,8 +1564,6 @@ interface PProjectRouteRouteChildren {
   PProjectIngestionsNewRoute: typeof PProjectIngestionsNewRoute
   PProjectJobsNewRoute: typeof PProjectJobsNewRoute
   PProjectTransformationsNewRoute: typeof PProjectTransformationsNewRoute
-  PProjectWorkspacesWorkspaceRoute: typeof PProjectWorkspacesWorkspaceRoute
-  PProjectWorkspacesNewRoute: typeof PProjectWorkspacesNewRoute
   PProjectConnectionsIndexRoute: typeof PProjectConnectionsIndexRoute
   PProjectIngestionsIndexRoute: typeof PProjectIngestionsIndexRoute
   PProjectJobsIndexRoute: typeof PProjectJobsIndexRoute
@@ -1633,8 +1592,6 @@ const PProjectRouteRouteChildren: PProjectRouteRouteChildren = {
   PProjectIngestionsNewRoute: PProjectIngestionsNewRoute,
   PProjectJobsNewRoute: PProjectJobsNewRoute,
   PProjectTransformationsNewRoute: PProjectTransformationsNewRoute,
-  PProjectWorkspacesWorkspaceRoute: PProjectWorkspacesWorkspaceRoute,
-  PProjectWorkspacesNewRoute: PProjectWorkspacesNewRoute,
   PProjectConnectionsIndexRoute: PProjectConnectionsIndexRoute,
   PProjectIngestionsIndexRoute: PProjectIngestionsIndexRoute,
   PProjectJobsIndexRoute: PProjectJobsIndexRoute,

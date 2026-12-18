@@ -2,31 +2,16 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field
 
 from control_plane.workspaces.file_types import Editor
-from control_plane.workspaces.models import NAME_PATTERN
 
-WorkspaceName = Annotated[str, StringConstraints(pattern=NAME_PATTERN)]
 FilePath = Annotated[str, Field(description="The file's path in the workspace, such as a/b.sql")]
 FolderPath = Annotated[str, Field(description="The folder's path in the workspace, such as a/b")]
 
 
-class WorkspaceCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    name: WorkspaceName
-
-
-class WorkspaceUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    name: WorkspaceName = Field(description="The new name. No file moves")
-
-
 class WorkspaceRead(BaseModel):
     id: UUID
-    name: str | None = Field(description="A shared workspace's; null for the caller's private one")
     private: bool
     created_at: datetime
     updated_at: datetime

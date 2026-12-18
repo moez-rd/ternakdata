@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
-import { api, unwrap, type FileType, type Workspace, type WorkspaceFile } from '@/api/client'
+import { api, unwrap, type FileType, type WorkspaceFile } from '@/api/client'
 
 // A workspace is addressed by its id; a path in it is relative, and a folder's path ends
 // with "/" ("" is the workspace itself).
@@ -9,20 +9,6 @@ const WORKSPACES = '/api/v1/projects/{project_slug}/workspaces'
 const WORKSPACE = `${WORKSPACES}/{workspace_id}` as const
 
 const pathParams = (ref: WorkspaceRef) => ({ project_slug: ref.project, workspace_id: ref.id })
-
-// As NAME_PATTERN in control_plane/workspaces/models.py.
-export const WORKSPACE_NAME_PATTERN = '[a-z0-9][a-z0-9_\\-]{0,62}'
-
-// In the console's URLs: a shared workspace by its name, the caller's private one as "~".
-export const PRIVATE_SLUG = '~'
-
-export function workspaceSlug(workspace: Workspace): string {
-  return workspace.private || workspace.name === null ? PRIVATE_SLUG : workspace.name
-}
-
-export function workspaceTitle(workspace: Workspace): string {
-  return workspace.name ?? 'Your private workspace'
-}
 
 /** The file types the control plane knows, which say how to edit each file. */
 export const fileTypesQuery = () =>
@@ -76,43 +62,6 @@ export const fileQuery = (ref: WorkspaceRef, path: string) =>
 function useRefreshFolders(ref: WorkspaceRef) {
   const queryClient = useQueryClient()
   return () => queryClient.invalidateQueries({ queryKey: [...workspaceKey(ref), 'folders'] })
-}
-
-function useRefreshWorkspaces(project: string) {
-  const queryClient = useQueryClient()
-  return () =>
-    queryClient.invalidateQueries({ queryKey: workspacesQuery(project).queryKey, exact: true })
-}
-
-export function useCreateWorkspace(project: string) {
-  const refresh = useRefreshWorkspaces(project)
-  return useMutation({
-    mutationFn: (name: string) =>
-      unwrap(api.POST(WORKSPACES, { params: { path: { project_slug: project } }, body: { name } })),
-    onSuccess: refresh,
-  })
-}
-
-export function useRenameWorkspace(ref: WorkspaceRef) {
-  const refresh = useRefreshWorkspaces(ref.project)
-  return useMutation({
-    mutationFn: (name: string) =>
-      unwrap(api.PATCH(WORKSPACE, { params: { path: pathParams(ref) }, body: { name } })),
-    onSuccess: refresh,
-  })
-}
-
-export function useDeleteWorkspace(ref: WorkspaceRef) {
-  const refresh = useRefreshWorkspaces(ref.project)
-  return useMutation({
-    mutationFn: (confirmName: string) =>
-      unwrap(
-        api.DELETE(WORKSPACE, {
-          params: { path: pathParams(ref), query: { confirm_name: confirmName } },
-        }),
-      ),
-    onSuccess: refresh,
-  })
 }
 
 export function useCreateFile(ref: WorkspaceRef) {

@@ -10,7 +10,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.workspaces.blobs import delete_unused_blobs
-from control_plane.workspaces.models import WorkspaceBlob
+from control_plane.workspaces.models import Workspace, WorkspaceBlob, WorkspaceFile
 
 pytestmark = pytest.mark.anyio
 
@@ -24,9 +24,9 @@ async def sales(client: httpx.AsyncClient) -> None:
 
 @pytest.fixture
 async def team(client: httpx.AsyncClient) -> str:
-    created = await client.post(WORKSPACES, json={"name": "team"})
-    assert created.status_code == 201
-    return f"{WORKSPACES}/{created.json()['id']}"
+    [shared] = (await client.get(WORKSPACES)).json()
+    assert shared["private"] is False
+    return f"{WORKSPACES}/{shared['id']}"
 
 
 async def write(client: httpx.AsyncClient, team: str, path: str, content: str = "") -> dict:
@@ -53,19 +53,36 @@ async def test_file_types_are_listed(client: httpx.AsyncClient) -> None:
     }
 
 
-async def test_shared_workspaces_are_created_renamed_and_deleted(
-    client: httpx.AsyncClient, team: str
+async def test_shared_workspace_comes_and_goes_with_the_project(
+    client: httpx.AsyncClient, team: str, session: AsyncSession
 ) -> None:
-    body = (await client.get(team)).json()
-    assert (body["name"], body["private"]) == ("team", False)
-    assert (await client.post(WORKSPACES, json={"name": "team"})).status_code == 409
-    assert (await client.post(WORKSPACES, json={"name": "Team!"})).status_code == 422
+    [shared] = (await client.get(WORKSPACES)).json()
+    assert shared["private"] is False
+    assert "name" not in shared
+    assert (await client.get(team)).json() == shared
 
-    assert (await client.patch(team, json={"name": "crew"})).json()["name"] == "crew"
-    await write(client, team, "a.sql")
-    assert (await client.delete(team, params={"confirm_name": "team"})).status_code == 400
-    assert (await client.delete(team, params={"confirm_name": "crew"})).status_code == 204
-    assert (await client.get(WORKSPACES)).json() == []
+    assert (await client.post(WORKSPACES, json={"name": "team"})).status_code == 405
+    assert (await client.patch(team, json={"name": "crew"})).status_code == 405
+    assert (await client.delete(team)).status_code == 405
+
+    await write(client, team, "a.sql", "select 1")
+    deleted = await client.delete("/api/v1/projects/sales", params={"confirm_slug": "sales"})
+    assert deleted.status_code == 204
+    workspace_id = shared["id"]
+    assert (
+        await session.scalar(
+            select(func.count()).select_from(Workspace).where(Workspace.id == workspace_id)
+        )
+        == 0
+    )
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(WorkspaceFile)
+            .where(WorkspaceFile.workspace_id == workspace_id)
+        )
+        == 0
+    )
 
 
 async def test_a_file_is_created_read_saved_and_deleted(

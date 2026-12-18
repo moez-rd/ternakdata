@@ -6,7 +6,7 @@ in the platform. The project stays the top container; a workspace holds code, ne
 | Workspace | Who has it | Who sees it |
 |---|---|---|
 | Private | Every member of the project gets one on joining | Only that member; others, owners and platform admins included, get `404`. It goes, with its files, when the member leaves the project |
-| Shared | Owners create, rename and delete it | Every member reads and writes its files |
+| Shared | Every project gets one when created; deleted with the project | Every member reads and writes its files |
 
 ## Files
 
@@ -24,30 +24,29 @@ A file's **type** follows its extension. Any other extension is refused.
 | Rule | |
 |---|---|
 | Paths | Folders separated by `/`. No `..`, `.`, empty parts, `\`, control characters or leading `/`, also when percent-encoded; at most 1024 bytes |
-| Folders | Exist while they hold a file; there are no empty folders. A file and a folder never share a path |
+| Folders | Exist while they hold a file; there are no empty folders on the backend. A file and a folder never share a path |
 | Saving | Each save names the **revision** it edits. If someone saved since, it is refused with `409` and nothing is overwritten: read the file again, then save |
 | Moving | A file or a whole folder moves or is renamed at once; nothing may be at the new path yet. A file given another extension must fit its new type |
-| Sizes | At most `WORKSPACE_MAX_FILE_SIZE` a file (1 MiB) and `WORKSPACE_MAX_SIZE` a workspace (100 MiB), both [configurable](./configuration.md); past them, `413` |
+| Sizes | At most `WORKSPACE_MAX_FILE_SIZE` a file (1 MiB) and `WORKSPACE_MAX_SIZE` a workspace (500 MiB), both [configurable](./configuration.md); past them, `413` |
 
 Content is stored once however many files hold it, keyed by Git's blob hash (the `hash`
 of a file, as `git hash-object` gives it).
 
 ## In the console
 
-**Workspaces** in a project's sidebar lists the caller's private workspace and the shared
-ones; owners add one with **New workspace**, and rename or delete it at the bottom of its
-page. The private one is at `/p/{project}/workspaces/~`.
-
-A workspace's page has its files as a tree beside the open file. Each folder is read when
-first opened. The editor follows the file type's editor: code highlighted by its language,
-plain text, or a notebook's cells (code and markdown, edited but not run).
+**Workspace** in a project's sidebar opens one tree with two roots — **Mine** (the
+caller's private workspace) and **Shared** (the project's shared workspace) — beside the
+open file. Each folder is read when first opened. The editor follows the file type's editor:
+code highlighted by its language, plain text, or a notebook's cells (code and markdown,
+edited but not run).
 
 | To | Do |
 |---|---|
 | Open a file | Click it, or Enter on it in the tree |
+| Make a folder | **New folder**, then its path. Lives only in the console until a file is saved in it |
 | Make a file | **New file**, then its path. Folders in the path come with it |
-| Rename or move | Select it, then the pencil or F2. A folder moves with every file in it |
-| Delete | Select it, then the bin or Delete, and confirm |
+| Rename or move | Select it, then `⋯` or F2. A folder moves with every file in it |
+| Delete | Select it, then `⋯` or Delete, and confirm |
 | Save | **Save** or Ctrl+S (⌘S). If someone saved since the file was opened, nothing is saved: **Reload** shows their version, after **Copy my version** keeps yours |
 
 The tree takes arrow keys: up and down move, right opens a folder, left closes it or goes
@@ -61,9 +60,8 @@ Under `/api/v1/projects/{project}/workspaces`, with every parameter in the
 
 | Method and path | Does |
 |---|---|
-| `GET /` | The caller's private workspace, then the shared ones |
-| `POST /` | Create a shared workspace: `{"name": "analytics"}` |
-| `GET`, `PATCH`, `DELETE /{id}` | Get, rename (`{"name": …}`) or delete a shared one (`?confirm_name=` its name) |
+| `GET /` | The caller's private workspace, if any, then the project's shared one |
+| `GET /{id}` | Get a workspace |
 | `GET /{id}/folders?path=q` | One level of a folder: its folders, then its files |
 | `POST /{id}/folders/move` | Move or rename a folder: `{"path": "q", "to": "queries"}` |
 | `DELETE /{id}/folders?path=q` | Delete every file under a folder |

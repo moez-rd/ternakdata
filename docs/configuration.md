@@ -58,7 +58,7 @@ initialized. After `--force`, wipe volumes with `docker compose down -v`.
 | `VOLUME_PART_SIZE` | `16MiB` | Bytes in each part of an upload (`5MiB` to `512MiB`) |
 | `VOLUME_MAX_UPLOADS` | `4` | Uploads one person or service account may have open at once |
 | `WORKSPACE_MAX_FILE_SIZE` | `1MiB` | Largest file in a [workspace](./workspaces.md) |
-| `WORKSPACE_MAX_SIZE` | `100MiB` | Most all of one workspace's files may hold together |
+| `WORKSPACE_MAX_SIZE` | `500MiB` | Most all of one workspace's files may hold together |
 | `MAX_CONCURRENT_RUNS` | `4` | Maximum simultaneous runs per orchestrator replica |
 | `RUN_TIMEOUT_SECONDS` | `3600` | Maximum duration (seconds) of a single run before it is stopped. Read by the orchestrator and the control plane: an ingestion run's [storage keys](./jobs-and-runs.md#storage-keys) last this long (15 minutes to 12 hours) |
 | `RUN_CPUS` | `2` | CPUs each [run container](./architecture.md#run-containers) may use |

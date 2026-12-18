@@ -42,10 +42,8 @@ from control_plane.users.service import UserService
 from control_plane.volumes.schemas import UploadCreate, VolumeCreate, VolumeUpdate
 from control_plane.volumes.service import VolumeService
 from control_plane.workspaces.schemas import (
-    WorkspaceCreate,
     WorkspaceFileCreate,
     WorkspaceFileSave,
-    WorkspaceUpdate,
 )
 from control_plane.workspaces.service import WorkspaceService
 from tests.conftest import (
@@ -275,8 +273,8 @@ async def test_an_upload_is_its_starters_alone(actors: Actors) -> None:
 
 async def test_each_member_gets_a_private_workspace_no_one_else_sees(actors: Actors) -> None:
     olivia, max_, nina = (actors.users[name] for name in ("olivia", "max", "nina"))
-    [own] = await actors.workspaces(max_).list("sales")
-    assert own.user_id == max_.user_id and own.name is None
+    [own, shared] = await actors.workspaces(max_).list("sales")
+    assert own.user_id == max_.user_id and shared.user_id is None
     await actors.workspaces(max_).create_file("sales", own.id, WorkspaceFileCreate(path="a.sql"))
 
     # Not even owners or platform admins: a private workspace is its member's alone.
@@ -290,7 +288,6 @@ async def test_each_member_gets_a_private_workspace_no_one_else_sees(actors: Act
             workspaces.create_file("sales", own.id, WorkspaceFileCreate(path="b.sql")),
             workspaces.save("sales", own.id, "a.sql", WorkspaceFileSave(content="x", revision=1)),
             workspaces.delete_file("sales", own.id, "a.sql", None),
-            workspaces.delete("sales", own.id, confirm_name=""),
         ):
             with pytest.raises(NotFoundError):
                 await call
@@ -301,51 +298,35 @@ async def test_each_member_gets_a_private_workspace_no_one_else_sees(actors: Act
 async def test_a_private_workspace_goes_when_its_member_leaves(actors: Actors) -> None:
     max_ = actors.users["max"]
     assert max_.user_id is not None
-    [own] = await actors.workspaces(max_).list("sales")
+    [own, shared] = await actors.workspaces(max_).list("sales")
     await actors.workspaces(max_).create_file("sales", own.id, WorkspaceFileCreate(path="a.sql"))
 
     await actors.members(actors.users["olivia"]).remove("sales", max_.user_id)
     await actors.members(actors.users["olivia"]).add("sales", MemberAdd(email="max@example.com"))
 
-    [again] = await actors.workspaces(max_).list("sales")
-    assert again.id != own.id
+    [again, still_shared] = await actors.workspaces(max_).list("sales")
+    assert again.id != own.id and still_shared.id == shared.id
     assert await actors.workspaces(max_).list_folder("sales", again.id, "") == []
 
 
-async def test_owners_manage_shared_workspaces_and_members_work_in_them(actors: Actors) -> None:
-    olivia, max_ = actors.users["olivia"], actors.users["max"]
-    shared = WorkspaceCreate(name="team")
-
-    with pytest.raises(ForbiddenError):
-        await actors.workspaces(max_).create("sales", shared)
-    team = await actors.workspaces(olivia).create("sales", shared)
-    for call in (
-        actors.workspaces(max_).rename("sales", team.id, WorkspaceUpdate(name="crew")),
-        actors.workspaces(max_).delete("sales", team.id, confirm_name="team"),
-    ):
-        with pytest.raises(ForbiddenError):
-            await call
+async def test_every_member_reads_and_writes_the_projects_shared_workspace(actors: Actors) -> None:
+    olivia, max_, nina = (actors.users[name] for name in ("olivia", "max", "nina"))
+    [_, shared] = await actors.workspaces(max_).list("sales")
+    [_, olivia_shared] = await actors.workspaces(olivia).list("sales")
+    assert shared.id == olivia_shared.id
 
     files = actors.workspaces(max_)
     file, _ = await files.create_file(
-        "sales", team.id, WorkspaceFileCreate(path="q.sql", content="1")
+        "sales", shared.id, WorkspaceFileCreate(path="q.sql", content="1")
     )
     await files.save(
-        "sales", team.id, "q.sql", WorkspaceFileSave(content="2", revision=file.revision)
+        "sales", shared.id, "q.sql", WorkspaceFileSave(content="2", revision=file.revision)
     )
-    _, content = await actors.workspaces(olivia).read("sales", team.id, "q.sql")
+    _, content = await actors.workspaces(olivia).read("sales", shared.id, "q.sql")
     assert content == b"2"
-    assert [w.name for w in await files.list("sales")] == [None, "team"]
-
-
-async def test_a_private_workspace_is_not_renamed_or_deleted(actors: Actors) -> None:
-    olivia = actors.users["olivia"]
-    [own] = await actors.workspaces(olivia).list("sales")
-
-    with pytest.raises(ConflictError):
-        await actors.workspaces(olivia).rename("sales", own.id, WorkspaceUpdate(name="mine"))
-    with pytest.raises(ConflictError):
-        await actors.workspaces(olivia).delete("sales", own.id, confirm_name="")
+    assert [w.user_id for w in await actors.workspaces(LOCAL_PRINCIPAL).list("sales")] == [None]
+    with pytest.raises(NotFoundError):
+        await actors.workspaces(nina).read("sales", shared.id, "q.sql")
 
 
 async def test_members_query_their_projects_only(actors: Actors) -> None:

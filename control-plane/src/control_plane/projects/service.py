@@ -1,3 +1,4 @@
+import uuid
 from collections.abc import Sequence
 
 from sqlalchemy import exists, select
@@ -12,6 +13,7 @@ from control_plane.members.models import ProjectMember
 from control_plane.ports import CatalogServer, CatalogServerError
 from control_plane.projects.models import Project, ProjectStatus
 from control_plane.projects.schemas import ProjectCreate, ProjectUpdate
+from control_plane.workspaces.service import shared_workspace
 
 
 class ProjectService:
@@ -36,8 +38,9 @@ class ProjectService:
 
     async def create(self, data: ProjectCreate) -> Project:
         require_platform_admin(self.principal, "create projects")
-        project = Project(slug=data.slug, display_name=data.display_name)
+        project = Project(id=uuid.uuid7(), slug=data.slug, display_name=data.display_name)
         self.session.add(project)
+        self.session.add(shared_workspace(project.id))
         try:
             # Saved as "provisioning" first, so a crash during provisioning leaves a
             # visible row that can be retried, not an invisible half-made project.

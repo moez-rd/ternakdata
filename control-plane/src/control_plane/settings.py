@@ -73,7 +73,7 @@ class Settings(BaseSettings):
     # Files in workspaces, kept in PostgreSQL: the largest file, and the most all of one
     # workspace's files may hold together.
     workspace_max_file_size: ByteSize = ByteSize(1024**2)
-    workspace_max_size: ByteSize = ByteSize(100 * 1024**2)
+    workspace_max_size: ByteSize = ByteSize(500 * 1024**2)
 
     # The secret the orchestrator signs in to the internal API with, to get the specs of
     # the runs it starts. A long random string, the same as the orchestrator's. Unset:

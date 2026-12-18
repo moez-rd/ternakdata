@@ -8,7 +8,6 @@ from control_plane.deps import WorkspaceServiceDep
 from control_plane.workspaces.file_types import FILE_TYPES
 from control_plane.workspaces.models import Workspace, WorkspaceFile
 from control_plane.workspaces.schemas import (
-    WorkspaceCreate,
     WorkspaceFileCreate,
     WorkspaceFileRead,
     WorkspaceFileSave,
@@ -17,7 +16,6 @@ from control_plane.workspaces.schemas import (
     WorkspaceFolderListing,
     WorkspaceMove,
     WorkspaceRead,
-    WorkspaceUpdate,
 )
 
 router = APIRouter(prefix="/projects/{project_slug}/workspaces", tags=["workspaces"])
@@ -44,16 +42,8 @@ async def list_file_types() -> list[WorkspaceFileTypeRead]:
 
 @router.get("")
 async def list_workspaces(project_slug: str, service: WorkspaceServiceDep) -> list[WorkspaceRead]:
-    """The caller's private workspace, then the project's shared ones."""
+    """The caller's private workspace, if any, then the project's shared one."""
     return [_workspace(workspace) for workspace in await service.list(project_slug)]
-
-
-@router.post("", status_code=status.HTTP_201_CREATED)
-async def create_workspace(
-    project_slug: str, data: WorkspaceCreate, service: WorkspaceServiceDep
-) -> WorkspaceRead:
-    """Creates a shared workspace. Private ones come with membership."""
-    return _workspace(await service.create(project_slug, data))
 
 
 @router.get(WORKSPACE)
@@ -61,24 +51,6 @@ async def get_workspace(
     project_slug: str, workspace_id: UUID, service: WorkspaceServiceDep
 ) -> WorkspaceRead:
     return _workspace(await service.get(project_slug, workspace_id))
-
-
-@router.patch(WORKSPACE)
-async def rename_workspace(
-    project_slug: str, workspace_id: UUID, data: WorkspaceUpdate, service: WorkspaceServiceDep
-) -> WorkspaceRead:
-    return _workspace(await service.rename(project_slug, workspace_id, data))
-
-
-@router.delete(WORKSPACE, status_code=status.HTTP_204_NO_CONTENT)
-async def delete_workspace(
-    project_slug: str,
-    workspace_id: UUID,
-    confirm_name: Annotated[str, Query(description="Must equal the name, as a safety check")],
-    service: WorkspaceServiceDep,
-) -> None:
-    """Deletes a shared workspace and every file in it."""
-    await service.delete(project_slug, workspace_id, confirm_name)
 
 
 @router.get(WORKSPACE + "/folders")
@@ -161,7 +133,6 @@ async def delete_file(
 def _workspace(workspace: Workspace) -> WorkspaceRead:
     return WorkspaceRead(
         id=workspace.id,
-        name=workspace.name,
         private=workspace.user_id is not None,
         created_at=workspace.created_at,
         updated_at=workspace.updated_at,

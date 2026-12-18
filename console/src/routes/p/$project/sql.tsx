@@ -13,7 +13,7 @@ import { loadSql, saveSql } from '@/features/query/savedSql'
 import { SaveSqlDialog, type SavedTo } from '@/features/query/SaveSqlDialog'
 import { SchemaTree } from '@/features/query/SchemaTree'
 import { CodeMirror } from '@/features/workspaces/editors/CodeMirror'
-import { PRIVATE_SLUG } from '@/features/workspaces/api'
+import { treeId } from '@/features/workspaces/workspacePaths'
 
 // The SQL editor: the schema on the left, the SQL and its results on the right. A query reads
 // any active catalog of the project by full name, so there is no catalog to choose.
@@ -119,7 +119,11 @@ function SqlEditor() {
             {saved && (
               <Banner tone="ok" role="status" className="mx-6 mt-4 max-md:mx-4" onDismiss={() => setSaved(undefined)}>
                 Saved as{' '}
-                <Link to="/p/$project/workspaces/$workspace" params={{ project, workspace: PRIVATE_SLUG }} search={{ file: saved.path }}>
+                <Link
+                  to="/p/$project/workspaces"
+                  params={{ project }}
+                  search={{ file: treeId('mine', saved.path) }}
+                >
                   {saved.path}
                 </Link>{' '}
                 in Mine.

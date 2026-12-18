@@ -18,7 +18,6 @@ export type DeleteNoun =
   | 'catalog'
   | 'namespace'
   | 'volume'
-  | 'workspace'
   | 'connection'
   | 'ingestion'
   | 'transformation'
@@ -36,24 +35,7 @@ export interface DeleteProps {
   children: ReactNode
 }
 
-/**
- * Deletes a resource after confirmation in a Base UI AlertDialog where the user types its slug.
- * Renders a standalone danger trigger button without a separate danger card.
- */
-export function DeleteForm(props: DeleteProps) {
-  const [open, setOpen] = useState(false)
-  return (
-    <div className="mt-6">
-      <Button type="button" variant="danger" onClick={() => setOpen(true)}>
-        <Icon name="delete" />
-        Delete {props.noun}
-      </Button>
-      <DeleteDialog {...props} open={open} onOpenChange={setOpen} />
-    </div>
-  )
-}
-
-/** The confirmation alone, opened by its caller, such as the Delete item of a detail page's menu. */
+/** The confirmation dialog, opened by its caller, such as the Delete item of a detail page's menu. */
 export function DeleteDialog({
   noun,
   slug,

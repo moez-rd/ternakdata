@@ -1,9 +1,9 @@
 """Workspaces and their files, as the caller may see and change them.
 
 Access follows the project role (control_plane.access). A private workspace exists only
-for its member, platform admins included. In a shared one every member reads and writes
-files; owners create, rename and delete it. Each write locks its workspace, so what it
-checked first (free paths, sizes) still holds when it commits.
+for its member, platform admins included. Every project has one shared workspace made and
+deleted with the project, where every member reads and writes files. Each write locks its
+workspace, so what it checked first (free paths, sizes) still holds when it commits.
 """
 
 import posixpath
@@ -25,12 +25,10 @@ from control_plane.workspaces.file_types import FileType, file_type
 from control_plane.workspaces.limits import WorkspaceLimits
 from control_plane.workspaces.models import Workspace, WorkspaceFile
 from control_plane.workspaces.schemas import (
-    WorkspaceCreate,
     WorkspaceEntryRead,
     WorkspaceFileCreate,
     WorkspaceFileSave,
     WorkspaceMove,
-    WorkspaceUpdate,
 )
 
 MAX_PATH_BYTES = 1024
@@ -45,7 +43,7 @@ class WorkspaceService:
         self.principal = principal
 
     async def list(self, project_slug: str) -> Sequence[Workspace]:
-        """The caller's private workspace first, then the shared ones by name."""
+        """The caller's private workspace, if any, then the project's shared one."""
         project = await find_project(self.session, self.principal, project_slug)
         mine = (
             Workspace.user_id == self.principal.user_id
@@ -55,38 +53,13 @@ class WorkspaceService:
         workspaces = await self.session.scalars(
             select(Workspace)
             .where(Workspace.project_id == project.id, or_(Workspace.user_id.is_(None), mine))
-            .order_by(Workspace.name.nulls_first())
+            .order_by(Workspace.user_id.nulls_last())
         )
         return workspaces.all()
 
     async def get(self, project_slug: str, workspace_id: uuid.UUID) -> Workspace:
         project = await find_project(self.session, self.principal, project_slug)
         return await self._find(project, workspace_id)
-
-    async def create(self, project_slug: str, data: WorkspaceCreate) -> Workspace:
-        project = await find_project(self.session, self.principal, project_slug, owner=True)
-        workspace = Workspace(id=uuid.uuid7(), project_id=project.id, name=data.name)
-        self.session.add(workspace)
-        await self._commit_name(data.name)
-        return workspace
-
-    async def rename(
-        self, project_slug: str, workspace_id: uuid.UUID, data: WorkspaceUpdate
-    ) -> Workspace:
-        project = await find_project(self.session, self.principal, project_slug, owner=True)
-        workspace = _shared(await self._find(project, workspace_id))
-        workspace.name = data.name
-        await self._commit_name(data.name)
-        return workspace
-
-    async def delete(self, project_slug: str, workspace_id: uuid.UUID, confirm_name: str) -> None:
-        """Deletes the shared workspace and every file in it."""
-        project = await find_project(self.session, self.principal, project_slug, owner=True)
-        workspace = _shared(await self._find(project, workspace_id))
-        if confirm_name != workspace.name:
-            raise InvalidRequestError("confirm_name must match the workspace name")
-        await self.session.delete(workspace)
-        await self.session.commit()
 
     async def list_folder(
         self, project_slug: str, workspace_id: uuid.UUID, folder: str
@@ -234,7 +207,7 @@ class WorkspaceService:
         """Deletes every file under the folder. Returns how many."""
         folder = paths.check_folder(path, MAX_PATH_BYTES)
         if folder == "":
-            raise InvalidRequestError("Name a folder; the workspace itself is deleted on its own")
+            raise InvalidRequestError("The workspace itself is not a folder that can be deleted")
         workspace = await self._writable(project_slug, workspace_id)
         result = cast(
             CursorResult[Any],
@@ -316,12 +289,10 @@ class WorkspaceService:
                 f"A workspace holds at most {self.limits.max_size} bytes; this one holds {total}"
             )
 
-    async def _commit_name(self, name: str) -> None:
-        try:
-            await self.session.commit()
-        except IntegrityError:
-            await self.session.rollback()
-            raise ConflictError(f"A workspace named '{name}' already exists") from None
+
+def shared_workspace(project_id: uuid.UUID) -> Workspace:
+    """The shared workspace a project gets when it is created."""
+    return Workspace(id=uuid.uuid7(), project_id=project_id, user_id=None)
 
 
 def private_workspace(project_id: uuid.UUID, user_id: uuid.UUID) -> Workspace:
@@ -332,12 +303,6 @@ def private_workspace(project_id: uuid.UUID, user_id: uuid.UUID) -> Workspace:
 def _checked_file(path: str) -> tuple[str, FileType]:
     checked = paths.check_file(path, MAX_PATH_BYTES)
     return checked, file_type(checked)
-
-
-def _shared(workspace: Workspace) -> Workspace:
-    if workspace.user_id is not None:
-        raise ConflictError("A private workspace is its member's: it is not renamed or deleted")
-    return workspace
 
 
 def _check_revision(file: WorkspaceFile, revision: int) -> None:

@@ -444,7 +444,6 @@ def upgrade() -> None:
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("project_id", sa.Uuid(), nullable=False),
         sa.Column("user_id", sa.Uuid(), nullable=True),
-        sa.Column("name", sa.String(length=63), nullable=True),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -456,12 +455,6 @@ def upgrade() -> None:
             sa.DateTime(timezone=True),
             server_default=sa.text("now()"),
             nullable=False,
-        ),
-        sa.CheckConstraint(
-            "name ~ '^[a-z0-9][a-z0-9_-]{0,62}$'", name=op.f("ck_workspaces_name_format")
-        ),
-        sa.CheckConstraint(
-            "(user_id IS NULL) <> (name IS NULL)", name=op.f("ck_workspaces_private_or_shared")
         ),
         sa.ForeignKeyConstraint(
             ["project_id", "user_id"],
@@ -476,8 +469,12 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_workspaces")),
-        sa.UniqueConstraint("project_id", "name", name=op.f("uq_workspaces_project_id_name")),
-        sa.UniqueConstraint("project_id", "user_id", name=op.f("uq_workspaces_project_id_user_id")),
+        sa.UniqueConstraint(
+            "project_id",
+            "user_id",
+            name=op.f("uq_workspaces_project_id_user_id"),
+            postgresql_nulls_not_distinct=True,
+        ),
     )
     op.create_table(
         "workspace_files",
