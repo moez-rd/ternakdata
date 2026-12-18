@@ -10,15 +10,17 @@ export function MenuContent({
   className,
   children,
   align = 'start',
+  side = 'bottom',
   sideOffset = 4,
   ...props
 }: ComponentPropsWithoutRef<typeof BaseMenu.Popup> & {
   align?: 'start' | 'center' | 'end'
+  side?: 'top' | 'bottom' | 'left' | 'right'
   sideOffset?: number
 }) {
   return (
     <BaseMenu.Portal>
-      <BaseMenu.Positioner align={align} sideOffset={sideOffset} className="z-50 outline-none">
+      <BaseMenu.Positioner align={align} side={side} sideOffset={sideOffset} className="z-50 outline-none">
         <BaseMenu.Popup
           className={cn(
             'flex max-h-72 min-w-[var(--anchor-width)] flex-col overflow-y-auto rounded-md border border-border bg-surface p-1 text-text shadow-lg outline-none',

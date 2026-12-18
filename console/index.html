@@ -5,6 +5,13 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Ternakdata Console</title>
+    <!-- The theme picked in the sidebar (src/lib/theme.ts), set before the first paint. -->
+    <script>
+      try {
+        const theme = localStorage.getItem('ternakdata:theme')
+        if (theme === 'light' || theme === 'dark') document.documentElement.classList.add(theme)
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -6,7 +6,9 @@ import { Icon } from '@/components/Icon'
 import { PageHeader } from '@/components/PageHeader'
 import { formatDateTime } from '@/lib/format'
 import { describeTrigger, nextRunAt } from '@/lib/jobs'
-import { badgeStyles, buttonStyles } from '@/lib/styles'
+import { buttonStyles } from '@/lib/styles'
+import { Badge } from '@/components/ui/Badge'
+import { EmptyState } from '@/components/ui/EmptyState'
 
 export const Route = createFileRoute('/p/$project/jobs/')({
   loader: ({ context, params }) =>
@@ -38,10 +40,19 @@ function JobsPage() {
         the owners set them up.
       </p>
       {jobs.length === 0 ? (
-        <p className="text-muted">
-          No jobs yet
-          {canManage ? '.' : '. The project owners create them.'}
-        </p>
+        <EmptyState
+          title="No jobs"
+          action={
+            canManage && (
+              <Link to="/p/$project/jobs/new" params={{ project: projectSlug }} className={buttonStyles('quiet')}>
+                <Icon name="plus" />
+                New job
+              </Link>
+            )
+          }
+        >
+          {!canManage && 'The project owners create them.'}
+        </EmptyState>
       ) : (
         <table>
           <thead>
@@ -64,7 +75,7 @@ function JobsPage() {
                     >
                       {job.display_name}
                     </Link>
-                    {!job.enabled && <span className={badgeStyles('neutral', 'ml-1.5')}>disabled</span>}
+                    {!job.enabled && <Badge className="ml-1.5">disabled</Badge>}
                   </td>
                   <td>
                     {job.target.kind === 'ingestion' ? (

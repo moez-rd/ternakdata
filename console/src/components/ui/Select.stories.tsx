@@ -28,3 +28,9 @@ const meta = preview.meta({
 export const Default = meta.story()
 
 export const Disabled = meta.story({ args: { disabled: true } })
+
+export const Small = meta.story({ args: { size: 'sm' } })
+
+export const Placeholder = meta.story({
+  args: { value: '' as Schedule, placeholder: 'Choose a schedule' },
+})

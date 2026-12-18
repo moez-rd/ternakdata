@@ -30,7 +30,7 @@ import { RunStatusCell } from '@/components/RunStatusCell'
 import { formatDateTime, formatDuration } from '@/lib/format'
 import { describeRetries, describeTrigger, toJobUpdate } from '@/lib/jobs'
 import { describeParameters, ingestionResult, nodeSummary } from '@/lib/runs'
-import { badgeStyles } from '@/lib/styles'
+import { Badge } from '@/components/ui/Badge'
 
 export const Route = createFileRoute('/p/$project/jobs/$job')({
   loader: async ({ context, params }) => {
@@ -101,7 +101,7 @@ function JobDetails({
     <Card>
       <h2>
         {job.display_name}{' '}
-        {!job.enabled && <span className={badgeStyles('neutral')}>disabled</span>}
+        {!job.enabled && <Badge>disabled</Badge>}
       </h2>
       <Details>
         <dt>Runs</dt>

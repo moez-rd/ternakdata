@@ -16,7 +16,7 @@ export function AlertDialogContent({
       <BaseAlertDialog.Backdrop className="fixed inset-0 z-40 bg-black/45 transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
       <BaseAlertDialog.Popup
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-surface p-6 text-text shadow-xl transition-all data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0',
+          'fixed top-1/2 left-1/2 z-50 w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-surface p-6 text-text shadow-xl transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0',
           className,
         )}
         {...props}
@@ -45,7 +45,7 @@ export function AlertDialogDescription({
 }: ComponentPropsWithoutRef<typeof BaseAlertDialog.Description>) {
   return (
     <BaseAlertDialog.Description
-      className={cn('m-0 mb-4 text-sm text-muted', className)}
+      className={cn('m-0 mb-4 text-muted', className)}
       {...props}
     />
   )

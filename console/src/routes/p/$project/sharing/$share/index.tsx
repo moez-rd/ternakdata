@@ -27,6 +27,7 @@ import { WhoCells } from '@/components/WhoCells'
 import { useWhoFields } from '@/components/WhoFields'
 import { formatDateTime } from '@/lib/format'
 import { buttonStyles } from '@/lib/styles'
+import { EmptyState } from '@/components/ui/EmptyState'
 
 export const Route = createFileRoute('/p/$project/sharing/$share/')({
   loader: async ({ context, params }) => {
@@ -147,10 +148,19 @@ function EndpointsCard({ projectSlug, share }: { projectSlug: string; share: str
         rows.
       </p>
       {endpoints.length === 0 ? (
-        <p className="text-muted">
-          No endpoints yet
-          {canManage ? '.' : '. The project owners create them.'}
-        </p>
+        <EmptyState
+          title="No endpoints"
+          action={
+            canManage && (
+              <Link to="/p/$project/sharing/$share/endpoints/new" params={{ project: projectSlug, share }} className={buttonStyles('quiet')}>
+                <Icon name="plus" />
+                New endpoint
+              </Link>
+            )
+          }
+        >
+          {!canManage && 'The project owners create them.'}
+        </EmptyState>
       ) : (
         <table>
           <thead>
@@ -230,6 +240,7 @@ function ConsumersCard({ projectSlug, share }: { projectSlug: string; share: str
                     <Button
                       type="button"
                       variant="quiet"
+                      size="sm"
                       disabled={remove.isPending}
                       onClick={() => remove.mutate(consumer.user_id)}
                     >

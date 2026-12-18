@@ -17,12 +17,12 @@ import { DeleteForm } from '@/components/DeleteForm'
 import { Details } from '@/components/ui/Details'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
-import { Notice } from '@/components/ui/Notice'
+import { Banner } from '@/components/ui/Banner'
 import { PageHeader } from '@/components/PageHeader'
 import { Select } from '@/components/ui/Select'
 import { formatDateTime } from '@/lib/format'
 import { SLUG_PATTERN } from '@/lib/slug'
-import { badgeStyles } from '@/lib/styles'
+import { Badge } from '@/components/ui/Badge'
 import { toast } from '@/lib/toast'
 
 export const Route = createFileRoute('/service-accounts/$account')({
@@ -254,10 +254,10 @@ function TokenState({
   onRevoke: () => void
 }) {
   if (token.revoked_at) {
-    return <span className={badgeStyles('neutral')}>revoked</span>
+    return <Badge>revoked</Badge>
   }
   if (token.expires_at && Date.parse(token.expires_at) <= now) {
-    return <span className={badgeStyles('neutral')}>expired</span>
+    return <Badge>expired</Badge>
   }
   return (
     <Button type="button" variant="quiet" disabled={revoking} onClick={onRevoke}>
@@ -279,7 +279,7 @@ function NewToken({ token }: { token: string }) {
   }
 
   return (
-    <Notice className="py-3">
+    <Banner tone="warn" className="py-3">
       <p>
         <strong>Copy the token now.</strong> It is not shown again: if it is lost, create another
         and revoke this one.
@@ -295,7 +295,7 @@ function NewToken({ token }: { token: string }) {
       <pre className="mb-0 max-h-[50vh] overflow-auto rounded-md border border-border bg-bg p-3 text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">
         {curl}
       </pre>
-    </Notice>
+    </Banner>
   )
 }
 

@@ -30,7 +30,7 @@ import { ErrorMessage } from '@/components/ErrorMessage'
 import { FullRefreshNotice } from '@/components/FullRefreshNotice'
 import { Icon } from '@/components/Icon'
 import { NoOrchestrator } from '@/components/NoOrchestrator'
-import { Notice } from '@/components/ui/Notice'
+import { Banner } from '@/components/ui/Banner'
 import {
   CodeFields,
   KindFields,
@@ -379,10 +379,10 @@ function SettingsForm({
       />
       {transformation.has_code_secret &&
         (newPlace ? (
-          <Notice>
+          <Banner tone="warn">
             The saved {secretLabel} is removed with a new repository URL: enter one for the
             new repository if it needs it.
-          </Notice>
+          </Banner>
         ) : (
           <Checkbox checked={removeSecret} onCheckedChange={setRemoveSecret}>
             Remove the saved {secretLabel}

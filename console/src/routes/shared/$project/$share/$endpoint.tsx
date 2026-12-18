@@ -4,7 +4,7 @@ import { sharedWithMeQuery } from '@/api/shares'
 import { Card } from '@/components/ui/Card'
 import { Details } from '@/components/ui/Details'
 import { EndpointCall } from '@/components/EndpointCall'
-import { Notice } from '@/components/ui/Notice'
+import { Banner } from '@/components/ui/Banner'
 import { typeLabel } from '@/lib/endpoints'
 
 export const Route = createFileRoute('/shared/$project/$share/$endpoint')({
@@ -68,7 +68,7 @@ function SharedEndpointPage() {
           maxRows={endpoint.max_rows}
         />
       ) : (
-        <Notice>The share is not read over HTTP now, so this endpoint cannot be called.</Notice>
+        <Banner tone="info">The share is not read over HTTP now, so this endpoint cannot be called.</Banner>
       )}
     </>
   )

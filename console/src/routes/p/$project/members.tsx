@@ -17,6 +17,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { Select } from '@/components/ui/Select'
 import { WhoCells } from '@/components/WhoCells'
 import { useWhoFields } from '@/components/WhoFields'
+import { EmptyState } from '@/components/ui/EmptyState'
 
 export const Route = createFileRoute('/p/$project/members')({
   component: MembersPage,
@@ -55,7 +56,7 @@ function MembersPage() {
         data in every catalog.
       </p>
       {members.length === 0 ? (
-        <p className="text-muted">No members yet.</p>
+        <EmptyState title="No members" />
       ) : (
         <table>
           <thead>
@@ -90,6 +91,7 @@ function MembersPage() {
                     <Button
                       type="button"
                       variant="quiet"
+                      size="sm"
                       disabled={remove.isPending}
                       onClick={() => onRemove(member)}
                     >

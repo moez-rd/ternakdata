@@ -28,7 +28,7 @@ function ToastList() {
         key={item.id}
         toast={item}
         className={cn(
-          'flex items-start justify-between gap-3 rounded-lg border bg-surface px-4 py-3 text-sm text-text shadow-lg transition-all data-[ending-style]:opacity-0 data-[starting-style]:translate-y-2 data-[starting-style]:opacity-0',
+          'flex items-start justify-between gap-3 rounded-lg border bg-surface px-4 py-3 text-sm text-text shadow-lg transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0',
           isError ? 'border-danger' : 'border-border',
         )}
       >

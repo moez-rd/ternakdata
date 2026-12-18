@@ -24,8 +24,8 @@ const theme = EditorView.theme({
     borderRadius: '6px',
     fontSize: '0.875rem',
   },
-  '&.cm-focused': { outline: '2px solid var(--accent)', outlineOffset: '-1px' },
-  '.cm-scroller': { fontFamily: "ui-monospace, 'Cascadia Code', Consolas, monospace" },
+  '&.cm-focused': { outline: '3px solid var(--accent)', outlineOffset: '-1px' },
+  '.cm-scroller': { fontFamily: 'var(--font-mono)' },
   '.cm-content': { caretColor: 'var(--text)' },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--text)' },
   '.cm-gutters': {

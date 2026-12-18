@@ -3,6 +3,7 @@ import type { SampleRequest } from '@/api/client'
 import { useSampleItem } from '@/api/connections'
 import { Button } from '@/components/ui/Button'
 import { ErrorMessage } from '@/components/ErrorMessage'
+import { Select } from '@/components/ui/Select'
 import type { SourceFieldsProps } from '@/connectors/types'
 import { formatBytes, formatDateTime } from '@/lib/format'
 import type { Item } from '@/lib/items'
@@ -31,15 +32,12 @@ export function FilesTry({ connector, projectSlug, connection, source }: SourceF
       <legend>Try</legend>
       <div className="mb-2 flex items-center gap-4">
         {items.length > 1 && (
-          <select
+          <Select
             aria-label="Set of files"
             value={item?.name ?? ''}
-            onChange={(event) => setChosen(event.target.value)}
-          >
-            {items.map((it) => (
-              <option key={it.name}>{it.name}</option>
-            ))}
-          </select>
+            onValueChange={setChosen}
+            options={items.map((it) => ({ value: it.name, label: it.name }))}
+          />
         )}
         <Button
           type="button"

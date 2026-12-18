@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { Logo } from '@/components/Logo'
-import { Notice } from '@/components/ui/Notice'
+import { Banner } from '@/components/ui/Banner'
 import { buttonStyles } from '@/lib/styles'
 
 // What the control plane sends the browser here with (`state`): the Outcome values in
@@ -53,9 +53,9 @@ function LoginPage() {
         <p className="mb-6 text-muted">Use the account a Ternakdata administrator registered.</p>
         {message &&
           (message.warn ? (
-            <Notice icon="warning" role="alert">
+            <Banner tone="fail" role="alert">
               {message.text}
-            </Notice>
+            </Banner>
           ) : (
             <p className="mb-4" role="status">
               {message.text}

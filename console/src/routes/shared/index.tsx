@@ -2,6 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { sharedWithMeQuery } from '@/api/shares'
 import { Card } from '@/components/ui/Card'
+import { EmptyState } from '@/components/ui/EmptyState'
 
 export const Route = createFileRoute('/shared/')({
   loader: ({ context }) => context.queryClient.ensureQueryData(sharedWithMeQuery()),
@@ -18,7 +19,7 @@ function SharedPage() {
         Shares the owners of a project have given you: call their endpoints here, or from a script
         or an app with your token.
       </p>
-      {shares.length === 0 && <p className="text-muted">Nothing is shared with you yet.</p>}
+      {shares.length === 0 && <EmptyState title="Nothing shared with you" />}
       {shares.map((share) => (
         <Card key={`${share.project}/${share.slug}`}>
           <h2>{share.display_name}</h2>

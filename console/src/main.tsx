@@ -27,8 +27,8 @@ declare module '@tanstack/react-router' {
     router: typeof router
   }
   interface StaticDataRouteOption {
-    /** The page takes the whole width beside the sidebar, as an editor does. */
-    wide?: boolean
+    /** An editor page: it takes the whole width, and the sidebar starts collapsed. */
+    editor?: boolean
   }
 }
 

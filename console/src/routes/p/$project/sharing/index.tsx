@@ -5,6 +5,7 @@ import { protocolsQuery, sharesQuery } from '@/api/shares'
 import { Icon } from '@/components/Icon'
 import { PageHeader } from '@/components/PageHeader'
 import { buttonStyles } from '@/lib/styles'
+import { EmptyState } from '@/components/ui/EmptyState'
 
 export const Route = createFileRoute('/p/$project/sharing/')({
   loader: ({ context, params }) =>
@@ -46,10 +47,19 @@ function SharesPage() {
         consumers. Consumers see only the shares given to them.
       </p>
       {shares.length === 0 ? (
-        <p className="text-muted">
-          No shares yet
-          {canManage ? '.' : '. The project owners create them.'}
-        </p>
+        <EmptyState
+          title="No shares"
+          action={
+            canManage && (
+              <Link to="/p/$project/sharing/new" params={{ project: projectSlug }} className={buttonStyles('quiet')}>
+                <Icon name="plus" />
+                New share
+              </Link>
+            )
+          }
+        >
+          {!canManage && 'The project owners create them.'}
+        </EmptyState>
       ) : (
         <table>
           <thead>

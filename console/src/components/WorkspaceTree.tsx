@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/AlertDialog'
 import { Button } from '@/components/ui/Button'
 import { Field, FieldDescription, FieldInput, FieldLabel } from '@/components/ui/Field'
-import { Notice } from '@/components/ui/Notice'
+import { Banner } from '@/components/ui/Banner'
 import { cn } from '@/lib/cn'
 import { foldersOf, parentOf } from '@/lib/workspacePaths'
 import { toast } from '@/lib/toast'
@@ -486,9 +486,9 @@ function MoveDialog({
             </FieldDescription>
           </Field>
           {holdsUnsaved && (
-            <Notice icon="warning">
+            <Banner tone="warn">
               Save <code>{unsavedFile}</code> first: it has changes not saved yet.
-            </Notice>
+            </Banner>
           )}
           <ErrorMessage error={move.error} />
           <AlertDialogActions>

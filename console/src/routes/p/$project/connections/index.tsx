@@ -6,6 +6,7 @@ import { useCanManageProject } from '@/api/members'
 import { Icon } from '@/components/Icon'
 import { PageHeader } from '@/components/PageHeader'
 import { buttonStyles } from '@/lib/styles'
+import { EmptyState } from '@/components/ui/EmptyState'
 
 export const Route = createFileRoute('/p/$project/connections/')({
   loader: ({ context, params }) =>
@@ -39,10 +40,19 @@ function ConnectionsPage() {
         A connection is how to reach a system to copy data from, such as a database or an API. Ingestions use them.
       </p>
       {connections.length === 0 ? (
-        <p className="text-muted">
-          No connections yet
-          {canManage ? '.' : '. The project owners add them.'}
-        </p>
+        <EmptyState
+          title="No connections"
+          action={
+            canManage && (
+              <Link to="/p/$project/connections/new" params={{ project: projectSlug }} className={buttonStyles('quiet')}>
+                <Icon name="plus" />
+                New connection
+              </Link>
+            )
+          }
+        >
+          {!canManage && 'The project owners add them.'}
+        </EmptyState>
       ) : (
         <table>
           <thead>

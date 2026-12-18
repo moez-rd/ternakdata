@@ -54,10 +54,9 @@ export function RadioItem({
       <Radio.Root
         value={value}
         disabled={disabled}
-        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-border-field bg-bg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 data-[checked]:border-accent"
-      >
-        <Radio.Indicator className="h-2 w-2 rounded-full bg-accent" />
-      </Radio.Root>
+        // Checked is a thick accent ring around the page color, with no dot inside.
+        className="inline-flex h-4 w-4 shrink-0 rounded-full border border-border-field bg-bg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 data-[checked]:border-[5px] data-[checked]:border-accent"
+      />
       <span>{children}</span>
     </label>
   )

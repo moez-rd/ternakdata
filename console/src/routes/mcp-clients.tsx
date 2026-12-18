@@ -8,7 +8,7 @@ import { Icon } from '@/components/Icon'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
-import { Notice } from '@/components/ui/Notice'
+import { Banner } from '@/components/ui/Banner'
 import { formatDateTime } from '@/lib/format'
 import { toast } from '@/lib/toast'
 
@@ -78,6 +78,7 @@ function McpClientList() {
                   <Button
                     type="button"
                     variant="quiet"
+                    size="sm"
                     disabled={remove.isPending}
                     onClick={() => remove.mutate(client.client_id)}
                   >
@@ -163,7 +164,7 @@ function NewClient({ clientId }: { clientId: string }) {
   }
 
   return (
-    <Notice className="py-3">
+    <Banner tone="ok" className="py-3">
       <p>Registered. Configure the app with this client ID; it needs no secret.</p>
       <div className="flex items-center gap-4">
         <code className="wrap-anywhere">{clientId}</code>
@@ -172,6 +173,6 @@ function NewClient({ clientId }: { clientId: string }) {
           Copy
         </Button>
       </div>
-    </Notice>
+    </Banner>
   )
 }

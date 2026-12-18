@@ -64,7 +64,7 @@ function QueryPage() {
         <label className="max-w-none">
           SQL
           <textarea
-            className="resize-y font-mono text-[0.9rem]"
+            className="resize-y font-mono text-code"
             rows={8}
             spellCheck={false}
             value={sql}

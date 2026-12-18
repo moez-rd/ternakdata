@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Details } from '@/components/ui/Details'
 import { ErrorMessage } from '@/components/ErrorMessage'
-import { Notice } from '@/components/ui/Notice'
+import { Banner } from '@/components/ui/Banner'
 import { PageHeader } from '@/components/PageHeader'
 import { StatusBadge } from '@/components/StatusBadge'
 import { formatDateTime } from '@/lib/format'
@@ -33,7 +33,7 @@ function ProjectOverview() {
       />
       <Card>
         {project.status !== 'active' && (
-          <Notice icon="warning">
+          <Banner tone="warn">
             <p>
               This project is not ready on the catalog server.
               {project.status_message && <> Last error: {project.status_message}</>}
@@ -46,7 +46,7 @@ function ProjectOverview() {
                 <ErrorMessage error={retry.error} />
               </>
             )}
-          </Notice>
+          </Banner>
         )}
         <Details>
           <dt>ID</dt>

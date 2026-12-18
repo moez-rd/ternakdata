@@ -1,4 +1,10 @@
 @import "tailwindcss";
+/* IBM Plex, Latin only, in the weights the console uses; bundled, so no font CDN is needed. */
+@import "@fontsource/ibm-plex-sans/latin-400.css";
+@import "@fontsource/ibm-plex-sans/latin-500.css";
+@import "@fontsource/ibm-plex-sans/latin-600.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-600.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -15,11 +21,19 @@
   --accent: #0076a4;
   --accent-hover: #00648b;
   --accent-text: #ffffff;
-  --ok: #2f6f4f;
   --danger: #b42318;
-  --ok-bg: #e7f5ec;
-  --warn-bg: #fff4e0;
-  --fail-bg: #fdecea;
+  --danger-text: #ffffff;
+  /* Status tones: each text color is at least 4.5:1 on its background and on the surface. */
+  --ok: #1e6b3a;
+  --ok-bg: #e6f4ea;
+  --info: #005a80;
+  --info-bg: #e2f0f7;
+  --warn: #7a4d00;
+  --warn-bg: #fdf0d5;
+  --fail: #a3241a;
+  --fail-bg: #fde8e6;
+  --neutral: #4a5661;
+  --neutral-bg: #edf1f4;
   /* Code in the editor: at least 4.5:1 against the surface. */
   --code-keyword: #8a2c9c;
   --code-string: #1f6b3d;
@@ -40,11 +54,18 @@
     --accent: #4cbbe6;
     --accent-hover: #63c3e9;
     --accent-text: #04222e;
-    --ok: #6fbf95;
     --danger: #f97066;
+    --danger-text: #2b0b08;
+    --ok: #7fd19e;
     --ok-bg: #173324;
+    --info: #7cc9ec;
+    --info-bg: #0f2b38;
+    --warn: #f0c060;
     --warn-bg: #3a2a10;
+    --fail: #ff9a8f;
     --fail-bg: #3d1714;
+    --neutral: #aab7c2;
+    --neutral-bg: #26323b;
     --code-keyword: #d4a5f4;
     --code-string: #8fd4a4;
     --code-number: #f0b27a;
@@ -65,11 +86,18 @@
   --accent: #4cbbe6;
   --accent-hover: #63c3e9;
   --accent-text: #04222e;
-  --ok: #6fbf95;
   --danger: #f97066;
+  --danger-text: #2b0b08;
+  --ok: #7fd19e;
   --ok-bg: #173324;
+  --info: #7cc9ec;
+  --info-bg: #0f2b38;
+  --warn: #f0c060;
   --warn-bg: #3a2a10;
+  --fail: #ff9a8f;
   --fail-bg: #3d1714;
+  --neutral: #aab7c2;
+  --neutral-bg: #26323b;
   --code-keyword: #d4a5f4;
   --code-string: #8fd4a4;
   --code-number: #f0b27a;
@@ -92,20 +120,47 @@
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-text: var(--accent-text);
-  --color-ok: var(--ok);
   --color-danger: var(--danger);
+  --color-danger-text: var(--danger-text);
+  --color-ok: var(--ok);
   --color-ok-bg: var(--ok-bg);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+  --color-warn: var(--warn);
   --color-warn-bg: var(--warn-bg);
+  --color-fail: var(--fail);
   --color-fail-bg: var(--fail-bg);
+  --color-neutral: var(--neutral);
+  --color-neutral-bg: var(--neutral-bg);
+}
+
+/* The type scale, at the default 16px root: size / line height in px. */
+@theme {
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --text-xs: 0.75rem; /* 12 / 16: captions, badges */
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem; /* 13 / 18: small text, table headers */
+  --text-sm--line-height: 1.125rem;
+  --text-code: 0.875rem; /* 14 / 20: code blocks and code fields */
+  --text-code--line-height: 1.25rem;
+  --text-base: 0.9375rem; /* 15 / 22: body, labels, buttons */
+  --text-base--line-height: 1.375rem;
+  --text-lg: 1.0625rem; /* 17 / 24: h2, dialog titles */
+  --text-lg--line-height: 1.5rem;
+  --text-2xl: 1.5rem; /* 24 / 32: h1 */
+  --text-2xl--line-height: 2rem;
 }
 
 @layer base {
   html {
-    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-    font-size: 15px;
-    line-height: 1.5;
     color: var(--text);
     background: var(--bg);
+  }
+
+  body {
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
   }
 
   /* Base UI portals render outside #root; isolating #root keeps popups above page content. */
@@ -121,31 +176,40 @@
     text-decoration: underline;
   }
 
+  /* 14px inside 15px body text. */
   code {
-    font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-    font-size: 0.9em;
+    font-family: var(--font-mono);
+    font-size: calc(14em / 15);
   }
 
   h1 {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.5rem;
     margin: 0 0 1rem;
-    font-size: 1.6rem;
-    font-weight: 700;
-    line-height: 1.25;
+    font-size: var(--text-2xl);
+    font-weight: 600;
+    line-height: var(--text-2xl--line-height);
   }
 
   h2 {
     margin: 0 0 0.75rem;
-    font-size: 1.1rem;
+    font-size: var(--text-lg);
     font-weight: 600;
+    line-height: var(--text-lg--line-height);
   }
 
   h3 {
     margin: 1.25rem 0 0.5rem;
-    font-size: 1rem;
+    font-size: var(--text-base);
     font-weight: 600;
+    line-height: var(--text-base--line-height);
+  }
+
+  /* Digits of equal width, so numbers line up in columns and key/value lists. */
+  table,
+  dd {
+    font-variant-numeric: tabular-nums;
   }
 
   p {
@@ -167,13 +231,14 @@
 
   th,
   td {
-    padding: 0.6rem 0.9rem;
+    padding: 0.5rem 0.75rem;
     text-align: left;
     border-bottom: 1px solid var(--border);
   }
 
   th {
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
     font-weight: 600;
     color: var(--muted);
   }
@@ -185,7 +250,7 @@
   form label {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.25rem;
     max-width: 28rem;
     margin-bottom: 1rem;
     font-weight: 500;
@@ -211,9 +276,9 @@
   }
 
   input:not([type='checkbox'], [type='radio']),
-  select,
   textarea {
-    padding: 0.5rem 0.65rem;
+    /* 32px tall with the 22px line and the 1px border, the height of every control. */
+    padding: 0.25rem 0.75rem;
     font: inherit;
     color: var(--text);
     background: var(--bg);
@@ -221,21 +286,37 @@
     border-radius: 6px;
   }
 
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+
   input:disabled,
-  select:disabled,
   textarea:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }
 
   input:focus-visible,
-  select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    /* A 3px ring that covers the 1px border and grows 2px outside it, so it hugs the field. */
+    outline: 3px solid var(--accent);
+    outline-offset: -1px;
   }
 
   button:not(:disabled) {
     cursor: pointer;
+  }
+}
+
+/* Motion is color and opacity fades only; with reduced motion, none at all. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { KeyValueFields } from '@/components/KeyValueFields'
-import { Notice } from '@/components/ui/Notice'
+import { Banner } from '@/components/ui/Banner'
 import { Select } from '@/components/ui/Select'
 import {
   formatValue,
@@ -226,10 +226,10 @@ function SchemaField({
     )
   }
   return (
-    <Notice>
+    <Banner tone="info">
       {label}: the console cannot edit this field. Its kind needs a form of its own, such as
       a connector's in src/connectors/.
-    </Notice>
+    </Banner>
   )
 }
 

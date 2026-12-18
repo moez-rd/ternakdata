@@ -6,6 +6,7 @@ import { volumesQuery } from '@/api/volumes'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/components/ui/Collapsible'
+import { EmptyState } from '@/components/ui/EmptyState'
 
 // Top-level namespaces open at once when there are this many or fewer.
 const OPEN_UP_TO = 5
@@ -25,10 +26,10 @@ export function CatalogTree({ projectSlug, catalog }: { projectSlug: string; cat
   }
   if (top.data.length === 0) {
     return (
-      <p className="text-muted">
-        No namespaces yet. An ingestion creates its namespace on its first run, and a new
-        volume its own; <code>CREATE NAMESPACE</code> in a query does too.
-      </p>
+      <EmptyState title="No namespaces">
+        An ingestion creates its namespace on its first run, and a new volume its own;{' '}
+        <code>CREATE NAMESPACE</code> in a query does too.
+      </EmptyState>
     )
   }
   return (
@@ -114,7 +115,7 @@ function NamespaceContents({
         />
       ))}
       {tables.data.map((table) => (
-        <li key={table} className="my-1 pl-[1.4rem]">
+        <li key={table} className="my-1 pl-5.5">
           <Link
             to="/p/$project/catalogs/$catalog/tables/$"
             params={{ project: projectSlug, catalog, _splat: [...namespace, table].join('/') }}
@@ -126,7 +127,7 @@ function NamespaceContents({
         </li>
       ))}
       {volumes.map((volume) => (
-        <li key={volume.id} className="my-1 pl-[1.4rem]">
+        <li key={volume.id} className="my-1 pl-5.5">
           <Link
             to="/p/$project/catalogs/$catalog/volumes/$namespace/$volume"
             params={{

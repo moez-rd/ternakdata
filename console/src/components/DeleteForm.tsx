@@ -74,7 +74,7 @@ export function DeleteForm({
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogTitle>Delete {noun}</AlertDialogTitle>
-          <div className="mb-4 text-sm text-muted">{children}</div>
+          <div className="mb-4 text-muted">{children}</div>
           <form onSubmit={onSubmit}>
             <Field>
               <FieldLabel>

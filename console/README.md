@@ -21,6 +21,18 @@ bun run console:build            # TypeScript check + production build (dist/)
 bun run console:api-types        # regenerate src/api/schema.ts from docs/public/openapi.json (run docs:openapi first)
 ```
 
+## Layout
+
+There is no top bar: every page sits beside one sidebar (`src/components/Sidebar.tsx`).
+
+| Part | What |
+|---|---|
+| Project selector | Filters the caller's projects; links to All projects, and Create project for platform admins |
+| Nav | Inside a project `PROJECT_NAV`, elsewhere `ACCOUNT_NAV`, both in `src/lib/nav.ts`: a page gets its item there, with who may see it |
+| Account menu | Name and role, theme, the account and platform pages, log out |
+| Icon rail | The sidebar collapses to 56px; the choice is kept in this browser. A route with `staticData: { editor: true }` starts collapsed and takes the full width |
+| Under `md` | The sidebar is a drawer behind a menu button |
+
 ## Storybook
 
 [Storybook](https://storybook.js.org) shows the shared components on their own, in every
@@ -34,6 +46,8 @@ bun run console:storybook:build  # static build (storybook-static/)
 - A component's stories sit next to it, as `<Component>.stories.tsx`, written with
   `preview.meta()` and `meta.story()` from `#.storybook/preview`.
 - The toolbar switches the theme by setting the `.light` or `.dark` class on `<html>`, as the
-  console does.
+  console does; docs pages follow it too (`.storybook/ThemedDocsContainer.tsx`).
+- **side-by-side** renders each story twice, light and dark. Popups portalled to `<body>`
+  (Select lists, menus, dialogs) follow `<html>`, which stays light.
 - The Accessibility panel runs axe on every story and reports violations as errors, such as
   low contrast.

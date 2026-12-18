@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/Card'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { formatDateTime } from '@/lib/format'
-import { badgeStyles } from '@/lib/styles'
+import { Badge } from '@/components/ui/Badge'
 import { toast } from '@/lib/toast'
 
 export const Route = createFileRoute('/users')({
@@ -65,7 +65,7 @@ function UserList({ myId }: { myId: string | null }) {
               <tr key={user.id}>
                 <td>
                   {user.display_name ?? <span className="text-muted">Not logged in yet</span>}{' '}
-                  {user.pending && <span className={badgeStyles('warn')}>invited</span>}
+                  {user.pending && <Badge tone="warn">invited</Badge>}
                 </td>
                 <td>{user.email}</td>
                 <td>
@@ -85,6 +85,7 @@ function UserList({ myId }: { myId: string | null }) {
                     <Button
                       type="button"
                       variant="quiet"
+                      size="sm"
                       disabled={remove.isPending}
                       onClick={() => remove.mutate(user.id)}
                     >

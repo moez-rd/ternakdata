@@ -10,7 +10,7 @@ import { useCreateIngestion } from '@/api/ingestions'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ErrorMessage } from '@/components/ErrorMessage'
-import { Notice } from '@/components/ui/Notice'
+import { Banner } from '@/components/ui/Banner'
 import { PageHeader } from '@/components/PageHeader'
 import { Select } from '@/components/ui/Select'
 import { SourceFields } from '@/components/SourceFields'
@@ -73,7 +73,7 @@ function CreateIngestionForm({ projectSlug }: { projectSlug: string }) {
   if (!connector || activeCatalogs.length === 0) {
     return (
       <Card>
-        <Notice className="mb-0">
+        <Banner tone="info" className="mb-0">
           An ingestion needs a{' '}
           <Link to="/p/$project/connections" params={{ project: projectSlug }}>
             connection
@@ -83,7 +83,7 @@ function CreateIngestionForm({ projectSlug }: { projectSlug: string }) {
             catalog
           </Link>{' '}
           to write to. Create those first.
-        </Notice>
+        </Banner>
       </Card>
     )
   }

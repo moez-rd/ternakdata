@@ -6,6 +6,7 @@ import { Icon } from '@/components/Icon'
 import { PageHeader } from '@/components/PageHeader'
 import { formatDateTime } from '@/lib/format'
 import { buttonStyles } from '@/lib/styles'
+import { EmptyState } from '@/components/ui/EmptyState'
 
 export const Route = createFileRoute('/service-accounts/')({
   loader: async ({ context }) => {
@@ -54,7 +55,15 @@ function ServiceAccountList() {
         under Connected apps.
       </p>
       {accounts.length === 0 ? (
-        <p className="text-muted">No service accounts yet.</p>
+        <EmptyState
+          title="No service accounts"
+          action={
+            <Link to="/service-accounts/new" className={buttonStyles('quiet')}>
+              <Icon name="plus" />
+              New service account
+            </Link>
+          }
+        />
       ) : (
         <table>
           <thead>

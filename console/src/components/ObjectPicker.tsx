@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { ErrorMessage } from '@/components/ErrorMessage'
-import { Notice } from '@/components/ui/Notice'
+import { Banner } from '@/components/ui/Banner'
 import { Select } from '@/components/ui/Select'
 import { suggestItem, type Item } from '@/lib/items'
 import { itemSchema, titleOf, unwrapNullable, type JsonSchema, type Values } from '@/lib/jsonSchema'
@@ -141,7 +141,7 @@ export function ObjectPicker({
           </table>
         )}
         {missing.length > 0 && (
-          <Notice>
+          <Banner tone="warn">
             <p>
               Not found, or not readable by the connection's user:{' '}
               {missing.map((it) => it.name).join(', ')}. Runs fail while the ingestion lists
@@ -154,7 +154,7 @@ export function ObjectPicker({
             >
               Remove them
             </Button>
-          </Notice>
+          </Banner>
         )}
         {incremental && (
           <p className="text-muted">

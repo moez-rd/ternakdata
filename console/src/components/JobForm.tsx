@@ -22,7 +22,7 @@ import { SLUG_PATTERN, slugify } from '@/lib/slug'
 import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { ErrorMessage } from '@/components/ErrorMessage'
-import { Notice } from '@/components/ui/Notice'
+import { Banner } from '@/components/ui/Banner'
 import { Select } from '@/components/ui/Select'
 
 type TriggerDraft =
@@ -102,9 +102,9 @@ export function JobForm({
 
   if (!target || !picked) {
     return (
-      <Notice>
+      <Banner tone="info">
         A job runs an ingestion or a transformation. Create one of those first.
-      </Notice>
+      </Banner>
     )
   }
 

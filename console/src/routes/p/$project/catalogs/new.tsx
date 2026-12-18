@@ -7,7 +7,7 @@ import { projectQuery } from '@/api/projects'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ErrorMessage } from '@/components/ErrorMessage'
-import { Notice } from '@/components/ui/Notice'
+import { Banner } from '@/components/ui/Banner'
 import { PageHeader } from '@/components/PageHeader'
 import { buttonStyles } from '@/lib/styles'
 
@@ -78,13 +78,13 @@ function CreateCatalogForm({ projectSlug }: { projectSlug: string }) {
   return (
     <Card as="form" onSubmit={onSubmit}>
       {!ready && (
-        <Notice>
+        <Banner tone="info">
           Catalogs can be created once the project is active. See the project's{' '}
           <Link to="/p/$project" params={{ project: projectSlug }}>
             overview
           </Link>
           .
-        </Notice>
+        </Banner>
       )}
       <fieldset disabled={!ready}>
         <label>

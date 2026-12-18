@@ -12,6 +12,7 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Namespace | A group of tables and volumes in a catalog |
 | Table | An Iceberg table in a namespace |
 | Workspace | A tree of code files in a project: each member's private one, or a shared one that owners create |
+| SQL editor | The project page that runs SQL on its catalogs, in a query session |
 | File type | What a workspace file is, from its extension: its editor, its language and how it is checked on save |
 | Volume | A folder of files in a namespace, beside its tables, under the catalog's access. Files have a logical path, `volume://<catalog>/<namespace>/<volume>/<path>` |
 | Platform admin | Creates projects and registers users |

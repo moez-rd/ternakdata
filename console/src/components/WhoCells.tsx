@@ -1,4 +1,4 @@
-import { badgeStyles } from '@/lib/styles'
+import { Badge } from '@/components/ui/Badge'
 
 /**
  * The first two cells of a member's or consumer's row: a person's name and email, or a
@@ -23,7 +23,7 @@ export function WhoCells({
     <>
       <td>
         {who.display_name ?? <span className="text-muted">Not logged in yet</span>}{' '}
-        {who.pending && <span className={badgeStyles('warn')}>invited</span>}
+        {who.pending && <Badge tone="warn">invited</Badge>}
       </td>
       <td>{who.email}</td>
     </>

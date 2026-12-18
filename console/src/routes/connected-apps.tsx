@@ -5,6 +5,7 @@ import { ErrorMessage } from '@/components/ErrorMessage'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { formatDateTime } from '@/lib/format'
+import { EmptyState } from '@/components/ui/EmptyState'
 
 export const Route = createFileRoute('/connected-apps')({
   loader: ({ context }) => context.queryClient.ensureQueryData(connectedAppsQuery()),
@@ -23,7 +24,7 @@ function ConnectedAppsPage() {
         Disconnecting one signs it out at once; it asks you again at its next sign-in.
       </p>
       {apps.length === 0 ? (
-        <p className="text-muted">No connected apps.</p>
+        <EmptyState title="No connected apps" />
       ) : (
         <table>
           <thead>
@@ -54,6 +55,7 @@ function ConnectedAppsPage() {
                   <Button
                     type="button"
                     variant="quiet"
+                    size="sm"
                     disabled={disconnect.isPending}
                     onClick={() => disconnect.mutate(app.id)}
                   >

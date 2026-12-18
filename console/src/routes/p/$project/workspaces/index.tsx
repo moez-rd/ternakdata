@@ -6,6 +6,7 @@ import { Icon } from '@/components/Icon'
 import { PageHeader } from '@/components/PageHeader'
 import { formatDateTime } from '@/lib/format'
 import { buttonStyles } from '@/lib/styles'
+import { EmptyState } from '@/components/ui/EmptyState'
 
 export const Route = createFileRoute('/p/$project/workspaces/')({
   loader: ({ context, params }) =>
@@ -36,10 +37,20 @@ function WorkspacesPage() {
         shared ones belong to every member.
       </p>
       {workspaces.length === 0 ? (
-        <p className="text-muted">
-          No workspaces yet. Members get a private one when they join
+        <EmptyState
+          title="No workspaces"
+          action={
+            canManage && (
+              <Link to="/p/$project/workspaces/new" params={{ project }} className={buttonStyles('quiet')}>
+                <Icon name="plus" />
+                New workspace
+              </Link>
+            )
+          }
+        >
+          Members get a private one when they join
           {canManage ? '; shared ones are yours to create.' : '; the project owners create shared ones.'}
-        </p>
+        </EmptyState>
       ) : (
         <table>
           <thead>

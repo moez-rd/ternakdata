@@ -8,7 +8,7 @@ import { ErrorMessage } from '@/components/ErrorMessage'
 import { Logo } from '@/components/Logo'
 import { Button } from '@/components/ui/Button'
 import { Details } from '@/components/ui/Details'
-import { Notice } from '@/components/ui/Notice'
+import { Banner } from '@/components/ui/Banner'
 
 interface AuthorizeSearch {
   request?: string
@@ -44,9 +44,9 @@ function CannotSignIn({ reason }: { reason?: string }) {
   return (
     <>
       <h1 className="mb-2 text-2xl font-semibold">The app cannot sign in</h1>
-      <Notice icon="warning" role="alert">
+      <Banner tone="fail" role="alert">
         {reason ?? 'The sign-in request is incomplete.'}
-      </Notice>
+      </Banner>
       <p className="text-muted">
         Nothing was shared with it. Tell whoever makes the app, or a platform administrator.
       </p>
@@ -91,11 +91,11 @@ function Ask({ authorization, who }: { authorization: Authorization; who?: strin
         what you may in your projects and shares. Disconnect it any time under Connected apps.
       </p>
       {!authorization.registered && (
-        <Notice icon="warning">
+        <Banner tone="warn">
           The app names itself. Ternakdata only knows that it is served from{' '}
           <strong>{new URL(authorization.client_id).host}</strong>: connect it only if you started
           this sign-in from that app.
-        </Notice>
+        </Banner>
       )}
       <Details className="mb-6">
         <Row label="App">

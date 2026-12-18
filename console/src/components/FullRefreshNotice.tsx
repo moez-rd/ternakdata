@@ -37,7 +37,7 @@ export function FullRefreshNotice({
           <Icon name="warning" className="text-danger" />
           Full refresh
         </AlertDialogTitle>
-        <div className="text-sm text-text">{children}</div>
+        <div>{children}</div>
         <AlertDialogActions>
           <AlertDialogClose render={<Button type="button" variant="quiet" />}>
             Cancel

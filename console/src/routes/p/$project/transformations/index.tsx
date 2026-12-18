@@ -5,6 +5,7 @@ import { transformationsQuery } from '@/api/transformations'
 import { Icon } from '@/components/Icon'
 import { PageHeader } from '@/components/PageHeader'
 import { buttonStyles } from '@/lib/styles'
+import { EmptyState } from '@/components/ui/EmptyState'
 
 export const Route = createFileRoute('/p/$project/transformations/')({
   loader: ({ context, params }) =>
@@ -37,10 +38,19 @@ function TransformationsPage() {
         where it comes from and where it writes.
       </p>
       {transformations.length === 0 ? (
-        <p className="text-muted">
-          No transformations yet
-          {canManage ? '.' : '. The project owners create them.'}
-        </p>
+        <EmptyState
+          title="No transformations"
+          action={
+            canManage && (
+              <Link to="/p/$project/transformations/new" params={{ project: projectSlug }} className={buttonStyles('quiet')}>
+                <Icon name="plus" />
+                New transformation
+              </Link>
+            )
+          }
+        >
+          {!canManage && 'The project owners create them.'}
+        </EmptyState>
       ) : (
         <table>
           <thead>

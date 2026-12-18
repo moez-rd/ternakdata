@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { StatusBadge } from '@/components/StatusBadge'
 import { formatDateTime } from '@/lib/format'
 import { buttonStyles } from '@/lib/styles'
+import { EmptyState } from '@/components/ui/EmptyState'
 
 export const Route = createFileRoute('/projects/')({
   loader: ({ context }) =>
@@ -35,12 +36,20 @@ function ProjectsPage() {
         }
       />
       {projects.length === 0 ? (
-        <p className="text-muted">
-          {me.is_platform_admin
-            ? 'No projects yet.'
-            : 'You are not in any project yet. Ask a project owner or a platform admin to add you. ' +
-              'Endpoints shared with you are under Shared with me.'}
-        </p>
+        <EmptyState
+          title="No projects"
+          action={
+            me.is_platform_admin && (
+              <Link to="/projects/new" className={buttonStyles('quiet')}>
+                <Icon name="plus" />
+                New project
+              </Link>
+            )
+          }
+        >
+          {!me.is_platform_admin &&
+            'Ask a project owner or a platform admin to add you. Endpoints shared with you are under Shared with me.'}
+        </EmptyState>
       ) : (
         <table>
           <thead>

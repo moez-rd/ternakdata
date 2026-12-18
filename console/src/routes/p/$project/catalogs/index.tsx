@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { StatusBadge } from '@/components/StatusBadge'
 import { formatDateTime } from '@/lib/format'
 import { buttonStyles } from '@/lib/styles'
+import { EmptyState } from '@/components/ui/EmptyState'
 
 export const Route = createFileRoute('/p/$project/catalogs/')({
   loader: ({ context, params }) =>
@@ -33,10 +34,19 @@ function CatalogsPage() {
         }
       />
       {catalogs.length === 0 ? (
-        <p className="text-muted">
-          No catalogs yet. A catalog holds namespaces and tables
-          {canManage ? '.' : '. The project owners create them.'}
-        </p>
+        <EmptyState
+          title="No catalogs"
+          action={
+            canManage && (
+              <Link to="/p/$project/catalogs/new" params={{ project: projectSlug }} className={buttonStyles('quiet')}>
+                <Icon name="plus" />
+                New catalog
+              </Link>
+            )
+          }
+        >
+          A catalog holds namespaces and tables.{!canManage && ' The project owners create them.'}
+        </EmptyState>
       ) : (
         <table>
           <thead>

@@ -21,7 +21,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/AlertDialog'
 import { Button } from '@/components/ui/Button'
-import { Notice } from '@/components/ui/Notice'
+import { Banner } from '@/components/ui/Banner'
 import { toast } from '@/lib/toast'
 
 /**
@@ -153,7 +153,7 @@ function OpenFile({
         </Button>
       </div>
       {conflict ? (
-        <Notice icon="warning">
+        <Banner tone="warn">
           <p>
             <strong>Not saved: someone saved this file after you opened it.</strong> Reload to
             edit their version; your changes are dropped, so copy what you want to keep first.
@@ -169,7 +169,7 @@ function OpenFile({
             </Button>
           </div>
           <ErrorMessage error={reload.error} />
-        </Notice>
+        </Banner>
       ) : (
         <ErrorMessage error={save.error} />
       )}

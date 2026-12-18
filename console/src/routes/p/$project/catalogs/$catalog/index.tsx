@@ -16,7 +16,7 @@ import { Details } from '@/components/ui/Details'
 import { DisplayNameForm } from '@/components/DisplayNameForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { NewVolumeForm } from '@/components/NewVolumeForm'
-import { Notice } from '@/components/ui/Notice'
+import { Banner } from '@/components/ui/Banner'
 import { StatusBadge } from '@/components/StatusBadge'
 import { formatDateTime } from '@/lib/format'
 
@@ -51,7 +51,7 @@ function CatalogPage() {
           {catalog.display_name} <StatusBadge status={catalog.status} />
         </h2>
         {catalog.status !== 'active' && (
-          <Notice icon="warning">
+          <Banner tone="warn">
             <p>
               This catalog is not ready yet.
               {catalog.status_message && <> Last error: {catalog.status_message}</>}
@@ -64,7 +64,7 @@ function CatalogPage() {
                 <ErrorMessage error={retry.error} />
               </>
             )}
-          </Notice>
+          </Banner>
         )}
         <Details>
           <dt>In queries</dt>

@@ -19,7 +19,7 @@ import { Details } from '@/components/ui/Details'
 import { DisplayNameForm } from '@/components/DisplayNameForm'
 import { EndpointCall } from '@/components/EndpointCall'
 import { EndpointForm } from '@/components/EndpointForm'
-import { Notice } from '@/components/ui/Notice'
+import { Banner } from '@/components/ui/Banner'
 import { PageHeader } from '@/components/PageHeader'
 import { typeLabel } from '@/lib/endpoints'
 import { formatDateTime } from '@/lib/format'
@@ -75,10 +75,10 @@ function EndpointPage() {
           maxRows={endpoint.max_rows}
         />
       ) : (
-        <Notice>
+        <Banner tone="info">
           The share does not enable HTTP, so this endpoint cannot be called. Enable it in the
           share&apos;s settings.
-        </Notice>
+        </Banner>
       )}
       {canManage && (
         <>

@@ -26,6 +26,7 @@ import { formatBytes, formatDateTime } from '@/lib/format'
 import { copyPath } from '@/lib/copyPath'
 import { buttonStyles } from '@/lib/styles'
 import { toast } from '@/lib/toast'
+import { EmptyState } from '@/components/ui/EmptyState'
 
 const VOLUME_ROUTE = '/p/$project/catalogs/$catalog/volumes/$namespace/$volume'
 
@@ -93,9 +94,9 @@ export function FolderTable({
   const entries = listing.data.pages.flatMap((page) => page.entries)
   if (entries.length === 0) {
     return (
-      <p className="text-muted">
-        {folder ? 'This folder is empty.' : 'No files yet. Upload some, or write them from a tool.'}
-      </p>
+      <EmptyState title={folder ? 'This folder is empty' : 'No files'}>
+        {!folder && 'Upload some, or write them from a tool.'}
+      </EmptyState>
     )
   }
   return (
@@ -186,19 +187,19 @@ function EntryRow({
               href={fileUrl(volume, relative)}
               target="_blank"
               rel="noopener noreferrer"
-              className={buttonStyles('quiet')}
+              className={buttonStyles('quiet', undefined, { size: 'sm' })}
             >
               <Icon name="preview" />
               Preview
             </a>
           )}
           {!entry.folder && (
-            <a href={fileUrl(volume, relative)} download className={buttonStyles('quiet')}>
+            <a href={fileUrl(volume, relative)} download className={buttonStyles('quiet', undefined, { size: 'sm' })}>
               <Icon name="download" />
               Download
             </a>
           )}
-          <Button type="button" variant="quiet" onClick={() => copyPath(entry.path)}>
+          <Button type="button" variant="quiet" size="sm" onClick={() => copyPath(entry.path)}>
             <Icon name="copy" />
             Copy path
           </Button>

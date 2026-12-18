@@ -9,7 +9,7 @@ import { useCreateTransformation } from '@/api/transformations'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ErrorMessage } from '@/components/ErrorMessage'
-import { Notice } from '@/components/ui/Notice'
+import { Banner } from '@/components/ui/Banner'
 import { CodeFields, KindFields } from '@/components/TransformationFields'
 import { PageHeader } from '@/components/PageHeader'
 import { Select } from '@/components/ui/Select'
@@ -75,13 +75,13 @@ function CreateTransformationForm({ projectSlug }: { projectSlug: string }) {
   if (activeCatalogs.length === 0) {
     return (
       <Card>
-        <Notice className="mb-0">
+        <Banner tone="info" className="mb-0">
           A transformation needs an active{' '}
           <Link to="/p/$project/catalogs" params={{ project: projectSlug }}>
             catalog
           </Link>{' '}
           to write to. Create one first.
-        </Notice>
+        </Banner>
       </Card>
     )
   }

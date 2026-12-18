@@ -4,8 +4,20 @@
     {
       "name": "storybook",
       "runtimeExecutable": "bun",
-      "runtimeArgs": ["run", "console:storybook"],
+      "runtimeArgs": [
+        "run",
+        "console:storybook"
+      ],
       "port": 6006
+    },
+    {
+      "name": "console",
+      "runtimeExecutable": "bun",
+      "runtimeArgs": [
+        "run",
+        "console:dev"
+      ],
+      "port": 5173
     }
   ]
 }

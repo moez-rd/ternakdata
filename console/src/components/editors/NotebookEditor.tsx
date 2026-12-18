@@ -3,7 +3,8 @@ import { CodeMirror } from '@/components/editors/CodeMirror'
 import type { EditorProps } from '@/components/editors/types'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/Button'
-import { Notice } from '@/components/ui/Notice'
+import { Banner } from '@/components/ui/Banner'
+import { Select } from '@/components/ui/Select'
 
 // nbformat 4, as far as this editor touches it; every other field is kept as it is.
 type CellType = 'code' | 'markdown' | 'raw'
@@ -66,10 +67,10 @@ export function NotebookEditor({ initial, fileType, label, onChange }: EditorPro
 
   if (!notebook) {
     return (
-      <Notice icon="warning">
+      <Banner tone="warn">
         This notebook cannot be read: its content is not a notebook. Save it again from
         another editor.
-      </Notice>
+      </Banner>
     )
   }
   const language =
@@ -110,18 +111,13 @@ export function NotebookEditor({ initial, fileType, label, onChange }: EditorPro
           <section key={cell.id} aria-label={name} className="rounded-md border border-border bg-bg p-2">
             <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
               <span className="font-mono text-muted">[{index + 1}]</span>
-              <select
+              <Select
                 aria-label={`${name} type`}
+                size="sm"
                 value={cell.cell_type}
-                onChange={(event) => setType(cell, event.target.value as CellType)}
-                className="py-1!"
-              >
-                {CELL_TYPES.map((type) => (
-                  <option key={type.value} value={type.value}>
-                    {type.label}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(cellType) => setType(cell, cellType)}
+                options={CELL_TYPES}
+              />
               <span className="ml-auto flex gap-1">
                 <Button
                   type="button"

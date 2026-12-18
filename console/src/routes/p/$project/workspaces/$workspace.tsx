@@ -36,7 +36,7 @@ export const Route = createFileRoute('/p/$project/workspaces/$workspace')({
       throw notFound()
     }
   },
-  staticData: { wide: true },
+  staticData: { editor: true },
   notFoundComponent: WorkspaceNotFound,
   component: WorkspacePage,
 })
