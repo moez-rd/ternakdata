@@ -1,33 +1,13 @@
-import { useQueries, useSuspenseQuery } from '@tanstack/react-query'
-import { useRef, useState, type ComponentProps, type FormEvent } from 'react'
+import { useQueries } from '@tanstack/react-query'
+import { useState, type Ref } from 'react'
 import type { Workspace } from '@/api/client'
-import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
-import {
-  AlertDialog,
-  AlertDialogActions,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-} from '@/components/ui/AlertDialog'
-import { Banner } from '@/components/ui/Banner'
-import { Button } from '@/components/ui/Button'
-import { Field, FieldDescription, FieldInput, FieldLabel } from '@/components/ui/Field'
 import { FilterInput } from '@/components/ui/FilterInput'
-import { MenuItem } from '@/components/ui/Menu'
-import { Select } from '@/components/ui/Select'
+import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { Tree, type TreeItem, type TreeStatus } from '@/components/ui/Tree'
+import { folderQuery } from '@/features/workspaces/api'
+import { useWorkspaceActions } from '@/features/workspaces/workspaceActions'
 import {
-  fileTypesQuery,
-  folderQuery,
-  useCreateFile,
-  useDelete,
-  useMove,
-  type WorkspaceRef,
-} from '@/features/workspaces/api'
-import {
-  checkFolderInput,
   foldersOf,
   parentOf,
   parseTreeId,
@@ -36,58 +16,45 @@ import {
   type ScopedItem,
   type WorkspaceScope,
 } from '@/features/workspaces/workspacePaths'
-import { toast } from '@/lib/toast'
-
-type Dialog =
-  | { kind: 'new-file' | 'new-folder'; scope: WorkspaceScope; folder: string }
-  | { kind: 'move' | 'delete'; item: ScopedItem; draftOnly: boolean }
-
-/** Where focus goes when a dialog closes: the tree's active row. */
-type FinalFocus = ComponentProps<typeof AlertDialogContent>['finalFocus']
 
 const ROOTS: readonly WorkspaceScope[] = ['mine', 'shared']
 
 /**
- * The project's workspaces in one tree (`ui/Tree`), with two roots (`Mine` and `Shared`).
- * Each folder is read when first opened. Empty folders created with **New folder** stay in
- * the console until a file is saved in them.
+ * The project's workspaces in one tree (`ui/Tree`) with two roots (`Mine` and `Shared`).
+ * Each folder is read when first opened; empty folders created in the console stay here
+ * until a file is saved in them.
  */
 export function WorkspaceTree({
   project,
   mine,
   shared,
   openFile,
-  unsavedFile,
-  onOpen,
-  onMoved,
-  onDeleted,
+  draftFolders,
+  expanded,
+  onExpandedChange,
+  onActivateItem,
+  treeRef,
+  onRegisterHelpers,
 }: {
   project: string
   mine: Workspace | undefined
   shared: Workspace
   openFile: string | undefined
-  /** The open file, while it has changes not saved yet: it is not moved then. */
-  unsavedFile: string | undefined
-  onOpen: (fileId: string) => void
-  onMoved: (from: ScopedItem, toPath: string) => void
-  onDeleted: (item: ScopedItem) => void
+  draftFolders: ReadonlySet<string>
+  expanded: ReadonlySet<string>
+  onExpandedChange: (next: Set<string>) => void
+  onActivateItem: (item: ScopedItem, id: string) => void
+  treeRef?: Ref<HTMLUListElement>
+  onRegisterHelpers?: (helpers: {
+    checkConflict: (scope: WorkspaceScope, folderPath: string) => string | null
+    isServerFolder: (scope: WorkspaceScope, folderPath: string) => boolean
+    markRead: (ids: string[]) => void
+  }) => void
 }) {
-  const tree = useRef<HTMLUListElement>(null)
+  const actions = useWorkspaceActions()
+  const [filter, setFilter] = useState('')
   const workspaceOf = (scope: WorkspaceScope): Workspace | undefined =>
     scope === 'mine' ? mine : shared
-
-  const initialExpanded = () => {
-    const ids = new Set<string>(['shared/'])
-    if (mine) {
-      ids.add('mine/')
-    }
-    if (openFile) {
-      for (const ancestor of foldersOf(openFile)) {
-        ids.add(ancestor)
-      }
-    }
-    return ids
-  }
 
   const initialRead = () => {
     const ids = new Set<string>(['shared/'])
@@ -105,19 +72,28 @@ export function WorkspaceTree({
     return ids
   }
 
-  const [expanded, setExpanded] = useState(initialExpanded)
-  // Server-backed folders opened so far stay read, so the filter finds what is in them after they close.
-  const [read, setRead] = useState(initialRead)
-  // Console-only empty folders, keyed by full tree id ("mine/a/", "shared/reports/").
-  const [draftFolders, setDraftFolders] = useState<Set<string>>(() => new Set())
-  // The last entry clicked or acted on: a new file or folder goes into its folder.
-  const [current, setCurrent] = useState<ScopedItem | null>(() =>
-    openFile ? parseTreeId(openFile) : null,
-  )
-  const [dialog, setDialog] = useState<Dialog | null>(null)
-  const [filter, setFilter] = useState('')
+  const [readState, setReadState] = useState(() => ({
+    read: initialRead(),
+    revealed: openFile,
+  }))
 
-  const readIds = [...read].filter((id) => {
+  // A newly navigated file URL expands and reads the folders holding it.
+  if (readState.revealed !== openFile) {
+    const openAncestors = openFile ? foldersOf(openFile) : []
+    const readable = openAncestors.filter((id) => {
+      const parsed = parseTreeId(id)
+      return parsed !== null && workspaceOf(parsed.scope) !== undefined && !draftFolders.has(id)
+    })
+    setReadState({
+      read: new Set([...readState.read, ...readable]),
+      revealed: openFile,
+    })
+    if (openAncestors.length > 0 && openAncestors.some((id) => !expanded.has(id))) {
+      onExpandedChange(new Set([...expanded, ...openAncestors]))
+    }
+  }
+
+  const readIds = [...readState.read].filter((id) => {
     const parsed = parseTreeId(id)
     return parsed !== null && workspaceOf(parsed.scope) !== undefined
   })
@@ -128,9 +104,6 @@ export function WorkspaceTree({
     }),
   })
   const listingOf = new Map(readIds.map((id, index) => [id, listings[index]]))
-
-  const finalFocus: FinalFocus = () =>
-    tree.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') ?? true
 
   function isServerFolder(scope: WorkspaceScope, folderPath: string): boolean {
     if (folderPath === '') {
@@ -150,48 +123,68 @@ export function WorkspaceTree({
     draftFolders.has(treeId(scope, folderPath)) &&
     !isServerFolder(scope, folderPath)
 
-  function openFolders(next: Set<string>) {
-    setExpanded(next)
-    setRead((before) => {
-      const added = [...next].filter((id) => {
-        const parsed = parseTreeId(id)
-        return (
-          parsed !== null &&
-          workspaceOf(parsed.scope) !== undefined &&
-          !isDraftOnly(parsed.scope, parsed.path)
-        )
-      })
-      return new Set([...before, ...added])
-    })
-  }
-
-  function reveal(id: string) {
-    openFolders(new Set([...expanded, ...foldersOf(id)]))
-  }
-
-  function defaultTarget(): { scope: WorkspaceScope; folder: string } {
-    if (current && workspaceOf(current.scope)) {
-      return {
-        scope: current.scope,
-        folder: current.folder ? current.path : parentOf(current.path),
+  function checkLocalFolderConflict(scope: WorkspaceScope, folderPath: string): string | null {
+    const folderId = treeId(scope, folderPath)
+    if (draftFolders.has(folderId)) {
+      return `Folder '${folderPath}' already exists.`
+    }
+    const targetNoSlash = folderPath.slice(0, -1)
+    for (const [readId, listing] of listingOf.entries()) {
+      const parsed = parseTreeId(readId)
+      if (!parsed || parsed.scope !== scope || !listing.data) {
+        continue
+      }
+      for (const entry of listing.data.entries) {
+        if (entry.folder && entry.path === folderPath) {
+          return `Folder '${folderPath}' already exists.`
+        }
+        if (!entry.folder) {
+          if (entry.path === targetNoSlash) {
+            return `'${entry.path}' is a file.`
+          }
+          if (folderPath.startsWith(`${entry.path}/`)) {
+            return `'${entry.path}' is a file, so it cannot hold '${folderPath}'.`
+          }
+        }
       }
     }
-    return { scope: mine ? 'mine' : 'shared', folder: '' }
+    return null
   }
 
-  function act(kind: 'move' | 'delete', item: ScopedItem) {
-    if (item.path === '') {
-      return
-    }
-    setCurrent(item)
-    setDialog({
-      kind,
-      item,
-      draftOnly: item.folder && isDraftOnly(item.scope, item.path),
+  onRegisterHelpers?.({
+    checkConflict: checkLocalFolderConflict,
+    isServerFolder,
+    markRead: (ids) => {
+      const readable = ids.filter((id) => {
+        const parsed = parseTreeId(id)
+        return parsed !== null && workspaceOf(parsed.scope) !== undefined && !isDraftOnly(parsed.scope, parsed.path)
+      })
+      if (readable.some((id) => !readState.read.has(id))) {
+        setReadState((before) => ({ ...before, read: new Set([...before.read, ...readable]) }))
+      }
+    },
+  })
+
+  function handleExpandedChange(next: Set<string>) {
+    onExpandedChange(next)
+    const added = [...next].filter((id) => {
+      const parsed = parseTreeId(id)
+      return (
+        parsed !== null &&
+        workspaceOf(parsed.scope) !== undefined &&
+        !isDraftOnly(parsed.scope, parsed.path)
+      )
     })
+    if (added.some((id) => !readState.read.has(id))) {
+      setReadState((before) => ({ ...before, read: new Set([...before.read, ...added]) }))
+    }
   }
 
-  function draftChildrenOf(scope: WorkspaceScope, folderPath: string, serverFolderPaths: Set<string>): TreeItem[] {
+  function draftChildrenOf(
+    scope: WorkspaceScope,
+    folderPath: string,
+    serverFolderPaths: Set<string>,
+  ): TreeItem[] {
     const parentId = treeId(scope, folderPath)
     const names: { id: string; path: string; name: string }[] = []
     for (const draftId of draftFolders) {
@@ -211,6 +204,7 @@ export function WorkspaceTree({
   function folderTreeItem(scope: WorkspaceScope, folderPath: string, label: string): TreeItem {
     const id = treeId(scope, folderPath)
     const item: ScopedItem = { scope, path: folderPath, folder: true }
+    const draftOnly = isDraftOnly(scope, folderPath)
     const state = folderStatus(scope, folderPath)
     return {
       id,
@@ -221,19 +215,32 @@ export function WorkspaceTree({
       ...state,
       actions: (
         <>
-          <MenuItem onClick={() => setDialog({ kind: 'new-file', scope, folder: folderPath })}>
+          <MenuItem onClick={() => actions.openNew('new-file', scope, folderPath)}>
             <Icon name="file-new" />
             New file
           </MenuItem>
-          <MenuItem onClick={() => setDialog({ kind: 'new-folder', scope, folder: folderPath })}>
+          <MenuItem onClick={() => actions.openNew('new-folder', scope, folderPath)}>
             <Icon name="folder-new" />
             New folder
           </MenuItem>
-          <MenuItem onClick={() => act('move', item)}>
-            <Icon name="rename" />
-            Rename or move
+          <MenuItem onClick={() => actions.openNew('upload', scope, folderPath)}>
+            <Icon name="upload" />
+            Upload
           </MenuItem>
-          <MenuItem className="text-danger" onClick={() => act('delete', item)}>
+          <MenuSeparator />
+          <MenuItem onClick={() => actions.openItemAction('rename', item, draftOnly)}>
+            <Icon name="rename" />
+            Rename
+          </MenuItem>
+          <MenuItem onClick={() => actions.openItemAction('move', item, draftOnly)}>
+            <Icon name="folder" />
+            Move
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem
+            className="text-danger data-[highlighted]:text-danger"
+            onClick={() => actions.openItemAction('delete', item, draftOnly)}
+          >
             <Icon name="delete" />
             Delete
           </MenuItem>
@@ -290,11 +297,19 @@ export function WorkspaceTree({
           icon: 'file',
           actions: (
             <>
-              <MenuItem onClick={() => act('move', item)}>
+              <MenuItem onClick={() => actions.openItemAction('rename', item, false)}>
                 <Icon name="rename" />
-                Rename or move
+                Rename
               </MenuItem>
-              <MenuItem className="text-danger" onClick={() => act('delete', item)}>
+              <MenuItem onClick={() => actions.openItemAction('move', item, false)}>
+                <Icon name="folder" />
+                Move
+              </MenuItem>
+              <MenuSeparator />
+              <MenuItem
+                className="text-danger data-[highlighted]:text-danger"
+                onClick={() => actions.openItemAction('delete', item, false)}
+              >
                 <Icon name="delete" />
                 Delete
               </MenuItem>
@@ -302,7 +317,7 @@ export function WorkspaceTree({
           ),
         }
       })
-    return { children: [...combinedFolders, ...files] }
+    return { children: [...combinedFolders, ...files], emptyLabel: 'Empty' }
   }
 
   const rootItems: TreeItem[] = ROOTS.map((scope) => {
@@ -316,93 +331,38 @@ export function WorkspaceTree({
       ...folderStatus(scope, ''),
       actions: hasWorkspace ? (
         <>
-          <MenuItem onClick={() => setDialog({ kind: 'new-file', scope, folder: '' })}>
+          <MenuItem onClick={() => actions.openNew('new-file', scope, '')}>
             <Icon name="file-new" />
             New file
           </MenuItem>
-          <MenuItem onClick={() => setDialog({ kind: 'new-folder', scope, folder: '' })}>
+          <MenuItem onClick={() => actions.openNew('new-folder', scope, '')}>
             <Icon name="folder-new" />
             New folder
+          </MenuItem>
+          <MenuItem onClick={() => actions.openNew('upload', scope, '')}>
+            <Icon name="upload" />
+            Upload
           </MenuItem>
         </>
       ) : undefined,
     }
   })
 
-  function checkLocalFolderConflict(scope: WorkspaceScope, folderPath: string): string | null {
-    const folderId = treeId(scope, folderPath)
-    if (draftFolders.has(folderId)) {
-      return `Folder '${folderPath}' already exists.`
-    }
-    const targetNoSlash = folderPath.slice(0, -1)
-    for (const [readId, listing] of listingOf.entries()) {
-      const parsed = parseTreeId(readId)
-      if (!parsed || parsed.scope !== scope || !listing.data) {
-        continue
-      }
-      for (const entry of listing.data.entries) {
-        if (entry.folder && entry.path === folderPath) {
-          return `Folder '${folderPath}' already exists.`
-        }
-        if (!entry.folder) {
-          if (entry.path === targetNoSlash) {
-            return `'${entry.path}' is a file.`
-          }
-          if (folderPath.startsWith(`${entry.path}/`)) {
-            return `'${entry.path}' is a file, so it cannot hold '${folderPath}'.`
-          }
-        }
-      }
-    }
-    return null
-  }
-
-  const target = defaultTarget()
-
   return (
-    <div className="flex min-h-0 flex-col gap-2">
-      <div className="flex flex-wrap gap-2">
-        <FilterInput
-          label="Filter files"
-          value={filter}
-          onChange={setFilter}
-          className="min-w-0 flex-1"
-        />
-        <Button
-          type="button"
-          variant="quiet"
-          size="sm"
-          onClick={() => setDialog({ kind: 'new-file', ...target })}
-        >
-          <Icon name="file-new" />
-          New file
-        </Button>
-        <Button
-          type="button"
-          variant="quiet"
-          size="sm"
-          onClick={() => setDialog({ kind: 'new-folder', ...target })}
-        >
-          <Icon name="folder-new" />
-          New folder
-        </Button>
-      </div>
+    <div className="flex flex-col gap-2">
+      <FilterInput label="Filter files" value={filter} onChange={setFilter} />
       <Tree
-        ref={tree}
-        label="Workspaces"
+        ref={treeRef}
+        label="Files"
         items={rootItems}
         expanded={expanded}
-        onExpandedChange={openFolders}
+        onExpandedChange={handleExpandedChange}
         selected={openFile}
         filter={filter}
         onActivate={(entry) => {
           const item = parseTreeId(entry.id)
-          if (!item) {
-            return
-          }
-          setCurrent(item)
-          if (!item.folder) {
-            onOpen(entry.id)
+          if (item) {
+            onActivateItem(item, entry.id)
           }
         }}
         onItemKeyDown={(event, entry) => {
@@ -410,506 +370,23 @@ export function WorkspaceTree({
           if (!item || item.path === '') {
             return
           }
-          if (event.key === 'F2' || event.key === 'Delete') {
+          if (event.key === 'F2') {
             event.preventDefault()
-            act(event.key === 'F2' ? 'move' : 'delete', item)
+            actions.openItemAction(
+              'rename',
+              item,
+              item.folder && isDraftOnly(item.scope, item.path),
+            )
+          } else if (event.key === 'Delete') {
+            event.preventDefault()
+            actions.openItemAction(
+              'delete',
+              item,
+              item.folder && isDraftOnly(item.scope, item.path),
+            )
           }
         }}
-        className="min-h-0 flex-1 overflow-auto"
       />
-      {dialog?.kind === 'new-file' && (
-        <NewFileDialog
-          project={project}
-          mine={mine}
-          shared={shared}
-          initialScope={dialog.scope}
-          initialFolder={dialog.folder}
-          finalFocus={finalFocus}
-          onClose={() => setDialog(null)}
-          onCreated={(scope, path) => {
-            const fullId = treeId(scope, path)
-            // Backend now holds every ancestor folder of this file; drop matching console drafts.
-            setDraftFolders((before) => {
-              const ancestors = new Set(foldersOf(fullId))
-              return new Set([...before].filter((id) => !ancestors.has(id)))
-            })
-            reveal(fullId)
-            setCurrent({ scope, path, folder: false })
-            onOpen(fullId)
-          }}
-        />
-      )}
-      {dialog?.kind === 'new-folder' && (
-        <NewFolderDialog
-          hasMine={mine !== undefined}
-          initialScope={dialog.scope}
-          initialFolder={dialog.folder}
-          finalFocus={finalFocus}
-          onValidate={checkLocalFolderConflict}
-          onClose={() => setDialog(null)}
-          onCreated={(scope, folderPath) => {
-            const fullId = treeId(scope, folderPath)
-            const ancestors = foldersOf(fullId)
-            setDraftFolders((before) => new Set([...before, ...ancestors, fullId]))
-            openFolders(new Set([...expanded, ...ancestors, fullId]))
-            setCurrent({ scope, path: folderPath, folder: true })
-          }}
-        />
-      )}
-      {dialog?.kind === 'move' && workspaceOf(dialog.item.scope) && (
-        <MoveDialog
-          workspace={{ project, id: workspaceOf(dialog.item.scope)!.id }}
-          finalFocus={finalFocus}
-          item={dialog.item}
-          draftOnly={dialog.draftOnly}
-          unsavedFile={unsavedFile}
-          onValidateDraft={(folderPath) => checkLocalFolderConflict(dialog.item.scope, folderPath)}
-          onClose={() => setDialog(null)}
-          onMoved={(to) => {
-            const path = dialog.item.folder ? `${to.replace(/\/$/, '')}/` : to
-            const fromId = treeId(dialog.item.scope, dialog.item.path)
-            const toId = treeId(dialog.item.scope, path)
-            if (dialog.item.folder) {
-              setDraftFolders((before) => {
-                const next = new Set<string>()
-                for (const id of before) {
-                  if (id.startsWith(fromId)) {
-                    next.add(toId + id.slice(fromId.length))
-                  } else {
-                    next.add(id)
-                  }
-                }
-                if (dialog.draftOnly) {
-                  for (const ancestor of foldersOf(toId)) {
-                    if (ancestor !== `${dialog.item.scope}/` && !isServerFolder(dialog.item.scope, ancestor.slice(`${dialog.item.scope}/`.length))) {
-                      next.add(ancestor)
-                    }
-                  }
-                  next.add(toId)
-                }
-                return next
-              })
-            }
-            const nextExpanded = new Set([...expanded, ...foldersOf(toId)])
-            if (dialog.item.folder && expanded.has(fromId)) {
-              nextExpanded.delete(fromId)
-              nextExpanded.add(toId)
-            }
-            openFolders(nextExpanded)
-            setCurrent({ scope: dialog.item.scope, path, folder: dialog.item.folder })
-            onMoved(dialog.item, path)
-          }}
-        />
-      )}
-      {dialog?.kind === 'delete' && workspaceOf(dialog.item.scope) && (
-        <DeleteDialog
-          workspace={{ project, id: workspaceOf(dialog.item.scope)!.id }}
-          finalFocus={finalFocus}
-          item={dialog.item}
-          draftOnly={dialog.draftOnly}
-          onClose={() => setDialog(null)}
-          onDeleted={() => {
-            const removedId = treeId(dialog.item.scope, dialog.item.path)
-            if (dialog.item.folder) {
-              setDraftFolders(
-                (before) => new Set([...before].filter((id) => !id.startsWith(removedId))),
-              )
-            }
-            setCurrent(null)
-            onDeleted(dialog.item)
-          }}
-        />
-      )}
     </div>
-  )
-}
-
-function WorkspaceField({
-  scope,
-  hasMine,
-  onChange,
-}: {
-  scope: WorkspaceScope
-  hasMine: boolean
-  onChange: (scope: WorkspaceScope) => void
-}) {
-  if (!hasMine) {
-    return null
-  }
-  return (
-    <Field>
-      <FieldLabel>Workspace</FieldLabel>
-      <Select
-        aria-label="Workspace"
-        value={scope}
-        onValueChange={onChange}
-        options={[
-          { value: 'mine', label: 'Mine' },
-          { value: 'shared', label: 'Shared' },
-        ]}
-      />
-    </Field>
-  )
-}
-
-function NewFileDialog({
-  project,
-  mine,
-  shared,
-  initialScope,
-  initialFolder,
-  finalFocus,
-  onClose,
-  onCreated,
-}: {
-  project: string
-  mine: Workspace | undefined
-  shared: Workspace
-  initialScope: WorkspaceScope
-  initialFolder: string
-  /** Where the focus goes when it closes: the tree. */
-  finalFocus: FinalFocus
-  onClose: () => void
-  onCreated: (scope: WorkspaceScope, path: string) => void
-}) {
-  const { data: types } = useSuspenseQuery(fileTypesQuery())
-  const [scope, setScope] = useState<WorkspaceScope>(
-    initialScope === 'mine' && mine ? 'mine' : 'shared',
-  )
-  const [path, setPath] = useState(initialFolder)
-  const target = scope === 'mine' && mine ? mine : shared
-  const create = useCreateFile({ project, id: target.id })
-
-  function onScopeChange(next: WorkspaceScope) {
-    setScope(next)
-    if (path === initialFolder) {
-      setPath('')
-    }
-    create.reset()
-  }
-
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    create.mutate(
-      { path },
-      {
-        onSuccess: (file) => {
-          onClose()
-          onCreated(scope, file.path)
-        },
-      },
-    )
-  }
-
-  return (
-    <AlertDialog open onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent finalFocus={finalFocus}>
-        <AlertDialogTitle>New file</AlertDialogTitle>
-        <form onSubmit={onSubmit}>
-          <WorkspaceField scope={scope} hasMine={mine !== undefined} onChange={onScopeChange} />
-          <Field>
-            <FieldLabel>Path</FieldLabel>
-            <FieldInput
-              required
-              autoFocus
-              autoComplete="off"
-              spellCheck={false}
-              value={path}
-              onChange={(event) => setPath(event.target.value)}
-            />
-            <FieldDescription>
-              Its extension sets its type: {types.map((type) => type.extension).join(', ')}. A
-              path such as <code>reports/daily.sql</code> makes its folders too.
-            </FieldDescription>
-          </Field>
-          <ErrorMessage error={create.error} />
-          <AlertDialogActions>
-            <AlertDialogClose render={<Button type="button" variant="quiet" />}>
-              Cancel
-            </AlertDialogClose>
-            <Button type="submit" disabled={create.isPending}>
-              {create.isPending ? 'Creating…' : 'Create file'}
-            </Button>
-          </AlertDialogActions>
-        </form>
-      </AlertDialogContent>
-    </AlertDialog>
-  )
-}
-
-function NewFolderDialog({
-  hasMine,
-  initialScope,
-  initialFolder,
-  finalFocus,
-  onValidate,
-  onClose,
-  onCreated,
-}: {
-  hasMine: boolean
-  initialScope: WorkspaceScope
-  initialFolder: string
-  /** Where the focus goes when it closes: the tree. */
-  finalFocus: FinalFocus
-  onValidate: (scope: WorkspaceScope, folderPath: string) => string | null
-  onClose: () => void
-  onCreated: (scope: WorkspaceScope, folderPath: string) => void
-}) {
-  const [scope, setScope] = useState<WorkspaceScope>(
-    initialScope === 'mine' && hasMine ? 'mine' : 'shared',
-  )
-  const [path, setPath] = useState(initialFolder)
-  const [error, setError] = useState<string | null>(null)
-
-  function onScopeChange(next: WorkspaceScope) {
-    setScope(next)
-    if (path === initialFolder) {
-      setPath('')
-    }
-    setError(null)
-  }
-
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const checked = checkFolderInput(path)
-    if ('error' in checked) {
-      setError(checked.error)
-      return
-    }
-    const conflict = onValidate(scope, checked.folder)
-    if (conflict) {
-      setError(conflict)
-      return
-    }
-    onClose()
-    onCreated(scope, checked.folder)
-  }
-
-  return (
-    <AlertDialog open onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent finalFocus={finalFocus}>
-        <AlertDialogTitle>New folder</AlertDialogTitle>
-        <form onSubmit={onSubmit}>
-          <WorkspaceField scope={scope} hasMine={hasMine} onChange={onScopeChange} />
-          <Field>
-            <FieldLabel>Path</FieldLabel>
-            <FieldInput
-              required
-              autoFocus
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="reports"
-              value={path}
-              onChange={(event) => {
-                setPath(event.target.value)
-                setError(null)
-              }}
-            />
-            <FieldDescription>
-              Lives only in the console until a file is saved in it.
-            </FieldDescription>
-          </Field>
-          {error && (
-            <p role="alert" className="m-0 text-sm text-danger">
-              {error}
-            </p>
-          )}
-          <AlertDialogActions>
-            <AlertDialogClose render={<Button type="button" variant="quiet" />}>
-              Cancel
-            </AlertDialogClose>
-            <Button type="submit">Create folder</Button>
-          </AlertDialogActions>
-        </form>
-      </AlertDialogContent>
-    </AlertDialog>
-  )
-}
-
-function MoveDialog({
-  workspace,
-  finalFocus,
-  item,
-  draftOnly,
-  unsavedFile,
-  onValidateDraft,
-  onClose,
-  onMoved,
-}: {
-  workspace: WorkspaceRef
-  /** Where the focus goes when it closes: the tree. */
-  finalFocus: FinalFocus
-  item: ScopedItem
-  draftOnly: boolean
-  unsavedFile: string | undefined
-  onValidateDraft: (folderPath: string) => string | null
-  onClose: () => void
-  onMoved: (to: string) => void
-}) {
-  const move = useMove(workspace)
-  const from = item.path.replace(/\/$/, '')
-  const [to, setTo] = useState(from)
-  const [draftError, setDraftError] = useState<string | null>(null)
-  const what = item.folder ? 'folder' : 'file'
-  const itemId = treeId(item.scope, item.path)
-  const holdsUnsaved =
-    unsavedFile !== undefined &&
-    (item.folder ? unsavedFile.startsWith(itemId) : unsavedFile === itemId)
-
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (draftOnly) {
-      const checked = checkFolderInput(to)
-      if ('error' in checked) {
-        setDraftError(checked.error)
-        return
-      }
-      if (checked.folder.startsWith(item.path)) {
-        setDraftError('A folder cannot move into itself.')
-        return
-      }
-      const conflict = onValidateDraft(checked.folder)
-      if (conflict) {
-        setDraftError(conflict)
-        return
-      }
-      onClose()
-      const cleanTo = checked.folder.slice(0, -1)
-      toast.add({ title: `Moved ${from} to ${cleanTo}.` })
-      onMoved(cleanTo)
-      return
-    }
-    move.mutate(
-      { path: from, to, folder: item.folder },
-      {
-        onSuccess: () => {
-          onClose()
-          toast.add({ title: `Moved ${from} to ${to}.` })
-          onMoved(to)
-        },
-      },
-    )
-  }
-
-  return (
-    <AlertDialog open onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent finalFocus={finalFocus}>
-        <AlertDialogTitle>Rename or move {what}</AlertDialogTitle>
-        <form onSubmit={onSubmit}>
-          <Field>
-            <FieldLabel>New path</FieldLabel>
-            <FieldInput
-              required
-              autoFocus
-              autoComplete="off"
-              spellCheck={false}
-              value={to}
-              onChange={(event) => {
-                setTo(event.target.value)
-                setDraftError(null)
-              }}
-            />
-            <FieldDescription>
-              {item.folder
-                ? 'Every file in it moves along, all at once.'
-                : 'A new extension changes its type, if its content suits the new one.'}
-            </FieldDescription>
-          </Field>
-          {holdsUnsaved && (
-            <Banner tone="warn">
-              Save <code>{unsavedFile}</code> first: it has changes not saved yet.
-            </Banner>
-          )}
-          {draftError ? (
-            <p role="alert" className="m-0 text-sm text-danger">
-              {draftError}
-            </p>
-          ) : (
-            <ErrorMessage error={move.error} />
-          )}
-          <AlertDialogActions>
-            <AlertDialogClose render={<Button type="button" variant="quiet" />}>
-              Cancel
-            </AlertDialogClose>
-            <Button type="submit" disabled={move.isPending || to === from || holdsUnsaved}>
-              {move.isPending ? 'Moving…' : `Move ${what}`}
-            </Button>
-          </AlertDialogActions>
-        </form>
-      </AlertDialogContent>
-    </AlertDialog>
-  )
-}
-
-function DeleteDialog({
-  workspace,
-  finalFocus,
-  item,
-  draftOnly,
-  onClose,
-  onDeleted,
-}: {
-  workspace: WorkspaceRef
-  /** Where the focus goes when it closes: the tree. */
-  finalFocus: FinalFocus
-  item: ScopedItem
-  draftOnly: boolean
-  onClose: () => void
-  onDeleted: () => void
-}) {
-  const remove = useDelete(workspace)
-  const what = item.folder ? 'folder' : 'file'
-
-  function onDelete() {
-    if (draftOnly) {
-      onClose()
-      toast.add({ title: `Deleted folder ${item.path}.` })
-      onDeleted()
-      return
-    }
-    remove.mutate(
-      { path: item.path, folder: item.folder },
-      {
-        onSuccess: () => {
-          onClose()
-          toast.add({ title: `Deleted ${what} ${item.path}.` })
-          onDeleted()
-        },
-      },
-    )
-  }
-
-  return (
-    <AlertDialog open onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent finalFocus={finalFocus}>
-        <AlertDialogTitle>Delete {what}</AlertDialogTitle>
-        <AlertDialogDescription>
-          {draftOnly ? (
-            <>
-              This removes empty folder <code>{item.path}</code> from the tree.
-            </>
-          ) : item.folder ? (
-            <>
-              This deletes <code>{item.path}</code> and every file in it.
-            </>
-          ) : (
-            <>
-              This deletes <code>{item.path}</code>.
-            </>
-          )}{' '}
-          It cannot be undone.
-        </AlertDialogDescription>
-        <ErrorMessage error={remove.error} />
-        <AlertDialogActions>
-          <AlertDialogClose render={<Button type="button" variant="quiet" />}>
-            Cancel
-          </AlertDialogClose>
-          <Button type="button" variant="danger" disabled={remove.isPending} onClick={onDelete}>
-            <Icon name="delete" />
-            {remove.isPending ? 'Deleting…' : `Delete ${what}`}
-          </Button>
-        </AlertDialogActions>
-      </AlertDialogContent>
-    </AlertDialog>
   )
 }

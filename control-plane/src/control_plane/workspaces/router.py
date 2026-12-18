@@ -8,6 +8,7 @@ from control_plane.deps import WorkspaceServiceDep
 from control_plane.workspaces.file_types import FILE_TYPES
 from control_plane.workspaces.models import Workspace, WorkspaceFile
 from control_plane.workspaces.schemas import (
+    WorkspaceEditor,
     WorkspaceFileCreate,
     WorkspaceFileRead,
     WorkspaceFileSave,
@@ -147,5 +148,6 @@ def _file(file: WorkspaceFile, content: bytes) -> WorkspaceFileRead:
         hash=file.hash,
         size=file.size,
         content=content.decode(),
+        updated_by=WorkspaceEditor.model_validate(file.editor) if file.editor is not None else None,
         updated_at=file.updated_at,
     )

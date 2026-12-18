@@ -1,7 +1,21 @@
 import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
-import { useEffect, useState, type KeyboardEvent } from 'react'
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ApiError, type FileType, type WorkspaceFile } from '@/api/client'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { Icon } from '@/components/Icon'
+import { EditorPage, type SaveState } from '@/components/templates/EditorPage'
+import {
+  AlertDialog,
+  AlertDialogActions,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from '@/components/ui/AlertDialog'
+import { Banner } from '@/components/ui/Banner'
+import { Button } from '@/components/ui/Button'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import {
   fileQuery,
   fileTypesQuery,
@@ -11,67 +25,96 @@ import {
   type WorkspaceRef,
 } from '@/features/workspaces/api'
 import { EditorFor } from '@/features/workspaces/editors/EditorFor'
-import { ErrorMessage } from '@/components/ErrorMessage'
-import { Icon } from '@/components/Icon'
+import type { CursorPosition } from '@/features/workspaces/editors/types'
+import { useWorkspaceActions } from '@/features/workspaces/workspaceActions'
 import {
-  AlertDialog,
-  AlertDialogActions,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-} from '@/components/ui/AlertDialog'
-import { Button } from '@/components/ui/Button'
-import { Banner } from '@/components/ui/Banner'
+  fileTypeLabel,
+  treeId,
+  workspaceBreadcrumb,
+  type ScopedItem,
+  type WorkspaceScope,
+} from '@/features/workspaces/workspacePaths'
+import { formatDateTime, formatRelativeTime } from '@/lib/format'
 import { toast } from '@/lib/toast'
 
+const SAVE_KEYS = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘S' : 'Ctrl+S'
+
 /**
- * Opens a workspace file in the editor its file type names, and saves it over the revision
- * it was opened at: a newer one is a conflict, never overwritten.
+ * Opens a workspace file in `EditorPage` using the editor named by its file type, with
+ * conflict detection (`409` reload/copy flow), cursor tracking, and file actions (`⋯`).
  */
 export function WorkspaceFileEditor({
+  project,
   workspace,
+  scope,
   path,
-  onUnsavedChange,
+  actions: extraActions,
 }: {
+  project: string
   workspace: WorkspaceRef
+  scope: WorkspaceScope
   path: string
-  /** Told whether the file has changes not saved yet. */
-  onUnsavedChange: (unsaved: boolean) => void
+  /** Extra toolbar actions before Save, such as Run and Publish (TD-27). */
+  actions?: ReactNode
 }) {
   const file = useQuery(fileQuery(workspace, path))
 
   if (file.isPending) {
-    return <p className="text-muted">Opening {path}…</p>
+    return (
+      <EditorPage path={workspaceBreadcrumb(project, scope, path)} saveState="saved">
+        <p className="p-6 text-muted">Opening {path}…</p>
+      </EditorPage>
+    )
   }
   if (file.isError) {
     return file.error instanceof ApiError && file.error.status === 404 ? (
-      <p className="text-muted">
+      <EmptyState title="File not found" className="m-8">
         There is no file <code>{path}</code> in this workspace.
-      </p>
+      </EmptyState>
     ) : (
-      <ErrorMessage error={file.error} />
+      <div className="p-6">
+        <ErrorMessage error={file.error} />
+      </div>
     )
   }
-  return <OpenFile workspace={workspace} opened={file.data} onUnsavedChange={onUnsavedChange} />
+  return (
+    <OpenFile
+      project={project}
+      workspace={workspace}
+      scope={scope}
+      opened={file.data}
+      extraActions={extraActions}
+    />
+  )
+}
+
+function editorName(editor: WorkspaceFile['updated_by']): string | null {
+  return editor ? (editor.display_name ?? editor.name ?? editor.email) : null
 }
 
 function OpenFile({
+  project,
   workspace,
+  scope,
   opened,
-  onUnsavedChange,
+  extraActions,
 }: {
+  project: string
   workspace: WorkspaceRef
+  scope: WorkspaceScope
   opened: WorkspaceFile
-  onUnsavedChange: (unsaved: boolean) => void
+  extraActions?: ReactNode
 }) {
   const { data: types } = useSuspenseQuery(fileTypesQuery())
+  const actions = useWorkspaceActions()
   // The revision edited from: the one opened, then each one saved.
   const [base, setBase] = useState(opened)
   // The editor's content once edited; null while it is what `base` holds.
   const [draft, setDraft] = useState<string | null>(null)
-  // Starts the editor over, on a reload.
+  // Starts the editor over on a reload.
   const [generation, setGeneration] = useState(0)
   const [conflict, setConflict] = useState(false)
+  const [cursor, setCursor] = useState<CursorPosition>({ line: 1, column: 1 })
   const save = useSaveFile(workspace)
   const reloadFile = useReloadFile(workspace)
   const reload = useMutation({
@@ -85,9 +128,13 @@ function OpenFile({
     },
   })
   const unsaved = draft !== null && draft !== base.content
+  const fileId = treeId(scope, base.path)
 
-  useEffect(() => onUnsavedChange(unsaved), [unsaved, onUnsavedChange])
-  useEffect(() => () => onUnsavedChange(false), [onUnsavedChange])
+  useEffect(() => {
+    actions.setUnsavedFile(unsaved ? fileId : undefined)
+  }, [actions, fileId, unsaved])
+
+  useEffect(() => () => actions.setUnsavedFile(undefined), [actions])
 
   const blocker = useBlocker({
     shouldBlockFn: () => unsaved,
@@ -105,7 +152,6 @@ function OpenFile({
       {
         onSuccess: (saved) => {
           setBase(saved)
-          // What was typed while saving stays unsaved.
           setDraft((now) => (now === content ? null : now))
           setConflict(false)
         },
@@ -132,56 +178,121 @@ function OpenFile({
     editor: 'plain',
     language: null,
   }
+  const saveState: SaveState = save.isPending ? 'saving' : unsaved ? 'unsaved' : 'saved'
+  const item: ScopedItem = { scope, path: base.path, folder: false }
+  const who = editorName(base.updated_by)
+
+  const statusText = (
+    <>
+      {fileTypeLabel(fileType)} · edited {who ? `by ${who} ` : ''}
+      <time dateTime={base.updated_at} title={formatDateTime(base.updated_at)}>
+        {formatRelativeTime(base.updated_at)}
+      </time>
+    </>
+  )
+  const cursorText = cursor.cell
+    ? `Cell ${cursor.cell} · Line ${cursor.line}, column ${cursor.column}`
+    : `Line ${cursor.line}, column ${cursor.column}`
 
   return (
-    <div className="flex min-h-0 flex-col" onKeyDown={onKeyDown}>
-      <div className="mb-2 flex flex-wrap items-center gap-3">
-        <code className="min-w-0 truncate font-semibold">{base.path}</code>
-        <span className="text-sm text-muted" aria-live="polite">
-          {save.isPending ? 'Saving…' : unsaved ? 'Unsaved changes' : `Revision ${base.revision}`}
-        </span>
-        <Button
-          type="button"
-          className="ml-auto"
-          disabled={!unsaved || save.isPending}
-          onClick={onSave}
-          title="Save (Ctrl+S)"
-          aria-keyshortcuts="Control+S Meta+S"
-        >
-          <Icon name="save" />
-          Save
-        </Button>
-      </div>
-      {conflict ? (
-        <Banner tone="warn">
-          <p>
-            <strong>Not saved: someone saved this file after you opened it.</strong> Reload to
-            edit their version; your changes are dropped, so copy what you want to keep first.
-          </p>
-          <div className="flex gap-2">
-            <Button type="button" variant="quiet" onClick={copyDraft}>
-              <Icon name="copy" />
-              Copy my version
+    <div className="h-full min-h-0" onKeyDown={onKeyDown}>
+      <h1 className="sr-only">{base.path}</h1>
+      <EditorPage
+        path={workspaceBreadcrumb(project, scope, base.path)}
+        saveState={saveState}
+        actions={
+          <>
+            {extraActions}
+            <Button
+              type="button"
+              size="sm"
+              disabled={!unsaved || save.isPending}
+              onClick={onSave}
+              title={`Save (${SAVE_KEYS})`}
+              aria-keyshortcuts="Control+S Meta+S"
+            >
+              <Icon name="save" />
+              Save
             </Button>
-            <Button type="button" disabled={reload.isPending} onClick={() => reload.mutate()}>
-              <Icon name="refresh" />
-              {reload.isPending ? 'Reloading…' : 'Reload'}
-            </Button>
+            <kbd className="text-xs text-muted">{SAVE_KEYS}</kbd>
+            <Menu>
+              <MenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    size="sm"
+                    iconOnly
+                    aria-label="File actions"
+                    className="size-7 border-transparent text-muted hover:text-text"
+                  />
+                }
+              >
+                <Icon name="more" />
+              </MenuTrigger>
+              <MenuContent align="end" className="min-w-44">
+                <MenuItem onClick={() => actions.openItemAction('rename', item, false)}>
+                  <Icon name="rename" />
+                  Rename
+                </MenuItem>
+                <MenuItem onClick={() => actions.openItemAction('move', item, false)}>
+                  <Icon name="folder" />
+                  Move
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  className="text-danger data-[highlighted]:text-danger"
+                  onClick={() => actions.openItemAction('delete', item, false)}
+                >
+                  <Icon name="delete" />
+                  Delete
+                </MenuItem>
+              </MenuContent>
+            </Menu>
+          </>
+        }
+        status={statusText}
+        statusEnd={cursorText}
+      >
+        <div className="flex h-full min-h-0 flex-col">
+          {(conflict || save.error) && (
+            <div className="border-b border-border px-6 py-3 max-md:px-4">
+              {conflict ? (
+                <Banner tone="warn" className="mb-0">
+                  <p>
+                    <strong>Not saved: someone saved this file after you opened it.</strong> Reload
+                    to edit their version; your changes are dropped, so copy what you want to keep
+                    first.
+                  </p>
+                  <div className="flex gap-2">
+                    <Button type="button" variant="quiet" onClick={() => void copyDraft()}>
+                      <Icon name="copy" />
+                      Copy my version
+                    </Button>
+                    <Button type="button" disabled={reload.isPending} onClick={() => reload.mutate()}>
+                      <Icon name="refresh" />
+                      {reload.isPending ? 'Reloading…' : 'Reload'}
+                    </Button>
+                  </div>
+                  <ErrorMessage error={reload.error} />
+                </Banner>
+              ) : (
+                <ErrorMessage error={save.error} />
+              )}
+            </div>
+          )}
+          <div className="min-h-0 flex-1 overflow-auto">
+            <EditorFor
+              key={generation}
+              initial={base.content}
+              fileType={fileType}
+              label={base.path}
+              onChange={setDraft}
+              onCursorChange={setCursor}
+            />
           </div>
-          <ErrorMessage error={reload.error} />
-        </Banner>
-      ) : (
-        <ErrorMessage error={save.error} />
-      )}
-      <div className="min-h-0 flex-1 overflow-auto">
-        <EditorFor
-          key={generation}
-          initial={base.content}
-          fileType={fileType}
-          label={base.path}
-          onChange={setDraft}
-        />
-      </div>
+        </div>
+      </EditorPage>
       {blocker.status === 'blocked' && (
         <AlertDialog open onOpenChange={(open) => !open && blocker.reset()}>
           <AlertDialogContent>

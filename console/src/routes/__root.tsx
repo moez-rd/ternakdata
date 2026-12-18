@@ -25,7 +25,6 @@ function RootLayout() {
   // consent page shows nothing but the question.
   const signingIn = useMatch({ from: '/login', shouldThrow: false })
   const consenting = useMatch({ from: '/authorize', shouldThrow: false })
-  const editor = useMatches({ select: (matches) => matches.some((match) => match.staticData.editor) })
   const template = useMatches({
     select: (matches) => matches.some((match) => match.staticData.template),
   })
@@ -36,13 +35,7 @@ function RootLayout() {
     <ToastProvider>
       <div className="min-h-screen md:flex">
         <Sidebar />
-        <main
-          className={cn(
-            'w-full min-w-0 md:flex-1',
-            !template && 'mx-auto px-6 py-8',
-            !template && (editor ? 'max-w-none' : 'max-w-[960px]'),
-          )}
-        >
+        <main className={cn('w-full min-w-0 md:flex-1', !template && 'mx-auto max-w-[960px] px-6 py-8')}>
           <Outlet />
         </main>
       </div>

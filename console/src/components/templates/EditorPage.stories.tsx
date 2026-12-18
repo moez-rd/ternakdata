@@ -3,7 +3,7 @@ import { withRouter } from '#.storybook/router'
 import { DailyOrders } from './fixtures'
 
 const meta = preview.meta({
-  decorators: [withRouter('/p/sales-analytics/workspaces')],
+  decorators: [withRouter('/p/sales-analytics/workspace')],
   parameters: { layout: 'fullscreen' },
   // The template fills its parent; here a box of the height an explorer would give it.
   render: () => (

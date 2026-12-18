@@ -61,7 +61,7 @@ function newCell(cellType: CellType, source = ''): Cell {
  * A Jupyter notebook as cells to edit, in order. Cells are not run here, and the control
  * plane keeps no outputs.
  */
-export function NotebookEditor({ initial, fileType, label, onChange }: EditorProps) {
+export function NotebookEditor({ initial, fileType, label, onChange, onCursorChange }: EditorProps) {
   const [notebook, setNotebook] = useState(() => parse(initial))
   const current = useRef(notebook)
 
@@ -103,7 +103,7 @@ export function NotebookEditor({ initial, fileType, label, onChange }: EditorPro
   }
 
   return (
-    <div className="flex flex-col gap-3" aria-label={label} role="group">
+    <div className="flex flex-col gap-3 p-6 max-md:p-4" aria-label={label} role="group">
       {notebook.cells.length === 0 && <p className="text-muted">No cells yet.</p>}
       {notebook.cells.map((cell, index) => {
         const name = `Cell ${index + 1}`
@@ -156,6 +156,7 @@ export function NotebookEditor({ initial, fileType, label, onChange }: EditorPro
               onChange={(source) =>
                 update((cells) => cells.map((other) => (other.id === cell.id ? { ...other, source } : other)))
               }
+              onCursorChange={(cursor) => onCursorChange?.({ ...cursor, cell: index + 1 })}
             />
           </section>
         )

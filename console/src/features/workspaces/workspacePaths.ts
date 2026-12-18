@@ -1,3 +1,6 @@
+import type { FileType } from '@/api/client'
+import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
+
 // Paths in a workspace are relative; a folder's ends with "/" and "" is the top.
 // Tree item IDs prefix that path with the root ("mine/" or "shared/").
 
@@ -10,6 +13,13 @@ export interface ScopedItem {
 }
 
 const MAX_PATH_BYTES = 1024
+
+const FILE_TYPE_LABELS: Record<string, string> = {
+  '.sql': 'SQL',
+  '.py': 'Python',
+  '.ipynb': 'Notebook',
+  '.txt': 'Plain text',
+}
 
 export const scopeLabel = (scope: WorkspaceScope) => (scope === 'mine' ? 'Mine' : 'Shared')
 
@@ -26,18 +36,47 @@ export function parseTreeId(id: string): ScopedItem | null {
   return null
 }
 
-export function parseOpenFile(value: unknown): string | undefined {
-  if (typeof value !== 'string') {
-    return undefined
-  }
-  const item = parseTreeId(value)
-  return item && !item.folder && item.path.length > 0 ? value : undefined
+/** The router location for opening a workspace file in `/p/$project/workspace/...`. */
+export function workspaceFileLink(project: string, scope: WorkspaceScope, path: string) {
+  return {
+    to: '/p/$project/workspace/$',
+    params: { project, _splat: `${scope}/${path}` },
+  } as const
+}
+
+/** Breadcrumb segments for an open file: root, each folder, then the filename. */
+export function workspaceBreadcrumb(
+  project: string,
+  scope: WorkspaceScope,
+  path: string,
+): BreadcrumbItem[] {
+  const parts = path.split('/').filter(Boolean)
+  return [
+    { label: scopeLabel(scope), to: '/p/$project/workspace', params: { project } },
+    ...parts.map((label, index): BreadcrumbItem => {
+      if (index === parts.length - 1) {
+        return { label }
+      }
+      return { label, to: '/p/$project/workspace', params: { project } }
+    }),
+  ]
+}
+
+export function fileTypeLabel(fileType: FileType): string {
+  return FILE_TYPE_LABELS[fileType.extension] ?? fileType.language ?? fileType.extension
 }
 
 /** The folder an entry is in: "" for the top. */
 export function parentOf(path: string): string {
   const trimmed = path.endsWith('/') ? path.slice(0, -1) : path
   return trimmed.slice(0, trimmed.lastIndexOf('/') + 1)
+}
+
+/** The final segment of a file or folder path, without any trailing slash. */
+export function baseName(path: string): string {
+  const trimmed = path.endsWith('/') ? path.slice(0, -1) : path
+  const slash = trimmed.lastIndexOf('/')
+  return slash >= 0 ? trimmed.slice(slash + 1) : trimmed
 }
 
 /** The folders a path is in, outermost first. */
@@ -59,17 +98,8 @@ function hasControlChars(text: string): boolean {
   return false
 }
 
-/** Checks a relative folder path as control_plane/paths.py checks paths. */
-export function checkFolderInput(raw: string): { folder: string } | { error: string } {
-  const stripped = raw.trim()
-  if (stripped === '' || stripped === '/') {
-    return { error: 'Enter a folder path.' }
-  }
-  const folder = stripped.endsWith('/') ? stripped.slice(0, -1) : stripped
-  if (new TextEncoder().encode(folder).length > MAX_PATH_BYTES) {
-    return { error: `A path holds at most ${MAX_PATH_BYTES} bytes.` }
-  }
-  const forms = [folder]
+function decodedForms(path: string): string[] {
+  const forms = [path]
   while (true) {
     const current = forms[forms.length - 1]
     try {
@@ -82,7 +112,20 @@ export function checkFolderInput(raw: string): { folder: string } | { error: str
       break
     }
   }
-  for (const form of forms) {
+  return forms
+}
+
+/** Checks a relative folder path as control_plane/paths.py checks paths. */
+export function checkFolderInput(raw: string): { folder: string } | { error: string } {
+  const stripped = raw.trim()
+  if (stripped === '' || stripped === '/') {
+    return { error: 'Enter a folder path.' }
+  }
+  const folder = stripped.endsWith('/') ? stripped.slice(0, -1) : stripped
+  if (new TextEncoder().encode(folder).length > MAX_PATH_BYTES) {
+    return { error: `A path holds at most ${MAX_PATH_BYTES} bytes.` }
+  }
+  for (const form of decodedForms(folder)) {
     if (form.startsWith('/')) {
       return { error: "A path is relative to its workspace: no leading '/'." }
     }
@@ -99,4 +142,33 @@ export function checkFolderInput(raw: string): { folder: string } | { error: str
     }
   }
   return { folder: `${folder}/` }
+}
+
+/** Checks an optional destination folder path (empty means the workspace top). */
+export function checkOptionalFolderInput(raw: string): { folder: string } | { error: string } {
+  const trimmed = raw.trim()
+  if (trimmed === '' || trimmed === '/') {
+    return { folder: '' }
+  }
+  return checkFolderInput(trimmed)
+}
+
+/** Checks a single file or folder name for Rename (no slashes). */
+export function checkNameInput(raw: string): { name: string } | { error: string } {
+  const name = raw.trim()
+  if (!name) {
+    return { error: 'Enter a name.' }
+  }
+  for (const form of decodedForms(name)) {
+    if (form.includes('/') || form.includes('\\')) {
+      return { error: "Use Move to change folders; a name cannot hold '/' or '\\'." }
+    }
+    if (hasControlChars(form)) {
+      return { error: 'A name cannot hold control characters.' }
+    }
+    if (form === '.' || form === '..') {
+      return { error: `'${raw}' is not allowed.` }
+    }
+  }
+  return { name }
 }

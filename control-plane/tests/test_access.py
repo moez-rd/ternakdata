@@ -319,6 +319,7 @@ async def test_every_member_reads_and_writes_the_projects_shared_workspace(actor
     file, _ = await files.create_file(
         "sales", shared.id, WorkspaceFileCreate(path="q.sql", content="1")
     )
+    assert file.editor is not None and file.editor.display_name == "Max"
     await files.save(
         "sales", shared.id, "q.sql", WorkspaceFileSave(content="2", revision=file.revision)
     )

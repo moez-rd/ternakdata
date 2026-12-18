@@ -40,8 +40,8 @@ export function DailyOrders({ saveState }: { saveState: SaveState }) {
   return (
     <EditorPage
       path={[
-        { label: 'Shared', to: '/p/$project/workspaces', params: PARAMS },
-        { label: 'etl', to: '/p/$project/workspaces', params: PARAMS },
+        { label: 'Shared', to: '/p/$project/workspace', params: PARAMS },
+        { label: 'etl', to: '/p/$project/workspace', params: PARAMS },
         { label: 'daily_orders.sql' },
       ]}
       saveState={saveState}

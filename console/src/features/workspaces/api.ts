@@ -64,15 +64,23 @@ function useRefreshFolders(ref: WorkspaceRef) {
   return () => queryClient.invalidateQueries({ queryKey: [...workspaceKey(ref), 'folders'] })
 }
 
+export function createWorkspaceFile(ref: WorkspaceRef, path: string, content = ''): Promise<WorkspaceFile> {
+  return unwrap(
+    api.POST(`${WORKSPACE}/files`, { params: { path: pathParams(ref) }, body: { path, content } }),
+  )
+}
+
 export function useCreateFile(ref: WorkspaceRef) {
   const refresh = useRefreshFolders(ref)
   return useMutation({
     // Empty content by default: every file type starts from it, a notebook as one without cells.
     mutationFn: ({ path, content = '' }: { path: string; content?: string }) =>
-      unwrap(api.POST(`${WORKSPACE}/files`, { params: { path: pathParams(ref) }, body: { path, content } })),
+      createWorkspaceFile(ref, path, content),
     onSuccess: refresh,
   })
 }
+
+export { useRefreshFolders }
 
 /** Saves the content over the revision it was edited from; a newer one is a 409. */
 export function useSaveFile(ref: WorkspaceRef) {

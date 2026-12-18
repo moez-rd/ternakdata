@@ -31,7 +31,7 @@ import { Tooltip, TooltipProvider } from '@/components/ui/Tooltip'
 const SWITCHABLE_SECTIONS = [
   'catalog',
   'sql',
-  'workspaces',
+  'workspace',
   'connections',
   'ingestions',
   'transformations',

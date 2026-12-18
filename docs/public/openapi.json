@@ -12088,6 +12088,54 @@
         ],
         "title": "VolumeUpdate"
       },
+      "WorkspaceEditor": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name",
+            "description": "A person's name, from their IdP"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email",
+            "description": "A person's email; unset for a service account"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "A service account's name; unset for a person"
+          }
+        },
+        "type": "object",
+        "required": [
+          "display_name",
+          "email",
+          "name"
+        ],
+        "title": "WorkspaceEditor",
+        "description": "Who last edited a workspace file: a person, or a service account by its name."
+      },
       "WorkspaceEntryRead": {
         "properties": {
           "name": {
@@ -12215,6 +12263,17 @@
             "type": "string",
             "title": "Content"
           },
+          "updated_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceEditor"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who last saved it; null without authentication or once removed"
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time",
@@ -12229,6 +12288,7 @@
           "hash",
           "size",
           "content",
+          "updated_by",
           "updated_at"
         ],
         "title": "WorkspaceFileRead"

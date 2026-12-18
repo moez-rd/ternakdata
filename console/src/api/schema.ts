@@ -3918,6 +3918,27 @@ export interface components {
              */
             name: string;
         };
+        /**
+         * WorkspaceEditor
+         * @description Who last edited a workspace file: a person, or a service account by its name.
+         */
+        WorkspaceEditor: {
+            /**
+             * Display Name
+             * @description A person's name, from their IdP
+             */
+            display_name: string | null;
+            /**
+             * Email
+             * @description A person's email; unset for a service account
+             */
+            email: string | null;
+            /**
+             * Name
+             * @description A service account's name; unset for a person
+             */
+            name: string | null;
+        };
         /** WorkspaceEntryRead */
         WorkspaceEntryRead: {
             /**
@@ -3989,6 +4010,8 @@ export interface components {
             size: number;
             /** Content */
             content: string;
+            /** @description Who last saved it; null without authentication or once removed */
+            updated_by: components["schemas"]["WorkspaceEditor"] | null;
             /**
              * Updated At
              * Format: date-time

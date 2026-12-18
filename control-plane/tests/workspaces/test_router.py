@@ -89,7 +89,12 @@ async def test_a_file_is_created_read_saved_and_deleted(
     client: httpx.AsyncClient, team: str
 ) -> None:
     created = await write(client, team, "q/daily.sql", "select 1")
-    assert (created["revision"], created["size"], created["file_type"]) == (1, 8, ".sql")
+    assert (created["revision"], created["size"], created["file_type"], created["updated_by"]) == (
+        1,
+        8,
+        ".sql",
+        None,
+    )
 
     read = (await client.get(f"{team}/files", params={"path": "q/daily.sql"})).json()
     assert read == created

@@ -24,8 +24,8 @@ export const Path = meta.story({
   args: {
     label: 'File path',
     items: [
-      { label: 'Shared', to: '/p/$project/workspaces', params: PARAMS },
-      { label: 'etl', to: '/p/$project/workspaces', params: PARAMS },
+      { label: 'Shared', to: '/p/$project/workspace', params: PARAMS },
+      { label: 'etl', to: '/p/$project/workspace', params: PARAMS },
       { label: 'daily_orders.sql' },
     ],
   },

@@ -114,6 +114,7 @@ class WorkspaceService:
         except IntegrityError:
             await self.session.rollback()
             raise ConflictError(f"'{path}' already exists") from None
+        await self.session.refresh(file, ["editor"])
         return file, content
 
     async def save(
@@ -133,6 +134,7 @@ class WorkspaceService:
             file.revision += 1
             file.updated_by = self.principal.user_id
         await self.session.commit()
+        await self.session.refresh(file, ["editor"])
         return file, content
 
     async def move_file(
@@ -156,6 +158,7 @@ class WorkspaceService:
         file.path = target
         file.updated_by = self.principal.user_id
         await self.session.commit()
+        await self.session.refresh(file, ["editor"])
         return file, content
 
     async def delete_file(

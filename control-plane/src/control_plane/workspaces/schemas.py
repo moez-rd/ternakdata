@@ -33,6 +33,16 @@ class WorkspaceFolderListing(BaseModel):
     )
 
 
+class WorkspaceEditor(BaseModel):
+    """Who last edited a workspace file: a person, or a service account by its name."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    display_name: str | None = Field(description="A person's name, from their IdP")
+    email: str | None = Field(description="A person's email; unset for a service account")
+    name: str | None = Field(description="A service account's name; unset for a person")
+
+
 class WorkspaceFileRead(BaseModel):
     path: str
     file_type: str = Field(description="Its extension, a key of the file types")
@@ -40,6 +50,9 @@ class WorkspaceFileRead(BaseModel):
     hash: str = Field(description="Git's blob hash of the content")
     size: int
     content: str
+    updated_by: WorkspaceEditor | None = Field(
+        description="Who last saved it; null without authentication or once removed"
+    )
     updated_at: datetime
 
 

@@ -84,6 +84,7 @@ export function CodeMirror({
   label,
   onChange,
   onRun,
+  onCursorChange,
   fill = false,
   bare = false,
   className,
@@ -94,6 +95,7 @@ export function CodeMirror({
   label: string
   onChange: (content: string) => void
   onRun?: () => void
+  onCursorChange?: (cursor: { line: number; column: number }) => void
   /** Fill the height of its container and scroll inside, rather than grow with the text. */
   fill?: boolean
   /**
@@ -106,9 +108,11 @@ export function CodeMirror({
   const host = useRef<HTMLDivElement>(null)
   const changed = useRef(onChange)
   const run = useRef(onRun)
+  const cursorChanged = useRef(onCursorChange)
   useLayoutEffect(() => {
     changed.current = onChange
     run.current = onRun
+    cursorChanged.current = onCursorChange
   })
   // What the editor was made with: later values of these are not applied.
   const [start] = useState({ initial, language, label, fill, bare })
@@ -146,6 +150,11 @@ export function CodeMirror({
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
               changed.current(update.state.doc.toString())
+            }
+            if (update.selectionSet || update.docChanged) {
+              const head = update.state.selection.main.head
+              const line = update.state.doc.lineAt(head)
+              cursorChanged.current?.({ line: line.number, column: head - line.from + 1 })
             }
           }),
         ],

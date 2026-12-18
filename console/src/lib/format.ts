@@ -4,6 +4,27 @@ export function formatDateTime(iso: string): string {
   return dateTime.format(new Date(iso))
 }
 
+/** How long ago `iso` was, as "just now" or "2 minutes ago", or its date past 30 days. */
+export function formatRelativeTime(iso: string): string {
+  const seconds = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000))
+  if (seconds < 45) {
+    return 'just now'
+  }
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) {
+    return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago`
+  }
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) {
+    return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`
+  }
+  const days = Math.round(hours / 24)
+  if (days < 30) {
+    return `${days} ${days === 1 ? 'day' : 'days'} ago`
+  }
+  return formatDateTime(iso)
+}
+
 /** How long from one time to another, as "45 s" or "3 min 5 s". */
 export function formatDuration(fromIso: string, toIso: string): string {
   const seconds = Math.max(0, Math.round((Date.parse(toIso) - Date.parse(fromIso)) / 1000))

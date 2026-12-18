@@ -34,7 +34,7 @@ export const PROJECT_NAV: NavGroup[] = [
   {
     items: [
       { label: 'Overview', icon: 'overview', to: '/p/$project', exact: true },
-      { label: 'Workspace', icon: 'workspace', to: '/p/$project/workspaces' },
+      { label: 'Workspace', icon: 'workspace', to: '/p/$project/workspace' },
     ],
   },
   {

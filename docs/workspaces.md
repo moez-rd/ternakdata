@@ -34,24 +34,31 @@ of a file, as `git hash-object` gives it).
 
 ## In the console
 
-**Workspace** in a project's sidebar opens one tree with two roots — **Mine** (the
-caller's private workspace) and **Shared** (the project's shared workspace) — beside the
-open file. Each folder is read when first opened. The editor follows the file type's editor:
-code highlighted by its language, plain text, or a notebook's cells (code and markdown,
-edited but not run).
+**Workspace** in a project's sidebar opens `/p/{project}/workspace` with the sidebar
+collapsed: a collapsible, resizable file panel on the left with two roots — **Mine** (the
+caller's private workspace) and **Shared** (the project's shared workspace) — beside one
+open file in the editor (`/p/{project}/workspace/mine/…` or `/p/{project}/workspace/shared/…`).
+Each folder is read when first opened; the editor follows the file type's editor: code
+highlighted by its language, plain text, or a notebook's cells (code and markdown, edited
+but not run).
 
 | To | Do |
 |---|---|
 | Open a file | Click it, or Enter on it in the tree |
-| Make a folder | **New folder**, then its path. Lives only in the console until a file is saved in it |
-| Make a file | **New file**, then its path. Folders in the path come with it |
-| Rename or move | Select it, then `⋯` or F2. A folder moves with every file in it |
-| Delete | Select it, then `⋯` or Delete, and confirm |
+| Make a folder | `+` › **New folder** (or `⋯` on a root or folder), then its path. Lives only in the console until a file is saved in it |
+| Make a file | `+` › **New file** (or `⋯` on a root or folder), then its path. Folders in the path come with it |
+| Upload files | `+` › **Upload** (or `⋯` on a root or folder) to upload text files under `WORKSPACE_MAX_FILE_SIZE` |
+| Rename or move | Row `⋯` › **Rename** (`F2`) or **Move**, or the open editor's `⋯`. A folder moves with every file in it |
+| Delete | Row `⋯` › **Delete** (`Delete`), or the open editor's `⋯`, and confirm |
 | Save | **Save** or Ctrl+S (⌘S). If someone saved since the file was opened, nothing is saved: **Reload** shows their version, after **Copy my version** keeps yours |
+
+The toolbar shows the file's breadcrumb path, its save state (`Saved`, `Unsaved changes`,
+`Saving…`), **Save** and `⋯`; the status bar shows the file type, who last saved it and
+when, and the cursor's line and column.
 
 The tree takes arrow keys: up and down move, right opens a folder, left closes it or goes
 to its parent. Tab indents in the editor; Esc, then Tab, leaves it. Leaving a file or the
-page with unsaved changes asks first, and a file with unsaved changes is not moved.
+page with unsaved changes asks first, and a file with unsaved changes is not renamed or moved.
 
 ## API
 
@@ -66,7 +73,7 @@ Under `/api/v1/projects/{project}/workspaces`, with every parameter in the
 | `POST /{id}/folders/move` | Move or rename a folder: `{"path": "q", "to": "queries"}` |
 | `DELETE /{id}/folders?path=q` | Delete every file under a folder |
 | `POST /{id}/files` | Create a file: `{"path": "q/daily.sql", "content": "select 1"}` |
-| `GET /{id}/files?path=q/daily.sql` | Read it: content, `revision`, `hash`, size |
+| `GET /{id}/files?path=q/daily.sql` | Read it: content, `revision`, `hash`, size, `updated_by`, `updated_at` |
 | `PUT /{id}/files?path=q/daily.sql` | Save it: `{"content": "select 2", "revision": 1}` |
 | `POST /{id}/files/move` | Move or rename a file: `{"path": "q/daily.sql", "to": "daily.sql"}` |
 | `DELETE /{id}/files?path=q/daily.sql` | Delete it (`&revision=` to delete only that revision) |

@@ -59,7 +59,7 @@ const create = (
 )
 
 const meta = preview.meta({
-  decorators: [withRouter('/p/sales-analytics/workspaces')],
+  decorators: [withRouter('/p/sales-analytics/workspace')],
   parameters: { layout: 'fullscreen' },
   render: () => (
     <Explorer name="storybook" label="Workspace files" title="Workspace" actions={create} panel={<Panel />}>
