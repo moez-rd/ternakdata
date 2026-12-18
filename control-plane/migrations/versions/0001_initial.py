@@ -777,6 +777,7 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.Column("cause_run_id", sa.Uuid(), nullable=True),
+        sa.Column("started_by_id", sa.Uuid(), nullable=True),
         sa.Column("attempt", sa.Integer(), nullable=False),
         sa.Column("not_before", sa.DateTime(timezone=True), nullable=True),
         sa.Column(
@@ -818,6 +819,12 @@ def upgrade() -> None:
             ["job_id"],
             ["jobs.id"],
             name=op.f("fk_runs_job_id_jobs"),
+            ondelete="SET NULL",
+        ),
+        sa.ForeignKeyConstraint(
+            ["started_by_id"],
+            ["users.id"],
+            name=op.f("fk_runs_started_by_id_users"),
             ondelete="SET NULL",
         ),
         sa.ForeignKeyConstraint(

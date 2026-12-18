@@ -6,6 +6,7 @@ import type {
   TransformationResultRead,
   TransformationRunRequest,
 } from '@/api/client'
+import { formatDuration } from '@/lib/format'
 
 /** An ingestion run's result, once it succeeded. */
 export function ingestionResult(run: Run): IngestionResultRead | null {
@@ -67,4 +68,28 @@ export function nodeSummary(run: Run): string {
     .filter(([status]) => counts.has(status))
     .map(([status, word]) => `${counts.get(status)} ${word}`)
     .join(', ')
+}
+
+/** A run's short name: the end of its id, which differs between runs started close together
+ * (the start of a UUIDv7 is its time). */
+export function runName(run: Run): string {
+  return run.id.slice(-8)
+}
+
+/** What a run was asked to do: "orders · full refresh", "dbt build", or all of an ingestion. */
+export function runMode(run: Run): string {
+  return describeParameters(run.parameters) || 'All tables'
+}
+
+/** How long the run took, or has taken so far; empty before it started. */
+export function runDuration(run: Run, now: string = new Date().toISOString()): string {
+  return run.started_at ? formatDuration(run.started_at, run.finished_at ?? now) : ''
+}
+
+/** How long the run took in seconds, for sorting; -1 before it started. */
+export function runSeconds(run: Run): number {
+  if (!run.started_at) {
+    return -1
+  }
+  return (Date.parse(run.finished_at ?? new Date().toISOString()) - Date.parse(run.started_at)) / 1000
 }

@@ -6,6 +6,17 @@ targets succeed, and retrying failed runs.
 
 ![How a run goes](./images/runs.svg)
 
+## In the console
+
+**Monitoring › Runs** lists the project's latest 100 runs of every target, with their target,
+status, start, duration and who started them; filter and sort them there. Each run has its own
+page: its status (refreshed while it goes on), target, who started it (a person with **Run
+now**, a job's trigger or retry, or both for **Run now** on a job), start, duration and mode
+(the tables or dbt command it was asked for). **Cancel run** stops it while it is queued or
+running. The **Log** tab follows the log while the run goes on; **Download log** saves it.
+
+The API names who started a run in `started_by`, unset for a job's trigger or retry.
+
 ## Concurrency and queueing rules
 
 - **One active run per target**: An ingestion or transformation never runs twice at the same

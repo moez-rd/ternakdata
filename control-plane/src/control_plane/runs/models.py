@@ -19,6 +19,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from control_plane.db import Base
 from control_plane.targets.models import Target
+from control_plane.users.models import User
 
 
 class RunStatus(StrEnum):
@@ -100,6 +101,11 @@ class Run(Base):
     cause_run_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("runs.id", ondelete="SET NULL")
     )
+    # Who asked for it with Run now, of the target or of a job. NULL: a job's trigger or
+    # retry, or a user since deleted.
+    started_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     # 1, then 2 for the first retry, and so on.
     attempt: Mapped[int] = mapped_column(Integer, default=1)
     # A retry waits in the queue until then.
@@ -134,6 +140,7 @@ class Run(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     target: Mapped[Target] = relationship(lazy="joined")
+    started_by: Mapped[User | None] = relationship(lazy="joined")
 
 
 class RunLog(Base):

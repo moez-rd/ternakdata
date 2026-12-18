@@ -1,4 +1,5 @@
 import {
+  Activity,
   AppWindow,
   Archive,
   ArrowDown,
@@ -94,6 +95,7 @@ const ICONS = {
   projects: Layers,
   query: Terminal,
   refresh: RefreshCw,
+  runs: Activity,
   rename: SquarePen,
   save: Save,
   search: Search,

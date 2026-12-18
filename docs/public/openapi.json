@@ -10385,6 +10385,17 @@
             "title": "Cause Run Id",
             "description": "after: the run that succeeded and started this one. retry: the attempt that failed"
           },
+          "started_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunStarter"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who asked for it with Run now, of the target or of a job. Unset for a job's trigger or retry"
+          },
           "attempt": {
             "type": "integer",
             "title": "Attempt",
@@ -10487,6 +10498,7 @@
           "job_id",
           "cause",
           "cause_run_id",
+          "started_by",
           "attempt",
           "not_before",
           "parameters",
@@ -10499,6 +10511,54 @@
         ],
         "title": "RunRead",
         "description": "A run of a target (an ingestion or a transformation)."
+      },
+      "RunStarter": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name",
+            "description": "A person's name, from their IdP"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email",
+            "description": "A person's email; unset for a service account"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "A service account's name; unset for a person"
+          }
+        },
+        "type": "object",
+        "required": [
+          "display_name",
+          "email",
+          "name"
+        ],
+        "title": "RunStarter",
+        "description": "Who asked for a run: a person, or a service account by its name."
       },
       "RunStatus": {
         "type": "string",

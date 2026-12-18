@@ -3,8 +3,13 @@ from typing import Any
 
 import httpx
 import pytest
+from fastapi import FastAPI
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from control_plane.auth.deps import get_principal
+from control_plane.auth.principal import Principal
 from control_plane.runs.models import RunStatus
+from control_plane.users.models import User
 from tests.conftest import FakeCatalogServer, FakeOrchestrator
 
 pytestmark = pytest.mark.anyio
@@ -222,7 +227,37 @@ async def test_run_is_queued(client: httpx.AsyncClient) -> None:
 
     assert run["target"] == {"kind": "ingestion", "slug": "shop"}
     assert (run["status"], run["parameters"]) == ("queued", {"full_refresh": False})
+    # Authentication is off in these tests: the local user is no one's account.
+    assert run["started_by"] is None
     assert run["started_at"] is None and run["finished_at"] is None
+
+
+async def test_run_names_who_started_it(
+    app: FastAPI, client: httpx.AsyncClient, session: AsyncSession
+) -> None:
+    await create(client)
+    ada = User(email="ada@example.com", display_name="Ada Lovelace", is_platform_admin=True)
+    session.add(ada)
+    await session.commit()
+    # As in a request of its own: Ada is not read yet.
+    session.expunge_all()
+    app.dependency_overrides[get_principal] = lambda: Principal(
+        user_id=ada.id,
+        username="ada",
+        display_name="Ada Lovelace",
+        email="ada@example.com",
+        groups=(),
+        is_platform_admin=True,
+    )
+
+    run = await queue(client)
+
+    assert run["started_by"] == {
+        "display_name": "Ada Lovelace",
+        "email": "ada@example.com",
+        "name": None,
+    }
+    assert (await get_run(client, run["id"]))["started_by"] == run["started_by"]
 
 
 async def test_spec_of_a_claimed_run(

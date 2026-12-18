@@ -3081,6 +3081,8 @@ export interface components {
              * @description after: the run that succeeded and started this one. retry: the attempt that failed
              */
             cause_run_id: string | null;
+            /** @description Who asked for it with Run now, of the target or of a job. Unset for a job's trigger or retry */
+            started_by: components["schemas"]["RunStarter"] | null;
             /**
              * Attempt
              * @description 1, then 2 for the first retry, and so on
@@ -3122,6 +3124,27 @@ export interface components {
              * @description When someone asked to stop the run while it was running
              */
             cancel_requested_at: string | null;
+        };
+        /**
+         * RunStarter
+         * @description Who asked for a run: a person, or a service account by its name.
+         */
+        RunStarter: {
+            /**
+             * Display Name
+             * @description A person's name, from their IdP
+             */
+            display_name: string | null;
+            /**
+             * Email
+             * @description A person's email; unset for a service account
+             */
+            email: string | null;
+            /**
+             * Name
+             * @description A service account's name; unset for a person
+             */
+            name: string | null;
         };
         /**
          * RunStatus

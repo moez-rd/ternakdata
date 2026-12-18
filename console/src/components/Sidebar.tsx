@@ -36,6 +36,7 @@ const SWITCHABLE_SECTIONS = [
   'ingestions',
   'transformations',
   'jobs',
+  'runs',
   'sharing',
   'members',
 ] as const

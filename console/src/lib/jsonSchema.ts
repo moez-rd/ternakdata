@@ -82,6 +82,12 @@ export function initial(schema: JsonSchema, root: JsonSchema = schema): unknown 
   if (resolved.const !== undefined) {
     return resolved.const
   }
+  // A choice of shapes with no default here (pydantic's default_factory, as a REST API
+  // connection's auth): the first shape, which the model puts first as its default.
+  const choices = resolved.oneOf ?? resolved.anyOf
+  if (choices?.length) {
+    return initial(choices[0], root)
+  }
   if (resolved.enum) {
     return resolved.enum[0]
   }

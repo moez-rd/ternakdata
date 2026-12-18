@@ -55,6 +55,10 @@ export const PROJECT_NAV: NavGroup[] = [
     ],
   },
   {
+    label: 'Monitoring',
+    items: [{ label: 'Runs', icon: 'runs', to: '/p/$project/runs' }],
+  },
+  {
     label: 'Project',
     items: [
       { label: 'Members', icon: 'members', to: '/p/$project/members' },

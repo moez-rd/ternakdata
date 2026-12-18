@@ -25,7 +25,7 @@ from control_plane.projects.schemas import ProjectCreate, ProjectUpdate
 from control_plane.projects.service import ProjectService
 from control_plane.queries.service import QueryService
 from control_plane.runs.models import RunStatus
-from control_plane.runs.schemas import IngestionRunRequest
+from control_plane.runs.schemas import IngestionRunRequest, RunRead, RunStarter
 from control_plane.runs.service import RunService
 from control_plane.sealing import SecretBox
 from control_plane.sharing.objects.query_endpoint import EndpointCreate, EndpointUpdate
@@ -444,6 +444,10 @@ async def test_only_owners_define_ingestions(actors: Actors) -> None:
         await max_.delete("sales", "shop")
 
 
+# Who started the runs Max starts, as a run tells it.
+MAX = RunStarter(display_name="Max", email="max@example.com", name=None)
+
+
 async def test_members_run_ingestions(actors: Actors) -> None:
     await actors.connections(actors.users["olivia"]).create("sales", SHOP)
     await actors.ingestions(actors.users["olivia"]).create("sales", SHOP_INGESTION)
@@ -456,6 +460,8 @@ async def test_members_run_ingestions(actors: Actors) -> None:
     assert [p.slug for p in await max_.list("sales")] == ["shop"]
     assert [r.id for r in await max_.list_runs("sales", "shop", 5)] == [run.id]
     assert cancelled.status == RunStatus.CANCELLED
+    assert RunRead.model_validate(run).started_by == MAX
+    assert RunRead.model_validate(cancelled).started_by == MAX
     nina = actors.ingestions(actors.users["nina"])
     nina_runs = actors.runs(actors.users["nina"])
     with pytest.raises(NotFoundError):
@@ -501,6 +507,7 @@ async def test_members_run_transformations(actors: Actors) -> None:
     assert [t.slug for t in await max_.list("sales")] == ["shop"]
     assert [r.id for r in await max_.list_runs("sales", "shop", 5)] == [run.id]
     assert cancelled.status == RunStatus.CANCELLED
+    assert RunRead.model_validate(run).started_by == MAX
     nina = actors.transformations(actors.users["nina"])
     nina_runs = actors.runs(actors.users["nina"])
     with pytest.raises(NotFoundError):
@@ -540,6 +547,7 @@ async def test_members_run_jobs(actors: Actors) -> None:
 
     assert [j.slug for j in await max_.list("sales")] == ["nightly"]
     assert [r.id for r in await max_.list_runs("sales", "nightly", 5)] == [run.id]
+    assert RunRead.model_validate(run).started_by == MAX
     with pytest.raises(NotFoundError):
         await actors.jobs(actors.users["nina"]).start_run("sales", "nightly")
 

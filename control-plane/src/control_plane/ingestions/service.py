@@ -117,7 +117,11 @@ class IngestionService:
             unknown = sorted(set(request.tables) - known)
             if unknown:
                 raise InvalidRequestError(f"Ingestion '{slug}' has no table {', '.join(unknown)}")
-        run = Run(target=ingestion, parameters=request.model_dump(exclude_none=True))
+        run = Run(
+            target=ingestion,
+            parameters=request.model_dump(exclude_none=True),
+            started_by_id=self.principal.user_id,
+        )
         return await queue.enqueue(
             self.session, run, already_queued=f"Ingestion '{slug}' already has a run waiting"
         )

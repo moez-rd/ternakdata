@@ -132,7 +132,7 @@ class TransformationService:
         tells how it goes."""
         transformation = await self.get(project_slug, slug)
         request = run_request(transformation, parameters)
-        run = Run(target=transformation, parameters=request)
+        run = Run(target=transformation, parameters=request, started_by_id=self.principal.user_id)
         return await queue.enqueue(
             self.session,
             run,

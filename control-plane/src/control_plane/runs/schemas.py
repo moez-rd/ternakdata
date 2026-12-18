@@ -80,6 +80,16 @@ def result_of(value: Any) -> RunResultRead | None:
         return None
 
 
+class RunStarter(BaseModel):
+    """Who asked for a run: a person, or a service account by its name."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    display_name: str | None = Field(description="A person's name, from their IdP")
+    email: str | None = Field(description="A person's email; unset for a service account")
+    name: str | None = Field(description="A service account's name; unset for a person")
+
+
 class RunRead(BaseModel):
     """A run of a target (an ingestion or a transformation)."""
 
@@ -96,6 +106,10 @@ class RunRead(BaseModel):
     cause_run_id: UUID | None = Field(
         description="after: the run that succeeded and started this one. retry: the attempt "
         "that failed"
+    )
+    started_by: RunStarter | None = Field(
+        description="Who asked for it with Run now, of the target or of a job. Unset for a "
+        "job's trigger or retry"
     )
     attempt: int = Field(description="1, then 2 for the first retry, and so on")
     not_before: datetime | None = Field(description="A retry waits in the queue until then")

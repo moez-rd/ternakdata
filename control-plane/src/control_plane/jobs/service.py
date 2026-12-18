@@ -121,6 +121,7 @@ class JobService:
             job_id=job.id,
             cause=RunCause.MANUAL,
             parameters=job.parameters,
+            started_by_id=self.principal.user_id,
         )
         return await queue.enqueue(
             self.session, run, already_queued=f"{job.target.label} already has a run waiting"

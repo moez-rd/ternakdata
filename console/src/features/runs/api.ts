@@ -1,4 +1,4 @@
-import { keepPreviousData, type QueryClient, queryOptions } from '@tanstack/react-query'
+import { keepPreviousData, type QueryClient, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, type Run, type RunLog, unwrap } from '@/api/client'
 
 const ACTIVE: Run['status'][] = ['queued', 'running']
@@ -82,3 +82,41 @@ export const orchestratorsQuery = () =>
     queryFn: () => unwrap(api.GET('/api/v1/orchestrators')),
     refetchInterval: 10_000,
   })
+
+/** The project's latest runs, of every target. Polls while one of them goes on. */
+export const projectRunsQuery = (project: string) =>
+  queryOptions({
+    queryKey: ['projects', project, 'runs'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/projects/{project_slug}/runs', {
+          params: { path: { project_slug: project }, query: { limit: 100 } },
+        }),
+      ),
+    refetchInterval: (query) => (query.state.data?.some(isActive) ? 3000 : false),
+  })
+
+/** One run. Polls while it is queued or running. */
+export const runQuery = (project: string, runId: string) =>
+  queryOptions({
+    queryKey: ['projects', project, 'runs', runId],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/projects/{project_slug}/runs/{run_id}', {
+          params: { path: { project_slug: project, run_id: runId } },
+        }),
+      ),
+    refetchInterval: (query) => (query.state.data && isActive(query.state.data) ? 2000 : false),
+  })
+
+/** Cancels the run, or asks it to stop; the run page and the runs list show the answer. */
+export function useCancelRun(project: string, runId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => cancelRun(project, runId),
+    onSuccess: (run) => {
+      queryClient.setQueryData(runQuery(project, runId).queryKey, run)
+      void queryClient.invalidateQueries({ queryKey: projectRunsQuery(project).queryKey, exact: true })
+    },
+  })
+}
