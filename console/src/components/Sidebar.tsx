@@ -30,7 +30,7 @@ import { Tooltip, TooltipProvider } from '@/components/ui/Tooltip'
 /** The project pages that every project has: switching projects stays on the same one. */
 const SWITCHABLE_SECTIONS = [
   'catalog',
-  'query',
+  'sql',
   'workspaces',
   'connections',
   'ingestions',

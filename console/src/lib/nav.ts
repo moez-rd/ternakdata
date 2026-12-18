@@ -41,7 +41,7 @@ export const PROJECT_NAV: NavGroup[] = [
     label: 'Data',
     items: [
       { label: 'Catalog', icon: 'catalog', to: '/p/$project/catalog' },
-      { label: 'SQL editor', icon: 'query', to: '/p/$project/query' },
+      { label: 'SQL editor', icon: 'query', to: '/p/$project/sql' },
       { label: 'Data sharing', icon: 'sharing', to: '/p/$project/sharing' },
     ],
   },

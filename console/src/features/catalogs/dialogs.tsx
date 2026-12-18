@@ -1,11 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useState, type ComponentProps, type FormEvent, type ReactNode } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { DeleteDialog } from '@/components/DeleteForm'
-import { ErrorMessage } from '@/components/ErrorMessage'
+import { DialogForm } from '@/components/DialogForm'
 import { Banner } from '@/components/ui/Banner'
-import { Button } from '@/components/ui/Button'
-import { Dialog, DialogActions, DialogClose, DialogContent } from '@/components/ui/Dialog'
+import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Field, FieldDescription, FieldInput, FieldLabel } from '@/components/ui/Field'
 import {
   useCreateCatalog,
@@ -44,43 +43,6 @@ function slugify(name: string): string {
     .replace(/^[^a-z]+/, '')
     .slice(0, 40)
     .replace(/_+$/, '')
-}
-
-/** A dialog's form: its fields, the error of the last try, then Cancel and the submit button. */
-function DialogForm({
-  submit,
-  pending,
-  isPending,
-  error,
-  disabled,
-  onSubmit,
-  children,
-}: {
-  submit: string
-  /** The button's label while it runs: "Creating…". */
-  pending: string
-  isPending: boolean
-  error: Error | null
-  disabled?: boolean
-  onSubmit: () => void
-  children: ReactNode
-}) {
-  function handle(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    onSubmit()
-  }
-  return (
-    <form className="flex flex-col gap-4 [&>*]:m-0 [&>*]:max-w-none" onSubmit={handle}>
-      {children}
-      <ErrorMessage error={error} />
-      <DialogActions>
-        <DialogClose render={<Button type="button" variant="quiet" />}>Cancel</DialogClose>
-        <Button type="submit" disabled={disabled || isPending}>
-          {isPending ? pending : submit}
-        </Button>
-      </DialogActions>
-    </form>
-  )
 }
 
 export function CreateCatalogDialog({ project, open, onOpenChange, finalFocus }: DialogProps & { project: string }) {

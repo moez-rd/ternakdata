@@ -226,7 +226,7 @@ function NewFileDialog({
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    create.mutate(path, {
+    create.mutate({ path }, {
       onSuccess: (file) => {
         onClose()
         onCreated(file.path)

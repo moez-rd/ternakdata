@@ -25,8 +25,8 @@ import { Route as SharedIndexRouteImport } from './routes/shared/index'
 import { Route as PProjectIndexRouteImport } from './routes/p/$project/index'
 import { Route as PProjectCatalogRouteRouteImport } from './routes/p/$project/catalog/route'
 import { Route as PProjectMembersRouteImport } from './routes/p/$project/members'
-import { Route as PProjectQueryRouteImport } from './routes/p/$project/query'
 import { Route as PProjectSettingsRouteImport } from './routes/p/$project/settings'
+import { Route as PProjectSqlRouteImport } from './routes/p/$project/sql'
 import { Route as PProjectCatalogIndexRouteImport } from './routes/p/$project/catalog/index'
 import { Route as PProjectCatalogCatalogRouteRouteImport } from './routes/p/$project/catalog/$catalog/route'
 import { Route as PProjectConnectionsIndexRouteImport } from './routes/p/$project/connections/index'
@@ -140,14 +140,14 @@ const PProjectMembersRoute = PProjectMembersRouteImport.update({
   path: '/members',
   getParentRoute: () => PProjectRouteRoute,
 } as any)
-const PProjectQueryRoute = PProjectQueryRouteImport.update({
-  id: '/query',
-  path: '/query',
-  getParentRoute: () => PProjectRouteRoute,
-} as any)
 const PProjectSettingsRoute = PProjectSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => PProjectRouteRoute,
+} as any)
+const PProjectSqlRoute = PProjectSqlRouteImport.update({
+  id: '/sql',
+  path: '/sql',
   getParentRoute: () => PProjectRouteRoute,
 } as any)
 const PProjectCatalogIndexRoute = PProjectCatalogIndexRouteImport.update({
@@ -352,8 +352,8 @@ export interface FileRoutesByFullPath {
   '/shared/': typeof SharedIndexRoute
   '/p/$project/catalog': typeof PProjectCatalogRouteRouteWithChildren
   '/p/$project/members': typeof PProjectMembersRoute
-  '/p/$project/query': typeof PProjectQueryRoute
   '/p/$project/settings': typeof PProjectSettingsRoute
+  '/p/$project/sql': typeof PProjectSqlRoute
   '/p/$project/': typeof PProjectIndexRoute
   '/p/$project/catalog/$catalog': typeof PProjectCatalogCatalogRouteRouteWithChildren
   '/p/$project/connections/$connection': typeof PProjectConnectionsConnectionRoute
@@ -401,8 +401,8 @@ export interface FileRoutesByTo {
   '/service-accounts': typeof ServiceAccountsIndexRoute
   '/shared': typeof SharedIndexRoute
   '/p/$project/members': typeof PProjectMembersRoute
-  '/p/$project/query': typeof PProjectQueryRoute
   '/p/$project/settings': typeof PProjectSettingsRoute
+  '/p/$project/sql': typeof PProjectSqlRoute
   '/p/$project': typeof PProjectIndexRoute
   '/p/$project/catalog/$catalog': typeof PProjectCatalogCatalogTabsIndexRoute
   '/p/$project/connections/$connection': typeof PProjectConnectionsConnectionRoute
@@ -451,8 +451,8 @@ export interface FileRoutesById {
   '/shared/': typeof SharedIndexRoute
   '/p/$project/catalog': typeof PProjectCatalogRouteRouteWithChildren
   '/p/$project/members': typeof PProjectMembersRoute
-  '/p/$project/query': typeof PProjectQueryRoute
   '/p/$project/settings': typeof PProjectSettingsRoute
+  '/p/$project/sql': typeof PProjectSqlRoute
   '/p/$project/': typeof PProjectIndexRoute
   '/p/$project/catalog/$catalog': typeof PProjectCatalogCatalogRouteRouteWithChildren
   '/p/$project/connections/$connection': typeof PProjectConnectionsConnectionRoute
@@ -505,8 +505,8 @@ export interface FileRouteTypes {
     | '/shared/'
     | '/p/$project/catalog'
     | '/p/$project/members'
-    | '/p/$project/query'
     | '/p/$project/settings'
+    | '/p/$project/sql'
     | '/p/$project/'
     | '/p/$project/catalog/$catalog'
     | '/p/$project/connections/$connection'
@@ -554,8 +554,8 @@ export interface FileRouteTypes {
     | '/service-accounts'
     | '/shared'
     | '/p/$project/members'
-    | '/p/$project/query'
     | '/p/$project/settings'
+    | '/p/$project/sql'
     | '/p/$project'
     | '/p/$project/catalog/$catalog'
     | '/p/$project/connections/$connection'
@@ -603,8 +603,8 @@ export interface FileRouteTypes {
     | '/shared/'
     | '/p/$project/catalog'
     | '/p/$project/members'
-    | '/p/$project/query'
     | '/p/$project/settings'
+    | '/p/$project/sql'
     | '/p/$project/'
     | '/p/$project/catalog/$catalog'
     | '/p/$project/connections/$connection'
@@ -771,18 +771,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PProjectMembersRouteImport
       parentRoute: typeof PProjectRouteRoute
     }
-    '/p/$project/query': {
-      id: '/p/$project/query'
-      path: '/query'
-      fullPath: '/p/$project/query'
-      preLoaderRoute: typeof PProjectQueryRouteImport
-      parentRoute: typeof PProjectRouteRoute
-    }
     '/p/$project/settings': {
       id: '/p/$project/settings'
       path: '/settings'
       fullPath: '/p/$project/settings'
       preLoaderRoute: typeof PProjectSettingsRouteImport
+      parentRoute: typeof PProjectRouteRoute
+    }
+    '/p/$project/sql': {
+      id: '/p/$project/sql'
+      path: '/sql'
+      fullPath: '/p/$project/sql'
+      preLoaderRoute: typeof PProjectSqlRouteImport
       parentRoute: typeof PProjectRouteRoute
     }
     '/p/$project/catalog/': {
@@ -1091,8 +1091,8 @@ const PProjectCatalogRouteRouteWithChildren =
 interface PProjectRouteRouteChildren {
   PProjectCatalogRouteRoute: typeof PProjectCatalogRouteRouteWithChildren
   PProjectMembersRoute: typeof PProjectMembersRoute
-  PProjectQueryRoute: typeof PProjectQueryRoute
   PProjectSettingsRoute: typeof PProjectSettingsRoute
+  PProjectSqlRoute: typeof PProjectSqlRoute
   PProjectIndexRoute: typeof PProjectIndexRoute
   PProjectConnectionsConnectionRoute: typeof PProjectConnectionsConnectionRoute
   PProjectConnectionsNewRoute: typeof PProjectConnectionsNewRoute
@@ -1119,8 +1119,8 @@ interface PProjectRouteRouteChildren {
 const PProjectRouteRouteChildren: PProjectRouteRouteChildren = {
   PProjectCatalogRouteRoute: PProjectCatalogRouteRouteWithChildren,
   PProjectMembersRoute: PProjectMembersRoute,
-  PProjectQueryRoute: PProjectQueryRoute,
   PProjectSettingsRoute: PProjectSettingsRoute,
+  PProjectSqlRoute: PProjectSqlRoute,
   PProjectIndexRoute: PProjectIndexRoute,
   PProjectConnectionsConnectionRoute: PProjectConnectionsConnectionRoute,
   PProjectConnectionsNewRoute: PProjectConnectionsNewRoute,

@@ -284,7 +284,7 @@ export function CatalogTree({ project, selection }: { project: string; selection
   function query(catalog: string, namespace: string[], table: string) {
     // Replaces what the SQL editor held: the item says what it does.
     saveSql(project, `SELECT * FROM ${sqlName(catalog, namespace, table)} LIMIT 100`)
-    void navigate({ to: '/p/$project/query', params: { project } })
+    void navigate({ to: '/p/$project/sql', params: { project } })
   }
 
   function onActivate(item: TreeItem) {

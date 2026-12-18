@@ -1,7 +1,7 @@
 import { python } from '@codemirror/lang-python'
 import { sql } from '@codemirror/lang-sql'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
-import { EditorState, type Extension } from '@codemirror/state'
+import { EditorState, Prec, type Extension } from '@codemirror/state'
 import { keymap } from '@codemirror/view'
 import { indentWithTab } from '@codemirror/commands'
 import { tags } from '@lezer/highlight'
@@ -57,6 +57,12 @@ const theme = EditorView.theme({
   '.cm-foldPlaceholder': { color: 'var(--muted)', backgroundColor: 'var(--bg)', border: 'none' },
 })
 
+const bareTheme = EditorView.theme({
+  '&': { border: 'none', borderRadius: '0' },
+  '&.cm-focused': { outline: 'none' },
+  '.cm-gutters': { borderRadius: '0' },
+})
+
 const highlight = HighlightStyle.define([
   { tag: [tags.keyword, tags.operatorKeyword, tags.modifier, tags.controlKeyword], color: 'var(--code-keyword)' },
   { tag: [tags.string, tags.special(tags.string), tags.regexp], color: 'var(--code-string)' },
@@ -70,14 +76,16 @@ const highlight = HighlightStyle.define([
 /**
  * A CodeMirror editor. It starts from `initial` and owns its text from then on, telling
  * `onChange` of each edit; give it a new `key` to start it over. Tab indents: Esc, then
- * Tab, leaves it.
+ * Tab, leaves it. With `onRun`, Ctrl+Enter (Cmd+Enter on a Mac) calls it.
  */
 export function CodeMirror({
   initial,
   language,
   label,
   onChange,
+  onRun,
   fill = false,
+  bare = false,
   className,
 }: {
   initial: string
@@ -85,17 +93,25 @@ export function CodeMirror({
   /** The accessible name of the text area. */
   label: string
   onChange: (content: string) => void
+  onRun?: () => void
   /** Fill the height of its container and scroll inside, rather than grow with the text. */
   fill?: boolean
+  /**
+   * No border and no focus ring, for an editor that fills a page and is bounded by the page's
+   * own lines; the caret and the active line show where typing goes.
+   */
+  bare?: boolean
   className?: string
 }) {
   const host = useRef<HTMLDivElement>(null)
   const changed = useRef(onChange)
+  const run = useRef(onRun)
   useLayoutEffect(() => {
     changed.current = onChange
+    run.current = onRun
   })
   // What the editor was made with: later values of these are not applied.
-  const [start] = useState({ initial, language, label, fill })
+  const [start] = useState({ initial, language, label, fill, bare })
 
   useEffect(() => {
     const view = new EditorView({
@@ -105,8 +121,25 @@ export function CodeMirror({
         extensions: [
           basicSetup,
           keymap.of([indentWithTab]),
+          // Above the default keymap, where Mod-Enter inserts a blank line.
+          Prec.highest(
+            keymap.of([
+              {
+                key: 'Mod-Enter',
+                run: () => {
+                  if (!run.current) {
+                    return false
+                  }
+                  run.current()
+                  return true
+                },
+              },
+            ]),
+          ),
           theme,
           start.fill ? EditorView.theme({ '&': { height: '100%' } }) : [],
+          // Above `theme`: of two themes, the one listed first wins.
+          start.bare ? Prec.highest(bareTheme) : [],
           syntaxHighlighting(highlight),
           (start.language && LANGUAGES[start.language]?.()) || [],
           EditorView.contentAttributes.of({ 'aria-label': start.label }),

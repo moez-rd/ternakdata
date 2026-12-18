@@ -48,7 +48,7 @@ function TablePage() {
   function query() {
     // Replaces what the SQL editor held: the button says what it does.
     saveSql(project, `SELECT * FROM ${sqlName(catalog, namespace, name)} LIMIT 100`)
-    void navigate({ to: '/p/$project/query', params: { project } })
+    void navigate({ to: '/p/$project/sql', params: { project } })
   }
 
   const summary = (rows !== null || loadedBy) && (

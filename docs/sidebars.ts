@@ -16,7 +16,7 @@ const sidebars: SidebarsConfig = {
         doc("ingestion", "Connections & Ingestions"),
         doc("transformations", "Transformations"),
         doc("jobs-and-runs", "Jobs & Runs"),
-        doc("query", "Query"),
+        doc("sql-editor", "SQL editor"),
         doc("data-sharing", "Data sharing"),
         doc("agents-and-mcp", "AI Agents & MCP"),
       ],

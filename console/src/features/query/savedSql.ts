@@ -1,4 +1,4 @@
-// The SQL being written on a project's Query page, kept in this browser tab, so leaving the
+// The SQL being written in a project's SQL editor, kept in this browser tab, so leaving the
 // page keeps it and other pages can hand it a query to start from.
 
 function key(project: string): string {

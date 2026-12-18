@@ -118,9 +118,9 @@ export function useDeleteWorkspace(ref: WorkspaceRef) {
 export function useCreateFile(ref: WorkspaceRef) {
   const refresh = useRefreshFolders(ref)
   return useMutation({
-    // Empty content: every file type starts from it, a notebook as one without cells.
-    mutationFn: (path: string) =>
-      unwrap(api.POST(`${WORKSPACE}/files`, { params: { path: pathParams(ref) }, body: { path, content: '' } })),
+    // Empty content by default: every file type starts from it, a notebook as one without cells.
+    mutationFn: ({ path, content = '' }: { path: string; content?: string }) =>
+      unwrap(api.POST(`${WORKSPACE}/files`, { params: { path: pathParams(ref) }, body: { path, content } })),
     onSuccess: refresh,
   })
 }

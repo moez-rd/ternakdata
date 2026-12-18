@@ -93,7 +93,7 @@ for its schema details and how to simulate incremental changes.
 
 ## 4. Query with Spark SQL
 
-Open **Query** in project `sales` and run:
+Open **SQL editor** in project `sales` and run:
 
 ```sql
 SELECT status, count(*) AS orders

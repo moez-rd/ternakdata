@@ -1,10 +1,10 @@
-# Query
+# SQL editor
 
 Ternakdata runs all analytical SQL through **Spark Connect** (Apache Spark 4.1 with Iceberg
 SQL extensions). Project members run ad-hoc queries on the project's catalogs. To give
 a query to others, see [Data sharing](./data-sharing.md).
 
-Open **Query** inside a project, or call `POST /api/v1/projects/{project}/query`, or
+Open **SQL editor** inside a project, or call `POST /api/v1/projects/{project}/query`, or
 use the MCP tool `run_query`:
 
 - **Read-only single statement**: Accepts one `SELECT` or `WITH … SELECT` query. DDL/DML
@@ -16,3 +16,14 @@ use the MCP tool `run_query`:
 - **Row cap & timeout**: Returns up to `max_rows` rows (1–10,000; default `1,000` in the
   API, `100` in MCP), with `truncated: true` if more rows matched, and stops queries that
   exceed `QUERY_TIMEOUT` (default 2 minutes).
+
+## In the console
+
+| Part | What it does |
+|---|---|
+| **Schema** panel | The project's catalogs, namespaces and tables; open a table to see its columns and types. A table's ⋯ has **Query** (puts `SELECT * … LIMIT 100` in the editor) and **Copy name** |
+| **Run** | Runs the SQL; `Ctrl+Enter` (`⌘Enter` on a Mac) too. The row limit beside it is 100, 1,000 or 10,000 |
+| Results | Status, row count, duration and the rows. **Download CSV** saves the rows shown |
+| **Save to workspace** | Saves the SQL as a `.sql` file in **Mine**, your private workspace, in the folder you name |
+
+The SQL you write stays in the editor, per project, until the browser tab closes.
