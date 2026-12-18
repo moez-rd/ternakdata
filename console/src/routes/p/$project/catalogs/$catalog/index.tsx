@@ -5,17 +5,17 @@ import {
   useDeleteCatalog,
   useRenameCatalog,
   useRetryCatalog,
-} from '@/api/catalogs'
+} from '@/features/catalogs/api'
 import { ApiError } from '@/api/client'
-import { useCanManageProject } from '@/api/members'
+import { useCanManageProject } from '@/features/projects/api'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
-import { CatalogTree } from '@/components/CatalogTree'
+import { CatalogTree } from '@/features/catalogs/CatalogTree'
 import { DeleteForm } from '@/components/DeleteForm'
 import { Details } from '@/components/ui/Details'
 import { DisplayNameForm } from '@/components/DisplayNameForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
-import { NewVolumeForm } from '@/components/NewVolumeForm'
+import { NewVolumeForm } from '@/features/catalogs/NewVolumeForm'
 import { Banner } from '@/components/ui/Banner'
 import { StatusBadge } from '@/components/StatusBadge'
 import { formatDateTime } from '@/lib/format'

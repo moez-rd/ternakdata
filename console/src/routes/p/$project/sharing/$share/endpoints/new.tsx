@@ -1,10 +1,10 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { catalogsQuery } from '@/api/catalogs'
-import { useCanManageProject } from '@/api/members'
-import { shareQuery, useCreateEndpoint } from '@/api/shares'
+import { catalogsQuery } from '@/features/catalogs/api'
+import { useCanManageProject } from '@/features/projects/api'
+import { shareQuery, useCreateEndpoint } from '@/features/sharing/api'
 import { Card } from '@/components/ui/Card'
-import { EndpointForm } from '@/components/EndpointForm'
+import { EndpointForm } from '@/features/sharing/EndpointForm'
 import { PageHeader } from '@/components/PageHeader'
 
 export const Route = createFileRoute('/p/$project/sharing/$share/endpoints/new')({

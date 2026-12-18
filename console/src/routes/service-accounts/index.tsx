@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { meQuery } from '@/api/me'
-import { serviceAccountsQuery } from '@/api/serviceAccounts'
+import { serviceAccountsQuery } from '@/features/service-accounts/api'
 import { Icon } from '@/components/Icon'
 import { PageHeader } from '@/components/PageHeader'
 import { formatDateTime } from '@/lib/format'

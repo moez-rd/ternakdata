@@ -1,16 +1,16 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import { catalogsQuery } from '@/api/catalogs'
+import { catalogsQuery } from '@/features/catalogs/api'
 import { ApiError, type Run, type Transformation } from '@/api/client'
-import { useCanManageProject } from '@/api/members'
-import { isQueued } from '@/api/runs'
+import { useCanManageProject } from '@/features/projects/api'
+import { isQueued } from '@/features/runs/api'
 import {
   codeSourcesQuery,
   transformationKindsQuery,
   useCodeSource,
   useTransformationKind,
-} from '@/api/transformationKinds'
+} from '@/features/transformations/api'
 import {
   transformationQuery,
   transformationRunsQuery,
@@ -19,7 +19,7 @@ import {
   useCancelTransformationRun,
   useStartTransformationRun,
   useUpdateTransformation,
-} from '@/api/transformations'
+} from '@/features/transformations/api'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Checkbox } from '@/components/ui/Checkbox'
@@ -27,23 +27,23 @@ import { DeleteForm } from '@/components/DeleteForm'
 import { Details } from '@/components/ui/Details'
 import { DisplayNameForm } from '@/components/DisplayNameForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
-import { FullRefreshNotice } from '@/components/FullRefreshNotice'
+import { FullRefreshNotice } from '@/features/ingestions/FullRefreshNotice'
 import { Icon } from '@/components/Icon'
-import { NoOrchestrator } from '@/components/NoOrchestrator'
+import { NoOrchestrator } from '@/features/runs/NoOrchestrator'
 import { Banner } from '@/components/ui/Banner'
 import {
   CodeFields,
   KindFields,
   TransformationDetails,
-} from '@/components/TransformationFields'
+} from '@/features/transformations/TransformationFields'
 import { Select } from '@/components/ui/Select'
-import { RunLog } from '@/components/RunLog'
-import { RunOrigin } from '@/components/RunOrigin'
-import { RunStatusCell } from '@/components/RunStatusCell'
+import { RunLog } from '@/features/runs/RunLog'
+import { RunOrigin } from '@/features/runs/RunOrigin'
+import { RunStatusCell } from '@/features/runs/RunStatusCell'
 import { StatusBadge } from '@/components/StatusBadge'
 import { formatDateTime, formatDuration } from '@/lib/format'
 import type { Values } from '@/lib/jsonSchema'
-import { nodeSummary, transformationResult } from '@/lib/runs'
+import { nodeSummary, transformationResult } from '@/features/runs/runs'
 
 export const Route = createFileRoute('/p/$project/transformations/$transformation')({
   loader: async ({ context, params }) => {

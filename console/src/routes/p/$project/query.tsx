@@ -1,16 +1,16 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
-import { catalogsQuery } from '@/api/catalogs'
-import { useRunQuery } from '@/api/queries'
+import { catalogsQuery } from '@/features/catalogs/api'
+import { useRunQuery } from '@/features/query/api'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
 import { PageHeader } from '@/components/PageHeader'
-import { ResultTable } from '@/components/ResultTable'
+import { ResultTable } from '@/features/query/ResultTable'
 import { Select } from '@/components/ui/Select'
-import { loadSql, saveSql } from '@/lib/savedSql'
+import { loadSql, saveSql } from '@/features/query/savedSql'
 
 export const Route = createFileRoute('/p/$project/query')({
   loader: ({ context, params }) =>

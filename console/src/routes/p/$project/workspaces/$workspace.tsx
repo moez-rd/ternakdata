@@ -2,7 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import type { Workspace } from '@/api/client'
-import { useCanManageProject } from '@/api/members'
+import { useCanManageProject } from '@/features/projects/api'
 import {
   fileTypesQuery,
   useDeleteWorkspace,
@@ -12,12 +12,12 @@ import {
   workspacesQuery,
   workspaceTitle,
   type WorkspaceRef,
-} from '@/api/workspaces'
+} from '@/features/workspaces/api'
 import { DeleteForm } from '@/components/DeleteForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { PageHeader } from '@/components/PageHeader'
-import { WorkspaceFileEditor } from '@/components/WorkspaceFileEditor'
-import { WorkspaceTree, type Item } from '@/components/WorkspaceTree'
+import { WorkspaceFileEditor } from '@/features/workspaces/WorkspaceFileEditor'
+import { WorkspaceTree, type Item } from '@/features/workspaces/WorkspaceTree'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 

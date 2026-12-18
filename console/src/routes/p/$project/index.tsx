@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { meQuery } from '@/api/me'
-import { projectQuery, useRetryProject } from '@/api/projects'
+import { projectQuery, useRetryProject } from '@/features/projects/api'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Details } from '@/components/ui/Details'

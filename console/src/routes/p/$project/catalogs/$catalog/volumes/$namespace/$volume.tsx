@@ -1,25 +1,25 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import { catalogQuery } from '@/api/catalogs'
+import { catalogQuery } from '@/features/catalogs/api'
 import { ApiError } from '@/api/client'
-import { useCanManageProject } from '@/api/members'
+import { useCanManageProject } from '@/features/projects/api'
 import {
   useDeleteVolume,
   useRefreshFolders,
   useRenameVolume,
   volumeQuery,
   type VolumeRef,
-} from '@/api/volumes'
+} from '@/features/catalogs/api'
 import { DeleteForm } from '@/components/DeleteForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
-import { Breadcrumbs, FolderTable } from '@/components/VolumeFiles'
-import { copyPath } from '@/lib/copyPath'
-import { VolumeUploads } from '@/components/VolumeUploads'
+import { Breadcrumbs, FolderTable } from '@/features/catalogs/VolumeFiles'
+import { copyPath } from '@/features/catalogs/copyPath'
+import { VolumeUploads } from '@/features/catalogs/VolumeUploads'
 
 type VolumeSearch = { path?: string }
 

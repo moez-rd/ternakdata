@@ -1,11 +1,11 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { sharedWithMeQuery } from '@/api/shares'
+import { sharedWithMeQuery } from '@/features/sharing/api'
 import { Card } from '@/components/ui/Card'
 import { Details } from '@/components/ui/Details'
-import { EndpointCall } from '@/components/EndpointCall'
+import { EndpointCall } from '@/features/sharing/EndpointCall'
 import { Banner } from '@/components/ui/Banner'
-import { typeLabel } from '@/lib/endpoints'
+import { typeLabel } from '@/features/sharing/endpoints'
 
 export const Route = createFileRoute('/shared/$project/$share/$endpoint')({
   loader: ({ context }) => context.queryClient.ensureQueryData(sharedWithMeQuery()),

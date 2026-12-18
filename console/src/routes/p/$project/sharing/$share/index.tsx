@@ -2,7 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { ApiError, type ProtocolKind, type Share } from '@/api/client'
-import { useCanManageProject } from '@/api/members'
+import { useCanManageProject } from '@/features/projects/api'
 import {
   consumersQuery,
   endpointsQuery,
@@ -13,7 +13,7 @@ import {
   useRemoveConsumer,
   useRenameShare,
   useUpdateShare,
-} from '@/api/shares'
+} from '@/features/sharing/api'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { DeleteForm } from '@/components/DeleteForm'
@@ -22,7 +22,7 @@ import { DisplayNameForm } from '@/components/DisplayNameForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
 import { PageHeader } from '@/components/PageHeader'
-import { ProtocolsField } from '@/components/ProtocolsField'
+import { ProtocolsField } from '@/features/sharing/ProtocolsField'
 import { WhoCells } from '@/components/WhoCells'
 import { useWhoFields } from '@/components/WhoFields'
 import { formatDateTime } from '@/lib/format'

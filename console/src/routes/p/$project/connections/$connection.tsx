@@ -8,17 +8,17 @@ import {
   useRenameConnection,
   useTestConnection,
   useUpdateConnection,
-} from '@/api/connections'
-import { can, connectorsQuery, useConnector } from '@/api/connectors'
-import { useCanManageProject } from '@/api/members'
+} from '@/features/connections/api'
+import { can, connectorsQuery, useConnector } from '@/features/connections/api'
+import { useCanManageProject } from '@/features/projects/api'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
-import { ConnectionDetails, ConnectionFields } from '@/components/ConnectionFields'
+import { ConnectionDetails, ConnectionFields } from '@/features/connections/ConnectionFields'
 import { DeleteForm } from '@/components/DeleteForm'
 import { Details } from '@/components/ui/Details'
 import { DisplayNameForm } from '@/components/DisplayNameForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
-import { ObjectBrowser } from '@/components/ObjectPicker'
+import { ObjectBrowser } from '@/features/connections/ObjectPicker'
 import { formatDateTime } from '@/lib/format'
 import type { Values } from '@/lib/jsonSchema'
 import { toast } from '@/lib/toast'

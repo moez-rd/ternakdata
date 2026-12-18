@@ -29,7 +29,7 @@ holds the steps. You touch five places:
 | `packages/connectors/src/ternakdata_connectors/registry.py` | One line in `CONNECTORS` |
 | `examples/source-<kind>/` | A source to try it on, with a README.md (dashes for underscores) |
 | `docs/connectors/<kind>.md` | Its page: capabilities, connection fields, ingestion fields |
-| `console/src/connectors/<kind>/` | Only if the generated form is not enough |
+| `console/src/features/connections/connectors/<kind>/` | Only if the generated form is not enough |
 
 The connector is complete when `bun run connectors:test` and `bun run connectors:check` pass.
 The contract tests (`packages/connectors/tests/contract/`) run for every registered

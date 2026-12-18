@@ -21,6 +21,19 @@ bun run console:build            # TypeScript check + production build (dist/)
 bun run console:api-types        # regenerate src/api/schema.ts from docs/public/openapi.json (run docs:openapi first)
 ```
 
+## Source layout
+
+| Folder | What |
+|---|---|
+| `src/routes/` | The pages, as TanStack file routes |
+| `src/features/<feature>/` | One per GLOSSARY term (`catalogs`, `ingestions`, `runs`, …): its queries in `api.ts`, its components and helpers, flat. Subfolders only for a set of one kind: `workspaces/editors/`, `connections/connectors/<kind>/` |
+| `src/components/ui/` | The design system |
+| `src/components/`, `src/lib/` | The shell and what no single feature owns |
+| `src/api/` | The typed client (`client.ts`, the generated `schema.ts`) and `me.ts` |
+
+A file belongs to the feature that owns it, even when others use it (`RunLog` is in `runs`).
+Import files directly (`@/features/runs/RunLog`): there are no `index.ts` barrels.
+
 ## Layout
 
 There is no top bar: every page sits beside one sidebar (`src/components/Sidebar.tsx`).

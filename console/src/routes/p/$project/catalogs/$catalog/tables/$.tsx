@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
-import { tableQuery } from '@/api/catalogs'
+import { tableQuery } from '@/features/catalogs/api'
 import { ApiError } from '@/api/client'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -12,7 +12,7 @@ import {
 import { Details } from '@/components/ui/Details'
 import { Icon } from '@/components/Icon'
 import { formatDateTime } from '@/lib/format'
-import { saveSql } from '@/lib/savedSql'
+import { saveSql } from '@/features/query/savedSql'
 
 // The path after tables/ is the namespace's levels, then the table: tables/sales/bronze/orders.
 export const Route = createFileRoute('/p/$project/catalogs/$catalog/tables/$')({

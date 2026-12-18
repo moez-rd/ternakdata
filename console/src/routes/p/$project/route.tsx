@@ -1,8 +1,8 @@
 import { createFileRoute, Link, notFound, Outlet } from '@tanstack/react-router'
 import { ApiError } from '@/api/client'
 import { meQuery } from '@/api/me'
-import { membersQuery } from '@/api/members'
-import { projectQuery } from '@/api/projects'
+import { membersQuery } from '@/features/projects/api'
+import { projectQuery } from '@/features/projects/api'
 import { Card } from '@/components/ui/Card'
 
 export const Route = createFileRoute('/p/$project')({

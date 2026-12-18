@@ -1,9 +1,9 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { catalogsQuery } from '@/api/catalogs'
+import { catalogsQuery } from '@/features/catalogs/api'
 import { ApiError, type Endpoint } from '@/api/client'
-import { useCanManageProject } from '@/api/members'
+import { useCanManageProject } from '@/features/projects/api'
 import {
   endpointQuery,
   shareQuery,
@@ -11,17 +11,17 @@ import {
   useRenameEndpoint,
   useUpdateEndpoint,
   type EndpointPlace,
-} from '@/api/shares'
+} from '@/features/sharing/api'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { DeleteForm } from '@/components/DeleteForm'
 import { Details } from '@/components/ui/Details'
 import { DisplayNameForm } from '@/components/DisplayNameForm'
-import { EndpointCall } from '@/components/EndpointCall'
-import { EndpointForm } from '@/components/EndpointForm'
+import { EndpointCall } from '@/features/sharing/EndpointCall'
+import { EndpointForm } from '@/features/sharing/EndpointForm'
 import { Banner } from '@/components/ui/Banner'
 import { PageHeader } from '@/components/PageHeader'
-import { typeLabel } from '@/lib/endpoints'
+import { typeLabel } from '@/features/sharing/endpoints'
 import { formatDateTime } from '@/lib/format'
 
 export const Route = createFileRoute('/p/$project/sharing/$share/endpoints/$endpoint')({

@@ -10,7 +10,7 @@ import {
   useDeleteServiceAccount,
   useRenameServiceAccount,
   useRevokeToken,
-} from '@/api/serviceAccounts'
+} from '@/features/service-accounts/api'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { DeleteForm } from '@/components/DeleteForm'

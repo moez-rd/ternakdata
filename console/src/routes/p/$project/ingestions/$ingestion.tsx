@@ -2,8 +2,8 @@ import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { ApiError, type Connector, type Ingestion, type IngestionSource } from '@/api/client'
-import { connectorsQuery, useConnector } from '@/api/connectors'
-import { useCanManageProject } from '@/api/members'
+import { connectorsQuery, useConnector } from '@/features/connections/api'
+import { useCanManageProject } from '@/features/projects/api'
 import {
   ingestionQuery,
   runsQuery,
@@ -12,8 +12,8 @@ import {
   useCancelRun,
   useStartRun,
   useUpdateIngestion,
-} from '@/api/ingestions'
-import { isQueued } from '@/api/runs'
+} from '@/features/ingestions/api'
+import { isQueued } from '@/features/runs/api'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Checkbox } from '@/components/ui/Checkbox'
@@ -21,17 +21,17 @@ import { DeleteForm } from '@/components/DeleteForm'
 import { Details } from '@/components/ui/Details'
 import { DisplayNameForm } from '@/components/DisplayNameForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
-import { FullRefreshNotice } from '@/components/FullRefreshNotice'
+import { FullRefreshNotice } from '@/features/ingestions/FullRefreshNotice'
 import { Icon } from '@/components/Icon'
-import { NoOrchestrator } from '@/components/NoOrchestrator'
-import { RunLog } from '@/components/RunLog'
-import { RunOrigin } from '@/components/RunOrigin'
-import { RunStatusCell } from '@/components/RunStatusCell'
-import { ItemsTable, SourceDetails, SourceFields } from '@/components/SourceFields'
+import { NoOrchestrator } from '@/features/runs/NoOrchestrator'
+import { RunLog } from '@/features/runs/RunLog'
+import { RunOrigin } from '@/features/runs/RunOrigin'
+import { RunStatusCell } from '@/features/runs/RunStatusCell'
+import { ItemsTable, SourceDetails, SourceFields } from '@/features/ingestions/SourceFields'
 import { formatDateTime, formatDuration } from '@/lib/format'
 import { titleOf, type JsonSchema, type Values } from '@/lib/jsonSchema'
-import { ingestionResult } from '@/lib/runs'
-import { sourceProblem } from '@/lib/sources'
+import { ingestionResult } from '@/features/runs/runs'
+import { sourceProblem } from '@/features/ingestions/sources'
 
 export const Route = createFileRoute('/p/$project/ingestions/$ingestion')({
   loader: async ({ context, params }) => {

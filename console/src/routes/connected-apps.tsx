@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { connectedAppsQuery, useDisconnectApp } from '@/api/oauth'
+import { connectedAppsQuery, useDisconnectApp } from '@/features/oauth/api'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/Button'

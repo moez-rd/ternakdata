@@ -54,7 +54,7 @@ its [connector](#connectors).
   the content, stored once. A background task deletes blobs nothing uses.
   `control_plane/paths.py` checks paths for volumes and workspaces alike;
   `control_plane/workspaces/file_types/` is the registry of file types, keyed by extension.
-  The console picks an editor by the type's `editor` (`console/src/components/editors/`),
+  The console picks an editor by the type's `editor` (`console/src/features/workspaces/editors/`),
   never by extension: a new file type of a known editor needs no console code.
 - A **share** gives data of a project to **consumers**, who need not be members. It holds
   **query endpoints** (fixed queries with typed `:parameters`) and is read over the
@@ -154,7 +154,7 @@ To anyone who is not a member, a project does not exist (404).
 ```text
 compose.yaml       PostgreSQL, OpenFGA, Lakekeeper, RustFS, Spark Connect, control plane (+ console), orchestrator, runner image
 control-plane/     src/control_plane/<feature>/ (models, schemas, service, router), migrations/, tests/, Dockerfile (bundles the console)
-console/           src/routes/ (pages), src/api/ (typed client), src/components/, src/connectors/ (per-kind form overrides)
+console/           src/routes/ (pages), src/features/<feature>/ (its queries, components, helpers), src/components/ and src/lib/ (shared)
 orchestrator/      the Rust orchestrator and its Dockerfile
 runners/           dlt/, dbt/, and the Dockerfile of the runner image and the Spark image
 packages/          connectors/: one folder per kind of connection, shared by the control plane and the dlt runner; _template/ to copy; tests/contract/
@@ -200,7 +200,7 @@ The console asks `GET /api/v1/connectors` for each kind's capabilities and the J
 of its `Settings` and `Source`. `SchemaForm.tsx` renders the forms from those schemas, and
 buttons and controls (Show tables, Try, cursors, merge) appear from capabilities, never from
 kind names. A connector whose forms need more registers an override in
-`console/src/connectors/index.ts`, as `rest_api/` does for its auth and resources. Adding a
+`console/src/features/connections/connectors/index.ts`, as `rest_api/` does for its auth and resources. Adding a
 connector is a folder and a line in `CONNECTORS`; the console needs code only for an
 override.
 
