@@ -1,9 +1,9 @@
-import { useId, useMemo, useState, type ReactNode } from 'react'
-import { Icon } from '@/components/Icon'
+import { useMemo, useState, type ReactNode } from 'react'
 import { TemplateHeader } from '@/components/templates/TemplateHeader'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { FilterInput } from '@/components/ui/FilterInput'
 import {
   Table,
   TableBody,
@@ -22,8 +22,6 @@ export interface ListColumn<T> {
   sortValue?: (row: T) => SortValue
   /** The row's name: rendered as the row header (`<th scope="row">`). One column has it. */
   rowHeader?: boolean
-  /** Code font, for names and paths. */
-  mono?: boolean
   /** The column's share of the table, as a CSS width: '22%'. */
   width?: string
 }
@@ -67,7 +65,6 @@ export function ListPage<T>({
 }) {
   const [filter, setFilter] = useState('')
   const [sort, setSort] = useState<Sort<number> | undefined>(initialSort)
-  const filterId = useId()
 
   const shown = useMemo(() => {
     const needle = filter.trim().toLowerCase()
@@ -95,20 +92,13 @@ export function ListPage<T>({
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="relative flex w-80 max-w-full items-center">
-              <label htmlFor={filterId} className="sr-only">
-                Filter {plural}
-              </label>
-              <Icon name="search" className="pointer-events-none absolute left-3 text-muted" />
-              <input
-                id={filterId}
-                type="search"
-                value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-                placeholder={filterPlaceholder ?? `Filter ${plural}`}
-                className="w-full pl-9"
-              />
-            </div>
+            <FilterInput
+              label={`Filter ${plural}`}
+              value={filter}
+              onChange={setFilter}
+              placeholder={filterPlaceholder}
+              className="w-80 max-w-full"
+            />
             <span role="status" className="text-sm text-muted">
               {count}
             </span>
@@ -145,11 +135,11 @@ export function ListPage<T>({
                   <TableRow key={rowKey(row)}>
                     {columns.map((column) =>
                       column.rowHeader ? (
-                        <TableRowHeader key={column.header} mono={column.mono}>
+                        <TableRowHeader key={column.header}>
                           {column.cell(row)}
                         </TableRowHeader>
                       ) : (
-                        <TableCell key={column.header} mono={column.mono}>
+                        <TableCell key={column.header}>
                           {column.cell(row)}
                         </TableCell>
                       ),

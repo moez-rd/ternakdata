@@ -79,17 +79,16 @@ export function TableColumnHeader({
 
 const cellStyles = 'border-b border-border px-4 py-2.5 align-middle [tr:last-child>&]:border-b-0'
 
-/** A cell. `mono` sets the code font, for names, paths and ids. */
-export function TableCell({ mono, className, ...props }: ComponentPropsWithoutRef<'td'> & { mono?: boolean }) {
-  return <td className={cn(cellStyles, mono && 'font-mono text-code', className)} {...props} />
+export function TableCell({ className, ...props }: ComponentPropsWithoutRef<'td'>) {
+  return <td className={cn(cellStyles, className)} {...props} />
 }
 
 /** The cell that names the row, such as its name column: a `<th scope="row">`. */
-export function TableRowHeader({ mono, className, ...props }: ComponentPropsWithoutRef<'th'> & { mono?: boolean }) {
+export function TableRowHeader({ className, ...props }: ComponentPropsWithoutRef<'th'>) {
   return (
     <th
       scope="row"
-      className={cn(cellStyles, 'text-left text-base font-medium text-text', mono && 'font-mono text-code', className)}
+      className={cn(cellStyles, 'text-left text-base font-medium text-text', className)}
       {...props}
     />
   )

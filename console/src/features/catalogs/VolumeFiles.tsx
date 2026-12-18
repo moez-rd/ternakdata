@@ -48,7 +48,7 @@ export function Breadcrumbs({
     volume: volume.volume,
   }
   return (
-    <nav aria-label="Folder" className="mb-3 flex flex-wrap items-center gap-1 font-mono text-sm">
+    <nav aria-label="Folder" className="mb-3 flex flex-wrap items-center gap-1 text-sm">
       <Link to={VOLUME_ROUTE} params={params} search={{}}>
         {root}
       </Link>

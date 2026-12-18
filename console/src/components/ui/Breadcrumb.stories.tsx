@@ -23,7 +23,6 @@ export const Page = meta.story()
 export const Path = meta.story({
   args: {
     label: 'File path',
-    mono: true,
     items: [
       { label: 'Shared', to: '/p/$project/workspaces', params: PARAMS },
       { label: 'etl', to: '/p/$project/workspaces', params: PARAMS },

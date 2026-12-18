@@ -1,0 +1,404 @@
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { Icon, type IconName } from '@/components/Icon'
+import { Button } from '@/components/ui/Button'
+import { Menu, MenuContent, MenuTrigger } from '@/components/ui/Menu'
+import { cn } from '@/lib/cn'
+
+/** A branch's children while they are read, or why they could not be. */
+export type TreeStatus = 'loading' | { error: unknown; retry: () => void }
+
+export interface TreeItem {
+  /** Unique in the tree; `expanded` and `selected` name items by it. */
+  id: string
+  label: string
+  icon?: IconName
+  /** The icon while the branch is open: 'folder-open'. */
+  openIcon?: IconName
+  /** Muted text after the label, such as a count. */
+  trailing?: ReactNode
+  /** The ⋯ menu's `MenuItem`s. */
+  actions?: ReactNode
+  /** A branch's children, once read. Leave out for a leaf. */
+  children?: TreeItem[]
+  /** A branch whose children are not read yet. */
+  branch?: boolean
+  /** Set while its children are read, or when reading them failed. */
+  status?: TreeStatus
+  /** What the branch says when open and empty. */
+  emptyLabel?: string
+}
+
+const isBranch = (item: TreeItem) =>
+  item.branch === true || item.children !== undefined || item.status !== undefined
+
+// 28px rows, 18px per level.
+const INDENT = 18
+const indent = (level: number) => ({ paddingLeft: 8 + (level - 1) * INDENT })
+
+interface Node {
+  item: TreeItem
+  level: number
+  parent: Node | undefined
+  open: boolean
+  /** The children shown: all of them, or while filtering, those on the way to a match. */
+  kids: Node[]
+}
+
+/**
+ * The tree's rows. With a filter, an item stays when its label matches or one of its read
+ * descendants does; the branches on the way to a match open. A match keeps all its children.
+ */
+function buildNodes(
+  items: TreeItem[],
+  expanded: ReadonlySet<string>,
+  needle: string,
+  level = 1,
+  parent?: Node,
+): Node[] {
+  const nodes: Node[] = []
+  for (const item of items) {
+    const matches = needle === '' || item.label.toLowerCase().includes(needle)
+    const node: Node = { item, level, parent, open: false, kids: [] }
+    node.kids = buildNodes(item.children ?? [], expanded, matches ? '' : needle, level + 1, node)
+    if (!matches && node.kids.length === 0) {
+      continue
+    }
+    node.open = isBranch(item) && (matches ? expanded.has(item.id) : true)
+    nodes.push(node)
+  }
+  return nodes
+}
+
+/** The rows in reading order, as the arrow keys walk them. */
+function flatten(nodes: Node[], into: Node[] = []): Node[] {
+  for (const node of nodes) {
+    into.push(node)
+    if (node.open) {
+      flatten(node.kids, into)
+    }
+  }
+  return into
+}
+
+/**
+ * A tree, after the WAI-ARIA tree pattern: one Tab stop (roving `tabindex`), arrow keys to
+ * move, open and close, Home and End, Enter to activate, and typing a label's start to jump to
+ * it. Shift+F10 opens a row's ⋯ menu.
+ *
+ * It holds no data: `items` describes what is read so far, and the owner reads a branch's
+ * children when `onExpandedChange` opens it (marking it `status: 'loading'` meanwhile).
+ * Expansion and selection are controlled, so a route can drive them.
+ */
+export function Tree({
+  label,
+  items,
+  expanded,
+  onExpandedChange,
+  selected,
+  onActivate,
+  onItemKeyDown,
+  filter = '',
+  status,
+  empty,
+  ref,
+  className,
+}: {
+  /** The tree's accessible name: "Catalog". */
+  label: string
+  items: TreeItem[]
+  expanded: ReadonlySet<string>
+  onExpandedChange: (expanded: Set<string>) => void
+  /** The selected item's id, such as the open file's. */
+  selected?: string
+  /** A click or Enter on an item. A branch also opens or closes. */
+  onActivate?: (item: TreeItem) => void
+  /** Keys of the owner's, such as F2 to rename; `preventDefault` stops the tree's own. */
+  onItemKeyDown?: (event: KeyboardEvent<HTMLElement>, item: TreeItem) => void
+  /** Text to filter the read labels by. */
+  filter?: string
+  /** The top level while it is read, or why it could not be. */
+  status?: TreeStatus
+  /** What an empty tree shows. */
+  empty?: ReactNode
+  ref?: Ref<HTMLUListElement>
+  className?: string
+}) {
+  const treeId = useId()
+  const [focused, setFocused] = useState<string>()
+  // The row whose ⋯ menu is open.
+  const [menuFor, setMenuFor] = useState<string>()
+  const elements = useRef(new Map<string, HTMLDivElement>())
+  const typed = useRef({ text: '', at: 0 })
+
+  const needle = filter.trim().toLowerCase()
+  const nodes = buildNodes(items, expanded, needle)
+  const rows = flatten(nodes)
+  // The one row in the Tab order: the last focused, else the selected, else the first.
+  const current =
+    rows.find((node) => node.item.id === focused) ??
+    rows.find((node) => node.item.id === selected) ??
+    rows[0]
+
+  function setOpen(item: TreeItem, open: boolean) {
+    const next = new Set(expanded)
+    if (open) {
+      next.add(item.id)
+    } else {
+      next.delete(item.id)
+    }
+    onExpandedChange(next)
+  }
+
+  function focus(node: Node | undefined) {
+    if (node) {
+      setFocused(node.item.id)
+      elements.current.get(node.item.id)?.focus()
+    }
+  }
+
+  function activate(node: Node) {
+    setFocused(node.item.id)
+    if (isBranch(node.item)) {
+      setOpen(node.item, !node.open)
+    }
+    onActivate?.(node.item)
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLUListElement>) {
+    // Keys typed in a row's menu or a Retry button are theirs.
+    const target = event.target as HTMLElement
+    if (target.getAttribute('role') !== 'treeitem' || !current) {
+      return
+    }
+    const node = rows.find((row) => row.item.id === target.dataset.id) ?? current
+    onItemKeyDown?.(event, node.item)
+    if (event.defaultPrevented) {
+      return
+    }
+    const index = rows.indexOf(node)
+    const handled = () => event.preventDefault()
+
+    switch (event.key) {
+      case 'ArrowDown':
+        handled()
+        focus(rows[index + 1])
+        return
+      case 'ArrowUp':
+        handled()
+        focus(rows[index - 1])
+        return
+      case 'Home':
+        handled()
+        focus(rows[0])
+        return
+      case 'End':
+        handled()
+        focus(rows.at(-1))
+        return
+      case 'ArrowRight':
+        handled()
+        if (isBranch(node.item) && !node.open) {
+          setOpen(node.item, true)
+        } else if (node.open) {
+          focus(node.kids[0])
+        }
+        return
+      case 'ArrowLeft':
+        handled()
+        if (node.open && needle === '') {
+          setOpen(node.item, false)
+        } else {
+          focus(node.parent)
+        }
+        return
+      case 'Enter':
+        handled()
+        activate(node)
+        return
+      case 'F10':
+      case 'ContextMenu':
+        if (event.key === 'F10' && !event.shiftKey) return
+        handled()
+        if (node.item.actions) {
+          setMenuFor(node.item.id)
+        }
+        return
+    }
+
+    // Type-ahead: the next row whose label starts with what was typed in the last half second.
+    if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const now = event.timeStamp
+      const text = (now - typed.current.at < 500 ? typed.current.text : '') + event.key.toLowerCase()
+      typed.current = { text, at: now }
+      // A new search starts after the current row; a longer one may stay on it.
+      const start = text.length === 1 ? index + 1 : index
+      const order = [...rows.slice(start), ...rows.slice(0, start)]
+      focus(order.find((row) => row.item.label.toLowerCase().startsWith(text)))
+    }
+  }
+
+  if (items.length === 0 || status !== undefined) {
+    return <div className={className}>{status ? <StatusRow status={status} level={0} /> : empty}</div>
+  }
+  if (rows.length === 0) {
+    return (
+      <p role="status" className={cn('px-2 text-sm text-muted', className)}>
+        Nothing read so far matches “{filter.trim()}”.
+      </p>
+    )
+  }
+
+  function renderNodes(level: Node[]): ReactNode {
+    return level.map((node, index) => {
+      const { item } = node
+      const branch = isBranch(item)
+      const isSelected = item.id === selected
+      const labelId = `${treeId}-${encodeURIComponent(item.id)}`
+      return (
+        // The row is the treeitem and its children's group sits beside it, so the row's name
+        // is its own label and trailing text, not its children's too.
+        <li key={item.id} role="none">
+          <div
+            ref={(element) => {
+              if (element) {
+                elements.current.set(item.id, element)
+              } else {
+                elements.current.delete(item.id)
+              }
+            }}
+            role="treeitem"
+            // The label and the trailing text, such as a count: what the row shows.
+            aria-labelledby={item.trailing !== undefined ? `${labelId} ${labelId}-trailing` : labelId}
+            data-id={item.id}
+            aria-level={node.level}
+            aria-setsize={level.length}
+            aria-posinset={index + 1}
+            aria-expanded={branch ? node.open : undefined}
+            aria-selected={isSelected}
+            tabIndex={node === current ? 0 : -1}
+            onFocus={(event) => event.target === event.currentTarget && setFocused(item.id)}
+            onClick={() => activate(node)}
+            style={indent(node.level)}
+            className={cn(
+              'group/row flex h-7 cursor-pointer items-center gap-1.5 rounded-md pr-1 text-sm text-text outline-none select-none',
+              'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
+              isSelected ? 'bg-info-bg font-semibold text-info' : 'hover:bg-bg',
+            )}
+          >
+            <span className="flex w-4 shrink-0 justify-center text-muted">
+              {branch && <Icon name={node.open ? 'chevron-down' : 'chevron-right'} size={14} />}
+            </span>
+            {item.icon && (
+              <Icon
+                name={node.open && item.openIcon ? item.openIcon : item.icon}
+                className={cn('shrink-0', isSelected ? 'text-info' : 'text-muted')}
+              />
+            )}
+            <span id={labelId} className="min-w-0 flex-1 truncate">
+              <Highlight text={item.label} needle={needle} />
+            </span>
+            {item.trailing !== undefined && (
+              // The space keeps the label and the trailing text apart in the row's text; a flex
+              // row does not render it.
+              <>
+                {' '}
+                <span id={`${labelId}-trailing`} className="shrink-0 text-xs font-normal text-muted">{item.trailing}</span>
+              </>
+            )}
+            {item.actions && (
+              <Menu open={menuFor === item.id} onOpenChange={(open) => setMenuFor(open ? item.id : undefined)}>
+                <MenuTrigger
+                  tabIndex={-1}
+                  aria-label={`Actions for ${item.label}`}
+                  onClick={(event) => event.stopPropagation()}
+                  render={
+                    <Button
+                      type="button"
+                      variant="quiet"
+                      size="sm"
+                      iconOnly
+                      className={cn(
+                        'size-6 shrink-0 border-transparent text-muted hover:text-text data-[popup-open]:opacity-100',
+                        isSelected
+                          ? 'opacity-100'
+                          : 'opacity-0 group-hover/row:opacity-100 group-focus-visible/row:opacity-100',
+                      )}
+                    />
+                  }
+                >
+                  <Icon name="more" />
+                </MenuTrigger>
+                <MenuContent
+                  align="start"
+                  className="min-w-44"
+                  // Back to the row, so the arrow keys go on working.
+                  finalFocus={() => elements.current.get(item.id) ?? true}
+                >
+                  {item.actions}
+                </MenuContent>
+              </Menu>
+            )}
+          </div>
+          {node.open && (
+            <ul role="group" aria-busy={item.status === 'loading' || undefined} className="m-0 list-none p-0">
+              {item.status !== undefined ? (
+                <StatusRow status={item.status} level={node.level} />
+              ) : node.kids.length > 0 ? (
+                renderNodes(node.kids)
+              ) : (
+                <li role="none" style={indent(node.level + 1)} className="flex h-7 items-center text-sm text-muted">
+                  <span style={{ marginLeft: 22 }}>{item.emptyLabel ?? 'Empty'}</span>
+                </li>
+              )}
+            </ul>
+          )}
+        </li>
+      )
+    })
+  }
+
+  return (
+    <ul ref={ref} role="tree" aria-label={label} onKeyDown={onKeyDown} className={cn('m-0 list-none p-0', className)}>
+      {renderNodes(nodes)}
+    </ul>
+  )
+}
+
+/** "Loading…", or the error with Retry, in place of a branch's children. */
+function StatusRow({ status, level }: { status: TreeStatus; level: number }) {
+  const Tag = level === 0 ? 'div' : 'li'
+  return (
+    <Tag role={level === 0 ? undefined : 'none'} style={indent(level + 1)} className="text-sm">
+      <div style={{ marginLeft: 22 }}>
+        {status === 'loading' ? (
+          <p role="status" className="m-0 flex h-7 items-center text-muted">
+            Loading…
+          </p>
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-2 py-1 [&>p]:m-0">
+            <ErrorMessage error={status.error} />
+            <Button type="button" variant="quiet" size="sm" onClick={status.retry}>
+              Retry
+            </Button>
+          </div>
+        )}
+      </div>
+    </Tag>
+  )
+}
+
+/** The label with the filter's match marked. */
+function Highlight({ text, needle }: { text: string; needle: string }) {
+  const at = needle ? text.toLowerCase().indexOf(needle) : -1
+  if (at < 0) {
+    return text
+  }
+  return (
+    <>
+      {text.slice(0, at)}
+      <mark className="rounded-sm bg-warn-bg text-inherit">{text.slice(at, at + needle.length)}</mark>
+      {text.slice(at + needle.length)}
+    </>
+  )
+}

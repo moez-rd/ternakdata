@@ -13,18 +13,15 @@ export interface BreadcrumbItem {
 export function Breadcrumb({
   items,
   label = 'Breadcrumb',
-  mono = false,
   className,
 }: {
   items: BreadcrumbItem[]
   /** The `nav`'s name; another than "Breadcrumb" where a page has two, such as "File path". */
   label?: string
-  /** Code font, for paths of files and catalog objects. */
-  mono?: boolean
   className?: string
 }) {
   return (
-    <nav aria-label={label} className={cn('min-w-0 text-sm text-muted', mono && 'font-mono', className)}>
+    <nav aria-label={label} className={cn('min-w-0 text-sm text-muted', className)}>
       <ol className="m-0 flex list-none flex-wrap items-center gap-x-1.5 p-0">
         {items.map((item, index) => {
           const last = index === items.length - 1

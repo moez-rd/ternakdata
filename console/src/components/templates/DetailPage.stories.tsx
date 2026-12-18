@@ -101,13 +101,13 @@ function Ingestion() {
         <TableBody>
           {RUNS.map((run) => (
             <TableRow key={run.id}>
-              <TableRowHeader mono>{run.id}</TableRowHeader>
+              <TableRowHeader>{run.id}</TableRowHeader>
               <TableCell>
                 <StatusBadge status={run.status} />
               </TableCell>
               <TableCell>{run.started}</TableCell>
-              <TableCell mono>{run.duration}</TableCell>
-              <TableCell mono>{run.rows}</TableCell>
+              <TableCell>{run.duration}</TableCell>
+              <TableCell>{run.rows}</TableCell>
               <TableCell>{run.by}</TableCell>
             </TableRow>
           ))}

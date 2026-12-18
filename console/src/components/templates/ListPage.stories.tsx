@@ -41,7 +41,7 @@ const COLUMNS: ListColumn<Ingestion>[] = [
     ),
   },
   { header: 'Connection', width: '16%', sortValue: (row) => row.connection, cell: (row) => row.connection },
-  { header: 'Target', width: '20%', mono: true, cell: (row) => row.target },
+  { header: 'Target', width: '20%', cell: (row) => row.target },
   {
     header: 'Last run',
     width: '12%',

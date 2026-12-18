@@ -39,7 +39,7 @@ export function EditorPage({
     <div className="flex h-full min-h-0 flex-col bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border py-2.5 pr-4 pl-6 max-md:pl-4">
         <div className="flex min-w-0 items-center gap-3">
-          <Breadcrumb items={path} label="File path" mono className="whitespace-nowrap text-code" />
+          <Breadcrumb items={path} label="File path" className="whitespace-nowrap" />
           {saveState && (
             <span role="status" className="flex shrink-0 items-center gap-1.5 text-sm text-muted">
               <span aria-hidden="true" className={cn('size-2 rounded-full', SAVE_STATE[saveState].dot)} />

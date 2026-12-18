@@ -64,12 +64,12 @@ function Tables({ initialSort }: { initialSort?: Sort<Column> }) {
       <TableBody>
         {shown.map((table) => (
           <TableRow key={table.name}>
-            <TableRowHeader mono>{table.name}</TableRowHeader>
+            <TableRowHeader>{table.name}</TableRowHeader>
             <TableCell>{table.format}</TableCell>
-            <TableCell mono className="text-right">
+            <TableCell className="text-right">
               {table.rows === null ? '-' : table.rows.toLocaleString('en')}
             </TableCell>
-            <TableCell mono className="text-right">
+            <TableCell className="text-right">
               {table.size}
             </TableCell>
             <TableCell>{table.updated}</TableCell>
@@ -112,7 +112,7 @@ export const Plain = meta.story({
         </TableRow>
         <TableRow>
           <TableRowHeader>Target</TableRowHeader>
-          <TableCell mono>main.raw.shop</TableCell>
+          <TableCell>main.raw.shop</TableCell>
         </TableRow>
         <TableRow>
           <TableRowHeader>Schedule</TableRowHeader>
