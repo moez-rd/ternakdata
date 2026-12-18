@@ -54,7 +54,7 @@ The installer is for trying Ternakdata, not for production.
 
 ## 2. Create a project and a catalog
 
-1. Click **New project**, enter name `Sales` (slug `sales`), and create it.
+1. Click **Create project**, enter name `Sales` (slug `sales`), and create it.
 2. Inside `Sales`, open **Catalog**, click **+** (Create catalog), enter display name `Lab`
    (name in SQL `lab`), and create it. Ternakdata creates a warehouse in Lakekeeper and a
    dedicated bucket in RustFS.

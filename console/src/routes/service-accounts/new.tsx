@@ -1,39 +1,39 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { meQuery } from '@/api/me'
+import { FormPage, FormSection } from '@/components/templates/FormPage'
+import { TemplateHeader } from '@/components/templates/TemplateHeader'
+import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { useCreateServiceAccount } from '@/features/service-accounts/api'
-import { Button } from '@/components/ui/Button'
-import { Card } from '@/components/ui/Card'
-import { ErrorMessage } from '@/components/ErrorMessage'
-import { PageHeader } from '@/components/PageHeader'
 import { SLUG_PATTERN } from '@/lib/slug'
-import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/service-accounts/new')({
+  staticData: { template: true },
   loader: ({ context }) => context.queryClient.ensureQueryData(meQuery()),
   component: NewServiceAccountPage,
 })
 
 function NewServiceAccountPage() {
   const { data: me } = useSuspenseQuery(meQuery())
+  const breadcrumb: BreadcrumbItem[] = [
+    { label: 'Service accounts', to: '/service-accounts' },
+    { label: 'Create' },
+  ]
 
-  return (
-    <>
-      <PageHeader
-        back={<Link to="/service-accounts">Service accounts</Link>}
-        title="New service account"
-      />
-      {me.is_platform_admin ? (
-        <CreateServiceAccountForm />
-      ) : (
-        <p className="text-muted">Only platform admins create service accounts.</p>
-      )}
-    </>
-  )
+  if (!me.is_platform_admin) {
+    return (
+      <div className="flex max-w-[640px] flex-col gap-5 px-8 pt-6 pb-12 max-md:px-4">
+        <TemplateHeader breadcrumb={breadcrumb} title="Create service account" />
+        <p className="m-0 text-muted">Only platform admins create service accounts.</p>
+      </div>
+    )
+  }
+
+  return <CreateServiceAccountForm breadcrumb={breadcrumb} />
 }
 
-function CreateServiceAccountForm() {
+function CreateServiceAccountForm({ breadcrumb }: { breadcrumb: BreadcrumbItem[] }) {
   const navigate = useNavigate()
   const create = useCreateServiceAccount()
   const [name, setName] = useState('')
@@ -44,36 +44,41 @@ function CreateServiceAccountForm() {
       { name },
       {
         onSuccess: (account) =>
-          navigate({ to: '/service-accounts/$account', params: { account: account.id } }),
+          navigate({
+            to: '/service-accounts/$account',
+            params: { account: account.id },
+            search: { created: true },
+          }),
       },
     )
   }
 
   return (
-    <Card as="form" onSubmit={onSubmit}>
-      <label>
-        Name
-        <input
-          required
-          pattern={SLUG_PATTERN}
-          autoComplete="off"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <small className="text-muted">
-          3 to 40 lowercase letters, digits or hyphens, starting with a letter, such as{' '}
-          <code>finance-dashboard</code>. Project owners add it by this name.
-        </small>
-      </label>
-      <ErrorMessage error={create.error} />
-      <div className="mb-2 flex items-center gap-4">
-        <Button type="submit" disabled={create.isPending}>
-          {create.isPending ? 'Creating…' : 'Create service account'}
-        </Button>
-        <Link to="/service-accounts" className={buttonStyles('quiet')}>
-          Cancel
-        </Link>
-      </div>
-    </Card>
+    <FormPage
+      breadcrumb={breadcrumb}
+      title="Create service account"
+      submitLabel={create.isPending ? 'Creating…' : 'Create service account'}
+      pending={create.isPending}
+      error={create.error}
+      cancel={{ to: '/service-accounts' }}
+      onSubmit={onSubmit}
+    >
+      <FormSection title="General">
+        <label>
+          Name
+          <input
+            required
+            pattern={SLUG_PATTERN}
+            autoComplete="off"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+          <small className="text-muted">
+            3 to 40 lowercase letters, digits or hyphens, starting with a letter, such as{' '}
+            <code>finance-dashboard</code>. Project owners add it by this name.
+          </small>
+        </label>
+      </FormSection>
+    </FormPage>
   )
 }

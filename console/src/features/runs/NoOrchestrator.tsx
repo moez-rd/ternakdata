@@ -4,11 +4,11 @@ import { Banner } from '@/components/ui/Banner'
 
 /** Warns, when `when` holds (a run waits, or a job has triggers), that no orchestrator is
  * running: nothing runs until one starts. */
-export function NoOrchestrator({ when }: { when: boolean }) {
+export function NoOrchestrator({ when, className }: { when: boolean; className?: string }) {
   const orchestrators = useQuery({ ...orchestratorsQuery(), enabled: when })
   if (!when || orchestrators.data?.length !== 0) return null
   return (
-    <Banner tone="warn" role="status">
+    <Banner tone="warn" role="status" className={className}>
       No orchestrator is running: queued runs wait, and jobs do not fire, until one starts.
     </Banner>
   )

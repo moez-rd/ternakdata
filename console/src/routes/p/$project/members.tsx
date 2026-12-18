@@ -1,8 +1,19 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import type { Member, ProjectRole } from '@/api/client'
 import { meQuery } from '@/api/me'
+import { DialogForm } from '@/components/DialogForm'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { Icon } from '@/components/Icon'
+import { ListPage, type ListColumn } from '@/components/templates/ListPage'
+import { Badge } from '@/components/ui/Badge'
+import { Banner } from '@/components/ui/Banner'
+import { Button } from '@/components/ui/Button'
+import { Dialog, DialogContent } from '@/components/ui/Dialog'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { Select } from '@/components/ui/Select'
+import { useWhoFields } from '@/components/WhoFields'
 import {
   membersQuery,
   useAddMember,
@@ -10,16 +21,9 @@ import {
   useChangeRole,
   useRemoveMember,
 } from '@/features/projects/api'
-import { Button } from '@/components/ui/Button'
-import { Card } from '@/components/ui/Card'
-import { ErrorMessage } from '@/components/ErrorMessage'
-import { PageHeader } from '@/components/PageHeader'
-import { Select } from '@/components/ui/Select'
-import { WhoCells } from '@/components/WhoCells'
-import { useWhoFields } from '@/components/WhoFields'
-import { EmptyState } from '@/components/ui/EmptyState'
 
 export const Route = createFileRoute('/p/$project/members')({
+  staticData: { template: true },
   component: MembersPage,
 })
 
@@ -36,6 +40,8 @@ function MembersPage() {
   const navigate = useNavigate()
   const changeRole = useChangeRole(project)
   const remove = useRemoveMember(project)
+  const [adding, setAdding] = useState(false)
+  const [addedLabel, setAddedLabel] = useState<string | null>(null)
 
   function onRemove(member: Member) {
     remove.mutate(member.user_id, {
@@ -48,93 +54,193 @@ function MembersPage() {
     })
   }
 
+  const columns: ListColumn<Member>[] = [
+    {
+      header: 'Name',
+      rowHeader: true,
+      width: '34%',
+      sortValue: (member) => member.name ?? member.display_name ?? member.email ?? '',
+      cell: (member) =>
+        member.name !== null ? (
+          <code>{member.name}</code>
+        ) : (
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            {member.display_name ?? <span className="text-muted">Not logged in yet</span>}
+            {member.pending && <Badge tone="warn">invited</Badge>}
+          </span>
+        ),
+    },
+    {
+      header: 'Email',
+      width: '34%',
+      sortValue: (member) => (member.name !== null ? '' : (member.email ?? '')),
+      cell: (member) =>
+        member.name !== null ? (
+          <span className="text-muted">Service account</span>
+        ) : (
+          member.email
+        ),
+    },
+    {
+      header: 'Role',
+      sortValue: (member) => member.role,
+      cell: (member) =>
+        canManage ? (
+          <Select
+            aria-label={`Role of ${member.name ?? member.display_name ?? member.email}`}
+            value={member.role}
+            disabled={changeRole.isPending}
+            onValueChange={(nextRole) =>
+              changeRole.mutate({ userId: member.user_id, role: nextRole })
+            }
+            options={ROLES}
+          />
+        ) : (
+          ROLES.find((role) => role.value === member.role)?.label
+        ),
+    },
+    ...(canManage
+      ? [
+          {
+            header: 'Actions',
+            cell: (member: Member) => (
+              <Button
+                type="button"
+                variant="quiet"
+                size="sm"
+                disabled={remove.isPending}
+                onClick={() => onRemove(member)}
+              >
+                {member.user_id === me.user_id ? 'Leave' : 'Remove'}
+              </Button>
+            ),
+          },
+        ]
+      : []),
+  ]
+
   return (
     <>
-      <PageHeader title="Members" />
-      <p className="text-muted">
-        Owners manage the project: its members, catalogs and settings. Members work with the
-        data in every catalog.
-      </p>
-      {members.length === 0 ? (
-        <EmptyState title="No members" />
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Email</th>
-              <th>Role</th>
-              {canManage && <th aria-label="Actions" />}
-            </tr>
-          </thead>
-          <tbody>
-            {members.map((member) => (
-              <tr key={member.user_id}>
-                <WhoCells who={member} />
-                <td>
-                  {canManage ? (
-                    <Select
-                      aria-label="Role"
-                      value={member.role}
-                      disabled={changeRole.isPending}
-                      onValueChange={(nextRole) =>
-                        changeRole.mutate({ userId: member.user_id, role: nextRole })
-                      }
-                      options={ROLES}
-                    />
-                  ) : (
-                    ROLES.find((role) => role.value === member.role)?.label
-                  )}
-                </td>
-                {canManage && (
-                  <td>
-                    <Button
-                      type="button"
-                      variant="quiet"
-                      size="sm"
-                      disabled={remove.isPending}
-                      onClick={() => onRemove(member)}
-                    >
-                      {member.user_id === me.user_id ? 'Leave' : 'Remove'}
-                    </Button>
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <ListPage
+        breadcrumb={[{ label: project, to: '/p/$project', params: { project } }, { label: 'Members' }]}
+        title="Members"
+        action={
+          canManage && (
+            <Button type="button" onClick={() => setAdding(true)}>
+              <Icon name="plus" />
+              Add member
+            </Button>
+          )
+        }
+        banner={
+          (addedLabel || changeRole.error || remove.error) && (
+            <div className="flex flex-col gap-2">
+              {addedLabel && (
+                <Banner
+                  tone="ok"
+                  role="status"
+                  className="mb-0"
+                  onDismiss={() => setAddedLabel(null)}
+                >
+                  Added <strong>{addedLabel}</strong> to this project.
+                </Banner>
+              )}
+              <ErrorMessage error={changeRole.error ?? remove.error} />
+            </div>
+          )
+        }
+        noun={['member', 'members']}
+        rows={members}
+        columns={columns}
+        rowKey={(member) => member.user_id}
+        filterText={(member) =>
+          [member.name, member.display_name, member.email, member.role].filter(Boolean).join(' ')
+        }
+        filterPlaceholder="Filter by name, email or role"
+        initialSort={{ column: 0, direction: 'ascending' }}
+        empty={
+          <EmptyState
+            title="No members"
+            action={
+              canManage && (
+                <Button type="button" variant="quiet" onClick={() => setAdding(true)}>
+                  <Icon name="plus" />
+                  Add member
+                </Button>
+              )
+            }
+          >
+            Owners manage the project; members work with its data.
+          </EmptyState>
+        }
+      />
+      {canManage && (
+        <AddMemberDialog
+          project={project}
+          open={adding}
+          onOpenChange={setAdding}
+          onAdded={setAddedLabel}
+        />
       )}
-      <ErrorMessage error={changeRole.error ?? remove.error} />
-      {canManage && <AddMemberForm project={project} />}
     </>
   )
 }
 
-function AddMemberForm({ project }: { project: string }) {
+function AddMemberDialog({
+  project,
+  open,
+  onOpenChange,
+  onAdded,
+}: {
+  project: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onAdded: (label: string) => void
+}) {
   const add = useAddMember(project)
   const { who, fields, reset } = useWhoFields()
   const [role, setRole] = useState<ProjectRole>('member')
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    add.mutate({ ...who, role }, { onSuccess: reset })
+  function handleOpenChange(next: boolean) {
+    onOpenChange(next)
+    if (!next) {
+      reset()
+      setRole('member')
+      add.reset()
+    }
   }
 
   return (
-    <Card as="form" onSubmit={onSubmit}>
-      <h2>Add a member</h2>
-      <p className="text-muted">
-        Someone who is not registered yet is registered now: this is how to invite them.
-      </p>
-      {fields}
-      <label>
-        Role
-        <Select value={role} onValueChange={setRole} options={ROLES} />
-      </label>
-      <ErrorMessage error={add.error} />
-      <Button type="submit" disabled={add.isPending}>
-        {add.isPending ? 'Adding…' : 'Add member'}
-      </Button>
-    </Card>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent
+        title="Add member"
+        description="Someone who is not registered yet is registered now: this is how to invite them."
+      >
+        <DialogForm
+          submit="Add member"
+          pending="Adding…"
+          error={add.error}
+          isPending={add.isPending}
+          onSubmit={() =>
+            add.mutate(
+              { ...who, role },
+              {
+                onSuccess: () => {
+                  const label = 'email' in who ? who.email : who.name
+                  handleOpenChange(false)
+                  onAdded(label)
+                },
+              },
+            )
+          }
+        >
+          {fields}
+          <label>
+            Role
+            <Select value={role} onValueChange={setRole} options={ROLES} />
+          </label>
+        </DialogForm>
+      </DialogContent>
+    </Dialog>
   )
 }

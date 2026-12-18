@@ -1,9 +1,9 @@
 import { createFileRoute, Link, notFound, Outlet } from '@tanstack/react-router'
 import { ApiError } from '@/api/client'
 import { meQuery } from '@/api/me'
-import { membersQuery } from '@/features/projects/api'
-import { projectQuery } from '@/features/projects/api'
-import { Card } from '@/components/ui/Card'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { membersQuery, projectQuery } from '@/features/projects/api'
+import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/p/$project')({
   loader: async ({ context, params }) => {
@@ -30,12 +30,19 @@ function ProjectNotFound() {
   const { project: slug } = Route.useParams()
 
   return (
-    <Card>
-      <h2>Project not found</h2>
-      <p>
+    <>
+      <h1 className="sr-only">Project</h1>
+      <EmptyState
+        title="Project not found"
+        className="m-8"
+        action={
+          <Link to="/projects" className={buttonStyles('quiet')}>
+            Back to projects
+          </Link>
+        }
+      >
         There is no project with the slug <code>{slug}</code>, or you are not a member of it.
-      </p>
-      <Link to="/projects">Back to projects</Link>
-    </Card>
+      </EmptyState>
+    </>
   )
 }

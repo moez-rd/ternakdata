@@ -30,6 +30,13 @@ SQL, so it takes lowercase letters, digits and underscores (`lab`, `sales_eu`).
 - Deleting a project removes its connections, ingestions, transformations, jobs, runs and
   shares. All catalogs of the project must be deleted first.
 
+## Project overview
+
+The project's home page (**Overview**) shows its status, counts of catalogs, connections,
+ingestions, transformations, jobs and shares (each linking to its page), the latest 10 runs,
+and **Open SQL editor**. When the project is not active or no orchestrator is running, a
+banner appears at the top.
+
 ## Catalog explorer
 
 The console's **Catalog** page is one tree of the project's catalogs, their namespaces, and

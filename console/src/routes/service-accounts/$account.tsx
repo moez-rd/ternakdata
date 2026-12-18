@@ -3,6 +3,29 @@ import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-ro
 import { useState, type FormEvent } from 'react'
 import { ApiError, type ServiceAccountDetail, type Token, type TokenCreate } from '@/api/client'
 import { meQuery } from '@/api/me'
+import { DialogForm } from '@/components/DialogForm'
+import { ErrorMessage } from '@/components/ErrorMessage'
+import { Icon } from '@/components/Icon'
+import { DetailPage } from '@/components/templates/DetailPage'
+import { TemplateHeader } from '@/components/templates/TemplateHeader'
+import { Badge } from '@/components/ui/Badge'
+import { Banner } from '@/components/ui/Banner'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { Details } from '@/components/ui/Details'
+import { Dialog, DialogContent } from '@/components/ui/Dialog'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { Field, FieldDescription, FieldInput, FieldLabel } from '@/components/ui/Field'
+import { Select } from '@/components/ui/Select'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHead,
+  TableRow,
+  TableRowHeader,
+} from '@/components/ui/Table'
 import {
   serviceAccountQuery,
   tokensQuery,
@@ -11,21 +34,14 @@ import {
   useRenameServiceAccount,
   useRevokeToken,
 } from '@/features/service-accounts/api'
-import { Button } from '@/components/ui/Button'
-import { Card } from '@/components/ui/Card'
-import { DeleteForm } from '@/components/DeleteForm'
-import { Details } from '@/components/ui/Details'
-import { ErrorMessage } from '@/components/ErrorMessage'
-import { Icon } from '@/components/Icon'
-import { Banner } from '@/components/ui/Banner'
-import { PageHeader } from '@/components/PageHeader'
-import { Select } from '@/components/ui/Select'
+import { createdSearch } from '@/lib/created'
 import { formatDateTime } from '@/lib/format'
 import { SLUG_PATTERN } from '@/lib/slug'
-import { Badge } from '@/components/ui/Badge'
-import { toast } from '@/lib/toast'
+import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/service-accounts/$account')({
+  staticData: { template: true },
+  validateSearch: createdSearch,
   loader: async ({ context, params }) => {
     const me = await context.queryClient.ensureQueryData(meQuery())
     if (!me.is_platform_admin) {
@@ -48,16 +64,17 @@ export const Route = createFileRoute('/service-accounts/$account')({
   component: ServiceAccountPage,
 })
 
-const BACK = <Link to="/service-accounts">Service accounts</Link>
-
 function ServiceAccountPage() {
   const { data: me } = useSuspenseQuery(meQuery())
   if (!me.is_platform_admin) {
     return (
-      <>
-        <PageHeader back={BACK} title="Service account" />
-        <p className="text-muted">Only platform admins manage service accounts.</p>
-      </>
+      <div className="flex flex-col gap-5 px-8 pt-6 pb-12 max-md:px-4">
+        <TemplateHeader
+          breadcrumb={[{ label: 'Service accounts', to: '/service-accounts' }, { label: 'Service account' }]}
+          title="Service account"
+        />
+        <p className="m-0 text-muted">Only platform admins manage service accounts.</p>
+      </div>
     )
   }
   return <ServiceAccount />
@@ -65,40 +82,141 @@ function ServiceAccountPage() {
 
 function ServiceAccount() {
   const { account: id } = Route.useParams()
+  const { created } = Route.useSearch()
   const { data: account } = useSuspenseQuery(serviceAccountQuery(id))
+  const { data: tokens } = useSuspenseQuery(tokensQuery(id))
   const navigate = useNavigate()
   const remove = useDeleteServiceAccount(id)
+  const revoke = useRevokeToken(id)
+  const [creatingToken, setCreatingToken] = useState(false)
+  const [newToken, setNewToken] = useState<string | null>(null)
+  // When the page opened: whether a token has expired since does not need to be live.
+  const [now] = useState(Date.now)
 
   return (
-    <>
-      <PageHeader back={BACK} title={account.name} />
-      <AccessCard account={account} />
-      <TokensCard id={id} />
-      <NameForm id={id} name={account.name} />
-      <DeleteForm
-        noun="service account"
-        slug={account.name}
-        remove={remove}
-        onDeleted={() => navigate({ to: '/service-accounts' })}
-      >
-        <p>
-          This deletes the service account: its tokens stop working at once, and it leaves every
-          project and endpoint it was added to.
+    <DetailPage
+      kind="Service account"
+      breadcrumb={[
+        { label: 'Service accounts', to: '/service-accounts' },
+        { label: account.name },
+      ]}
+      title={account.name}
+      summary={`Created ${formatDateTime(account.created_at)}`}
+      action={
+        <Button type="button" onClick={() => setCreatingToken(true)}>
+          <Icon name="plus" />
+          Create token
+        </Button>
+      }
+      remove={{
+        noun: 'service account',
+        slug: account.name,
+        remove,
+        onDeleted: () => void navigate({ to: '/service-accounts' }),
+        children: (
+          <p>
+            This deletes the service account: its tokens stop working at once, and it leaves every
+            project and endpoint it was added to.
+          </p>
+        ),
+      }}
+    >
+      {created && (
+        <Banner
+          tone="ok"
+          role="status"
+          className="mb-0"
+          onDismiss={() => void navigate({ to: '.', search: {}, replace: true })}
+        >
+          Created service account <strong>{account.name}</strong>.
+        </Banner>
+      )}
+      {newToken && <NewTokenBanner token={newToken} onDismiss={() => setNewToken(null)} />}
+      <AccessDetails account={account} />
+      <section className="flex flex-col gap-3">
+        <h2 className="m-0">Tokens</h2>
+        <p className="m-0 text-muted">
+          A token acts as this service account, with all it may reach. Give each app or job its
+          own, so you can revoke one without the others.
         </p>
-      </DeleteForm>
-    </>
+        <ErrorMessage error={revoke.error} />
+        {tokens.length === 0 ? (
+          <EmptyState
+            title="No tokens yet"
+            action={
+              <Button type="button" variant="quiet" onClick={() => setCreatingToken(true)}>
+                <Icon name="plus" />
+                Create token
+              </Button>
+            }
+          >
+            Create a token to call the API or MCP server as this service account.
+          </EmptyState>
+        ) : (
+          <Table className="min-w-[44rem]">
+            <TableHead>
+              <TableRow>
+                <TableColumnHeader>Name</TableColumnHeader>
+                <TableColumnHeader>Starts with</TableColumnHeader>
+                <TableColumnHeader>Created</TableColumnHeader>
+                <TableColumnHeader>Expires</TableColumnHeader>
+                <TableColumnHeader>Last used</TableColumnHeader>
+                <TableColumnHeader>Actions</TableColumnHeader>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {tokens.map((token) => (
+                <TableRow key={token.id}>
+                  <TableRowHeader>{token.name}</TableRowHeader>
+                  <TableCell>
+                    <code>{token.prefix}…</code>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap tabular-nums">
+                    {formatDateTime(token.created_at)}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap tabular-nums">
+                    {token.expires_at ? formatDateTime(token.expires_at) : 'Never'}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap tabular-nums">
+                    {token.last_used_at ? (
+                      formatDateTime(token.last_used_at)
+                    ) : (
+                      <span className="text-muted">-</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <TokenState
+                      token={token}
+                      now={now}
+                      revoking={revoke.isPending}
+                      onRevoke={() => revoke.mutate(token.id)}
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </section>
+      <NameForm id={id} name={account.name} />
+      <CreateTokenDialog
+        id={id}
+        open={creatingToken}
+        onOpenChange={setCreatingToken}
+        onCreated={setNewToken}
+      />
+    </DetailPage>
   )
 }
 
-function AccessCard({ account }: { account: ServiceAccountDetail }) {
+function AccessDetails({ account }: { account: ServiceAccountDetail }) {
   return (
-    <Card>
-      <h2>What it may reach</h2>
+    <section className="flex flex-col gap-2">
       <Details>
         <dt>Projects</dt>
         <dd>
           {account.projects.length === 0 ? (
-            <span className="text-muted">None</span>
+            <span className="text-muted">-</span>
           ) : (
             account.projects.map((access, index) => (
               <span key={access.project}>
@@ -114,7 +232,7 @@ function AccessCard({ account }: { account: ServiceAccountDetail }) {
         <dt>Shares</dt>
         <dd>
           {account.shares.length === 0 ? (
-            <span className="text-muted">None</span>
+            <span className="text-muted">-</span>
           ) : (
             account.shares.map((access, index) => (
               <span key={`${access.project}/${access.share}`}>
@@ -129,14 +247,12 @@ function AccessCard({ account }: { account: ServiceAccountDetail }) {
             ))
           )}
         </dd>
-        <dt>Created</dt>
-        <dd>{formatDateTime(account.created_at)}</dd>
       </Details>
-      <p className="mt-3 text-muted">
-        Project owners give it access on their project's Members page, or on a share's page as a
-        consumer, by its name.
+      <p className="m-0 text-sm text-muted">
+        Project owners give it access on their project&apos;s Members page, or on a share&apos;s
+        Consumers tab, by its name.
       </p>
-    </Card>
+    </section>
   )
 }
 
@@ -147,98 +263,73 @@ const LIFETIMES: { value: string; label: string }[] = [
   { value: '', label: 'No expiry' },
 ]
 
-function TokensCard({ id }: { id: string }) {
-  const { data: tokens } = useSuspenseQuery(tokensQuery(id))
+function CreateTokenDialog({
+  id,
+  open,
+  onOpenChange,
+  onCreated,
+}: {
+  id: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onCreated: (token: string) => void
+}) {
   const create = useCreateToken(id)
-  const revoke = useRevokeToken(id)
   const [name, setName] = useState('')
   const [lifetime, setLifetime] = useState('90')
-  // When the page opened: whether a token has expired since does not need to be live.
-  const [now] = useState(Date.now)
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const body: TokenCreate = {
-      name,
-      expires_in_days: lifetime === '' ? null : (Number(lifetime) as 30 | 90 | 365),
+  function handleOpenChange(next: boolean) {
+    onOpenChange(next)
+    if (!next) {
+      setName('')
+      setLifetime('90')
+      create.reset()
     }
-    create.mutate(body, { onSuccess: () => setName('') })
   }
 
   return (
-    <Card>
-      <h2>Tokens</h2>
-      <p className="text-muted">
-        A token acts as this service account, with all it may reach. Give each app or job its own,
-        so you can revoke one without the others.
-      </p>
-      {create.data && <NewToken token={create.data.token} />}
-      {tokens.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Starts with</th>
-              <th>Created</th>
-              <th>Expires</th>
-              <th>Last used</th>
-              <th aria-label="Actions" />
-            </tr>
-          </thead>
-          <tbody>
-            {tokens.map((token) => (
-              <tr key={token.id}>
-                <td>{token.name}</td>
-                <td>
-                  <code>{token.prefix}…</code>
-                </td>
-                <td>{formatDateTime(token.created_at)}</td>
-                <td>{token.expires_at ? formatDateTime(token.expires_at) : 'Never'}</td>
-                <td>
-                  {token.last_used_at ? (
-                    formatDateTime(token.last_used_at)
-                  ) : (
-                    <span className="text-muted">Never</span>
-                  )}
-                </td>
-                <td>
-                  <TokenState
-                    token={token}
-                    now={now}
-                    revoking={revoke.isPending}
-                    onRevoke={() => revoke.mutate(token.id)}
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <ErrorMessage error={revoke.error} />
-      <form onSubmit={onSubmit}>
-        <h3>Create a token</h3>
-        <label>
-          Name
-          <input
-            required
-            maxLength={100}
-            autoComplete="off"
-            placeholder="production"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <small className="text-muted">Where it is used, to tell it apart.</small>
-        </label>
-        <label>
-          Expires after
-          <Select value={lifetime} onValueChange={setLifetime} options={LIFETIMES} />
-        </label>
-        <ErrorMessage error={create.error} />
-        <Button type="submit" disabled={create.isPending}>
-          {create.isPending ? 'Creating…' : 'Create token'}
-        </Button>
-      </form>
-    </Card>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent
+        title="Create token"
+        description="The token is shown once after creation; Ternakdata keeps only its hash."
+      >
+        <DialogForm
+          submit="Create token"
+          pending="Creating…"
+          error={create.error}
+          isPending={create.isPending}
+          onSubmit={() => {
+            const body: TokenCreate = {
+              name,
+              expires_in_days: lifetime === '' ? null : (Number(lifetime) as 30 | 90 | 365),
+            }
+            create.mutate(body, {
+              onSuccess: (created) => {
+                handleOpenChange(false)
+                onCreated(created.token)
+              },
+            })
+          }}
+        >
+          <Field>
+            <FieldLabel>Name</FieldLabel>
+            <FieldInput
+              required
+              maxLength={100}
+              autoComplete="off"
+              placeholder="production"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+            <FieldDescription>Where it is used, to tell it apart.</FieldDescription>
+          </Field>
+          <label>
+            Expires after
+            <Select value={lifetime} onValueChange={setLifetime} options={LIFETIMES} />
+          </label>
+        </DialogForm>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -260,39 +351,36 @@ function TokenState({
     return <Badge>expired</Badge>
   }
   return (
-    <Button type="button" variant="quiet" disabled={revoking} onClick={onRevoke}>
+    <Button type="button" variant="quiet" size="sm" disabled={revoking} onClick={onRevoke}>
       Revoke
     </Button>
   )
 }
 
 /** The token just created. Shown only now: Ternakdata keeps only its hash. */
-function NewToken({ token }: { token: string }) {
+function NewTokenBanner({ token, onDismiss }: { token: string; onDismiss: () => void }) {
   const [copied, setCopied] = useState(false)
   const curl = `curl -H "Authorization: Bearer ${token}" '${window.location.origin}/api/v1/me'`
 
   function copy() {
-    void navigator.clipboard.writeText(token).then(() => {
-      setCopied(true)
-      toast.add({ title: 'Token copied to clipboard.' })
-    })
+    void navigator.clipboard.writeText(token).then(() => setCopied(true))
   }
 
   return (
-    <Banner tone="warn" className="py-3">
-      <p>
+    <Banner tone="warn" role="status" className="mb-0" onDismiss={onDismiss}>
+      <p className="mt-0 mb-2">
         <strong>Copy the token now.</strong> It is not shown again: if it is lost, create another
         and revoke this one.
       </p>
-      <div className="mb-2 flex items-center gap-4">
+      <div className="mb-2 flex flex-wrap items-center gap-3">
         <code className="wrap-anywhere">{token}</code>
-        <Button type="button" onClick={copy}>
+        <Button type="button" size="sm" onClick={copy}>
           <Icon name={copied ? 'check' : 'copy'} />
           {copied ? 'Copied' : 'Copy'}
         </Button>
       </div>
-      <p className="text-muted">Try it: this answers with who the token acts as.</p>
-      <pre className="mb-0 max-h-[50vh] overflow-auto rounded-md border border-border bg-bg p-3 text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">
+      <p className="mt-0 mb-1.5 text-muted">Try it: this answers with who the token acts as.</p>
+      <pre className="m-0 max-h-[50vh] overflow-auto rounded-md border border-border bg-bg p-3 text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">
         {curl}
       </pre>
     </Banner>
@@ -305,12 +393,12 @@ function NameForm({ id, name }: { id: string; name: string }) {
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    rename.mutate(value, { onSuccess: () => toast.add({ title: 'Name saved.' }) })
+    rename.mutate(value)
   }
 
   return (
-    <Card as="form" onSubmit={onSubmit}>
-      <h2>Name</h2>
+    <Card as="form" onSubmit={onSubmit} className="max-w-[40rem]">
+      <h2>Rename</h2>
       <label>
         Name
         <input
@@ -324,19 +412,36 @@ function NameForm({ id, name }: { id: string; name: string }) {
           Its tokens and access stay: they belong to the account, not to its name.
         </small>
       </label>
+      {rename.isSuccess && !rename.isPending && (
+        <Banner tone="ok" role="status" className="mb-2" onDismiss={() => rename.reset()}>
+          Name saved.
+        </Banner>
+      )}
       <ErrorMessage error={rename.error} />
-      <Button type="submit" disabled={rename.isPending || value === name}>
-        {rename.isPending ? 'Saving…' : 'Save'}
-      </Button>
+      <div>
+        <Button type="submit" disabled={rename.isPending || value === name}>
+          {rename.isPending ? 'Saving…' : 'Save'}
+        </Button>
+      </div>
     </Card>
   )
 }
 
 function ServiceAccountNotFound() {
   return (
-    <Card>
-      <h2>Service account not found</h2>
-      <Link to="/service-accounts">Back to service accounts</Link>
-    </Card>
+    <>
+      <h1 className="sr-only">Service account</h1>
+      <EmptyState
+        title="Service account not found"
+        className="m-8"
+        action={
+          <Link to="/service-accounts" className={buttonStyles('quiet')}>
+            Back to service accounts
+          </Link>
+        }
+      >
+        There is no service account with this ID.
+      </EmptyState>
+    </>
   )
 }
