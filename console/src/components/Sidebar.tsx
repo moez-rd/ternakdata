@@ -532,12 +532,12 @@ function AccountMenu({
           side={collapsed ? 'right' : 'top'}
           className="max-h-[var(--available-height)] min-w-56"
         >
-          <div className="flex flex-col px-2 py-1.5">
+          <div className="flex flex-col px-3 py-1.5">
             <span className="text-sm font-semibold text-text">{me.display_name}</span>
             {me.email && <span className="text-xs text-muted">{me.email}</span>}
           </div>
           <MenuSeparator />
-          <p className="m-0 px-2 py-1 text-xs font-semibold text-muted">Theme</p>
+          <p className="m-0 px-3 py-1 text-xs font-semibold text-muted">Theme</p>
           <MenuRadioGroup
             value={theme}
             onValueChange={(next: Theme) => {
@@ -593,7 +593,7 @@ export function SidebarMobileBar({
 }) {
   return (
     <>
-      <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-surface px-2 py-1 md:hidden">
+      <div className="sticky top-0 z-10 flex h-(--mobile-bar) items-center gap-2 border-b border-border bg-surface px-2 md:hidden">
         <Button
           type="button"
           variant="quiet"

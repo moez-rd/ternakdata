@@ -9,6 +9,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  /* The menu bar above the page under md (Sidebar.tsx); full-height templates subtract it. */
+  --mobile-bar: 3.5rem;
   color-scheme: light dark;
   /* Grays tinted toward the accent's hue. */
   --bg: #f4f7f9;
@@ -220,13 +222,11 @@
     margin-bottom: 0;
   }
 
+  /* Tables have no box: no background, outer border or rounded corners (see ui/Table). */
   table {
     width: 100%;
     margin-top: 1.5rem;
     border-collapse: collapse;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 8px;
   }
 
   th,
@@ -245,6 +245,11 @@
 
   tbody tr:last-child td {
     border-bottom: none;
+  }
+
+  /* A heavier rule between the header and the body. */
+  thead th {
+    border-bottom-width: 2px;
   }
 
   form label {

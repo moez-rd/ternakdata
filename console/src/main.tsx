@@ -29,6 +29,11 @@ declare module '@tanstack/react-router' {
   interface StaticDataRouteOption {
     /** An editor page: it takes the whole width, and the sidebar starts collapsed. */
     editor?: boolean
+    /**
+     * The page is built on a template (src/components/templates), which sets its own width and
+     * padding. Goes away once every page is (TD-41).
+     */
+    template?: boolean
   }
 }
 

@@ -46,6 +46,31 @@ There is no top bar: every page sits beside one sidebar (`src/components/Sidebar
 | Icon rail | The sidebar collapses to 56px; the choice is kept in this browser. A route with `staticData: { editor: true }` starts collapsed and takes the full width |
 | Under `md` | The sidebar is a drawer behind a menu button |
 
+## Page templates
+
+A page is built on one of five templates in `src/components/templates/`, and sets
+`staticData: { template: true }` so the layout leaves the width and padding to it.
+
+| Template | For | Parts |
+|---|---|---|
+| `ListPage` | All objects of one kind | Breadcrumb, title, "Create X"; a filter and count; a sortable table; an empty state, or "No matches" when filtered out |
+| `DetailPage` | One object | Breadcrumb, title, status, the main action, a ⋯ menu ending in Delete; `ui/Tabs` below, one route per tab |
+| `FormPage` | A create or edit form too large for a dialog | At most 640px; `FormSection` cards; Cancel and submit at the end |
+| `EditorPage` | One file or query, full bleed | Toolbar with the path, save state and actions; a status bar |
+| `Explorer` | A tree beside what is open in it | A panel that collapses and resizes (drag or arrow keys), kept in this browser; the main area |
+
+A small create form (a name and a description) opens in `ui/Dialog` instead of a `FormPage`.
+Confirmations use `ui/AlertDialog`.
+
+### Patterns
+
+| Rule | Example |
+|---|---|
+| A create button says what it makes | "Create ingestion", not "New" or "Add" |
+| Success after a create or a change is a `Banner` with `onDismiss` at the top of the page it lands on, not a toast | "Created ingestion shop_orders." |
+| An empty value is `-` | Last run `-` for an ingestion that never ran |
+| No sentence under a page title that only repeats it | A detail page's one-line summary of what the object does is fine |
+
 ## Storybook
 
 [Storybook](https://storybook.js.org) shows the shared components on their own, in every
@@ -57,7 +82,8 @@ bun run console:storybook:build  # static build (storybook-static/)
 ```
 
 - A component's stories sit next to it, as `<Component>.stories.tsx`, written with
-  `preview.meta()` and `meta.story()` from `#.storybook/preview`.
+  `preview.meta()` and `meta.story()` from `#.storybook/preview`. A story with links
+  takes the decorator `withRouter(path)` from `#.storybook/router`.
 - The toolbar switches the theme by setting the `.light` or `.dark` class on `<html>`, as the
   console does; docs pages follow it too (`.storybook/ThemedDocsContainer.tsx`).
 - **side-by-side** renders each story twice, light and dark. Popups portalled to `<body>`

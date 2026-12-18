@@ -1,11 +1,6 @@
 import preview from '#.storybook/preview'
-import {
-  createMemoryHistory,
-  createRootRoute,
-  createRouter,
-  RouterProvider,
-} from '@tanstack/react-router'
-import { useState, type ComponentType } from 'react'
+import { withRouter } from '#.storybook/router'
+import { useState } from 'react'
 import type { Me, Project } from '@/api/client'
 import { SidebarMobileBar, SidebarView } from './Sidebar'
 
@@ -36,19 +31,6 @@ const ADMIN: Me = {
 }
 
 const MEMBER: Me = { ...ADMIN, display_name: 'Budi Santoso', is_platform_admin: false }
-
-/** Links need a router: this one only knows the address the story starts on. */
-function withRouter(path: string) {
-  return function RouterDecorator(Story: ComponentType) {
-    const [router] = useState(() =>
-      createRouter({
-        routeTree: createRootRoute({ component: () => <Story /> }),
-        history: createMemoryHistory({ initialEntries: [path] }),
-      }),
-    )
-    return <RouterProvider router={router} />
-  }
-}
 
 const meta = preview.meta({
   component: SidebarView,

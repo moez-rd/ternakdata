@@ -4,7 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "imports": {
-    "#.storybook/preview": "./.storybook/preview.tsx"
+    "#.storybook/preview": "./.storybook/preview.tsx",
+    "#.storybook/router": "./.storybook/router.tsx"
   },
   "scripts": {
     "dev": "vite",

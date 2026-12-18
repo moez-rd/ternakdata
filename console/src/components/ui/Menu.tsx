@@ -23,7 +23,7 @@ export function MenuContent({
       <BaseMenu.Positioner align={align} side={side} sideOffset={sideOffset} className="z-50 outline-none">
         <BaseMenu.Popup
           className={cn(
-            'flex max-h-72 min-w-[var(--anchor-width)] flex-col overflow-y-auto rounded-md border border-border bg-surface p-1 text-text shadow-lg outline-none',
+            'flex max-h-72 min-w-[var(--anchor-width)] flex-col overflow-y-auto rounded-md border border-border bg-surface py-1 text-text shadow-lg outline-none',
             className,
           )}
           {...props}
@@ -42,7 +42,7 @@ export function MenuItem({
   return (
     <BaseMenu.Item
       className={cn(
-        'flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm text-text no-underline outline-none select-none hover:no-underline data-[highlighted]:bg-bg',
+        'flex cursor-pointer items-center gap-2 px-3 py-1.5 text-text no-underline outline-none select-none hover:no-underline data-[highlighted]:bg-bg',
         className,
       )}
       {...props}
@@ -57,7 +57,7 @@ export function MenuRadioItem({
   return (
     <BaseMenu.RadioItem
       className={cn(
-        'flex w-full cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-sm text-text outline-none select-none data-[checked]:bg-bg data-[checked]:font-semibold data-[highlighted]:bg-bg',
+        'flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-left text-text outline-none select-none data-[checked]:bg-bg data-[checked]:font-semibold data-[highlighted]:bg-bg',
         className,
       )}
       {...props}

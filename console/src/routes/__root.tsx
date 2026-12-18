@@ -26,6 +26,9 @@ function RootLayout() {
   const signingIn = useMatch({ from: '/login', shouldThrow: false })
   const consenting = useMatch({ from: '/authorize', shouldThrow: false })
   const editor = useMatches({ select: (matches) => matches.some((match) => match.staticData.editor) })
+  const template = useMatches({
+    select: (matches) => matches.some((match) => match.staticData.template),
+  })
   if (signingIn || consenting) {
     return <Outlet />
   }
@@ -35,8 +38,9 @@ function RootLayout() {
         <Sidebar />
         <main
           className={cn(
-            'mx-auto w-full min-w-0 px-6 py-8 md:flex-1',
-            editor ? 'max-w-none' : 'max-w-[960px]',
+            'w-full min-w-0 md:flex-1',
+            !template && 'mx-auto px-6 py-8',
+            !template && (editor ? 'max-w-none' : 'max-w-[960px]'),
           )}
         >
           <Outlet />
