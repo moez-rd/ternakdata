@@ -1,13 +1,16 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { FormPage } from '@/components/templates/FormPage'
+import { TemplateHeader } from '@/components/templates/TemplateHeader'
+import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { catalogsQuery } from '@/features/catalogs/api'
 import { useCanManageProject } from '@/features/projects/api'
 import { shareQuery, useCreateEndpoint } from '@/features/sharing/api'
-import { Card } from '@/components/ui/Card'
-import { EndpointForm } from '@/features/sharing/EndpointForm'
-import { PageHeader } from '@/components/PageHeader'
+import { EndpointFormSections } from '@/features/sharing/EndpointForm'
+import { useEndpointForm } from '@/features/sharing/useEndpointForm'
 
 export const Route = createFileRoute('/p/$project/sharing/$share/endpoints/new')({
+  staticData: { template: true },
   // The share, and the catalogs its query may read.
   loader: ({ context, params }) =>
     Promise.all([
@@ -18,54 +21,64 @@ export const Route = createFileRoute('/p/$project/sharing/$share/endpoints/new')
 })
 
 function NewEndpointPage() {
-  const { project: projectSlug, share } = Route.useParams()
-  const { data: shareRead } = useSuspenseQuery(shareQuery(projectSlug, share))
-  const canManage = useCanManageProject(projectSlug)
+  const { project, share } = Route.useParams()
+  const { data: shareRead } = useSuspenseQuery(shareQuery(project, share))
+  const canManage = useCanManageProject(project)
+  const breadcrumb: BreadcrumbItem[] = [
+    { label: project, to: '/p/$project', params: { project } },
+    { label: 'Data sharing', to: '/p/$project/sharing', params: { project } },
+    { label: shareRead.display_name, to: '/p/$project/sharing/$share', params: { project, share } },
+    { label: 'Create endpoint' },
+  ]
 
-  return (
-    <>
-      <PageHeader
-        back={
-          <Link to="/p/$project/sharing/$share" params={{ project: projectSlug, share }}>
-            {shareRead.display_name}
-          </Link>
-        }
-        title="New endpoint"
-      />
-      {canManage ? (
-        <CreateEndpointForm projectSlug={projectSlug} share={share} />
-      ) : (
-        <p className="text-muted">Only the project owners create endpoints.</p>
-      )}
-    </>
-  )
+  if (!canManage) {
+    return (
+      <div className="flex max-w-[640px] flex-col gap-5 px-8 pt-6 pb-12 max-md:px-4">
+        <TemplateHeader breadcrumb={breadcrumb} title="Create endpoint" />
+        <p className="m-0 text-muted">Only the project owners create endpoints.</p>
+      </div>
+    )
+  }
+
+  return <CreateEndpointForm project={project} share={share} breadcrumb={breadcrumb} />
 }
 
-function CreateEndpointForm({ projectSlug, share }: { projectSlug: string; share: string }) {
+function CreateEndpointForm({
+  project,
+  share,
+  breadcrumb,
+}: {
+  project: string
+  share: string
+  breadcrumb: BreadcrumbItem[]
+}) {
   const navigate = useNavigate()
-  const create = useCreateEndpoint(projectSlug, share)
-  const { data: catalogs } = useSuspenseQuery(catalogsQuery(projectSlug))
+  const create = useCreateEndpoint(project, share)
+  const { data: catalogs } = useSuspenseQuery(catalogsQuery(project))
+  const activeCatalogs = catalogs.filter((c) => c.status === 'active').map((c) => c.slug)
+  const form = useEndpointForm()
 
   return (
-    <Card>
-      <EndpointForm
-        catalogs={catalogs.filter((c) => c.status === 'active').map((c) => c.slug)}
-        pending={create.isPending}
-        error={create.error}
-        submitLabel="Create endpoint"
-        onCancel={() =>
-          navigate({ to: '/p/$project/sharing/$share', params: { project: projectSlug, share } })
-        }
-        onSubmit={(values) =>
-          create.mutate(values, {
-            onSuccess: (endpoint) =>
-              navigate({
-                to: '/p/$project/sharing/$share/endpoints/$endpoint',
-                params: { project: projectSlug, share, endpoint: endpoint.slug },
-              }),
-          })
-        }
-      />
-    </Card>
+    <FormPage
+      breadcrumb={breadcrumb}
+      title="Create endpoint"
+      submitLabel={create.isPending ? 'Creating…' : 'Create endpoint'}
+      pending={create.isPending}
+      error={create.error}
+      cancel={{ to: '/p/$project/sharing/$share', params: { project, share } }}
+      onSubmit={(event) => {
+        event.preventDefault()
+        create.mutate(form.buildValues(), {
+          onSuccess: (endpoint) =>
+            navigate({
+              to: '/p/$project/sharing/$share/endpoints/$endpoint',
+              params: { project, share, endpoint: endpoint.slug },
+              search: { created: true },
+            }),
+        })
+      }}
+    >
+      <EndpointFormSections form={form} catalogs={activeCatalogs} />
+    </FormPage>
   )
 }

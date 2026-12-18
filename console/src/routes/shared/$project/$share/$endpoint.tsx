@@ -1,13 +1,16 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { sharedWithMeQuery } from '@/features/sharing/api'
-import { Card } from '@/components/ui/Card'
-import { Details } from '@/components/ui/Details'
-import { EndpointCall } from '@/features/sharing/EndpointCall'
+import { DetailPage } from '@/components/templates/DetailPage'
 import { Banner } from '@/components/ui/Banner'
+import { Details } from '@/components/ui/Details'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { sharedWithMeQuery } from '@/features/sharing/api'
+import { EndpointCall } from '@/features/sharing/EndpointCall'
 import { typeLabel } from '@/features/sharing/endpoints'
+import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/shared/$project/$share/$endpoint')({
+  staticData: { template: true },
   loader: ({ context }) => context.queryClient.ensureQueryData(sharedWithMeQuery()),
   component: SharedEndpointPage,
 })
@@ -20,47 +23,65 @@ function SharedEndpointPage() {
 
   if (!share || !endpoint) {
     return (
-      <Card>
-        <h2>Endpoint not found</h2>
-        <p>
+      <>
+        <h1 className="sr-only">Shared endpoint</h1>
+        <EmptyState
+          title="Endpoint not found"
+          className="m-8"
+          action={
+            <Link to="/shared" className={buttonStyles('quiet')}>
+              Back to Shared with me
+            </Link>
+          }
+        >
           No endpoint <code>{slug}</code> of share <code>{shareSlug}</code> in project{' '}
           <code>{project}</code> is shared with you.
-        </p>
-        <Link to="/shared">Back to what is shared with you</Link>
-      </Card>
+        </EmptyState>
+      </>
     )
   }
 
   return (
-    <>
-      <p className="mb-1 flex items-center gap-1.5 text-muted">
-        <Link to="/shared">Shared with me</Link> / <code>{project}</code> /{' '}
-        <code>{shareSlug}</code> / <code>{slug}</code>
-      </p>
-      <Card>
-        <h2>{endpoint.display_name}</h2>
-        {endpoint.description && <p>{endpoint.description}</p>}
-        <Details>
-          <dt>Parameters</dt>
-          <dd>
-            {endpoint.parameters.length === 0
-              ? 'none'
-              : endpoint.parameters.map((parameter) => (
-                  <div key={parameter.name}>
-                    <code>{parameter.name}</code>, {typeLabel(parameter.type).toLowerCase()}
-                    {parameter.default === null || parameter.default === undefined
-                      ? ', required'
-                      : `, by default ${parameter.default}`}
-                    {parameter.description && (
-                      <span className="text-muted">: {parameter.description}</span>
-                    )}
-                  </div>
-                ))}
-          </dd>
-          <dt>Most rows</dt>
-          <dd>{endpoint.max_rows.toLocaleString()} per call</dd>
-        </Details>
-      </Card>
+    <DetailPage
+      kind="Shared endpoint"
+      breadcrumb={[
+        { label: 'Shared with me', to: '/shared' },
+        { label: `${project} / ${share.display_name}` },
+        { label: endpoint.display_name },
+      ]}
+      title={endpoint.display_name}
+      summary={endpoint.description || undefined}
+    >
+      <Details>
+        <dt>Project</dt>
+        <dd>
+          <code>{project}</code>
+        </dd>
+        <dt>Share</dt>
+        <dd>
+          {share.display_name} (<code>{share.slug}</code>)
+        </dd>
+        <dt>Most rows</dt>
+        <dd>{endpoint.max_rows.toLocaleString()} per call</dd>
+        <dt>Parameters</dt>
+        <dd>
+          {endpoint.parameters.length === 0 ? (
+            <span className="text-muted">-</span>
+          ) : (
+            endpoint.parameters.map((parameter) => (
+              <div key={parameter.name}>
+                <code>{parameter.name}</code>, {typeLabel(parameter.type).toLowerCase()}
+                {parameter.default === null || parameter.default === undefined
+                  ? ', required'
+                  : `, by default ${parameter.default}`}
+                {parameter.description && (
+                  <span className="text-muted">: {parameter.description}</span>
+                )}
+              </div>
+            ))
+          )}
+        </dd>
+      </Details>
       {share.protocols.includes('http') ? (
         <EndpointCall
           place={{ project, share: shareSlug, slug }}
@@ -68,8 +89,10 @@ function SharedEndpointPage() {
           maxRows={endpoint.max_rows}
         />
       ) : (
-        <Banner tone="info">The share is not read over HTTP now, so this endpoint cannot be called.</Banner>
+        <Banner tone="info" className="mb-0">
+          The share is not read over HTTP now, so this endpoint cannot be called.
+        </Banner>
       )}
-    </>
+    </DetailPage>
   )
 }

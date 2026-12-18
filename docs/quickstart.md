@@ -106,9 +106,9 @@ Tables are always addressed in full: `catalog.namespace.table`.
 
 ## 5. Share a query endpoint
 
-1. Open **Data sharing** → **New share**, name it `Partners` (`partners`) and keep
+1. Open **Data sharing** → **Create share**, name it `Partners` (`partners`) and keep
    **HTTP** checked.
-2. On the share's page, click **New endpoint**, name it `Customer orders`
+2. On the share's page, click **Create endpoint**, name it `Customer orders`
    (`customer-orders`), with this query:
 
    ```sql
