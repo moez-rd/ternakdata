@@ -97,4 +97,24 @@ A download streams the file, or the one byte range in a `Range` header (`bytes=0
 PNG, JPEG, WebP and PDF files show in the browser; every other file is downloaded, never
 shown, so a page or an image with a script in it cannot run as the console.
 
-Reading volumes from runs and Spark comes next.
+## From runs
+
+Runs hold no storage key for volumes. The control plane's **volume signer** signs each S3
+request a run makes for a volume's files; the run sends it to RustFS itself, so the bytes
+never pass through the control plane. It is Iceberg's S3 remote signer: signer URI
+`<control plane>/volume-signer` (`POST /volume-signer/v1/aws/s3/sign`), with a run token
+as bearer ([Run tokens](./jobs-and-runs.md#run-tokens)).
+
+| A request is signed when | |
+|---|---|
+| Token | A run token, while its run runs and no cancel was asked for |
+| Bucket | The token's catalog's |
+| Keys | Under `volumes/<id>/` of a volume of that catalog, with a path the rules above accept. So are a list's `prefix`, a copy's source and every key of a DeleteObjects |
+| Reader token | `GET`, `HEAD`, lists |
+| Writer token | Also `PUT`, `DELETE`, copies, multipart uploads and DeleteObjects |
+
+Always refused: other bucket-level operations, object settings (ACLs, tags, retention, legal
+hold, restore, select) and the headers `x-amz-acl`, `x-amz-grant-*` and
+`x-amz-object-lock-*`. A DeleteObjects sends its body, and that body's SHA-256 in
+`x-amz-content-sha256`, so RustFS refuses any other body. Errors take Iceberg's shape,
+`{"error": {"message", "type", "code"}}`.

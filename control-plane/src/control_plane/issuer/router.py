@@ -20,7 +20,7 @@ from control_plane.issuer.service import InvalidTokenError, Issuer
 from control_plane.issuer.subjects import CATALOG_SERVER_AUDIENCE
 from control_plane.oauth import tokens as oauth
 from control_plane.runs.environment import RunEnvironment
-from control_plane.runs.tokens import RenewalRefused, renew_run_token
+from control_plane.runs.tokens import RunTokenRefused, renew_run_token
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +93,7 @@ async def _exchange(
         return _error("invalid_grant", "The subject token is not valid or has expired")
     try:
         renewed = await renew_run_token(session, claims, issuer, environment.run_token_lifetime)
-    except RenewalRefused as exc:
+    except RunTokenRefused as exc:
         logger.info("token exchange refused: %s", exc)
         return _error("invalid_grant", str(exc))
     return JSONResponse(

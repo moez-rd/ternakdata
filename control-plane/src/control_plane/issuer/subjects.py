@@ -23,6 +23,15 @@ def catalog_subject(catalog_id: UUID, access: Access) -> str:
     return f"catalog:{catalog_id}:{access}"
 
 
+def parse_catalog_subject(subject: str) -> tuple[UUID, Access]:
+    """The catalog and access of a `catalog_subject`. ValueError for any other subject."""
+    kind, _, rest = subject.partition(":")
+    catalog_id, _, access = rest.partition(":")
+    if kind != "catalog":
+        raise ValueError(f"Not a catalog subject: {subject}")
+    return UUID(catalog_id), Access(access)
+
+
 # Platform admins, who may do everything on the catalog server while they are admins.
 ADMIN_PREFIX = "user:"
 

@@ -51,6 +51,8 @@ writer for the catalog it writes, reader for the others. The spec holds no IdP s
   A run may last much longer than one token.
 - Once the run has ended or a cancel was asked for, renewal is refused, and its tokens
   stop working within one lifetime.
+- The same tokens get the run's S3 requests for the catalog's volumes signed: reads with
+  a reader token, writes too with a writer one ([Volumes](./volumes.md#from-runs)).
 
 ## Storage keys
 

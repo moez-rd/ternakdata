@@ -96,6 +96,8 @@ The control plane is an OIDC **issuer** of its own, at `ISSUER_URL`
   (`run_id`). The runner, or Spark for it, renews it at `/oauth/token` while the run is
   running; once the run ends or is cancelled, renewal is refused. See
   [Jobs & Runs](./jobs-and-runs.md#run-tokens).
+- The same run token gets the run's S3 requests for its catalog's volumes signed, at
+  `/volume-signer`, on the same terms ([Volumes](./volumes.md#from-runs)).
 - No IdP secret leaves the control plane: a run spec holds run tokens only.
 
 ## Catalog grants

@@ -51,6 +51,7 @@ from control_plane.runtime import Runtime
 from control_plane.sealing import SecretBox
 from control_plane.settings import get_settings
 from control_plane.volumes.paths import object_key
+from control_plane.volumes.signer import VolumeSigner
 from control_plane.volumes.uploads import UploadLimits
 from control_plane.workspaces.limits import WorkspaceLimits
 from ternakdata_connectors.base import (
@@ -539,6 +540,11 @@ RUN_ENVIRONMENT = RunEnvironment(
     storage_endpoint="http://s3.test:9000",
     storage_region="us-east-1",
 )
+S3_ACCESS_KEY = "test-access-key"
+S3_SECRET_KEY = "test-secret-key"
+VOLUME_SIGNER = VolumeSigner(
+    RUN_ENVIRONMENT.storage_endpoint, RUN_ENVIRONMENT.storage_region, S3_ACCESS_KEY, S3_SECRET_KEY
+)
 
 
 @pytest.fixture
@@ -696,6 +702,7 @@ def app(
         catalog_server=catalog_server,
         object_storage=object_storage,
         volume_storage=volume_storage,
+        volume_signer=VOLUME_SIGNER,
         upload_limits=UPLOAD_LIMITS,
         workspace_limits=WORKSPACE_LIMITS,
         query_engine=query_engine,

@@ -58,6 +58,8 @@ from control_plane.transformations import kinds_router as transformation_kinds
 from control_plane.transformations import router as transformations
 from control_plane.users import router as users
 from control_plane.volumes import router as volumes
+from control_plane.volumes import signer_router as volume_signer
+from control_plane.volumes.signer import VolumeSigner
 from control_plane.volumes.storage import S3VolumeStorage
 from control_plane.volumes.uploads import UploadLimits, keep_aborting_expired_uploads
 from control_plane.workspaces import router as workspaces
@@ -161,6 +163,12 @@ def create_app(
                         resolved_settings.s3_access_key,
                         resolved_settings.s3_secret_key.get_secret_value(),
                     ),
+                    volume_signer=VolumeSigner(
+                        s3_endpoint_internal,
+                        resolved_settings.s3_region,
+                        resolved_settings.s3_access_key,
+                        resolved_settings.s3_secret_key.get_secret_value(),
+                    ),
                     upload_limits=UploadLimits(
                         max_file_size=resolved_settings.volume_max_file_size,
                         part_size=resolved_settings.volume_part_size,
@@ -209,6 +217,8 @@ def create_app(
     app.include_router(internal.router)
     # The issuer's discovery, keys and token endpoint: open, as OAuth has them.
     app.include_router(issuer_endpoints.router)
+    # For runs, which sign in with run tokens.
+    app.include_router(volume_signer.router)
     signed_in = [Depends(get_principal)]
     app.include_router(auth.me_router, prefix="/api/v1")
     app.include_router(projects.router, prefix="/api/v1", dependencies=signed_in)

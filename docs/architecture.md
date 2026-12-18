@@ -44,7 +44,8 @@ its [connector](#connectors).
   `volumes/<volume id>/`, apart from the tables' files, and have logical paths
   `volume://<catalog>/<namespace>/<volume>/<path>`. `control_plane/volumes/paths.py` checks
   every path and builds every key; `control_plane/volumes/storage.py` is the only code
-  that reaches RustFS for them ([Volumes](/volumes)). Files go through the control plane
+  that reaches RustFS for them ([Volumes](/volumes)), and `control_plane/volumes/signer.py`
+  signs runs' S3 requests for them ([From runs](/volumes#from-runs)). Files go through the control plane
   both ways, uploads in parts (multipart uploads), streamed. Open uploads are rows of
   `volume_uploads`; a background task aborts those older than 24 hours.
 - A **workspace** is a tree of code files in a project, a member's private one or a
@@ -76,9 +77,10 @@ its [connector](#connectors).
   `runs.result`. The control plane types that result by target family.
 - A run signs in to Lakekeeper with **run tokens**, one per catalog of its spec, which
   it renews at the control plane while it runs ([Run tokens](/jobs-and-runs#run-tokens)).
-- Table files go through Lakekeeper (remote signing). An ingestion run also gets
-  temporary RustFS keys for dlt's own files, limited to its namespace
-  ([Storage keys](/jobs-and-runs#storage-keys)). No run gets RustFS's root key.
+- Table files go through Lakekeeper (remote signing), volume files through the control
+  plane's volume signer. An ingestion run also gets temporary RustFS keys for dlt's own
+  files, limited to its namespace ([Storage keys](/jobs-and-runs#storage-keys)). No run
+  gets RustFS's root key.
 - Runs can be cancelled, and they fail after `RUN_TIMEOUT_SECONDS`. Runs of an
   orchestrator that dies fail once their lease runs out.
 - Details: [orchestrator/README.md](https://github.com/moez-rd/ternakdata/blob/main/orchestrator/README.md).
@@ -145,7 +147,7 @@ To anyone who is not a member, a project does not exist (404).
 | RustFS, `rustfs-setup` | Root (`RUSTFS_ACCESS_KEY`) | Everything. `rustfs-setup` (`control_plane/s3/setup.py`) creates the control plane's user at every start |
 | Control plane, Lakekeeper | The control plane's own user (`CONTROL_PLANE_S3_ACCESS_KEY`) | Catalog buckets (`ternakdata-*`) only: create, empty and delete them, read and write their objects. No other bucket, no bucket policy or setting, no user or policy change |
 | Ingestion runs | Temporary keys made from that user | Their namespace's prefix ([Storage keys](/jobs-and-runs#storage-keys)) |
-| Other runs, Spark | None | Table files through Lakekeeper's remote signing |
+| Runs, Spark | None | Table files through Lakekeeper's remote signing, volume files through the control plane's [volume signer](/volumes#from-runs) |
 
 ## Repository
 
