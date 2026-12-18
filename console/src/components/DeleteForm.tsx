@@ -1,5 +1,5 @@
 import type { UseMutationResult } from '@tanstack/react-query'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type ComponentProps, type FormEvent, type ReactNode } from 'react'
 import { toast } from '@/lib/toast'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
@@ -16,6 +16,7 @@ import { Field, FieldInput, FieldLabel } from '@/components/ui/Field'
 export type DeleteNoun =
   | 'project'
   | 'catalog'
+  | 'namespace'
   | 'volume'
   | 'workspace'
   | 'connection'
@@ -61,7 +62,13 @@ export function DeleteDialog({
   children,
   open,
   onOpenChange: setOpen,
-}: DeleteProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
+  finalFocus,
+}: DeleteProps & {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Where focus goes once it closes, when not back to what opened it. */
+  finalFocus?: ComponentProps<typeof AlertDialogContent>['finalFocus']
+}) {
   const [confirmSlug, setConfirmSlug] = useState('')
 
   function onOpenChange(next: boolean) {
@@ -85,7 +92,7 @@ export function DeleteDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent finalFocus={finalFocus}>
         <AlertDialogTitle>Delete {noun}</AlertDialogTitle>
         <div className="mb-4 text-muted">{children}</div>
         <form onSubmit={onSubmit}>

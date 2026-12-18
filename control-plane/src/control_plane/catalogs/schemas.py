@@ -7,6 +7,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstra
 from control_plane.catalogs.models import RESERVED_SLUGS, SLUG_PATTERN, CatalogStatus
 from control_plane.ports import Snapshot, Table
 from control_plane.projects.schemas import DisplayName
+from ternakdata_connectors.types import Identifier
 
 
 def _not_reserved(slug: str) -> str:
@@ -16,6 +17,7 @@ def _not_reserved(slug: str) -> str:
 
 
 Slug = Annotated[str, StringConstraints(pattern=SLUG_PATTERN), AfterValidator(_not_reserved)]
+Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 
 
 class CatalogCreate(BaseModel):
@@ -23,12 +25,24 @@ class CatalogCreate(BaseModel):
 
     slug: Slug
     display_name: DisplayName
+    description: Description = ""
 
 
 class CatalogUpdate(BaseModel):
+    """Only what is given changes."""
+
     model_config = ConfigDict(extra="forbid")
 
-    display_name: DisplayName
+    display_name: DisplayName | None = None
+    description: Description | None = None
+
+
+class NamespaceCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    namespace: list[Identifier] = Field(
+        min_length=1, description="Its levels, outermost first; all but the last must exist"
+    )
 
 
 class CatalogRead(BaseModel):
@@ -37,6 +51,7 @@ class CatalogRead(BaseModel):
     id: UUID
     slug: str
     display_name: str
+    description: str
     status: CatalogStatus
     status_message: str | None
     bucket: str

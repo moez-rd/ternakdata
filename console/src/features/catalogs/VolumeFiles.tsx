@@ -28,7 +28,7 @@ import { buttonStyles } from '@/lib/styles'
 import { toast } from '@/lib/toast'
 import { EmptyState } from '@/components/ui/EmptyState'
 
-const VOLUME_ROUTE = '/p/$project/catalogs/$catalog/volumes/$namespace/$volume'
+const VOLUME_ROUTE = '/p/$project/catalog/$catalog/namespaces/$namespace/volumes/$volume'
 
 /** The way from the volume down to `folder`, each step a link. */
 export function Breadcrumbs({

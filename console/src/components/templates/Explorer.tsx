@@ -137,7 +137,7 @@ export function Explorer({
     <TooltipProvider>
       <div className="flex h-[calc(100dvh-var(--mobile-bar))] min-h-0 md:h-dvh">
         {state.collapsed ? (
-          <div className="flex shrink-0 flex-col items-center border-r border-border bg-surface px-1.5 pt-4">
+          <div className="flex shrink-0 flex-col items-center border-r border-border bg-bg px-1.5 pt-4">
             <Tooltip label={`Show ${title.toLowerCase()} panel`} side="right">
               <Button
                 type="button"
@@ -157,7 +157,7 @@ export function Explorer({
             <aside
               aria-label={label}
               style={{ width: state.width }}
-              className="flex shrink-0 flex-col bg-surface max-md:max-w-[70vw]"
+              className="flex shrink-0 flex-col bg-bg max-md:max-w-[70vw]"
             >
               <div className="flex items-center justify-between gap-2 pt-4 pr-3 pb-2 pl-4">
                 <h2 className="m-0 truncate">{title}</h2>

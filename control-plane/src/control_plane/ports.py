@@ -30,6 +30,10 @@ class CatalogNotEmptyError(ConflictError):
     """The catalog still holds namespaces or tables, so it cannot be deleted."""
 
 
+class NamespaceNotEmptyError(ConflictError):
+    """The namespace still holds tables or namespaces, so it cannot be dropped."""
+
+
 class CatalogObjectNotFoundError(NotFoundError):
     """A namespace or table does not exist in the catalog."""
 
@@ -130,6 +134,13 @@ class CatalogServer(Protocol):
 
     async def create_namespace(self, catalog_id: UUID, namespace: Namespace) -> None:
         """Create the namespace. Idempotent: an existing one is left as it is."""
+        ...
+
+    async def drop_namespace(self, catalog_id: UUID, namespace: Namespace) -> None:
+        """Drop the namespace. Idempotent: a missing one is no error.
+
+        Raises NamespaceNotEmptyError while it still holds tables or namespaces.
+        """
         ...
 
     async def list_namespaces(self, catalog_id: UUID, parent: Namespace = ()) -> list[Namespace]:

@@ -46,7 +46,7 @@ function ToastList() {
         </div>
         <Toast.Close
           aria-label="Dismiss"
-          className="rounded p-0.5 text-muted transition-colors hover:bg-bg hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="rounded p-0.5 text-muted transition-colors hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           <Icon name="close" />
         </Toast.Close>

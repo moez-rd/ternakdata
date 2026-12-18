@@ -29,6 +29,16 @@ async def test_create_and_get(client: httpx.AsyncClient) -> None:
     assert (await client.get(f"{CATALOGS}/prod")).json() == body
 
 
+async def test_description_is_optional_and_editable(client: httpx.AsyncClient) -> None:
+    created = (await create(client)).json()
+    assert created["description"] == ""
+
+    updated = await client.patch(f"{CATALOGS}/prod", json={"description": "Orders and refunds"})
+
+    assert updated.json()["description"] == "Orders and refunds"
+    assert updated.json()["display_name"] == "Production"
+
+
 async def test_list(client: httpx.AsyncClient) -> None:
     await create(client, "prod")
     await create(client, "sandbox")
@@ -38,7 +48,7 @@ async def test_list(client: httpx.AsyncClient) -> None:
     assert [c["slug"] for c in response.json()] == ["prod", "sandbox"]
 
 
-@pytest.mark.parametrize("slug", ["p", "Prod", "prod-eu", "1prod", "spark_catalog", "new"])
+@pytest.mark.parametrize("slug", ["p", "Prod", "prod-eu", "1prod", "spark_catalog"])
 async def test_invalid_slug_is_rejected(client: httpx.AsyncClient, slug: str) -> None:
     assert (await create(client, slug)).status_code == 422
 
@@ -165,3 +175,74 @@ async def test_exploring_an_inactive_catalog_returns_409(
     response = await client.get(f"{CATALOGS}/prod/namespaces")
 
     assert response.status_code == 409
+
+
+async def test_create_namespaces(
+    client: httpx.AsyncClient, catalog_server: FakeCatalogServer
+) -> None:
+    await explore(client, catalog_server)
+
+    top = await client.post(f"{CATALOGS}/prod/namespaces", json={"namespace": ["gold"]})
+    nested = await client.post(f"{CATALOGS}/prod/namespaces", json={"namespace": ["gold", "daily"]})
+
+    assert (top.status_code, top.json()) == (201, ["gold"])
+    assert nested.status_code == 201
+    listed = await client.get(f"{CATALOGS}/prod/namespaces", params={"parent": ["gold"]})
+    assert listed.json() == [["gold", "daily"]]
+
+
+@pytest.mark.parametrize(
+    ("namespace", "code"),
+    [
+        (["bronze"], 409),  # exists
+        (["gold", "daily"], 404),  # its parent does not
+        (["2024"], 422),
+        (["sales-eu"], 422),
+        ([], 422),
+    ],
+)
+async def test_create_namespace_refused(
+    client: httpx.AsyncClient, catalog_server: FakeCatalogServer, namespace: list[str], code: int
+) -> None:
+    await explore(client, catalog_server)
+
+    response = await client.post(f"{CATALOGS}/prod/namespaces", json={"namespace": namespace})
+
+    assert response.status_code == code
+
+
+async def test_delete_an_empty_namespace(
+    client: httpx.AsyncClient, catalog_server: FakeCatalogServer
+) -> None:
+    await explore(client, catalog_server)
+
+    deleted = await client.delete(
+        f"{CATALOGS}/prod/namespaces", params={"namespace": ["silver", "daily"]}
+    )
+
+    assert deleted.status_code == 204
+    listed = await client.get(f"{CATALOGS}/prod/namespaces", params={"parent": ["silver"]})
+    assert listed.json() == []
+
+
+@pytest.mark.parametrize("namespace", [["bronze"], ["silver"]])  # a table; a namespace
+async def test_delete_a_namespace_with_contents_returns_409(
+    client: httpx.AsyncClient, catalog_server: FakeCatalogServer, namespace: list[str]
+) -> None:
+    await explore(client, catalog_server)
+
+    response = await client.delete(f"{CATALOGS}/prod/namespaces", params={"namespace": namespace})
+
+    assert response.status_code == 409
+
+
+async def test_delete_a_namespace_with_volumes_returns_409(
+    client: httpx.AsyncClient, catalog_server: FakeCatalogServer
+) -> None:
+    await explore(client, catalog_server)
+    await client.post(f"{CATALOGS}/prod/volumes", json={"namespace": "landing", "name": "files"})
+
+    response = await client.delete(f"{CATALOGS}/prod/namespaces", params={"namespace": ["landing"]})
+
+    assert response.status_code == 409
+    assert "volumes" in response.json()["detail"]

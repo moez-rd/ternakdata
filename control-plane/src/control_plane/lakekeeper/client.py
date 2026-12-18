@@ -12,6 +12,7 @@ from control_plane.ports import (
     CatalogObjectNotFoundError,
     CatalogServerError,
     Namespace,
+    NamespaceNotEmptyError,
     Table,
 )
 
@@ -216,6 +217,17 @@ class LakekeeperClient:
         if response.status_code == httpx.codes.CONFLICT:
             return
         _raise_for_catalog_status(response)
+
+    async def drop_namespace(self, catalog_id: UUID, namespace: Namespace) -> None:
+        path = f"{CATALOG_PATH}/{catalog_id}/namespaces/{_namespace_path(namespace)}"
+        response = await self._send("DELETE", path)
+        if response.status_code == httpx.codes.CONFLICT:
+            raise NamespaceNotEmptyError(
+                f"Namespace {'.'.join(namespace)} still holds tables or namespaces. "
+                "Drop them first."
+            )
+        if response.status_code not in (httpx.codes.NO_CONTENT, httpx.codes.NOT_FOUND):
+            raise _error(response)
 
     async def list_namespaces(self, catalog_id: UUID, parent: Namespace = ()) -> list[Namespace]:
         params = {"parent": NAMESPACE_SEPARATOR.join(parent)} if parent else {}

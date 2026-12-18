@@ -55,9 +55,9 @@ The installer is for trying Ternakdata, not for production.
 ## 2. Create a project and a catalog
 
 1. Click **New project**, enter name `Sales` (slug `sales`), and create it.
-2. Inside `Sales`, open **Catalogs** → **New catalog**, enter name `Lab` (slug `lab`), and
-   create it. Ternakdata creates a warehouse in Lakekeeper and a dedicated bucket in
-   RustFS.
+2. Inside `Sales`, open **Catalog**, click **+** (Create catalog), enter display name `Lab`
+   (name in SQL `lab`), and create it. Ternakdata creates a warehouse in Lakekeeper and a
+   dedicated bucket in RustFS.
 
 ## 3. Connect and ingest the example database
 
@@ -89,7 +89,7 @@ for its schema details and how to simulate incremental changes.
    | `order_items` | `merge` | `order_id`, `line_no` | `updated_at` |
 
 3. Click **Run now**. Once the run finishes (`succeeded`), the four Iceberg tables appear
-   under **Catalogs** → `lab` → `shop_raw`.
+   in the **Catalog** tree under `lab` → `shop_raw`.
 
 ## 4. Query with Spark SQL
 

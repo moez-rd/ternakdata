@@ -42,7 +42,7 @@ function ProjectSettings() {
           <p>
             This deletes the project here and on the catalog server (Lakekeeper). It cannot be
             undone. Delete its{' '}
-            <Link to="/p/$project/catalogs" params={{ project: slug }}>
+            <Link to="/p/$project/catalog" params={{ project: slug }}>
               catalogs
             </Link>{' '}
             first.

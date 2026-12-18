@@ -126,12 +126,14 @@ async def test_unknown_project_is_not_found(service: CatalogService) -> None:
         await service.list("missing")
 
 
-async def test_rename_changes_display_name_only(service: CatalogService) -> None:
-    await service.create("sales", new_catalog())
+async def test_update_changes_only_what_is_given(service: CatalogService) -> None:
+    await service.create("sales", CatalogCreate(slug="prod", display_name="P", description="Old"))
 
-    catalog = await service.rename("sales", "prod", CatalogUpdate(display_name="Prod"))
+    renamed = await service.update("sales", "prod", CatalogUpdate(display_name="Prod"))
+    assert (renamed.slug, renamed.display_name, renamed.description) == ("prod", "Prod", "Old")
 
-    assert (catalog.slug, catalog.display_name) == ("prod", "Prod")
+    described = await service.update("sales", "prod", CatalogUpdate(description=" Orders "))
+    assert (described.display_name, described.description) == ("Prod", "Orders")
 
 
 async def test_delete_removes_catalog_and_bucket(

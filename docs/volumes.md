@@ -34,10 +34,11 @@ Deleting a catalog deletes its volumes and their files.
 
 ## In the console
 
-A catalog's page lists its volumes in their namespaces, beside the tables. Owners create a
-volume there (**New volume**: namespace and name), and rename or delete it on its page.
+In the **Catalog** explorer a volume sits in its namespace, beside the tables. Owners create
+one from the namespace's ⋯ menu (**Create volume**), and rename or delete it from the
+volume's ⋯ menu.
 
-On a volume's page:
+With a volume selected:
 
 | To | Do |
 |---|---|

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon, type IconName } from '@/components/Icon'
 import { Button } from '@/components/ui/Button'
@@ -128,6 +128,18 @@ export function Tree({
   const [focused, setFocused] = useState<string>()
   // The row whose ⋯ menu is open.
   const [menuFor, setMenuFor] = useState<string>()
+  // A menu opened from the keyboard starts on its first item, as a menu button's does.
+  const menuFromKeyboard = useRef(false)
+  useEffect(() => {
+    if (menuFor === undefined || !menuFromKeyboard.current) {
+      return
+    }
+    menuFromKeyboard.current = false
+    const frame = requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>('[role="menu"] [role="menuitem"]')?.focus(),
+    )
+    return () => cancelAnimationFrame(frame)
+  }, [menuFor])
   const elements = useRef(new Map<string, HTMLDivElement>())
   const typed = useRef({ text: '', at: 0 })
 
@@ -221,6 +233,7 @@ export function Tree({
         if (event.key === 'F10' && !event.shiftKey) return
         handled()
         if (node.item.actions) {
+          menuFromKeyboard.current = true
           setMenuFor(node.item.id)
         }
         return
@@ -283,7 +296,7 @@ export function Tree({
             className={cn(
               'group/row flex h-7 cursor-pointer items-center gap-1.5 rounded-md pr-1 text-sm text-text outline-none select-none',
               'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
-              isSelected ? 'bg-info-bg font-semibold text-info' : 'hover:bg-bg',
+              isSelected ? 'bg-info-bg font-semibold text-info' : 'hover:bg-hover',
             )}
           >
             <span className="flex w-4 shrink-0 justify-center text-muted">

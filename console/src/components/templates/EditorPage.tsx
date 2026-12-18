@@ -36,7 +36,7 @@ export function EditorPage({
   children: ReactNode
 }) {
   return (
-    <div className="flex h-full min-h-0 flex-col bg-surface">
+    <div className="flex h-full min-h-0 flex-col bg-bg">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border py-2.5 pr-4 pl-6 max-md:pl-4">
         <div className="flex min-w-0 items-center gap-3">
           <Breadcrumb items={path} label="File path" className="whitespace-nowrap" />

@@ -156,8 +156,13 @@ export interface paths {
         /** List Namespaces */
         get: operations["list_namespaces_api_v1_projects__project_slug__catalogs__slug__namespaces_get"];
         put?: never;
-        post?: never;
-        delete?: never;
+        /** Create Namespace */
+        post: operations["create_namespace_api_v1_projects__project_slug__catalogs__slug__namespaces_post"];
+        /**
+         * Delete Namespace
+         * @description Refused (409) while it holds tables, namespaces or volumes.
+         */
+        delete: operations["delete_namespace_api_v1_projects__project_slug__catalogs__slug__namespaces_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1579,6 +1584,11 @@ export interface components {
             slug: string;
             /** Display Name */
             display_name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
         };
         /** CatalogRead */
         CatalogRead: {
@@ -1591,6 +1601,8 @@ export interface components {
             slug: string;
             /** Display Name */
             display_name: string;
+            /** Description */
+            description: string;
             status: components["schemas"]["CatalogStatus"];
             /** Status Message */
             status_message: string | null;
@@ -1631,10 +1643,15 @@ export interface components {
          * @enum {string}
          */
         CatalogStatus: "provisioning" | "active" | "failed";
-        /** CatalogUpdate */
+        /**
+         * CatalogUpdate
+         * @description Only what is given changes.
+         */
         CatalogUpdate: {
             /** Display Name */
-            display_name: string;
+            display_name?: string | null;
+            /** Description */
+            description?: string | null;
         };
         /** CodeSecretRead */
         CodeSecretRead: {
@@ -2524,6 +2541,14 @@ export interface components {
              * @enum {string}
              */
             tls: "disable" | "prefer" | "require" | "verify-full";
+        };
+        /** NamespaceCreate */
+        NamespaceCreate: {
+            /**
+             * Namespace
+             * @description Its levels, outermost first; all but the last must exist
+             */
+            namespace: string[];
         };
         /** NoAuth */
         NoAuth: {
@@ -4497,6 +4522,75 @@ export interface operations {
                 content: {
                     "application/json": string[][];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_namespace_api_v1_projects__project_slug__catalogs__slug__namespaces_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NamespaceCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_namespace_api_v1_projects__project_slug__catalogs__slug__namespaces_delete: {
+        parameters: {
+            query: {
+                /** @description The namespace's levels, outermost first */
+                namespace: string[];
+            };
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

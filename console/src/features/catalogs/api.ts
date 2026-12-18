@@ -10,6 +10,7 @@ import {
   ApiError,
   type Catalog,
   type CatalogCreate,
+  type CatalogUpdate,
   errorMessage,
   logIn,
   unwrap,
@@ -59,14 +60,14 @@ export function useCreateCatalog(project: string) {
   })
 }
 
-export function useRenameCatalog(project: string, slug: string) {
+export function useUpdateCatalog(project: string, slug: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (displayName: string) =>
+    mutationFn: (body: CatalogUpdate) =>
       unwrap(
         api.PATCH('/api/v1/projects/{project_slug}/catalogs/{slug}', {
           params: { path: { project_slug: project, slug } },
-          body: { display_name: displayName },
+          body,
         }),
       ),
     onSuccess: (catalog) => saved(queryClient, project, catalog),
@@ -123,6 +124,43 @@ export const namespacesQuery = (project: string, catalog: string, parent: string
       ),
   })
 
+/** Creates a namespace, by its levels; all but the last must exist. Owners only. */
+export function useCreateNamespace(project: string, catalog: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (namespace: string[]) =>
+      unwrap(
+        api.POST('/api/v1/projects/{project_slug}/catalogs/{slug}/namespaces', {
+          params: { path: { project_slug: project, slug: catalog } },
+          body: { namespace },
+        }),
+      ),
+    onSuccess: (namespace) =>
+      queryClient.invalidateQueries({
+        queryKey: namespacesQuery(project, catalog, namespace.slice(0, -1)).queryKey,
+      }),
+  })
+}
+
+/** Drops an empty namespace: one with no tables, namespaces or volumes left. Owners only. */
+export function useDeleteNamespace(project: string, catalog: string, namespace: string[]) {
+  const queryClient = useQueryClient()
+  // Takes the name typed to confirm, as other deletes do; the API needs none, so it is not sent.
+  return useMutation<void, Error, string>({
+    mutationFn: () =>
+      unwrap(
+        api.DELETE('/api/v1/projects/{project_slug}/catalogs/{slug}/namespaces', {
+          params: { path: { project_slug: project, slug: catalog }, query: { namespace } },
+        }),
+      ),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: namespacesQuery(project, catalog, namespace.slice(0, -1)).queryKey,
+        exact: true,
+      }),
+  })
+}
+
 export const tablesQuery = (project: string, catalog: string, namespace: string[]) =>
   queryOptions({
     queryKey: ['projects', project, 'catalogs', catalog, 'tables', namespace],
@@ -146,6 +184,27 @@ export const tableQuery = (project: string, catalog: string, namespace: string[]
           },
         }),
       ),
+  })
+
+// Rows shown on a table's Sample data tab.
+const SAMPLE_ROWS = 100
+
+/**
+ * The table's first rows, read with a query. Each read starts Spark work, so it is kept for the
+ * session: opening the tab again shows the same rows until the page reloads or Refresh is used.
+ */
+export const sampleQuery = (project: string, catalog: string, namespace: string[], table: string, sql: string) =>
+  queryOptions({
+    queryKey: [...tableQuery(project, catalog, namespace, table).queryKey, 'sample'],
+    queryFn: () =>
+      unwrap(
+        api.POST('/api/v1/projects/{project_slug}/query', {
+          params: { path: { project_slug: project } },
+          body: { sql, max_rows: SAMPLE_ROWS },
+        }),
+      ),
+    staleTime: Infinity,
+    retry: false,
   })
 
 // A volume is addressed as catalog.namespace.volume; a path in it is relative, and a

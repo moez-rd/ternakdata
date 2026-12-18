@@ -54,7 +54,7 @@ export function ResultTable({
 }
 
 /** A value as the API gives it: arrays, maps and structs come as JSON. */
-function Value({ value }: { value: unknown }) {
+export function Value({ value }: { value: unknown }) {
   if (value === null || value === undefined) {
     return <span className="text-muted">NULL</span>
   }

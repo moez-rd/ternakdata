@@ -20,8 +20,8 @@ from control_plane.db import Base
 # plain identifier: no hyphens, which SQL would read as a minus sign.
 SLUG_PATTERN = r"^[a-z][a-z0-9_]{1,39}$"
 
-# Names Spark already uses for its own catalogs, and the console's page for a new one.
-RESERVED_SLUGS = frozenset({"spark_catalog", "new"})
+# Names Spark already uses for its own catalogs.
+RESERVED_SLUGS = frozenset({"spark_catalog"})
 
 
 class CatalogStatus(StrEnum):
@@ -54,6 +54,7 @@ class Catalog(Base):
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"))
     slug: Mapped[str] = mapped_column(String(40))
     display_name: Mapped[str] = mapped_column(String(100))
+    description: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[CatalogStatus] = mapped_column(
         Enum(
             CatalogStatus,

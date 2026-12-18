@@ -29,7 +29,7 @@ import { Tooltip, TooltipProvider } from '@/components/ui/Tooltip'
 
 /** The project pages that every project has: switching projects stays on the same one. */
 const SWITCHABLE_SECTIONS = [
-  'catalogs',
+  'catalog',
   'query',
   'workspaces',
   'connections',
@@ -117,7 +117,7 @@ export function Sidebar() {
 
   return (
     <>
-      <aside className="sticky top-0 hidden h-screen shrink-0 border-r border-border bg-surface md:flex">
+      <aside className="sticky top-0 hidden h-screen shrink-0 border-r border-border bg-bg md:flex">
         <SidebarView {...view} collapsed={collapsed} onToggleCollapsed={toggleCollapsed} />
       </aside>
       <SidebarMobileBar
@@ -283,12 +283,12 @@ const FOCUS_RING =
 
 /** A square icon-only control in the rail. */
 const RAIL_ITEM = cn(
-  'flex size-10 items-center justify-center rounded-md transition-colors hover:bg-bg',
+  'flex size-10 items-center justify-center rounded-md transition-colors hover:bg-hover',
   FOCUS_RING,
 )
 
 const NAV_LINK = cn(
-  'flex items-center rounded-md text-text no-underline transition-colors hover:bg-bg hover:no-underline [&_svg]:text-muted',
+  'flex items-center rounded-md text-text no-underline transition-colors hover:bg-hover hover:no-underline [&_svg]:text-muted',
   'data-[status=active]:bg-info-bg data-[status=active]:font-semibold data-[status=active]:text-info data-[status=active]:[&_svg]:text-info',
   FOCUS_RING,
 )
@@ -446,7 +446,7 @@ function ProjectSelector({
       triggerClassName={
         collapsed
           ? RAIL_ITEM
-          : 'flex w-full items-center gap-2.5 rounded-md border border-border px-2 py-1.5 transition-colors hover:bg-bg data-[popup-open]:border-accent'
+          : 'flex w-full items-center gap-2.5 rounded-md border border-border px-2 py-1.5 transition-colors hover:bg-hover data-[popup-open]:border-accent'
       }
       filterLabel="Filter projects"
       empty="No matching projects"
@@ -507,7 +507,7 @@ function AccountMenu({
             collapsed
               ? RAIL_ITEM
               : cn(
-                  'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-bg data-[popup-open]:bg-bg',
+                  'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-hover data-[popup-open]:bg-bg',
                   FOCUS_RING,
                 )
           }
@@ -593,7 +593,7 @@ export function SidebarMobileBar({
 }) {
   return (
     <>
-      <div className="sticky top-0 z-10 flex h-(--mobile-bar) items-center gap-2 border-b border-border bg-surface px-2 md:hidden">
+      <div className="sticky top-0 z-10 flex h-(--mobile-bar) items-center gap-2 border-b border-border bg-bg px-2 md:hidden">
         <Button
           type="button"
           variant="quiet"

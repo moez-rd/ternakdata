@@ -64,6 +64,7 @@ def upgrade() -> None:
         sa.Column("project_id", sa.Uuid(), nullable=False),
         sa.Column("slug", sa.String(length=40), nullable=False),
         sa.Column("display_name", sa.String(length=100), nullable=False),
+        sa.Column("description", sa.Text(), nullable=False),
         sa.Column(
             "status",
             sa.Enum(

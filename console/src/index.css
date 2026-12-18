@@ -15,6 +15,8 @@
   /* Grays tinted toward the accent's hue. */
   --bg: #f4f7f9;
   --surface: #ffffff;
+  /* A row or item under the pointer, on the page background. */
+  --hover: #e8edf1;
   --text: #16202a;
   --muted: #56636f;
   --border: #dbe2e8;
@@ -36,7 +38,7 @@
   --fail-bg: #fde8e6;
   --neutral: #4a5661;
   --neutral-bg: #edf1f4;
-  /* Code in the editor: at least 4.5:1 against the surface. */
+  /* Code in the editor: at least 4.5:1 against the page background, which the editor uses. */
   --code-keyword: #8a2c9c;
   --code-string: #1f6b3d;
   --code-number: #9a4a00;
@@ -49,6 +51,7 @@
   :root:not(.light) {
     --bg: #0e1418;
     --surface: #1b252d;
+    --hover: #1b252d;
     --text: #e4ecf1;
     --muted: #93a3b0;
     --border: #2b3842;
@@ -81,6 +84,7 @@
   color-scheme: dark;
   --bg: #0e1418;
   --surface: #1b252d;
+  --hover: #1b252d;
   --text: #e4ecf1;
   --muted: #93a3b0;
   --border: #2b3842;
@@ -115,6 +119,7 @@
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
+  --color-hover: var(--hover);
   --color-text: var(--text);
   --color-muted: var(--muted);
   --color-border: var(--border);

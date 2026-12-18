@@ -366,9 +366,14 @@ async def test_only_owners_manage_catalogs(actors: Actors) -> None:
     with pytest.raises(ForbiddenError):
         await max_.create("sales", new)
     with pytest.raises(ForbiddenError):
-        await max_.rename("sales", "prod", CatalogUpdate(display_name="Production"))
+        await max_.update("sales", "prod", CatalogUpdate(display_name="Production"))
     with pytest.raises(ForbiddenError):
         await max_.delete("sales", "prod", confirm_slug="prod")
+    with pytest.raises(ForbiddenError):
+        await max_.create_namespace("sales", "prod", ("bronze",))
+    await olivia.create_namespace("sales", "prod", ("bronze",))
+    with pytest.raises(ForbiddenError):
+        await max_.delete_namespace("sales", "prod", ("bronze",))
     assert (await olivia.create("sales", new)).slug == "dev"
 
 

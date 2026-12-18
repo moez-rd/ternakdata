@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog'
-import type { ComponentPropsWithoutRef, ReactNode } from 'react'
+import { useRef, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
@@ -18,11 +18,16 @@ export function DialogContent({
   description,
   className,
   children,
+  initialFocus,
   ...props
 }: Omit<ComponentPropsWithoutRef<typeof BaseDialog.Popup>, 'title'> & {
   title: ReactNode
   description?: ReactNode
 }) {
+  const popup = useRef<HTMLDivElement>(null)
+  // A form's first field, not the close button, unless the caller says otherwise.
+  const firstField = () =>
+    popup.current?.querySelector<HTMLElement>('input:not([type=hidden]):not(:disabled), textarea, select') ?? true
   return (
     <BaseDialog.Portal>
       <BaseDialog.Backdrop className="fixed inset-0 z-40 bg-black/45 transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
@@ -31,6 +36,8 @@ export function DialogContent({
           'fixed top-[max(2rem,12vh)] left-1/2 z-50 flex max-h-[calc(100dvh-4rem)] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 flex-col gap-4 overflow-y-auto rounded-lg border border-border bg-surface p-6 text-text shadow-xl transition-opacity outline-none data-[ending-style]:opacity-0 data-[starting-style]:opacity-0',
           className,
         )}
+        ref={popup}
+        initialFocus={initialFocus ?? firstField}
         {...props}
       >
         <div className="flex items-start justify-between gap-3">

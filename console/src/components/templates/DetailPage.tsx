@@ -8,7 +8,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/compo
 import { Tabs, type TabLink } from '@/components/ui/Tabs'
 
 /**
- * The Detail template: one object. A header on the surface (breadcrumb, title and status badge,
+ * The Detail template: one object. A header (breadcrumb, title and status badge,
  * the primary action, a ⋯ menu that ends in Delete), the object's tabs below it, each a route,
  * and the selected tab's content. Editing lives in a Settings tab.
  */
@@ -38,7 +38,8 @@ export function DetailPage({
   remove?: DeleteProps
   /** What the object is, the tab list's name: "Ingestion". */
   kind: string
-  tabs: TabLink[]
+  /** None for an object with one view, such as a namespace's contents. */
+  tabs?: TabLink[]
   /** The selected tab's content, usually the route's `<Outlet />`. */
   children: ReactNode
 }) {
@@ -46,7 +47,7 @@ export function DetailPage({
 
   return (
     <div className="flex flex-col">
-      <header className="flex flex-col gap-3 border-b border-border bg-surface px-8 pt-6 max-md:px-4">
+      <header className="flex flex-col gap-3 border-b border-border bg-bg px-8 pt-6 max-md:px-4">
         <TemplateHeader
           breadcrumb={breadcrumb}
           title={title}
@@ -84,7 +85,7 @@ export function DetailPage({
             )
           }
         />
-        <Tabs label={kind} tabs={tabs} />
+        {tabs ? <Tabs label={kind} tabs={tabs} /> : <div className="pb-3" />}
       </header>
       <div className="flex flex-col gap-4 px-8 pt-6 pb-12 max-md:px-4">{children}</div>
       {remove && <DeleteDialog {...remove} open={deleting} onOpenChange={setDeleting} />}

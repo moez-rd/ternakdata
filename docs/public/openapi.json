@@ -676,6 +676,127 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "catalogs"
+        ],
+        "summary": "Create Namespace",
+        "operationId": "create_namespace_api_v1_projects__project_slug__catalogs__slug__namespaces_post",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NamespaceCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Response Create Namespace Api V1 Projects  Project Slug  Catalogs  Slug  Namespaces Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "catalogs"
+        ],
+        "summary": "Delete Namespace",
+        "description": "Refused (409) while it holds tables, namespaces or volumes.",
+        "operationId": "delete_namespace_api_v1_projects__project_slug__catalogs__slug__namespaces_delete",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "namespace",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "description": "The namespace's levels, outermost first",
+              "title": "Namespace"
+            },
+            "description": "The namespace's levels, outermost first"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/projects/{project_slug}/catalogs/{slug}/tables": {
@@ -6950,6 +7071,12 @@
             "maxLength": 100,
             "minLength": 1,
             "title": "Display Name"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Description",
+            "default": ""
           }
         },
         "additionalProperties": false,
@@ -6974,6 +7101,10 @@
           "display_name": {
             "type": "string",
             "title": "Display Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
           },
           "status": {
             "$ref": "#/components/schemas/CatalogStatus"
@@ -7009,6 +7140,7 @@
           "id",
           "slug",
           "display_name",
+          "description",
           "status",
           "status_message",
           "bucket",
@@ -7063,18 +7195,35 @@
       "CatalogUpdate": {
         "properties": {
           "display_name": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Display Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "display_name"
-        ],
-        "title": "CatalogUpdate"
+        "title": "CatalogUpdate",
+        "description": "Only what is given changes."
       },
       "CodeSecretRead": {
         "properties": {
@@ -9105,6 +9254,27 @@
           "user"
         ],
         "title": "MysqlSettings"
+      },
+      "NamespaceCreate": {
+        "properties": {
+          "namespace": {
+            "items": {
+              "type": "string",
+              "maxLength": 63,
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Namespace",
+            "description": "Its levels, outermost first; all but the last must exist"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "namespace"
+        ],
+        "title": "NamespaceCreate"
       },
       "NoAuth": {
         "properties": {

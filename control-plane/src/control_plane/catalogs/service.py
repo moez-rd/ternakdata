@@ -20,6 +20,7 @@ from control_plane.ports import (
     Table,
 )
 from control_plane.projects.models import Project, ProjectStatus
+from control_plane.volumes.models import Volume
 
 
 async def grant_catalog(catalog_server: CatalogServer, catalog_id: uuid.UUID) -> None:
@@ -77,6 +78,7 @@ class CatalogService:
             project_id=project.id,
             slug=data.slug,
             display_name=data.display_name,
+            description=data.description,
             bucket=bucket_name(catalog_id),
         )
         self.session.add(catalog)
@@ -101,10 +103,13 @@ class CatalogService:
         await self._provision(catalog)
         return catalog
 
-    async def rename(self, project_slug: str, slug: str, data: CatalogUpdate) -> Catalog:
-        # Only the display name. The slug is the catalog name in SQL and never changes.
+    async def update(self, project_slug: str, slug: str, data: CatalogUpdate) -> Catalog:
+        # Never the slug: it is the catalog name in SQL.
         catalog = await self.get(project_slug, slug, owner=True)
-        catalog.display_name = data.display_name
+        if data.display_name is not None:
+            catalog.display_name = data.display_name
+        if data.description is not None:
+            catalog.description = data.description
         await self.session.commit()
         return catalog
 
@@ -125,6 +130,30 @@ class CatalogService:
         catalog = await self._active(project_slug, slug)
         return sorted(await self.catalog_server.list_namespaces(catalog.id, parent))
 
+    async def create_namespace(self, project_slug: str, slug: str, namespace: Namespace) -> None:
+        catalog = await self._active(project_slug, slug, owner=True)
+        # Raises not found for a missing parent; the catalog server itself would create it.
+        siblings = await self.catalog_server.list_namespaces(catalog.id, namespace[:-1])
+        if namespace in siblings:
+            raise ConflictError(f"Namespace {'.'.join(namespace)} already exists")
+        await self.catalog_server.create_namespace(catalog.id, namespace)
+
+    async def delete_namespace(self, project_slug: str, slug: str, namespace: Namespace) -> None:
+        catalog = await self._active(project_slug, slug, owner=True)
+        # Volumes live here, not on the catalog server, so it would not see them.
+        if len(namespace) == 1:
+            volume = await self.session.scalar(
+                select(Volume.name)
+                .where(Volume.catalog_id == catalog.id, Volume.namespace == namespace[0])
+                .limit(1)
+            )
+            if volume is not None:
+                raise ConflictError(
+                    f"Namespace {namespace[0]} still holds volumes. Delete them first."
+                )
+        # Raises NamespaceNotEmptyError while tables or namespaces are inside.
+        await self.catalog_server.drop_namespace(catalog.id, namespace)
+
     async def list_tables(
         self, project_slug: str, slug: str, namespace: Namespace
     ) -> Sequence[str]:
@@ -137,9 +166,9 @@ class CatalogService:
         catalog = await self._active(project_slug, slug)
         return await self.catalog_server.load_table(catalog.id, namespace, name)
 
-    async def _active(self, project_slug: str, slug: str) -> Catalog:
+    async def _active(self, project_slug: str, slug: str, *, owner: bool = False) -> Catalog:
         """The catalog, if it exists on the catalog server; its contents live there."""
-        catalog = await self.get(project_slug, slug)
+        catalog = await self.get(project_slug, slug, owner=owner)
         if catalog.status != CatalogStatus.ACTIVE:
             raise ConflictError(f"Catalog '{slug}' is not active")
         return catalog

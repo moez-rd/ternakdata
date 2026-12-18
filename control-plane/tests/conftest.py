@@ -29,6 +29,7 @@ from control_plane.ports import (
     CatalogServerError,
     Column,
     Namespace,
+    NamespaceNotEmptyError,
     ObjectStorageError,
     QueryArg,
     QueryCatalog,
@@ -152,6 +153,16 @@ class FakeCatalogServer:
     async def create_namespace(self, catalog_id: UUID, namespace: Namespace) -> None:
         self._check()
         self.add_namespace(catalog_id, namespace)
+
+    async def drop_namespace(self, catalog_id: UUID, namespace: Namespace) -> None:
+        self._check()
+        contents = self.contents.get(catalog_id, {})
+        if namespace not in contents:
+            return
+        inside = [ns for ns in contents if ns != namespace and ns[: len(namespace)] == namespace]
+        if contents[namespace] or inside:
+            raise NamespaceNotEmptyError(f"Namespace {'.'.join(namespace)} is not empty")
+        del contents[namespace]
 
     async def list_namespaces(self, catalog_id: UUID, parent: Namespace = ()) -> list[Namespace]:
         self._check()

@@ -19,7 +19,7 @@ const LANGUAGES: Record<string, () => Extension> = {
 const theme = EditorView.theme({
   '&': {
     color: 'var(--text)',
-    backgroundColor: 'var(--surface)',
+    backgroundColor: 'var(--bg)',
     border: '1px solid var(--border-field)',
     borderRadius: '6px',
     fontSize: '0.875rem',

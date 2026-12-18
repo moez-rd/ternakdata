@@ -15,8 +15,9 @@ queries and query endpoints—belongs to a **project**.
 | **Table / View** | An Apache Iceberg table (format v2, Parquet) or SQL view | `catalog.namespace.table` (`lab.shop_raw.orders`) |
 | **Volume** | A folder of files in a namespace, beside its tables ([Volumes](./volumes.md)) | `volume://lab/shop_raw/landing/orders.csv` |
 
-Projects and catalogs have a **slug** (`lowercase-letters-digits-hyphens`), fixed at
-creation, and a **display name** that can be changed later.
+Projects and catalogs have a **slug**, fixed at creation, and a **display name** that can be
+changed later; a catalog also has an optional **description**. A catalog's slug is its name in
+SQL, so it takes lowercase letters, digits and underscores (`lab`, `sales_eu`).
 
 ### Provisioning and deletion
 
@@ -25,8 +26,25 @@ creation, and a **display name** that can be changed later.
   project or catalog stays in a `failed` state with a **Retry** action until provisioning
   succeeds.
 - A catalog can only be deleted once it is empty—drop its tables and namespaces first.
+- A namespace can only be deleted once it is empty: no tables, namespaces or volumes.
 - Deleting a project removes its connections, ingestions, transformations, jobs, runs and
   shares. All catalogs of the project must be deleted first.
+
+## Catalog explorer
+
+The console's **Catalog** page is one tree of the project's catalogs, their namespaces, and
+the tables and volumes in them; the selected object shows beside it, and its path is in the
+URL.
+
+| Selected | Shows | In its ⋯ menu |
+|---|---|---|
+| Catalog | **Overview** (status, counts, created) and **Settings** (display name, description) | Create namespace, Delete |
+| Namespace | What it holds | Create volume (one-level namespaces), Delete |
+| Table | **Columns**, **Sample data** (its first 100 rows, read with Spark), **Details**; the ingestion that loads it | Query, Copy name |
+| Volume | Its files ([Volumes](./volumes.md#in-the-console)) | Copy path, Delete |
+
+The **+** above the tree creates a catalog. Creating, changing and deleting are for owners:
+members do not see those items.
 
 ## Roles and access
 
@@ -37,7 +55,7 @@ except for the shares given to them as a consumer.
 | Role | Scope | Permissions |
 |---|---|---|
 | **Platform admin** | Whole platform | Register and remove people, manage service accounts and tokens, create and delete projects, full owner access to every project |
-| **Project owner** | One project | Add and remove project members, update project settings, create, update and delete catalogs, volumes, connections, ingestions, transformations, jobs and shares, test and browse connections, give shares to consumers, plus everything a member can do |
+| **Project owner** | One project | Add and remove project members, update project settings, create, update and delete catalogs, namespaces, volumes, connections, ingestions, transformations, jobs and shares, test and browse connections, give shares to consumers, plus everything a member can do |
 | **Project member** | One project | Browse catalogs and table schemas, list, read and delete the files of volumes, run SQL queries, view connections, ingestions, transformations, jobs and shares, call the endpoints of the project's shares, start and cancel runs |
 | **Consumer** | Specific shares | List the shares given to them and call their query endpoints—cannot see an endpoint's SQL query or anything else in the project |
 

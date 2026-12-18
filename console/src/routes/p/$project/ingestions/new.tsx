@@ -79,7 +79,7 @@ function CreateIngestionForm({ projectSlug }: { projectSlug: string }) {
             connection
           </Link>{' '}
           to read from and an active{' '}
-          <Link to="/p/$project/catalogs" params={{ project: projectSlug }}>
+          <Link to="/p/$project/catalog" params={{ project: projectSlug }}>
             catalog
           </Link>{' '}
           to write to. Create those first.

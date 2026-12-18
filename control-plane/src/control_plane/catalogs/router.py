@@ -6,6 +6,7 @@ from control_plane.catalogs.schemas import (
     CatalogCreate,
     CatalogRead,
     CatalogUpdate,
+    NamespaceCreate,
     TableDescription,
 )
 from control_plane.deps import CatalogServiceDep
@@ -42,7 +43,7 @@ async def get_catalog(project_slug: str, slug: str, service: CatalogServiceDep) 
 async def update_catalog(
     project_slug: str, slug: str, data: CatalogUpdate, service: CatalogServiceDep
 ) -> CatalogRead:
-    return CatalogRead.model_validate(await service.rename(project_slug, slug, data))
+    return CatalogRead.model_validate(await service.update(project_slug, slug, data))
 
 
 @router.delete("/{slug}", status_code=status.HTTP_204_NO_CONTENT)
@@ -72,6 +73,22 @@ async def list_namespaces(
 ) -> list[list[str]]:
     namespaces = await service.list_namespaces(project_slug, slug, tuple(parent or ()))
     return [list(namespace) for namespace in namespaces]
+
+
+@router.post("/{slug}/namespaces", status_code=status.HTTP_201_CREATED)
+async def create_namespace(
+    project_slug: str, slug: str, data: NamespaceCreate, service: CatalogServiceDep
+) -> list[str]:
+    await service.create_namespace(project_slug, slug, tuple(data.namespace))
+    return data.namespace
+
+
+@router.delete("/{slug}/namespaces", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_namespace(
+    project_slug: str, slug: str, namespace: NamespaceQuery, service: CatalogServiceDep
+) -> None:
+    """Refused (409) while it holds tables, namespaces or volumes."""
+    await service.delete_namespace(project_slug, slug, tuple(namespace))
 
 
 @router.get("/{slug}/tables")
