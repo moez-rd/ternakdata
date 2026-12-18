@@ -39,13 +39,15 @@
     "console:build": "bun run --cwd console build",
     "console:lint": "bun run --cwd console lint",
     "console:api-types": "bun run --cwd console api:types",
+    "console:storybook": "bun run --cwd console storybook",
+    "console:storybook:build": "bun run --cwd console storybook:build",
 
     "docs:dev": "bun run --cwd docs dev",
     "docs:build": "bun run --cwd docs build",
     "docs:preview": "bun run --cwd docs preview",
     "docs:openapi": "uv --directory control-plane run python -m control_plane.openapi ../docs/public/openapi.json",
 
-    "check": "bun run scripts:test && bun run control-plane:check && bun run connectors:check && bun run dlt-runner:check && bun run dbt-runner:check && bun run orchestrator:check && bun run console:lint && bun run console:build && bun run docs:build"
+    "check": "bun run scripts:test && bun run control-plane:check && bun run connectors:check && bun run dlt-runner:check && bun run dbt-runner:check && bun run orchestrator:check && bun run console:lint && bun run console:build && bun run console:storybook:build && bun run docs:build"
   },
   "workspaces": [
     "console",

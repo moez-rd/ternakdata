@@ -2,12 +2,13 @@ import js from '@eslint/js'
 import globals from 'globals'
 import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
+import storybook from 'eslint-plugin-storybook'
 import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
   // Generated files: src/routeTree.gen.ts by the router plugin, src/api/schema.ts by api:types.
-  globalIgnores(['dist', 'src/routeTree.gen.ts', 'src/api/schema.ts']),
+  globalIgnores(['dist', 'storybook-static', 'src/routeTree.gen.ts', 'src/api/schema.ts']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [
@@ -28,4 +29,5 @@ export default defineConfig([
       'react-refresh/only-export-components': 'off',
     },
   },
+  storybook.configs['flat/recommended'],
 ])

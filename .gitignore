@@ -21,6 +21,7 @@ dist/
 dist-ssr/
 docs/build/
 docs/.docusaurus/
+storybook-static/
 *.tsbuildinfo
 
 # Rust (orchestrator) and dbt artifacts (example project)

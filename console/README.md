@@ -20,3 +20,20 @@ bun run console:lint             # ESLint
 bun run console:build            # TypeScript check + production build (dist/)
 bun run console:api-types        # regenerate src/api/schema.ts from docs/public/openapi.json (run docs:openapi first)
 ```
+
+## Storybook
+
+[Storybook](https://storybook.js.org) shows the shared components on their own, in every
+state, in light and dark. It needs no control plane.
+
+```sh
+bun run console:storybook        # dev server at http://localhost:6006
+bun run console:storybook:build  # static build (storybook-static/)
+```
+
+- A component's stories sit next to it, as `<Component>.stories.tsx`, written with
+  `preview.meta()` and `meta.story()` from `#.storybook/preview`.
+- The toolbar switches the theme by setting the `.light` or `.dark` class on `<html>`, as the
+  console does.
+- The Accessibility panel runs axe on every story and reports violations as errors, such as
+  low contrast.

@@ -26,6 +26,7 @@ env file is needed.
 | Control plane | `docker compose stop control-plane` | `bun run control-plane:dev` | [control-plane/README.md](https://github.com/moez-rd/ternakdata/blob/main/control-plane/README.md#development) |
 | Orchestrator | `docker compose stop orchestrator` | `bun run orchestrator:dev` | [orchestrator/README.md](https://github.com/moez-rd/ternakdata/blob/main/orchestrator/README.md#development) |
 | Console | — | `bun run console:dev` (hot reload at `http://localhost:5173/console/`) | |
+| Console components | — | `bun run console:storybook` (Storybook at `http://localhost:6006`) | [console/README.md](https://github.com/moez-rd/ternakdata/blob/main/console/README.md#storybook) |
 
 ## Checks
 
