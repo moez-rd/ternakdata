@@ -1223,6 +1223,7 @@ dependencies = [
 probe = [
     { name = "anyio" },
     { name = "asyncpg" },
+    { name = "boto3" },
     { name = "httpx" },
     { name = "pymysql" },
 ]
@@ -1231,7 +1232,8 @@ probe = [
 requires-dist = [
     { name = "anyio", marker = "extra == 'probe'", specifier = ">=4.16.0" },
     { name = "asyncpg", marker = "extra == 'probe'", specifier = ">=0.32.0" },
-    { name = "dlt", extras = ["sql-database"], marker = "extra == 'read'", specifier = "==1.33.0" },
+    { name = "boto3", marker = "extra == 'probe'", specifier = ">=1.40.0" },
+    { name = "dlt", extras = ["s3", "sql-database"], marker = "extra == 'read'", specifier = "==1.33.0" },
     { name = "httpx", marker = "extra == 'probe'", specifier = ">=0.29.0" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'read'", specifier = ">=3.3.9" },
     { name = "pydantic", specifier = ">=2.14.4" },
@@ -1247,6 +1249,7 @@ dev = [
     { name = "ruff", specifier = ">=0.17.6" },
     { name = "ternakdata-connectors", extras = ["probe", "read"] },
     { name = "ty", specifier = ">=1.2.0" },
+    { name = "types-boto3", extras = ["s3"], specifier = ">=1.43.0" },
 ]
 
 [[package]]

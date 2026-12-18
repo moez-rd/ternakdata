@@ -19,6 +19,10 @@ if TYPE_CHECKING:
 # upsert rows by primary key (an item's `mode`).
 Capability = Literal["check", "list_objects", "sample", "incremental", "merge"]
 
+# What a connector reads. rows: each item into a table of its name. files: each item's files
+# into a folder of its name in a volume; list_objects lists folders, sample lists files.
+Reads = Literal["rows", "files"]
+
 
 class Settings(BaseModel):
     """How to reach the external system, without the secret: a connection's settings."""
@@ -169,8 +173,10 @@ class Connector[S: Settings, R: Source]:
     capabilities: frozenset[Capability]
     # Builds the probe. Imports the probe module, and its dependencies, only when called.
     probe: Callable[[Options], Probe[S]]
-    # Builds the dlt source that reads `source`. Imports dlt only when called.
+    # Builds the dlt source that reads `source`. Imports dlt only when called. For files,
+    # each resource gives dlt's file items, whose bytes are read when asked for.
     read: Callable[[S, str | None, R, Options], DltSource]
+    reads: Reads = "rows"
 
     def __post_init__(self) -> None:
         if "check" not in self.capabilities:

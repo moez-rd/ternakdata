@@ -41,6 +41,7 @@ const sidebars: SidebarsConfig = {
         doc("examples/source-postgres", "PostgreSQL Source"),
         doc("examples/source-mysql", "MySQL Source"),
         doc("examples/source-rest-api", "REST API Source"),
+        doc("examples/source-s3", "S3 Source"),
         doc("examples/dbt-shop", "dbt Shop"),
         doc("examples/idp-keycloak", "Keycloak IdP"),
       ],

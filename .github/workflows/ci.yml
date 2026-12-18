@@ -141,6 +141,19 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # For the S3 connector's contract tests (S3_URL).
+      rustfs:
+        image: rustfs/rustfs:1.0.7
+        env:
+          RUSTFS_ACCESS_KEY: ternakdata
+          RUSTFS_SECRET_KEY: test-rustfs-secret
+        ports:
+          - 9000:9000
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:9000/health/ready"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -155,6 +168,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://ternakdata:test-password@127.0.0.1:5432/ternakdata
           MYSQL_URL: mysql://root:test-password@127.0.0.1:3306
+          S3_URL: http://ternakdata:test-rustfs-secret@127.0.0.1:9000
 
   runners:
     name: Runner (${{ matrix.runner }})

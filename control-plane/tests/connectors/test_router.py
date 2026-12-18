@@ -27,3 +27,8 @@ async def test_every_connector_is_listed(client: httpx.AsyncClient) -> None:
     assert "sample" in rest_api["capabilities"]
     assert rest_api["secret"]["always"] is False
     assert (rest_api["source_items"], rest_api["source_scope"]) == ("resources", None)
+    assert (postgres["reads"], rest_api["reads"], by_kind["s3"]["reads"]) == (
+        "rows",
+        "rows",
+        "files",
+    )

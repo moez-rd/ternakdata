@@ -1,0 +1,80 @@
+# Example: an S3-compatible bucket of files to ingest from, standing in for a user's own storage.
+#
+# An overlay on the main compose.yaml. It needs no other file:
+#
+#   docker compose -f compose.yaml -f examples/source-s3/compose.yaml up -d
+#
+# It is a separate RustFS from the platform's own on purpose: a source belongs to someone
+# else, and Ternakdata only ever reads from it.
+#
+# Example only: the keys are public. source-s3-seed uploads the files on every start, so
+# the bucket always holds them, and anything added to it stays.
+
+services:
+  source-s3:
+    image: rustfs/rustfs:1.0.7
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: shop-files-example
+      RUSTFS_SECRET_KEY: shop-files-secret-example
+      RUSTFS_OBS_LOG_DIRECTORY: ""
+    ports:
+      - "127.0.0.1:${SOURCE_S3_PORT:-9100}:9000"
+    # The control plane checks it on default; ingestion runs read it on runs-internet.
+    networks: [default, runs-internet]
+    volumes:
+      - source-s3-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Creates bucket shop-files and uploads the files config into it, then exits.
+  source-s3-seed:
+    image: amazon/aws-cli:2.27.0
+    restart: "no"
+    entrypoint: ["sh", "/seed.sh"]
+    environment:
+      AWS_ACCESS_KEY_ID: shop-files-example
+      AWS_SECRET_ACCESS_KEY: shop-files-secret-example
+      AWS_REGION: us-east-1
+      AWS_ENDPOINT_URL: http://source-s3:9000
+    configs:
+      - source: seed
+        target: /seed.sh
+      - source: files
+        target: /files.txt
+    depends_on:
+      source-s3:
+        condition: service_healthy
+
+  control-plane:
+    environment:
+      # Lets the control plane and ingestion runs reach source-s3 on Docker's private
+      # networks. Example only.
+      ALLOW_PRIVATE_SOURCES: "true"
+
+configs:
+  seed:
+    content: |
+      set -eu
+      aws s3api head-bucket --bucket shop-files 2>/dev/null || aws s3api create-bucket --bucket shop-files
+      while read -r path data; do
+        printf '%s' "$$data" | base64 -d > /tmp/file
+        aws s3 cp --only-show-errors /tmp/file "s3://shop-files/$$path"
+      done < /files.txt
+      echo "Seeded bucket shop-files"
+  # A small shop's files: invoices as PDFs, a catalog and product photos. One file a line:
+  # its path in the bucket, then its bytes in base64.
+  files:
+    content: |
+      invoices/2025/INV-0099.pdf JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAyNjEgPj4Kc3RyZWFtCkJUIC9GMSAxNCBUZiA1MCA3ODAgVGQgKEludm9pY2UgSU5WLTAwOTkpIFRqIEVUIEJUIC9GMSAxMSBUZiA1MCA3NTAgVGQgKEN1c3RvbWVyOiBCdWRpIFNhbnRvc28pIFRqIEVUIEJUIC9GMSAxMSBUZiA1MCA3MzIgVGQgKERhdGU6IDIwMjUtMTItMzApIFRqIEVUIEJUIC9GMSAxMSBUZiA1MCA3MTQgVGQgKEtvcGkgR2F5byAyNTAgZyB4IDI6IFJwIDE3MC4wMDApIFRqIEVUIEJUIC9GMSAxMSBUZiA1MCA2OTYgVGQgKFRvdGFsOiBScCAxNzAuMDAwKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDU1MyAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjYyMwolJUVPRgo=
+      invoices/2026/INV-0001.pdf JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAyNTggPj4Kc3RyZWFtCkJUIC9GMSAxNCBUZiA1MCA3ODAgVGQgKEludm9pY2UgSU5WLTAwMDEpIFRqIEVUIEJUIC9GMSAxMSBUZiA1MCA3NTAgVGQgKEN1c3RvbWVyOiBTaXRpIFJhaG1hKSBUaiBFVCBCVCAvRjEgMTEgVGYgNTAgNzMyIFRkIChEYXRlOiAyMDI2LTAxLTA1KSBUaiBFVCBCVCAvRjEgMTEgVGYgNTAgNzE0IFRkIChUZWggTWVsYXRpIDEwMCBnIHggMzogUnAgNzUuMDAwKSBUaiBFVCBCVCAvRjEgMTEgVGYgNTAgNjk2IFRkIChUb3RhbDogUnAgNzUuMDAwKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDU1MCAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjYyMAolJUVPRgo=
+      invoices/2026/INV-0002.pdf JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAyNjAgPj4Kc3RyZWFtCkJUIC9GMSAxNCBUZiA1MCA3ODAgVGQgKEludm9pY2UgSU5WLTAwMDIpIFRqIEVUIEJUIC9GMSAxMSBUZiA1MCA3NTAgVGQgKEN1c3RvbWVyOiBBbmRpIFdpamF5YSkgVGogRVQgQlQgL0YxIDExIFRmIDUwIDczMiBUZCAoRGF0ZTogMjAyNi0wMS0wNykgVGogRVQgQlQgL0YxIDExIFRmIDUwIDcxNCBUZCAoS29waSBUb3JhamEgMjUwIGcgeCAxOiBScCA5NS4wMDApIFRqIEVUIEJUIC9GMSAxMSBUZiA1MCA2OTYgVGQgKFRvdGFsOiBScCA5NS4wMDApIFRqIEVUCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDI0MSAwMDAwMCBuIAowMDAwMDAwNTUyIDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKNjIyCiUlRU9GCg==
+      products/catalog.pdf JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAyMjggPj4Kc3RyZWFtCkJUIC9GMSAxNCBUZiA1MCA3ODAgVGQgKFByb2R1Y3QgY2F0YWxvZyAyMDI2KSBUaiBFVCBCVCAvRjEgMTEgVGYgNTAgNzUwIFRkIChLb3BpIEdheW8gMjUwIGc6IFJwIDg1LjAwMCkgVGogRVQgQlQgL0YxIDExIFRmIDUwIDczMiBUZCAoS29waSBUb3JhamEgMjUwIGc6IFJwIDk1LjAwMCkgVGogRVQgQlQgL0YxIDExIFRmIDUwIDcxNCBUZCAoVGVoIE1lbGF0aSAxMDAgZzogUnAgMjUuMDAwKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDUyMCAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjU5MAolJUVPRgo=
+      products/images/kopi-gayo.png iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mPI9zMnCTGMahjVMHw1AADw6/QBYnySowAAAABJRU5ErkJggg==
+      products/images/teh-melati.png iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mM4cq2HJMQwqmFUw/DVAACcZiYfbIsaoAAAAABJRU5ErkJggg==
+
+volumes:
+  source-s3-data:

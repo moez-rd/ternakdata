@@ -189,8 +189,9 @@ export function ObjectPicker({
 }
 
 /**
- * The tables a connection may read, with their columns and primary keys, read live from the
- * system. For connectors with the list_objects capability.
+ * The tables a connection may read, with their columns and primary keys, or for a connector
+ * that reads files its folders, read live from the system. For connectors with the
+ * list_objects capability.
  */
 export function ObjectBrowser({
   projectSlug,
@@ -204,10 +205,11 @@ export function ObjectBrowser({
   // The scope to list: set when asked, so typing does not query each letter.
   const [shown, setShown] = useState<string | null>(connector.source_scope ? null : '')
   const objects = useSourceObjects(projectSlug, connection, shown || undefined, shown !== null)
+  const files = connector.reads === 'files'
 
   return (
     <Card>
-      <h2>Tables</h2>
+      <h2>{files ? 'Folders' : 'Tables'}</h2>
       {connector.source_scope ? (
         <ScopeInput
           connector={connector}
@@ -224,7 +226,17 @@ export function ObjectBrowser({
       <ErrorMessage error={objects.error} />
       {objects.data &&
         (objects.data.length === 0 ? (
-          <p className="text-muted">No tables here that this user may read.</p>
+          <p className="text-muted">
+            {files ? 'No folders here.' : 'No tables here that this user may read.'}
+          </p>
+        ) : files ? (
+          <ul className="columns-2 md:columns-3">
+            {objects.data.map((object) => (
+              <li key={object.name}>
+                <code>{object.name}</code>
+              </li>
+            ))}
+          </ul>
         ) : (
           <table>
             <thead>

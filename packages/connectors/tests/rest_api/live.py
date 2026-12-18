@@ -27,7 +27,7 @@ def start() -> Generator[Live]:
             secret=shop.TOKEN,
             wrong_secret="wrong-token",
             source={"resources": [{"name": "customers", "path": "customers", "mode": "replace"}]},
-            table="customers",
+            item="customers",
             # The example listens on loopback.
             options=Options(allow_private=True),
         )

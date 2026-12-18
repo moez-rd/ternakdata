@@ -158,7 +158,7 @@ console/           src/routes/ (pages), src/api/ (typed client), src/components/
 orchestrator/      the Rust orchestrator and its Dockerfile
 runners/           dlt/, dbt/, and the Dockerfile of the runner image and the Spark image
 packages/          connectors/: one folder per kind of connection, shared by the control plane and the dlt runner; _template/ to copy; tests/contract/
-examples/          an IdP (Keycloak), a source for each connector (PostgreSQL, MySQL, REST API), a dbt project
+examples/          an IdP (Keycloak), a source for each connector (PostgreSQL, MySQL, REST API, S3), a dbt project
 scripts/           install.sh and install.ps1: the installer; setup-env.sh and setup-env.ps1: create .env
 docs/              these pages (Markdown), connectors/ (one page per connector) and the Docusaurus site: docusaurus.config.ts, sidebars.ts, src/ (home page, theme), public/ (logo)
 ```
@@ -177,8 +177,8 @@ dependency.
 | File | Holds | Used by |
 |---|---|---|
 | `models.py` | `Settings` (how to reach the system, and its `address`), `Source` (what an ingestion reads: a list of items, each copied into a table) | both |
-| `probe.py` | `Probe`: one method per capability (`check`, `list_objects`, `sample`) | control plane (`probe` extra: asyncpg, httpx) |
-| `read.py` | The dlt source for a run | dlt runner (`read` extra: dlt) |
+| `probe.py` | `Probe`: one method per capability (`check`, `list_objects`, `sample`) | control plane (`probe` extra: asyncpg, boto3, httpx) |
+| `read.py` | The dlt source for a run | dlt runner (`read` extra: dlt, s3fs) |
 | `__init__.py` | The `Connector`: kind, title, models, secret, capabilities, and lazy imports of the two above | `registry.py` |
 
 `registry.py` lists every connector by kind, and nothing else branches on a kind. The API
@@ -191,6 +191,10 @@ A connector's **capabilities** say what it can do beyond `check`: `list_objects`
 every registered connector to them, and to its example source (below). A `Source` names the
 field that lists its items (`items_field`) and, for `list_objects`, the field it lists within
 (`scope_field`, such as `db_schema`).
+
+A connector **reads** `rows` (each item into a table) or `files` (each item's files into a
+folder of a volume; `list_objects` lists folders, `sample` lists files). The `s3` connector
+reads files; ingestions refuse its sources until loading into volumes is built.
 
 The console asks `GET /api/v1/connectors` for each kind's capabilities and the JSON Schemas
 of its `Settings` and `Source`. `SchemaForm.tsx` renders the forms from those schemas, and

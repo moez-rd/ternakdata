@@ -1705,7 +1705,7 @@ export interface components {
              * Settings
              * @description Of the connection's kind
              */
-            settings?: components["schemas"]["PostgresSettings"] | components["schemas"]["MysqlSettings"] | components["schemas"]["RestApiSettings"] | null;
+            settings?: components["schemas"]["PostgresSettings"] | components["schemas"]["MysqlSettings"] | components["schemas"]["RestApiSettings"] | components["schemas"]["S3Settings"] | null;
             /**
              * Secret
              * @description Replaces the saved secret
@@ -1723,6 +1723,12 @@ export interface components {
              * @description What it can do. Offer only these actions and controls
              */
             capabilities: ("check" | "list_objects" | "sample" | "incremental" | "merge")[];
+            /**
+             * Reads
+             * @description rows: each item into a table. files: each item's files into a folder of a volume; listing objects lists folders, and a sample lists files
+             * @enum {string}
+             */
+            reads: "rows" | "files";
             secret: components["schemas"]["SecretRead"];
             /**
              * Settings Schema
@@ -2146,7 +2152,7 @@ export interface components {
              * Source
              * @description What to read, of the connection's kind
              */
-            source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"];
+            source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"];
             /**
              * Catalog
              * @description Slug of a catalog of the project, to write to
@@ -2172,7 +2178,7 @@ export interface components {
             /** Connection */
             connection: string;
             /** Source */
-            source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"];
+            source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"];
             /**
              * Tables
              * @description The tables it writes, one per item of its source
@@ -2229,7 +2235,7 @@ export interface components {
             /** Connection */
             connection?: string | null;
             /** Source */
-            source?: (components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"]) | null;
+            source?: (components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"]) | null;
             /** Catalog */
             catalog?: string | null;
             /** Namespace */
@@ -3097,6 +3103,122 @@ export interface components {
          * @enum {string}
          */
         RunStatus: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+        /** S3ConnectionCreate */
+        S3ConnectionCreate: {
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "s3";
+            settings: components["schemas"]["S3Settings"];
+            /**
+             * Secret
+             * Format: password
+             * @description The secret of the access key
+             */
+            secret: string;
+        };
+        /** S3ConnectionRead */
+        S3ConnectionRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "s3";
+            settings: components["schemas"]["S3Settings"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Address
+             * @description Where the system is: host:port/database, a base URL
+             */
+            readonly address: string;
+        };
+        /**
+         * S3Files
+         * @description Files of the bucket, copied into a folder of its name in the ingestion's volume,
+         *     with their paths below `prefix`.
+         */
+        S3Files: {
+            /**
+             * Name
+             * @description The folder they are copied into
+             */
+            name: string;
+            /**
+             * Prefix
+             * @description The folder in the bucket. Empty: all of it
+             * @default
+             */
+            prefix: string;
+            /**
+             * Glob
+             * @description Which files below the prefix: * within one folder, ** across folders, such as **\/*.pdf
+             * @default **
+             */
+            glob: string;
+            /**
+             * Mode
+             * @description append: copy new and changed files. replace: also delete the copies of files gone from the bucket
+             * @enum {string}
+             */
+            mode: "append" | "replace";
+        };
+        /** S3IngestionSource */
+        S3IngestionSource: {
+            /** Files */
+            files: components["schemas"]["S3Files"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "s3";
+        };
+        /** S3Settings */
+        S3Settings: {
+            /**
+             * Endpoint Url
+             * @description An S3-compatible service, such as https://minio.example.com. None: AWS S3
+             */
+            endpoint_url?: string | null;
+            /**
+             * Region
+             * @default us-east-1
+             */
+            region: string;
+            /** Bucket */
+            bucket: string;
+            /** Access Key Id */
+            access_key_id: string;
+            /**
+             * Addressing
+             * @description path: https://host/bucket/key, which most S3-compatible services need. virtual: https://bucket.host/key
+             * @default path
+             * @enum {string}
+             */
+            addressing: "path" | "virtual";
+        };
         /**
          * SampleRead
          * @description The first page of an item. Nothing is saved.
@@ -3135,9 +3257,9 @@ export interface components {
              * Item
              * @description An item of the connection's kind, such as a REST API resource
              */
-            item: components["schemas"]["RestResource"];
+            item: components["schemas"]["RestResource"] | components["schemas"]["S3Files"];
             /** Parent */
-            parent?: components["schemas"]["RestResource"] | null;
+            parent?: (components["schemas"]["RestResource"] | components["schemas"]["S3Files"]) | null;
         };
         /**
          * ScheduleTrigger
@@ -3368,7 +3490,8 @@ export interface components {
         };
         /**
          * SourceObjectRead
-         * @description A table the connection may read.
+         * @description A table the connection may read; for a connector that reads files, a folder (a/b/),
+         *     without columns.
          */
         SourceObjectRead: {
             /** Name */
@@ -5567,7 +5690,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": (components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"])[];
+                    "application/json": (components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"] | components["schemas"]["S3ConnectionRead"])[];
                 };
             };
             /** @description Validation Error */
@@ -5592,7 +5715,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PostgresConnectionCreate"] | components["schemas"]["MysqlConnectionCreate"] | components["schemas"]["RestApiConnectionCreate"];
+                "application/json": components["schemas"]["PostgresConnectionCreate"] | components["schemas"]["MysqlConnectionCreate"] | components["schemas"]["RestApiConnectionCreate"] | components["schemas"]["S3ConnectionCreate"];
             };
         };
         responses: {
@@ -5602,7 +5725,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"];
+                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"] | components["schemas"]["S3ConnectionRead"];
                 };
             };
             /** @description Validation Error */
@@ -5634,7 +5757,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"];
+                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"] | components["schemas"]["S3ConnectionRead"];
                 };
             };
             /** @description Validation Error */
@@ -5700,7 +5823,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"];
+                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"] | components["schemas"]["S3ConnectionRead"];
                 };
             };
             /** @description Validation Error */

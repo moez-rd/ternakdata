@@ -9,7 +9,7 @@ database password, an API token or a client secret, as its kind takes it. Secret
 `SECRETS_ENCRYPTION_KEY`. Once saved, a secret can be replaced but never read back; logs and
 error messages redact it automatically. It is sent only where it was given for: changing the
 host, port or user of a database, or the server, token URL or way to sign in of a REST API,
-needs the secret again.
+needs the secret again; so does another service or access key of S3.
 
 ## Connections
 
@@ -19,15 +19,15 @@ What the console and the API offer for a connection depends on its connector's
 | Capability | Offers |
 |---|---|
 | `check` | **Test connection**: connect and sign in. Every connector has it |
-| `list_objects` | **Show tables**: the tables it may read, with columns and primary keys |
-| `sample` | **Try**: the first page of a resource, before saving it |
+| `list_objects` | **Show tables**: the tables it may read, with columns and primary keys; for files, the folders |
+| `sample` | **Try**: the first page of a resource, or the first files of a set, before saving it |
 | `incremental` | A `cursor`, to copy only what changed since the last run |
 | `merge` | The `merge` mode |
 
 `GET /api/v1/connectors` lists each kind with its capabilities and the JSON Schemas of its
 settings and source; the console builds its forms from them.
 
-Connectors: [PostgreSQL](./connectors/postgres.md), [MySQL / MariaDB](./connectors/mysql.md) and [REST API](./connectors/rest_api.md).
+Connectors: [PostgreSQL](./connectors/postgres.md), [MySQL / MariaDB](./connectors/mysql.md), [REST API](./connectors/rest_api.md) and [S3-compatible storage](./connectors/s3.md).
 Each page lists the connector's capabilities, connection fields and ingestion fields. To add
 one, see [Adding a connector](https://github.com/moez-rd/ternakdata/blob/main/CONTRIBUTING.md#adding-a-connector).
 

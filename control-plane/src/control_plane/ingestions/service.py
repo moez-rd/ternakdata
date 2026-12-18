@@ -165,5 +165,8 @@ def _check_kind(connection: Connection, kind: str) -> None:
 def _check_source(connection: Connection, source: IngestionSource) -> None:
     """The source must be of the connection's kind, and ask only what its connector can."""
     _check_kind(connection, source.kind)
-    if lacking := connector(connection.kind).lacking(source):
+    kind = connector(connection.kind)
+    if kind.reads == "files":
+        raise InvalidRequestError(f"{kind.title} copies files, which ingestions cannot load yet")
+    if lacking := kind.lacking(source):
         raise InvalidRequestError(lacking)

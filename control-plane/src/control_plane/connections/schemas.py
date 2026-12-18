@@ -99,7 +99,8 @@ class SourceColumnRead(BaseModel):
 
 
 class SourceObjectRead(BaseModel):
-    """A table the connection may read."""
+    """A table the connection may read; for a connector that reads files, a folder (a/b/),
+    without columns."""
 
     model_config = ConfigDict(from_attributes=True)
 

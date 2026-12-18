@@ -44,7 +44,7 @@ def start() -> Generator[Live]:
             secret=url.password,
             wrong_secret="wrong-password",
             source={"tables": [{"name": "customers", "mode": "replace"}]},
-            table="customers",
+            item="customers",
         )
     finally:
         with connection.cursor() as cursor:

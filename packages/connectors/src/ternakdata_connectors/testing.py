@@ -20,10 +20,12 @@ class Live:
     secret: str | None
     # A secret the source refuses.
     wrong_secret: str
-    # A source as the API takes it. Its first item is a plain one (no parent) that reads `table`.
+    # A source as the API takes it. Its first item is a plain one (no parent) named `item`.
     source: dict[str, Any]
-    # The table that item copies. It holds rows.
-    table: str
+    # The first item's name: a table that holds rows, or files that are there.
+    item: str
+    # What list_objects finds, when it is not `item`: for files, the first item's folder (a/b/).
+    listed: str | None = None
     options: Options = Options()
 
 

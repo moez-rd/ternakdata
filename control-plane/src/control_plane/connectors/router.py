@@ -5,7 +5,7 @@ from typing import Any, get_args
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from ternakdata_connectors.base import Capability, Connector
+from ternakdata_connectors.base import Capability, Connector, Reads
 from ternakdata_connectors.registry import CONNECTORS
 
 router = APIRouter(prefix="/connectors", tags=["connectors"])
@@ -25,6 +25,10 @@ class ConnectorRead(BaseModel):
     capabilities: list[Capability] = Field(
         description="What it can do. Offer only these actions and controls"
     )
+    reads: Reads = Field(
+        description="rows: each item into a table. files: each item's files into a folder of a "
+        "volume; listing objects lists folders, and a sample lists files"
+    )
     secret: SecretRead
     settings_schema: dict[str, Any] = Field(description="The JSON Schema of its settings")
     source_schema: dict[str, Any] = Field(
@@ -43,6 +47,7 @@ class ConnectorRead(BaseModel):
             kind=connector.kind,
             title=connector.title,
             capabilities=[c for c in CAPABILITIES if c in connector.capabilities],
+            reads=connector.reads,
             secret=SecretRead(
                 label=connector.secret.label,
                 description=connector.secret.description,

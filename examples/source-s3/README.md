@@ -1,0 +1,5 @@
+# Example: an S3 source
+
+A stand-in bucket of a shop's files (invoices as PDFs, a catalog, product photos) on its own RustFS, for testing S3-compatible connections.
+
+See [S3 Source](../../docs/examples/source-s3.md) for setup and usage instructions.

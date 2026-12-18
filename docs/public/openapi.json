@@ -2962,6 +2962,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/RestApiConnectionRead"
+                      },
+                      {
+                        "$ref": "#/components/schemas/S3ConnectionRead"
                       }
                     ],
                     "discriminator": {
@@ -2969,7 +2972,8 @@
                       "mapping": {
                         "postgres": "#/components/schemas/PostgresConnectionRead",
                         "mysql": "#/components/schemas/MysqlConnectionRead",
-                        "rest_api": "#/components/schemas/RestApiConnectionRead"
+                        "rest_api": "#/components/schemas/RestApiConnectionRead",
+                        "s3": "#/components/schemas/S3ConnectionRead"
                       }
                     }
                   },
@@ -3021,6 +3025,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/RestApiConnectionCreate"
+                  },
+                  {
+                    "$ref": "#/components/schemas/S3ConnectionCreate"
                   }
                 ],
                 "discriminator": {
@@ -3028,7 +3035,8 @@
                   "mapping": {
                     "postgres": "#/components/schemas/PostgresConnectionCreate",
                     "mysql": "#/components/schemas/MysqlConnectionCreate",
-                    "rest_api": "#/components/schemas/RestApiConnectionCreate"
+                    "rest_api": "#/components/schemas/RestApiConnectionCreate",
+                    "s3": "#/components/schemas/S3ConnectionCreate"
                   }
                 },
                 "title": "Data"
@@ -3051,6 +3059,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/RestApiConnectionRead"
+                    },
+                    {
+                      "$ref": "#/components/schemas/S3ConnectionRead"
                     }
                   ],
                   "discriminator": {
@@ -3058,7 +3069,8 @@
                     "mapping": {
                       "postgres": "#/components/schemas/PostgresConnectionRead",
                       "mysql": "#/components/schemas/MysqlConnectionRead",
-                      "rest_api": "#/components/schemas/RestApiConnectionRead"
+                      "rest_api": "#/components/schemas/RestApiConnectionRead",
+                      "s3": "#/components/schemas/S3ConnectionRead"
                     }
                   },
                   "title": "Response Create Connection Api V1 Projects  Project Slug  Connections Post"
@@ -3121,6 +3133,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/RestApiConnectionRead"
+                    },
+                    {
+                      "$ref": "#/components/schemas/S3ConnectionRead"
                     }
                   ],
                   "discriminator": {
@@ -3128,7 +3143,8 @@
                     "mapping": {
                       "postgres": "#/components/schemas/PostgresConnectionRead",
                       "mysql": "#/components/schemas/MysqlConnectionRead",
-                      "rest_api": "#/components/schemas/RestApiConnectionRead"
+                      "rest_api": "#/components/schemas/RestApiConnectionRead",
+                      "s3": "#/components/schemas/S3ConnectionRead"
                     }
                   },
                   "title": "Response Get Connection Api V1 Projects  Project Slug  Connections  Slug  Get"
@@ -3199,6 +3215,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/RestApiConnectionRead"
+                    },
+                    {
+                      "$ref": "#/components/schemas/S3ConnectionRead"
                     }
                   ],
                   "discriminator": {
@@ -3206,7 +3225,8 @@
                     "mapping": {
                       "postgres": "#/components/schemas/PostgresConnectionRead",
                       "mysql": "#/components/schemas/MysqlConnectionRead",
-                      "rest_api": "#/components/schemas/RestApiConnectionRead"
+                      "rest_api": "#/components/schemas/RestApiConnectionRead",
+                      "s3": "#/components/schemas/S3ConnectionRead"
                     }
                   },
                   "title": "Response Update Connection Api V1 Projects  Project Slug  Connections  Slug  Patch"
@@ -7210,6 +7230,9 @@
                 "$ref": "#/components/schemas/RestApiSettings"
               },
               {
+                "$ref": "#/components/schemas/S3Settings"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -7262,6 +7285,15 @@
             "title": "Capabilities",
             "description": "What it can do. Offer only these actions and controls"
           },
+          "reads": {
+            "type": "string",
+            "enum": [
+              "rows",
+              "files"
+            ],
+            "title": "Reads",
+            "description": "rows: each item into a table. files: each item's files into a folder of a volume; listing objects lists folders, and a sample lists files"
+          },
           "secret": {
             "$ref": "#/components/schemas/SecretRead"
           },
@@ -7300,6 +7332,7 @@
           "kind",
           "title",
           "capabilities",
+          "reads",
           "secret",
           "settings_schema",
           "source_schema",
@@ -8130,6 +8163,9 @@
               },
               {
                 "$ref": "#/components/schemas/RestApiIngestionSource"
+              },
+              {
+                "$ref": "#/components/schemas/S3IngestionSource"
               }
             ],
             "title": "Source",
@@ -8139,7 +8175,8 @@
               "mapping": {
                 "mysql": "#/components/schemas/MysqlIngestionSource",
                 "postgres": "#/components/schemas/PostgresIngestionSource",
-                "rest_api": "#/components/schemas/RestApiIngestionSource"
+                "rest_api": "#/components/schemas/RestApiIngestionSource",
+                "s3": "#/components/schemas/S3IngestionSource"
               }
             }
           },
@@ -8199,6 +8236,9 @@
               },
               {
                 "$ref": "#/components/schemas/RestApiIngestionSource"
+              },
+              {
+                "$ref": "#/components/schemas/S3IngestionSource"
               }
             ],
             "title": "Source",
@@ -8207,7 +8247,8 @@
               "mapping": {
                 "mysql": "#/components/schemas/MysqlIngestionSource",
                 "postgres": "#/components/schemas/PostgresIngestionSource",
-                "rest_api": "#/components/schemas/RestApiIngestionSource"
+                "rest_api": "#/components/schemas/RestApiIngestionSource",
+                "s3": "#/components/schemas/S3IngestionSource"
               }
             }
           },
@@ -8342,6 +8383,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/RestApiIngestionSource"
+                  },
+                  {
+                    "$ref": "#/components/schemas/S3IngestionSource"
                   }
                 ],
                 "discriminator": {
@@ -8349,7 +8393,8 @@
                   "mapping": {
                     "mysql": "#/components/schemas/MysqlIngestionSource",
                     "postgres": "#/components/schemas/PostgresIngestionSource",
-                    "rest_api": "#/components/schemas/RestApiIngestionSource"
+                    "rest_api": "#/components/schemas/RestApiIngestionSource",
+                    "s3": "#/components/schemas/S3IngestionSource"
                   }
                 }
               },
@@ -10296,6 +10341,220 @@
         ],
         "title": "RunStatus"
       },
+      "S3ConnectionCreate": {
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
+            "title": "Slug"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Display Name"
+          },
+          "kind": {
+            "type": "string",
+            "const": "s3",
+            "title": "Kind"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/S3Settings"
+          },
+          "secret": {
+            "type": "string",
+            "maxLength": 5000,
+            "format": "password",
+            "title": "Secret",
+            "description": "The secret of the access key",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "slug",
+          "display_name",
+          "kind",
+          "settings",
+          "secret"
+        ],
+        "title": "S3ConnectionCreate"
+      },
+      "S3ConnectionRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "kind": {
+            "type": "string",
+            "const": "s3",
+            "title": "Kind"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/S3Settings"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address",
+            "description": "Where the system is: host:port/database, a base URL",
+            "readOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "display_name",
+          "kind",
+          "settings",
+          "created_at",
+          "updated_at",
+          "address"
+        ],
+        "title": "S3ConnectionRead"
+      },
+      "S3Files": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 63,
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "description": "The folder they are copied into"
+          },
+          "prefix": {
+            "type": "string",
+            "maxLength": 900,
+            "title": "Prefix",
+            "description": "The folder in the bucket. Empty: all of it",
+            "default": ""
+          },
+          "glob": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Glob",
+            "description": "Which files below the prefix: * within one folder, ** across folders, such as **/*.pdf",
+            "default": "**"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "append",
+              "replace"
+            ],
+            "title": "Mode",
+            "description": "append: copy new and changed files. replace: also delete the copies of files gone from the bucket"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "mode"
+        ],
+        "title": "S3Files",
+        "description": "Files of the bucket, copied into a folder of its name in the ingestion's volume,\nwith their paths below `prefix`."
+      },
+      "S3IngestionSource": {
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/S3Files"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Files"
+          },
+          "kind": {
+            "type": "string",
+            "const": "s3",
+            "title": "Kind"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "files",
+          "kind"
+        ],
+        "title": "S3IngestionSource"
+      },
+      "S3Settings": {
+        "properties": {
+          "endpoint_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "pattern": "^https?://[^\\s/?#]+/?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endpoint Url",
+            "description": "An S3-compatible service, such as https://minio.example.com. None: AWS S3"
+          },
+          "region": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{1,30}$",
+            "title": "Region",
+            "default": "us-east-1"
+          },
+          "bucket": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$",
+            "title": "Bucket"
+          },
+          "access_key_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Access Key Id"
+          },
+          "addressing": {
+            "type": "string",
+            "enum": [
+              "path",
+              "virtual"
+            ],
+            "title": "Addressing",
+            "description": "path: https://host/bucket/key, which most S3-compatible services need. virtual: https://bucket.host/key",
+            "default": "path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bucket",
+          "access_key_id"
+        ],
+        "title": "S3Settings"
+      },
       "SampleRead": {
         "properties": {
           "url": {
@@ -10343,14 +10602,28 @@
       "SampleRequest": {
         "properties": {
           "item": {
-            "$ref": "#/components/schemas/RestResource",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RestResource"
+              },
+              {
+                "$ref": "#/components/schemas/S3Files"
+              }
+            ],
             "title": "Item",
             "description": "An item of the connection's kind, such as a REST API resource"
           },
           "parent": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RestResource",
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RestResource"
+                  },
+                  {
+                    "$ref": "#/components/schemas/S3Files"
+                  }
+                ],
                 "description": "An item of the connection's kind, such as a REST API resource"
               },
               {
@@ -10872,7 +11145,7 @@
           "primary_key"
         ],
         "title": "SourceObjectRead",
-        "description": "A table the connection may read."
+        "description": "A table the connection may read; for a connector that reads files, a folder (a/b/),\nwithout columns."
       },
       "SqlTable": {
         "properties": {

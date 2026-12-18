@@ -22,6 +22,8 @@ pytestmark = pytest.mark.anyio
 
 ROOT = Path(__file__).parents[4]
 TESTS = Path(__file__).parents[1]
+# What sample gives of each file, for connectors that read files.
+FILE_FIELDS = {"path", "size", "modified_at", "etag"}
 
 
 @pytest.fixture(scope="module")
@@ -117,7 +119,7 @@ def test_settings_and_source_round_trip(kind: str, live: Live) -> None:
     assert c.settings.model_validate_json(settings.model_dump_json()) == settings
     assert c.source.model_validate_json(source.model_dump_json()) == source
     assert settings.needs_secret() == (live.secret is not None)
-    assert live.table in source.table_names
+    assert live.item in source.table_names
     assert settings.address()
     for text in (settings.address(), settings.model_dump_json()):
         assert not live.secret or live.secret not in text
@@ -150,8 +152,9 @@ async def test_list_objects_finds_the_table(kind: str, live: Live) -> None:
     objects = await c.probe(live.options).list_objects(settings, live.secret, scope)
 
     found = {o.name: o for o in objects}
-    assert live.table in found
-    assert found[live.table].columns
+    assert (live.listed or live.item) in found
+    if c.reads == "rows":
+        assert found[live.item].columns
 
 
 async def test_sample_reads_the_first_page(kind: str, live: Live) -> None:
@@ -166,6 +169,8 @@ async def test_sample_reads_the_first_page(kind: str, live: Live) -> None:
 
     assert sample.rows and sample.row_count > 0
     assert not live.secret or live.secret not in sample.url
+    if c.reads == "files":
+        assert all(FILE_FIELDS <= row.keys() for row in sample.rows)
 
 
 def test_read_loads_the_table(
@@ -190,4 +195,20 @@ def test_read_loads_the_table(
     info.raise_on_failed_jobs()
     trace = pipeline.last_trace
     assert trace is not None and trace.last_normalize_info is not None
-    assert trace.last_normalize_info.row_counts.get(live.table, 0) > 0
+    # For files: a row per file, as dlt's file items describe them.
+    assert trace.last_normalize_info.row_counts.get(live.item, 0) > 0
+
+
+def test_read_gives_the_files_bytes(kind: str, live: Live) -> None:
+    c: Connector[Any, Any] = connector(kind)
+    if c.reads != "files":
+        pytest.skip(f"{kind} reads rows")
+    settings = c.settings.model_validate(live.settings)
+    source = c.source.model_validate(live.source)
+
+    resource = c.read(settings, live.secret, source, live.options).resources[live.item]
+    files = list(resource)
+
+    assert files
+    assert all(file["relative_path"] and file["size_in_bytes"] >= 0 for file in files)
+    assert len(files[0].read_bytes()) == files[0]["size_in_bytes"]

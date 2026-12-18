@@ -38,7 +38,7 @@ connector against its example, and fail with what is missing. They check that:
 - settings and source round-trip through JSON;
 - `check` accepts the example and refuses a wrong secret, in a message without any secret;
 - `list_objects` and `sample` work where the connector declares them;
-- `read` loads a table of the example;
+- `read` loads a table of the example, or for a connector that reads files, gives their bytes;
 - the example folder, the docs page and `live.py` exist.
 
 ## Project status: unstable

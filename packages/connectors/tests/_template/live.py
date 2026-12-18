@@ -20,7 +20,7 @@ def start() -> Generator[Live]:
         secret="example-password",
         # One that the example refuses.
         wrong_secret="wrong-password",
-        # A source whose first item copies `table`, which holds rows.
+        # A source whose first item is `item`: a table that holds rows.
         source={"tables": [{"name": "customers", "mode": "replace"}]},
-        table="customers",
+        item="customers",
     )

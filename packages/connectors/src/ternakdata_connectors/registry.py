@@ -14,6 +14,7 @@ from ternakdata_connectors.base import Connector, Options, Probe
 from ternakdata_connectors.mysql import MYSQL
 from ternakdata_connectors.postgres import POSTGRES
 from ternakdata_connectors.rest_api import REST_API
+from ternakdata_connectors.s3 import S3
 
 CONNECTORS: dict[str, Connector[Any, Any]] = {
     connector.kind: connector
@@ -21,6 +22,7 @@ CONNECTORS: dict[str, Connector[Any, Any]] = {
         POSTGRES,
         MYSQL,
         REST_API,
+        S3,
     ]
 }
 

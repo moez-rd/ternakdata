@@ -126,6 +126,25 @@ async def test_references_must_exist(client: httpx.AsyncClient, change: dict, me
     assert (response.status_code, response.json()["detail"]) == (400, message)
 
 
+async def test_files_cannot_be_ingested_yet(client: httpx.AsyncClient) -> None:
+    await client.post(
+        "/api/v1/projects/sales/connections",
+        json={
+            "slug": "files",
+            "display_name": "Files",
+            "kind": "s3",
+            "settings": {"bucket": "shop-files", "access_key_id": "reader"},
+            "secret": "s3cret",
+        },
+    )
+    source = {"kind": "s3", "files": [{"name": "invoices", "mode": "append"}]}
+
+    response = await client.post(INGESTIONS, json=SHOP | {"connection": "files", "source": source})
+
+    assert response.status_code == 400, response.text
+    assert "cannot load yet" in response.text
+
+
 async def test_duplicate_slug_is_a_conflict(client: httpx.AsyncClient) -> None:
     await create(client)
 

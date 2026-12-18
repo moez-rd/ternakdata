@@ -1,5 +1,6 @@
 import type { Connector } from '@/api/client'
 import { can } from '@/api/connectors'
+import { FilesTry } from '@/components/FilesTry'
 import { ObjectPicker } from '@/components/ObjectPicker'
 import { SchemaDetails, SchemaForm } from '@/components/SchemaForm'
 import { overrideOf } from '@/connectors'
@@ -17,7 +18,8 @@ import { MODE_LABELS } from '@/lib/modes'
 
 /**
  * What an ingestion reads: its connector's override, or generated. With the list_objects
- * capability, its items are picked from the tables the connection lists.
+ * capability, its items are picked from the tables the connection lists. A connector that
+ * reads files gets the generated form, and Try for each set of files with sample.
  */
 export function SourceFields(props: SourceFieldsProps) {
   const Override = overrideOf(props.connector.kind).SourceFields
@@ -26,6 +28,14 @@ export function SourceFields(props: SourceFieldsProps) {
   }
   const { connector, source, onChange } = props
   const schema = connector.source_schema as JsonSchema
+  if (connector.reads === 'files') {
+    return (
+      <>
+        <SchemaForm schema={schema} value={source} onChange={onChange} />
+        {can(connector, 'sample') && <FilesTry {...props} />}
+      </>
+    )
+  }
   if (!can(connector, 'list_objects')) {
     return <SchemaForm schema={schema} value={source} onChange={onChange} />
   }

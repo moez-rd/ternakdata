@@ -44,6 +44,7 @@ and some data to work with:
 - [examples/source-postgres](examples/source-postgres): a shop database to copy, and a query endpoint.
 - [examples/source-mysql](examples/source-mysql): the same shop on MySQL.
 - [examples/source-rest-api](examples/source-rest-api): a shop's REST API to copy.
+- [examples/source-s3](examples/source-s3): a bucket of the shop's files (PDFs, images).
 - [examples/dbt-shop](examples/dbt-shop): a dbt project for that shop.
 
 ## Learn more

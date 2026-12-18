@@ -51,7 +51,7 @@ def start() -> Generator[Live]:
                     "db_schema": name,
                     "tables": [{"name": "customers", "mode": "replace"}],
                 },
-                table="customers",
+                item="customers",
             )
         finally:
             database.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
