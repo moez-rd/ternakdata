@@ -87,31 +87,33 @@ export function ItemsTable({
   const items = (source[connector.source_items] ?? []) as Item[]
 
   return (
-    <table>
-      <thead>
-        <tr>
-          <th>Table</th>
-          {columns.map(([name, property]) => (
-            <th key={name}>{titleOf(name, unwrapNullable(property, item).schema)}</th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {items.map((it) => (
-          <tr key={it.name}>
-            <td>
-              <code>
-                {into}.{it.name}
-              </code>
-            </td>
-            {columns.map(([name]) => (
-              <td key={name}>
-                {name === 'mode' ? (MODE_LABELS[String(it.mode)] ?? it.mode) : formatValue(it[name])}
-              </td>
+    <div className="overflow-x-auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Table</th>
+            {columns.map(([name, property]) => (
+              <th key={name}>{titleOf(name, unwrapNullable(property, item).schema)}</th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {items.map((it) => (
+            <tr key={it.name}>
+              <td>
+                <code>
+                  {into}.{it.name}
+                </code>
+              </td>
+              {columns.map(([name]) => (
+                <td key={name}>
+                  {name === 'mode' ? (MODE_LABELS[String(it.mode)] ?? it.mode) : formatValue(it[name])}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }

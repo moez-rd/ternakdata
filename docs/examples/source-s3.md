@@ -42,7 +42,7 @@ can reach `http://source-s3:9000` on Docker's private network.
 | `access_key_id` | `shop-files-example` |
 | Secret access key | `shop-files-secret-example` |
 
-Use **Test connection** and **Show tables** (its folders). In a new ingestion, **Try** a set
+Use **Check connection** and **Show tables** (its folders). In a new ingestion, **Try** a set
 with prefix `invoices` and glob `**/*.pdf`: it lists the three invoices.
 
 ## Start over

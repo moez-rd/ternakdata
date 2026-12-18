@@ -18,7 +18,7 @@ What the console and the API offer for a connection depends on its connector's
 
 | Capability | Offers |
 |---|---|
-| `check` | **Test connection**: connect and sign in. Every connector has it |
+| `check` | **Check connection**: connect and sign in. Every connector has it |
 | `list_objects` | **Show tables**: the tables it may read, with columns and primary keys; for files, the folders |
 | `sample` | **Try**: the first page of a resource, or the first files of a set, before saving it |
 | `incremental` | A `cursor`, to copy only what changed since the last run |
@@ -49,7 +49,7 @@ runner's local disk between runs.
 
 ## Running an ingestion
 
-When starting a manual run (**Run now**) or configuring a [job](./jobs-and-runs.md), two
+When starting a manual run (**Run**, or **Run full refresh** in the **⋯** menu) or configuring a [job](./jobs-and-runs.md), two
 optional parameters customize the run:
 
 - **Table selection** (`tables`): Run only a subset of the ingestion's tables or resources.

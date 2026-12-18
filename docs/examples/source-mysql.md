@@ -30,9 +30,9 @@ docker compose -f compose.yaml -f examples/source-mysql/compose.yaml up -d
 
 In a project with an active catalog (for example `lab`):
 
-1. **Connections** → new MySQL / MariaDB connection (host `source-mysql`, port `3306`, database `shop`, user `shop_reader`, password `shop-reader-example`). Use **Test connection** and **Show tables**.
+1. **Connections** → create a MySQL / MariaDB connection (host `source-mysql`, port `3306`, database `shop`, user `shop_reader`, password `shop-reader-example`). Use **Check connection** and **Show tables**.
 2. **Ingestions** → new ingestion into namespace `shop_raw`, with the tables as in the [PostgreSQL Source](/examples/source-postgres#load-it-into-a-catalog): `merge` on `id` and `updated_at` for `customers` and `orders`, `replace` for `products`.
-3. **Run now**, then query `lab.shop_raw.orders`.
+3. **Run**, then query `lab.shop_raw.orders`.
 
 ## Start over
 

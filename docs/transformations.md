@@ -93,7 +93,7 @@ sources:
 
 ## Run parameters
 
-Each kind has its own. For dbt, when clicking **Run now** or configuring a
+Each kind has its own. For dbt, when clicking **Run** (or **Run full refresh** in the **⋯** menu) or configuring a
 [job](./jobs-and-runs.md), you can customize:
 
 | Parameter | Default | Description |

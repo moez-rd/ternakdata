@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, unwrap, type Job, type JobCreate, type JobUpdate } from '@/api/client'
-import { cancelRun, isActive, replaceRun } from '@/features/runs/api'
+import { cancelRun, isActive, projectRunsQuery, replaceRun, runQuery } from '@/features/runs/api'
 
 export const jobsQuery = (project: string) =>
   queryOptions({
@@ -133,6 +133,8 @@ export function useStartJobRun(project: string, slug: string) {
         run,
         ...(runs ?? []),
       ])
+      queryClient.setQueryData(runQuery(project, run.id).queryKey, run)
+      void queryClient.invalidateQueries({ queryKey: projectRunsQuery(project).queryKey, exact: true })
     },
   })
 }
@@ -145,6 +147,8 @@ export function useCancelJobRun(project: string, slug: string) {
       queryClient.setQueryData(jobRunsQuery(project, slug).queryKey, (runs) =>
         replaceRun(runs, run),
       )
+      queryClient.setQueryData(runQuery(project, run.id).queryKey, run)
+      void queryClient.invalidateQueries({ queryKey: projectRunsQuery(project).queryKey, exact: true })
     },
   })
 }

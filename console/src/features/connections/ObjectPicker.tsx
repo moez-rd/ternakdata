@@ -67,78 +67,80 @@ export function ObjectPicker({
           <p className="text-muted">No tables here that the connection's user may read.</p>
         )}
         {objects.data.length > 0 && (
-          <table>
-            <thead>
-              <tr>
-                <th>Copy</th>
-                <th>Table</th>
-                {'mode' in properties && <th>Mode</th>}
-                {'primary_key' in properties && <th>Primary key</th>}
-                {incremental && <th>Cursor</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {objects.data.map((object) => {
-                const picked = chosen.find((it) => it.name === object.name)
-                return (
-                  <tr key={object.name}>
-                    <td>
-                      <Checkbox
-                        aria-label={`Copy ${object.name}`}
-                        checked={picked !== undefined}
-                        onCheckedChange={(checked) => toggle(object, checked)}
-                      />
-                    </td>
-                    <td>
-                      <code>{object.name}</code>
-                    </td>
-                    {'mode' in properties && (
+          <div className="overflow-x-auto">
+            <table>
+              <thead>
+                <tr>
+                  <th>Copy</th>
+                  <th>Table</th>
+                  {'mode' in properties && <th>Mode</th>}
+                  {'primary_key' in properties && <th>Primary key</th>}
+                  {incremental && <th>Cursor</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {objects.data.map((object) => {
+                  const picked = chosen.find((it) => it.name === object.name)
+                  return (
+                    <tr key={object.name}>
                       <td>
-                        <Select
-                          aria-label={`Mode of ${object.name}`}
-                          disabled={!picked}
-                          value={picked?.mode ?? 'replace'}
-                          onValueChange={(mode) =>
-                            change(
-                              object.name,
-                              mode === 'replace' && incremental ? { mode, cursor: null } : { mode },
-                            )
-                          }
-                          options={modeOptions(connector.capabilities)}
+                        <Checkbox
+                          aria-label={`Copy ${object.name}`}
+                          checked={picked !== undefined}
+                          onCheckedChange={(checked) => toggle(object, checked)}
                         />
                       </td>
-                    )}
-                    {'primary_key' in properties && (
                       <td>
-                        {object.primary_key.length > 0 ? (
-                          <code>{object.primary_key.join(', ')}</code>
-                        ) : (
-                          <span className="text-muted">none</span>
-                        )}
+                        <code>{object.name}</code>
                       </td>
-                    )}
-                    {incremental && (
-                      <td>
-                        <Select
-                          aria-label={`Cursor of ${object.name}`}
-                          disabled={!picked || picked.mode === 'replace'}
-                          value={typeof picked?.cursor === 'string' ? picked.cursor : ''}
-                          onValueChange={(cursor) => change(object.name, { cursor: cursor || null })}
-                          options={[
-                            { value: '', label: 'none' },
-                            ...object.columns.map((column) => ({
-                              value: column.name,
-                              label: `${column.name} (${column.type})`,
-                            })),
-                          ]}
-                        />
-                      </td>
-                    )}
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                      {'mode' in properties && (
+                        <td>
+                          <Select
+                            aria-label={`Mode of ${object.name}`}
+                            disabled={!picked}
+                            value={picked?.mode ?? 'replace'}
+                            onValueChange={(mode) =>
+                              change(
+                                object.name,
+                                mode === 'replace' && incremental ? { mode, cursor: null } : { mode },
+                              )
+                            }
+                            options={modeOptions(connector.capabilities)}
+                          />
+                        </td>
+                      )}
+                      {'primary_key' in properties && (
+                        <td>
+                          {object.primary_key.length > 0 ? (
+                            <code>{object.primary_key.join(', ')}</code>
+                          ) : (
+                            <span className="text-muted">none</span>
+                          )}
+                        </td>
+                      )}
+                      {incremental && (
+                        <td>
+                          <Select
+                            aria-label={`Cursor of ${object.name}`}
+                            disabled={!picked || picked.mode === 'replace'}
+                            value={typeof picked?.cursor === 'string' ? picked.cursor : ''}
+                            onValueChange={(cursor) => change(object.name, { cursor: cursor || null })}
+                            options={[
+                              { value: '', label: 'none' },
+                              ...object.columns.map((column) => ({
+                                value: column.name,
+                                label: `${column.name} (${column.type})`,
+                              })),
+                            ]}
+                          />
+                        </td>
+                      )}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
         {missing.length > 0 && (
           <Banner tone="warn">

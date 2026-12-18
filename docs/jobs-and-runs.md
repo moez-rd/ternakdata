@@ -9,11 +9,13 @@ targets succeed, and retrying failed runs.
 ## In the console
 
 **Monitoring › Runs** lists the project's latest 100 runs of every target, with their target,
-status, start, duration and who started them; filter and sort them there. Each run has its own
-page: its status (refreshed while it goes on), target, who started it (a person with **Run
-now**, a job's trigger or retry, or both for **Run now** on a job), start, duration and mode
-(the tables or dbt command it was asked for). **Cancel run** stops it while it is queued or
-running. The **Log** tab follows the log while the run goes on; **Download log** saves it.
+status, start, duration and who started them; filter and sort them there. Each ingestion,
+transformation and job page also has a **Runs** tab listing its latest 20 runs, and each
+run has its own page: its status (refreshed while it goes on), target, who started it (a
+person with **Run**, a job's trigger or retry, or both for **Run** on a job), start, duration
+and mode (the tables or dbt command it was asked for). **Cancel run** stops it while it is
+queued or running. The **Log** tab follows the log while the run goes on; **Download log**
+saves it.
 
 The API names who started a run in `started_by`, unset for a job's trigger or retry.
 
@@ -109,7 +111,7 @@ Chains ingestions and transformations into a DAG within a project:
 
 - Watches another ingestion or transformation in the same project.
 - Whenever **any** run of that upstream target finishes `succeeded` (whether started
-  manually with **Run now** or by another job), every enabled job with an `after` trigger
+  manually with **Run** or by another job), every enabled job with an `after` trigger
   on it queues a run (`cause = after`).
 - Self-dependencies and dependency cycles across jobs are rejected when saving a job.
 

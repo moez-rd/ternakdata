@@ -1,115 +1,125 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { jobsQuery } from '@/features/jobs/api'
-import { useCanManageProject } from '@/features/projects/api'
+import type { Job } from '@/api/client'
 import { Icon } from '@/components/Icon'
-import { PageHeader } from '@/components/PageHeader'
-import { formatDateTime } from '@/lib/format'
-import { describeTrigger, nextRunAt } from '@/features/jobs/jobs'
-import { buttonStyles } from '@/lib/styles'
+import { ListPage, type ListColumn } from '@/components/templates/ListPage'
 import { Badge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { jobsQuery } from '@/features/jobs/api'
+import { describeTrigger, nextRunAt } from '@/features/jobs/jobs'
+import { useCanManageProject } from '@/features/projects/api'
+import { formatDateTime } from '@/lib/format'
+import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/p/$project/jobs/')({
-  loader: ({ context, params }) =>
-    context.queryClient.ensureQueryData(jobsQuery(params.project)),
+  staticData: { template: true },
+  loader: ({ context, params }) => context.queryClient.ensureQueryData(jobsQuery(params.project)),
   component: JobsPage,
 })
 
 function JobsPage() {
-  const { project: projectSlug } = Route.useParams()
-  const { data: jobs } = useSuspenseQuery(jobsQuery(projectSlug))
-  const canManage = useCanManageProject(projectSlug)
+  const { project } = Route.useParams()
+  const { data: jobs } = useSuspenseQuery(jobsQuery(project))
+  const canManage = useCanManageProject(project)
+
+  const create = canManage ? (
+    <Link to="/p/$project/jobs/new" params={{ project }} className={buttonStyles()}>
+      <Icon name="plus" />
+      Create job
+    </Link>
+  ) : undefined
+
+  const columns: ListColumn<Job>[] = [
+    {
+      header: 'Name',
+      rowHeader: true,
+      width: '26%',
+      sortValue: (job) => job.display_name,
+      cell: (job) => (
+        <span className="inline-flex flex-wrap items-center gap-1.5">
+          <Link to="/p/$project/jobs/$job" params={{ project, job: job.slug }}>
+            {job.display_name}
+          </Link>
+          {!job.enabled && <Badge>disabled</Badge>}
+        </span>
+      ),
+    },
+    {
+      header: 'Runs',
+      width: '24%',
+      sortValue: (job) => job.target.slug,
+      cell: (job) =>
+        job.target.kind === 'ingestion' ? (
+          <Link
+            to="/p/$project/ingestions/$ingestion"
+            params={{ project, ingestion: job.target.slug }}
+          >
+            ingestion {job.target.slug}
+          </Link>
+        ) : (
+          <Link
+            to="/p/$project/transformations/$transformation"
+            params={{ project, transformation: job.target.slug }}
+          >
+            transformation {job.target.slug}
+          </Link>
+        ),
+    },
+    {
+      header: 'When',
+      width: '28%',
+      cell: (job) =>
+        job.triggers.length === 0 ? (
+          <span className="text-muted">when started</span>
+        ) : (
+          job.triggers.map((trigger, index) => <div key={index}>{describeTrigger(trigger)}</div>)
+        ),
+    },
+    {
+      header: 'Next',
+      sortValue: (job) => (job.enabled ? nextRunAt(job) : null),
+      cell: (job) => {
+        const next = job.enabled ? nextRunAt(job) : null
+        return (
+          <span className="whitespace-nowrap tabular-nums">
+            {next ? formatDateTime(next) : <span className="text-muted">-</span>}
+          </span>
+        )
+      },
+    },
+  ]
 
   return (
-    <>
-      <PageHeader
-        title="Jobs"
-        action={
-          canManage && (
-            <Link to="/p/$project/jobs/new" params={{ project: projectSlug }} className={buttonStyles()}>
-              <Icon name="plus" />
-              New job
-            </Link>
-          )
-        }
-      />
-      <p className="text-muted">
-        A job runs an ingestion or a transformation by itself: on a schedule, or after another
-        one succeeds. It can try a failed run again. Every member can see jobs and start one;
-        the owners set them up.
-      </p>
-      {jobs.length === 0 ? (
+    <ListPage
+      breadcrumb={[{ label: project, to: '/p/$project', params: { project } }, { label: 'Jobs' }]}
+      title="Jobs"
+      action={create}
+      noun={['job', 'jobs']}
+      rows={jobs}
+      columns={columns}
+      rowKey={(job) => job.id}
+      filterText={(job) =>
+        `${job.display_name} ${job.slug} ${job.target.kind} ${job.target.slug} ${job.triggers.map(describeTrigger).join(' ')}`
+      }
+      filterPlaceholder="Filter by name, target or trigger"
+      initialSort={{ column: 0, direction: 'ascending' }}
+      empty={
         <EmptyState
-          title="No jobs"
+          title="No jobs yet"
           action={
             canManage && (
-              <Link to="/p/$project/jobs/new" params={{ project: projectSlug }} className={buttonStyles('quiet')}>
+              <Link to="/p/$project/jobs/new" params={{ project }} className={buttonStyles('quiet')}>
                 <Icon name="plus" />
-                New job
+                Create job
               </Link>
             )
           }
         >
-          {!canManage && 'The project owners create them.'}
+          {canManage
+            ? 'A job runs an ingestion or a transformation on a schedule, after another target succeeds, and retries failed runs.'
+            : 'The project owners create them.'}
         </EmptyState>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Runs</th>
-              <th>When</th>
-              <th>Next</th>
-            </tr>
-          </thead>
-          <tbody>
-            {jobs.map((job) => {
-              const next = job.enabled ? nextRunAt(job) : null
-              return (
-                <tr key={job.id}>
-                  <td>
-                    <Link
-                      to="/p/$project/jobs/$job"
-                      params={{ project: projectSlug, job: job.slug }}
-                    >
-                      {job.display_name}
-                    </Link>
-                    {!job.enabled && <Badge className="ml-1.5">disabled</Badge>}
-                  </td>
-                  <td>
-                    {job.target.kind === 'ingestion' ? (
-                      <Link
-                        to="/p/$project/ingestions/$ingestion"
-                        params={{ project: projectSlug, ingestion: job.target.slug }}
-                      >
-                        ingestion {job.target.slug}
-                      </Link>
-                    ) : (
-                      <Link
-                        to="/p/$project/transformations/$transformation"
-                        params={{ project: projectSlug, transformation: job.target.slug }}
-                      >
-                        transformation {job.target.slug}
-                      </Link>
-                    )}
-                  </td>
-                  <td>
-                    {job.triggers.length === 0 ? (
-                      <span className="text-muted">when started</span>
-                    ) : (
-                      job.triggers.map((trigger, index) => (
-                        <div key={index}>{describeTrigger(trigger)}</div>
-                      ))
-                    )}
-                  </td>
-                  <td>{next ? formatDateTime(next) : '—'}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      )}
-    </>
+      }
+    />
   )
 }

@@ -7,7 +7,7 @@ import {
   type IngestionRunRequest,
   type IngestionUpdate,
 } from '@/api/client'
-import { cancelRun, isActive, replaceRun } from '@/features/runs/api'
+import { cancelRun, isActive, projectRunsQuery, replaceRun, runQuery } from '@/features/runs/api'
 
 export const ingestionsQuery = (project: string) =>
   queryOptions({
@@ -127,6 +127,8 @@ export function useStartRun(project: string, slug: string) {
     onSuccess: (run) => {
       // Show the new run at once; polling takes over from there.
       queryClient.setQueryData(runsQuery(project, slug).queryKey, (runs) => [run, ...(runs ?? [])])
+      queryClient.setQueryData(runQuery(project, run.id).queryKey, run)
+      void queryClient.invalidateQueries({ queryKey: projectRunsQuery(project).queryKey, exact: true })
     },
   })
 }
@@ -137,6 +139,8 @@ export function useCancelRun(project: string, slug: string) {
     mutationFn: (runId: string) => cancelRun(project, runId),
     onSuccess: (run) => {
       queryClient.setQueryData(runsQuery(project, slug).queryKey, (runs) => replaceRun(runs, run))
+      queryClient.setQueryData(runQuery(project, run.id).queryKey, run)
+      void queryClient.invalidateQueries({ queryKey: projectRunsQuery(project).queryKey, exact: true })
     },
   })
 }

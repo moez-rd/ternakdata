@@ -65,7 +65,7 @@ The example shop database runs inside Docker Compose as `source-postgres` (port 
 inside Compose, published on host port `5433`). See [PostgreSQL Source](/examples/source-postgres)
 for its schema details and how to simulate incremental changes.
 
-1. Open **Connections** → **New connection** (PostgreSQL):
+1. Open **Connections** → **Create connection** (PostgreSQL):
 
    | Field | Value |
    |---|---|
@@ -76,7 +76,7 @@ for its schema details and how to simulate incremental changes.
    | User | `shop_reader` |
    | Password | `shop-reader-example` |
 
-2. Open **Ingestions** → **New ingestion**:
+2. Open **Ingestions** → **Create ingestion**:
    - **Connection**: `shop-db`
    - **Into catalog**: `lab`, **Namespace**: `shop_raw`
    - Pick the four tables:
@@ -88,7 +88,7 @@ for its schema details and how to simulate incremental changes.
    | `orders` | `merge` | `id` | `updated_at` |
    | `order_items` | `merge` | `order_id`, `line_no` | `updated_at` |
 
-3. Click **Run now**. Once the run finishes (`succeeded`), the four Iceberg tables appear
+3. Click **Run**. Once the run finishes (`succeeded`), the four Iceberg tables appear
    in the **Catalog** tree under `lab` → `shop_raw`.
 
 ## 4. Query with Spark SQL

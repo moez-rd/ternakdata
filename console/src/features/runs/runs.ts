@@ -47,7 +47,7 @@ export function describeParameters(parameters: Record<string, unknown>): string 
 }
 
 export const CAUSE_LABELS: Record<RunCause, string> = {
-  manual: 'Run now',
+  manual: 'Run',
   schedule: 'Schedule',
   after: 'After another run',
   retry: 'Retry',

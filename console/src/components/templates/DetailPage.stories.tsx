@@ -22,11 +22,10 @@ import { DetailPage } from './DetailPage'
 
 const PARAMS = { project: 'sales-analytics', ingestion: 'shop_orders' }
 
-// The Runs and Settings routes come with the pipeline pages (TD-38).
 const TABS: TabLink[] = [
   { label: 'Overview', to: '/p/$project/ingestions/$ingestion', params: PARAMS },
-  { label: 'Runs', to: '/p/$project/ingestions/$ingestion/runs' as TabLink['to'], params: PARAMS, count: 24 },
-  { label: 'Settings', to: '/p/$project/ingestions/$ingestion/settings' as TabLink['to'], params: PARAMS },
+  { label: 'Runs', to: '/p/$project/ingestions/$ingestion/runs', params: PARAMS, count: 24 },
+  { label: 'Settings', to: '/p/$project/ingestions/$ingestion/settings', params: PARAMS },
 ]
 
 const RUNS: { id: string; status: RunStatus; started: string; duration: string; rows: string; by: string }[] = [

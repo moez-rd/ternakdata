@@ -15,7 +15,7 @@ import {
   type TransformationUpdate,
   unwrap,
 } from '@/api/client'
-import { cancelRun, isActive, replaceRun } from '@/features/runs/api'
+import { cancelRun, isActive, projectRunsQuery, replaceRun, runQuery } from '@/features/runs/api'
 
 export const transformationsQuery = (project: string) =>
   queryOptions({
@@ -144,6 +144,8 @@ export function useStartTransformationRun(project: string, slug: string) {
         run,
         ...(runs ?? []),
       ])
+      queryClient.setQueryData(runQuery(project, run.id).queryKey, run)
+      void queryClient.invalidateQueries({ queryKey: projectRunsQuery(project).queryKey, exact: true })
     },
   })
 }
@@ -156,6 +158,8 @@ export function useCancelTransformationRun(project: string, slug: string) {
       queryClient.setQueryData(transformationRunsQuery(project, slug).queryKey, (runs) =>
         replaceRun(runs, run),
       )
+      queryClient.setQueryData(runQuery(project, run.id).queryKey, run)
+      void queryClient.invalidateQueries({ queryKey: projectRunsQuery(project).queryKey, exact: true })
     },
   })
 }

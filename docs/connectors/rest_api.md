@@ -16,7 +16,7 @@ network addresses (`127.0.0.1`, `10.x`, `192.168.x`, …) are blocked unless
 | `auth` | Authentication method (see table below) |
 | `secret` | Token, API key, password or client secret, as `auth` says |
 | `headers` | Optional non-secret HTTP headers sent with every request |
-| `check_path` | Optional path under `base_url` that answers `2xx`, used by **Test connection** |
+| `check_path` | Optional path under `base_url` that answers `2xx`, used by **Check connection** |
 
 Supported `auth` types:
 

@@ -19,7 +19,7 @@ Tests in `_staging.yml` and `_marts.yml` check primary keys, order statuses and 
 
 1. Load `shop_raw` into catalog `lab` using [PostgreSQL Source](/examples/source-postgres).
 2. Push this repository (or folder) to a Git server that runs can reach, such as GitHub.
-3. In **Transformations** → **New transformation**:
+3. In **Transformations** → **Create transformation**:
 
    | Field | Value |
    |---|---|
@@ -29,7 +29,7 @@ Tests in `_staging.yml` and `_marts.yml` check primary keys, order statuses and 
    | Into catalog | `lab` |
    | Default namespace | `analytics` |
 
-4. Click **Run now**, then query:
+4. Click **Run**, then query:
 
    ```sql
    SELECT order_date, orders, revenue

@@ -1,89 +1,105 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
+import type { Transformation } from '@/api/client'
+import { Icon } from '@/components/Icon'
+import { ListPage, type ListColumn } from '@/components/templates/ListPage'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { useCanManageProject } from '@/features/projects/api'
 import { transformationsQuery } from '@/features/transformations/api'
-import { Icon } from '@/components/Icon'
-import { PageHeader } from '@/components/PageHeader'
 import { buttonStyles } from '@/lib/styles'
-import { EmptyState } from '@/components/ui/EmptyState'
 
 export const Route = createFileRoute('/p/$project/transformations/')({
+  staticData: { template: true },
   loader: ({ context, params }) =>
     context.queryClient.ensureQueryData(transformationsQuery(params.project)),
   component: TransformationsPage,
 })
 
 function TransformationsPage() {
-  const { project: projectSlug } = Route.useParams()
-  const { data: transformations } = useSuspenseQuery(transformationsQuery(projectSlug))
-  const canManage = useCanManageProject(projectSlug)
+  const { project } = Route.useParams()
+  const { data: transformations } = useSuspenseQuery(transformationsQuery(project))
+  const canManage = useCanManageProject(project)
+
+  const create = canManage ? (
+    <Link to="/p/$project/transformations/new" params={{ project }} className={buttonStyles()}>
+      <Icon name="plus" />
+      Create transformation
+    </Link>
+  ) : undefined
+
+  const columns: ListColumn<Transformation>[] = [
+    {
+      header: 'Name',
+      rowHeader: true,
+      width: '26%',
+      sortValue: (transformation) => transformation.display_name,
+      cell: (transformation) => (
+        <Link
+          to="/p/$project/transformations/$transformation"
+          params={{ project, transformation: transformation.slug }}
+        >
+          {transformation.display_name}
+        </Link>
+      ),
+    },
+    {
+      header: 'Kind',
+      width: '14%',
+      sortValue: (transformation) => transformation.kind,
+      cell: (transformation) => transformation.kind,
+    },
+    {
+      header: 'Code',
+      width: '34%',
+      sortValue: (transformation) => transformation.code_location,
+      cell: (transformation) => <code>{transformation.code_location}</code>,
+    },
+    {
+      header: 'Into',
+      sortValue: (transformation) => `${transformation.catalog}.${transformation.namespace}`,
+      cell: (transformation) => (
+        <code>
+          {transformation.catalog}.{transformation.namespace}
+        </code>
+      ),
+    },
+  ]
 
   return (
-    <>
-      <PageHeader
-        title="Transformations"
-        action={
-          canManage && (
-            <Link to="/p/$project/transformations/new" params={{ project: projectSlug }} className={buttonStyles()}>
-              <Icon name="plus" />
-              New transformation
-            </Link>
-          )
-        }
-      />
-      <p className="text-muted">
-        A transformation is a dbt project in a Git repository. A run checks it out and runs{' '}
-        <code>dbt build</code> on Spark: its models become tables and views in a catalog,
-        from data in any catalog of the project. Every member can run it; the owners decide
-        where it comes from and where it writes.
-      </p>
-      {transformations.length === 0 ? (
+    <ListPage
+      breadcrumb={[{ label: project, to: '/p/$project', params: { project } }, { label: 'Transformations' }]}
+      title="Transformations"
+      action={create}
+      noun={['transformation', 'transformations']}
+      rows={transformations}
+      columns={columns}
+      rowKey={(transformation) => transformation.id}
+      filterText={(transformation) =>
+        `${transformation.display_name} ${transformation.slug} ${transformation.kind} ${transformation.code_location} ${transformation.catalog}.${transformation.namespace}`
+      }
+      filterPlaceholder="Filter by name, code or target"
+      initialSort={{ column: 0, direction: 'ascending' }}
+      empty={
         <EmptyState
-          title="No transformations"
+          title="No transformations yet"
           action={
             canManage && (
-              <Link to="/p/$project/transformations/new" params={{ project: projectSlug }} className={buttonStyles('quiet')}>
+              <Link
+                to="/p/$project/transformations/new"
+                params={{ project }}
+                className={buttonStyles('quiet')}
+              >
                 <Icon name="plus" />
-                New transformation
+                Create transformation
               </Link>
             )
           }
         >
-          {!canManage && 'The project owners create them.'}
+          {canManage
+            ? 'A transformation runs dbt models from a Git repository on Spark, writing Iceberg tables and views.'
+            : 'The project owners create them.'}
         </EmptyState>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Code</th>
-              <th>Into</th>
-            </tr>
-          </thead>
-          <tbody>
-            {transformations.map((transformation) => (
-              <tr key={transformation.id}>
-                <td>
-                  <Link
-                    to="/p/$project/transformations/$transformation"
-                    params={{ project: projectSlug, transformation: transformation.slug }}
-                  >
-                    {transformation.display_name}
-                  </Link>
-                </td>
-                <td>
-                  {transformation.kind}, from <code>{transformation.code_location}</code>
-                </td>
-                <td>
-                  <code>
-                    {transformation.catalog}.{transformation.namespace}
-                  </code>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </>
+      }
+    />
   )
 }

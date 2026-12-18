@@ -71,7 +71,7 @@ function RunsPage() {
       initialSort={{ column: 3, direction: 'descending' }}
       empty={
         <EmptyState title="No runs yet">
-          A run starts with Run now on an ingestion, a transformation or a job, or with a job's
+          A run starts with Run on an ingestion, a transformation or a job, or with a job's
           trigger. The latest 100 show here.
         </EmptyState>
       }
