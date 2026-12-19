@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -24,8 +24,8 @@ from pydantic import BaseModel, Field
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from control_plane.auth.authenticator import Authenticator, bearer_token, carries_own_token
-from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
+from control_plane.auth.authenticator import Authenticator, UnauthenticatedError
+from control_plane.auth.principal import Principal
 from control_plane.catalogs.schemas import TableDescription
 from control_plane.catalogs.service import CatalogService
 from control_plane.errors import AppError
@@ -33,7 +33,7 @@ from control_plane.ingestions.models import Ingestion
 from control_plane.ingestions.schemas import IngestionSource, source_of, target_of
 from control_plane.ingestions.service import IngestionService
 from control_plane.oauth.protocol import RESOURCE_METADATA_PATH, base_url, mcp_url
-from control_plane.oauth.tokens import SCOPE, access_user, is_access_token
+from control_plane.oauth.tokens import SCOPE
 from control_plane.ports import QueryResult
 from control_plane.projects.service import ProjectService
 from control_plane.queries.schemas import MAX_ROWS
@@ -48,7 +48,6 @@ from control_plane.sharing.models import QueryEndpoint, Share
 from control_plane.sharing.objects.query_endpoint import EndpointParameter, parameters_of
 from control_plane.sharing.schemas import SharedShareRead
 from control_plane.sharing.service import SharingService
-from control_plane.users.admission import principal_of
 
 INSTRUCTIONS = """\
 Ternakdata is a lakehouse. Data is organised as Project > Catalog > Namespace > Table.
@@ -433,27 +432,15 @@ class CallerGuard:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         request = Request(scope)
-        authorization = request.headers.get("authorization")
-        token = bearer_token(authorization) if authorization is not None else None
-        if token is not None and is_access_token(token):
+        try:
             async with request.app.state.runtime.open_db() as db:
-                user = await access_user(db, token, mcp_url(request))
-            if user is None:
-                await self._unauthorized(request, invalid=True)(scope, receive, send)
-                return
-            principal = principal_of(user, ())
-        elif authorization is not None and carries_own_token(authorization):
-            try:
-                async with request.app.state.runtime.open_db() as db:
-                    principal = await self.authenticator.from_bearer(db, authorization)
-            except HTTPException:
-                await self._unauthorized(request, invalid=True)(scope, receive, send)
-                return
-        elif not self.authenticator.enabled:
-            principal = LOCAL_PRINCIPAL
-        else:
-            invalid = authorization is not None
-            await self._unauthorized(request, invalid=invalid)(scope, receive, send)
+                principal = await self.authenticator.authenticate_mcp(
+                    db,
+                    authorization=request.headers.get("authorization"),
+                    resource=mcp_url(request),
+                )
+        except UnauthenticatedError as exc:
+            await self._unauthorized(request, invalid=exc.invalid_token)(scope, receive, send)
             return
         scope.setdefault("state", {})["principal"] = principal
         await self.app(scope, receive, send)

@@ -16,6 +16,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from control_plane.db import Base
 from control_plane.users.models import User
 
+SESSION_COOKIE = "ternakdata_session"
+
 
 class UserSession(Base):
     __tablename__ = "user_sessions"

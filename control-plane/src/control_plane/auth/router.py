@@ -27,11 +27,11 @@ from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel
 
-from control_plane.auth.authenticator import SESSION_COOKIE, Authenticator, same_origin
+from control_plane.auth.authenticator import Authenticator, same_origin
 from control_plane.auth.deps import AuthenticatorDep, PrincipalDep
 from control_plane.auth.oidc import IdpError, InvalidTokenError, OidcClient
 from control_plane.auth.principal import identity_from_claims
-from control_plane.auth.sessions import create_session, end_session
+from control_plane.auth.sessions import SESSION_COOKIE, create_session, end_session
 from control_plane.db import SessionDep
 from control_plane.users.admission import admit
 
@@ -211,7 +211,7 @@ async def logout(
     request: Request, db: SessionDep, authenticator: AuthenticatorDep
 ) -> RedirectResponse:
     oidc = _oidc(authenticator)
-    if not same_origin(request):
+    if not same_origin(request.headers.get("origin"), str(request.base_url)):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Cross-origin request refused")
     cookie = request.cookies.get(SESSION_COOKIE)
     session = await end_session(db, cookie) if cookie else None

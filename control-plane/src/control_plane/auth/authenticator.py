@@ -1,31 +1,40 @@
 """Finds out who is calling, for the API, the MCP server and the console."""
 
-import logging
 from datetime import timedelta
 
-from fastapi import HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.auth.oidc import OidcClient
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
 from control_plane.auth.sessions import find_session
+from control_plane.errors import ForbiddenError
+from control_plane.oauth.tokens import access_user, is_access_token
 from control_plane.service_accounts.tokens import is_token, token_user
 from control_plane.users.admission import principal_of
 
-logger = logging.getLogger(__name__)
-
-SESSION_COOKIE = "ternakdata_session"
-# Methods that change something: a cookie alone is not enough for them (see `authenticate`).
+# Methods that change something: a cookie alone is not enough for them (see `authenticate_api`).
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
-class Authenticator:
-    """Who is calling the API: a session cookie (the console) or a service account's
-    `tdk_` token. The IdP's tokens are not accepted: it proves who people are at login,
-    and nothing else. Agents call the MCP server with tokens of its own (oauth/).
+class UnauthenticatedError(Exception):
+    """The caller did not prove who they are. `invalid_token` is True when a token was
+    sent and rejected, and False when no credential was sent."""
 
-    Without an OIDC client authentication is off: every caller is LOCAL_PRINCIPAL, except
-    one that sends a `tdk_` token. That token is still checked, so service accounts can
+    def __init__(self, detail: str, *, invalid_token: bool = False) -> None:
+        super().__init__(detail)
+        self.detail = detail
+        self.invalid_token = invalid_token
+
+
+class Authenticator:
+    """Resolves the caller for the REST API and the MCP server.
+
+    REST accepts a session cookie (the console) or a service account's `tdk_` token. MCP
+    accepts an agent's `tdo_` access token (bound to the MCP server URL) or a service
+    account's `tdk_` token. The IdP's tokens are not accepted anywhere else.
+
+    Without an OIDC client authentication is off: callers resolve to LOCAL_PRINCIPAL,
+    except when they send a `tdk_` token, which is still checked so service accounts can
     be tried out without an IdP.
     """
 
@@ -48,62 +57,82 @@ class Authenticator:
         if self.oidc is not None:
             await self.oidc.aclose()
 
-    async def authenticate(self, request: Request, db: AsyncSession) -> Principal:
-        """The caller, or HTTPException 401 (not logged in) or 403 (not let in)."""
+    async def authenticate_api(
+        self,
+        db: AsyncSession,
+        *,
+        authorization: str | None,
+        session_cookie: str | None,
+        method: str,
+        origin: str | None,
+        base_url: str,
+    ) -> Principal:
+        """The REST caller, or UnauthenticatedError (401) / ForbiddenError (403)."""
         # A bearer token wins over a cookie: a rejected token is not retried as a cookie.
-        authorization = request.headers.get("authorization")
-        if authorization is not None and (self.enabled or carries_own_token(authorization)):
-            return await self.from_bearer(db, authorization)
-        if self.oidc is None:
+        token = _bearer_token(authorization)
+        if authorization is not None and (self.enabled or (token is not None and is_token(token))):
+            return await self._from_service_account_token(db, token)
+        if not self.enabled:
             return LOCAL_PRINCIPAL
 
-        cookie = request.cookies.get(SESSION_COOKIE)
-        found = await find_session(db, cookie) if cookie else None
+        found = await find_session(db, session_cookie) if session_cookie else None
         if found is None:
-            raise _unauthorized("Not logged in")
+            raise UnauthenticatedError("Not logged in")
         # The browser sends the cookie with any request to us, also one that another site
         # makes it send. SameSite=Lax stops other sites; this also stops other origins on
         # the same site (another port on localhost, a sibling subdomain).
-        if request.method in UNSAFE_METHODS and not same_origin(request):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Cross-origin request refused")
+        if method in UNSAFE_METHODS and not same_origin(origin, base_url):
+            raise ForbiddenError("Cross-origin request refused")
         session, user = found
         return principal_of(user, tuple(session.groups))
 
-    async def from_bearer(self, db: AsyncSession, authorization: str) -> Principal:
-        """The service account of an `Authorization: Bearer tdk_…` header, or HTTPException
-        401 if the token is not one, or is unknown, revoked or expired."""
-        token = bearer_token(authorization)
+    async def authenticate_mcp(
+        self,
+        db: AsyncSession,
+        *,
+        authorization: str | None,
+        resource: str,
+    ) -> Principal:
+        """The MCP caller, or UnauthenticatedError (401)."""
+        token = _bearer_token(authorization)
+        if token is not None and is_access_token(token):
+            user = await access_user(db, token, resource)
+            if user is None:
+                raise UnauthenticatedError(
+                    "Sign in to Ternakdata: a valid access token is required",
+                    invalid_token=True,
+                )
+            return principal_of(user, ())
+        if token is not None and is_token(token):
+            return await self._from_service_account_token(db, token)
+        if not self.enabled:
+            return LOCAL_PRINCIPAL
+        raise UnauthenticatedError(
+            "Sign in to Ternakdata: a valid access token is required",
+            invalid_token=authorization is not None,
+        )
+
+    async def _from_service_account_token(self, db: AsyncSession, token: str | None) -> Principal:
         if token is None or not is_token(token):
-            raise _unauthorized("Send a service account token (tdk_…)")
+            raise UnauthenticatedError("Send a service account token (tdk_…)", invalid_token=True)
         user = await token_user(db, token)
         if user is None:
-            raise _unauthorized("Invalid, expired or revoked token")
+            raise UnauthenticatedError("Invalid, expired or revoked token", invalid_token=True)
         return principal_of(user, ())
 
 
-def carries_own_token(authorization: str) -> bool:
-    """Whether a header carries a service account's token (`tdk_`)."""
-    token = bearer_token(authorization)
-    return token is not None and is_token(token)
-
-
-def bearer_token(authorization: str) -> str | None:
+def _bearer_token(authorization: str | None) -> str | None:
+    if authorization is None:
+        return None
     scheme, _, token = authorization.partition(" ")
     if scheme.lower() != "bearer" or not token.strip():
         return None
     return token.strip()
 
 
-def _unauthorized(detail: str) -> HTTPException:
-    return HTTPException(
-        status.HTTP_401_UNAUTHORIZED, detail, headers={"WWW-Authenticate": "Bearer"}
-    )
-
-
-def same_origin(request: Request) -> bool:
-    origin = request.headers.get("origin")
+def same_origin(origin: str | None, base_url: str) -> bool:
     # Browsers send Origin with every POST, PUT, PATCH and DELETE; other clients may not,
     # and they cannot be made to send our cookie by another site.
     if origin is None:
         return True
-    return origin == str(request.base_url).rstrip("/")
+    return origin == base_url.rstrip("/")

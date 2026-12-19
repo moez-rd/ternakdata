@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import APIRouter, Request, status
 from fastapi.responses import RedirectResponse
 
-from control_plane.auth.authenticator import SESSION_COOKIE
+from control_plane.auth.sessions import SESSION_COOKIE
 from control_plane.db import SessionDep
 from control_plane.deps import ClientResolverDep
 from control_plane.oauth import protocol
