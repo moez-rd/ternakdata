@@ -612,10 +612,17 @@ async def test_only_run_tokens_are_accepted(
         catalog_subject(setup.prod.id, Access.READER), CATALOG_SERVER_AUDIENCE, timedelta(minutes=5)
     ).value
     control_plane = issuer.issue("ternakdata", CATALOG_SERVER_AUDIENCE, timedelta(minutes=5)).value
+    control_plane_with_run = issuer.issue(
+        "ternakdata", CATALOG_SERVER_AUDIENCE, timedelta(minutes=5), {"run_id": setup.run_id}
+    ).value
     other_audience = issuer.issue(
         catalog_subject(setup.prod.id, Access.READER), "elsewhere", timedelta(minutes=5)
     ).value
 
     assert refused(await sign(client, session, "GET", uri), 401) == "Only run tokens are accepted"
+    assert (
+        refused(await sign(client, control_plane_with_run, "GET", uri), 401)
+        == "Only run tokens are accepted"
+    )
     for bearer in (control_plane, other_audience, "not-a-token", None):
         refused(await sign(client, bearer, "GET", uri), 401)

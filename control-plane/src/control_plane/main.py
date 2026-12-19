@@ -168,6 +168,7 @@ def create_app(
                         resolved_settings.s3_region,
                         resolved_settings.s3_access_key,
                         resolved_settings.s3_secret_key.get_secret_value(),
+                        issuer,
                     ),
                     upload_limits=UploadLimits(
                         max_file_size=resolved_settings.volume_max_file_size,

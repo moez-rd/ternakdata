@@ -554,9 +554,6 @@ RUN_ENVIRONMENT = RunEnvironment(
 )
 S3_ACCESS_KEY = "test-access-key"
 S3_SECRET_KEY = "test-secret-key"
-VOLUME_SIGNER = VolumeSigner(
-    RUN_ENVIRONMENT.storage_endpoint, RUN_ENVIRONMENT.storage_region, S3_ACCESS_KEY, S3_SECRET_KEY
-)
 
 
 @pytest.fixture
@@ -714,7 +711,13 @@ def app(
         catalog_server=catalog_server,
         object_storage=object_storage,
         volume_storage=volume_storage,
-        volume_signer=VOLUME_SIGNER,
+        volume_signer=VolumeSigner(
+            RUN_ENVIRONMENT.storage_endpoint,
+            RUN_ENVIRONMENT.storage_region,
+            S3_ACCESS_KEY,
+            S3_SECRET_KEY,
+            issuer,
+        ),
         upload_limits=UPLOAD_LIMITS,
         workspace_limits=WORKSPACE_LIMITS,
         query_engine=query_engine,

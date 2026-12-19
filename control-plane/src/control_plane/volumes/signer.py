@@ -16,6 +16,7 @@ whose prefix lies in a volume and a DeleteObjects whose every key does.
 """
 
 import hashlib
+import logging
 import re
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
@@ -30,10 +31,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog
+from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import Access
 from control_plane.paths import InvalidPathError
+from control_plane.runs.tokens import verify_run_token
 from control_plane.volumes.models import Volume
 from control_plane.volumes.paths import VOLUMES_PREFIX, check_file, check_folder
+
+logger = logging.getLogger(__name__)
 
 READS = frozenset({"GET", "HEAD"})
 WRITES = frozenset({"PUT", "POST", "DELETE"})
@@ -98,16 +103,9 @@ MAX_DELETE_KEYS = 1000
 class SignRefused(Exception):
     """The request is not signed. The message is safe to show to the run."""
 
-    def __init__(self, message: str, status_code: int = 403) -> None:
-        super().__init__(message)
-        self.status_code = status_code
-
 
 class SignInvalid(SignRefused):
     """The request to sign is malformed."""
-
-    def __init__(self, message: str) -> None:
-        super().__init__(message, 400)
 
 
 @dataclass(frozen=True)
@@ -116,14 +114,14 @@ class S3Request:
 
     method: str
     uri: str
-    # By lowercase name, each with its values.
+    # Headers may use any case; normalized internally.
     headers: Mapping[str, Sequence[str]]
     # The body, sent only for DeleteObjects, whose keys are in it.
     body: str | None = None
 
 
 @dataclass(frozen=True)
-class Reach:
+class _Reach:
     """What a request reaches: the bucket, the volumes its keys and prefixes lie in, and
     whether it writes."""
 
@@ -132,7 +130,7 @@ class Reach:
     write: bool
 
 
-def reach_of(request: S3Request, endpoint: str) -> Reach:
+def _reach_of(request: S3Request, endpoint: str) -> _Reach:
     """What `request` reaches, if it is one the signer may sign. Raises SignRefused."""
     method = request.method.upper()
     if method not in READS | WRITES:
@@ -168,24 +166,24 @@ def reach_of(request: S3Request, endpoint: str) -> Reach:
                 raise SignRefused("A copy reads from the same catalog only")
             volumes.add(_volume_of(source_key))
         _check_payload(request, delete_body=None)
-        return Reach(bucket, frozenset(volumes), write)
+        return _Reach(bucket, frozenset(volumes), write)
 
     if method == "GET" and names <= LIST_QUERIES and "prefix" in names:
         if query.get("list-type", "2") != "2":
             raise SignInvalid("list-type is 2, or left out")
         _check_payload(request, delete_body=None)
-        return Reach(bucket, frozenset({_volume_of(query["prefix"], prefix=True)}), write=False)
+        return _Reach(bucket, frozenset({_volume_of(query["prefix"], prefix=True)}), write=False)
     if method == "POST" and names == {"delete"}:
         if request.body is None:
             raise SignInvalid("DeleteObjects needs its body, which names the keys")
         _check_payload(request, delete_body=request.body)
         keys = _delete_keys(request.body)
-        return Reach(bucket, frozenset(_volume_of(key) for key in keys), write=True)
+        return _Reach(bucket, frozenset(_volume_of(key) for key in keys), write=True)
     raise SignRefused("Bucket-level operations are not signed, except a list with a prefix")
 
 
-async def check_reach(
-    session: AsyncSession, reach: Reach, catalog_id: uuid.UUID, access: Access
+async def _check_reach(
+    session: AsyncSession, reach: _Reach, catalog_id: uuid.UUID, access: Access
 ) -> None:
     """Refuses `reach` unless a token for `catalog_id` with `access` may have it."""
     if reach.write and access != Access.WRITER:
@@ -212,14 +210,39 @@ class _ClientPayloadHash(S3SigV4Auth):
 
 class VolumeSigner:
     """Signs requests to the object storage at `endpoint`, as runs reach it, with the
-    control plane's key. Call it only for a request that `reach_of` and `check_reach`
-    let through."""
+    control plane's key, only after verifying the run token and what the request reaches."""
 
-    def __init__(self, endpoint: str, region: str, access_key: str, secret_key: str) -> None:
-        self.endpoint = endpoint
+    def __init__(
+        self, endpoint: str, region: str, access_key: str, secret_key: str, issuer: Issuer
+    ) -> None:
+        self._endpoint = endpoint
+        self._issuer = issuer
         self._auth = _ClientPayloadHash(Credentials(access_key, secret_key), "s3", region)
 
-    def sign(self, request: S3Request) -> dict[str, list[str]]:
+    async def sign(
+        self, session: AsyncSession, token: str, request: S3Request
+    ) -> dict[str, list[str]]:
+        """Verifies `token`, checks `request` against its catalog and access, and returns
+        the headers to send `request` with. Raises RunTokenRefused, SignInvalid or
+        SignRefused."""
+        verified = await verify_run_token(session, self._issuer, token)
+        try:
+            normalized = S3Request(
+                method=request.method,
+                uri=request.uri,
+                headers=_lowercase_headers(request.headers),
+                body=request.body,
+            )
+            reach = _reach_of(normalized, self._endpoint)
+            await _check_reach(session, reach, verified.catalog_id, verified.access)
+        except SignRefused as exc:
+            logger.info(
+                "run %s: %s %s not signed: %s", verified.run_id, request.method, request.uri, exc
+            )
+            raise
+        return self._sign(normalized)
+
+    def _sign(self, request: S3Request) -> dict[str, list[str]]:
         """The headers to send `request` with: the client's, with the signature's."""
         headers = {
             name: ",".join(values)
@@ -232,7 +255,7 @@ class VolumeSigner:
         return {name: [value] for name, value in signing.headers.items()}
 
 
-def lowercase_headers(headers: Mapping[str, Sequence[str]]) -> dict[str, list[str]]:
+def _lowercase_headers(headers: Mapping[str, Sequence[str]]) -> dict[str, list[str]]:
     """Headers by lowercase name. A name given twice, in any case, is refused."""
     lowered: dict[str, list[str]] = {}
     for name, values in headers.items():

@@ -167,6 +167,23 @@ async def test_only_run_tokens_are_renewed(client: httpx.AsyncClient, issuer: Is
     assert response.json()["error"] == "invalid_grant"
 
 
+async def test_non_catalog_subject_is_not_renewed_even_with_a_run_id(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, issuer: Issuer
+) -> None:
+    run_id, _ = await running_run(client, orchestrator)
+    forged = issuer.issue(
+        "ternakdata", "lakekeeper", timedelta(minutes=5), {"run_id": run_id}
+    ).value
+
+    response = await exchange(client, exchange_form(forged))
+
+    assert response.status_code == 400
+    assert response.json() == {
+        "error": "invalid_grant",
+        "error_description": "Only run tokens are accepted",
+    }
+
+
 @pytest.mark.parametrize(
     "change",
     [

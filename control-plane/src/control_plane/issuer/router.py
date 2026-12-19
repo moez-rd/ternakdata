@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.db import SessionDep
 from control_plane.deps import IssuerDep, RunEnvironmentDep
-from control_plane.issuer.service import InvalidTokenError, Issuer
+from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import CATALOG_SERVER_AUDIENCE
 from control_plane.oauth import tokens as oauth
 from control_plane.runs.environment import RunEnvironment
@@ -87,12 +87,9 @@ async def _exchange(
         return _error("invalid_target", f"Tokens are issued for {CATALOG_SERVER_AUDIENCE} only")
 
     try:
-        claims = issuer.verify(form["subject_token"], CATALOG_SERVER_AUDIENCE)
-    except InvalidTokenError as exc:
-        logger.info("token exchange refused: %s", exc)
-        return _error("invalid_grant", "The subject token is not valid or has expired")
-    try:
-        renewed = await renew_run_token(session, claims, issuer, environment.run_token_lifetime)
+        renewed = await renew_run_token(
+            session, issuer, form["subject_token"], environment.run_token_lifetime
+        )
     except RunTokenRefused as exc:
         logger.info("token exchange refused: %s", exc)
         return _error("invalid_grant", str(exc))
