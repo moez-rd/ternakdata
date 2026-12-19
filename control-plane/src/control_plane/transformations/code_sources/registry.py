@@ -8,8 +8,9 @@ from pydantic import Field, TypeAdapter
 
 from control_plane.transformations.code_sources.base import CodeSource, CodeSourceSettings
 from control_plane.transformations.code_sources.git import GIT
+from control_plane.transformations.code_sources.workspace import WORKSPACE
 
-CODE_SOURCES: dict[str, CodeSource] = {source.kind: source for source in [GIT]}
+CODE_SOURCES: dict[str, CodeSource] = {source.kind: source for source in [GIT, WORKSPACE]}
 
 
 def _union() -> Any:

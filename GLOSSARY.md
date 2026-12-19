@@ -32,7 +32,8 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Capability | What a connector can do beyond checking its connection: list objects, sample, read incrementally, merge |
 | Ingestion | Copies data from a connection into a catalog namespace, or loads files of a volume into tables |
 | Transformation | Builds tables from tables, with code of a kind (dbt) from a code source |
-| Code source | Where a transformation's code lives: Git now, a workspace later |
+| Code source | Where a transformation's code lives: Git, or a folder of the project's shared workspace |
+| Version | A transformation's workspace code as an owner published it: what its runs run, never the live files |
 | Target | What a job or run runs: an ingestion or a transformation |
 | Job | Runs a target on a schedule or after another target succeeds, with retries |
 | Run | One execution of a target |

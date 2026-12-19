@@ -56,6 +56,7 @@ from control_plane.spark.engine import SparkConnectEngine
 from control_plane.token_endpoint import create_token_router
 from control_plane.transformations import kinds_router as transformation_kinds
 from control_plane.transformations import router as transformations
+from control_plane.transformations.models import TransformationVersionFile
 from control_plane.users import router as users
 from control_plane.volumes import router as volumes
 from control_plane.volumes import signer_router as volume_signer
@@ -210,7 +211,10 @@ def create_app(
                 background.start_soon(
                     keep_aborting_expired_uploads, session_factory, app.state.runtime.volume_storage
                 )
-                background.start_soon(keep_deleting_unused_blobs, session_factory)
+                # Published versions keep the blobs of their files.
+                background.start_soon(
+                    keep_deleting_unused_blobs, session_factory, [TransformationVersionFile.hash]
+                )
                 yield
                 background.cancel_scope.cancel()
         finally:

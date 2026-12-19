@@ -5,13 +5,14 @@ import os
 import subprocess
 from pathlib import Path
 
+from dbt_runner.code import CodeError
 from dbt_runner.spec import GitCode
 
 # Seconds a clone may take.
 CLONE_TIMEOUT = 300
 
 
-class GitError(Exception):
+class GitError(CodeError):
     """The repository could not be checked out. The message is git's own, without secrets."""
 
 
@@ -39,15 +40,6 @@ def checkout(source: GitCode, into: Path) -> str:
         env=env,
     )
     return _git(["-C", str(into), "rev-parse", "HEAD"], env=env).strip()
-
-
-def project_dir(checkout_dir: Path, folder_name: str) -> Path:
-    """The folder that should hold dbt_project.yml. Raises GitError if it does not."""
-    folder = checkout_dir / folder_name if folder_name else checkout_dir
-    if not (folder / "dbt_project.yml").is_file():
-        where = f"folder {folder_name}" if folder_name else "the repository's root"
-        raise GitError(f"There is no dbt_project.yml in {where}")
-    return folder
 
 
 def _git(args: list[str], *more: str, env: dict[str, str]) -> str:

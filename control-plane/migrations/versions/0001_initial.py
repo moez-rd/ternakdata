@@ -664,6 +664,7 @@ def upgrade() -> None:
         sa.Column("settings", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("code", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("sealed_code_secret", sa.LargeBinary(), nullable=True),
+        sa.Column("published_version", sa.Integer(), nullable=True),
         sa.ForeignKeyConstraint(
             ["id", "project_id"],
             ["targets.id", "targets.project_id"],
@@ -671,6 +672,71 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_transformations")),
+    )
+    op.create_table(
+        "transformation_versions",
+        sa.Column("transformation_id", sa.Uuid(), nullable=False),
+        sa.Column("number", sa.Integer(), nullable=False),
+        sa.Column("folder", sa.Text(), nullable=False),
+        sa.Column("main", sa.Text(), nullable=False),
+        sa.Column("file_count", sa.Integer(), nullable=False),
+        sa.Column("size", sa.BigInteger(), nullable=False),
+        sa.Column("published_by", sa.Uuid(), nullable=True),
+        sa.Column(
+            "published_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.ForeignKeyConstraint(
+            ["published_by"],
+            ["users.id"],
+            name=op.f("fk_transformation_versions_published_by_users"),
+            ondelete="SET NULL",
+        ),
+        sa.ForeignKeyConstraint(
+            ["transformation_id"],
+            ["transformations.id"],
+            name=op.f("fk_transformation_versions_transformation_id_transformations"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint(
+            "transformation_id", "number", name=op.f("pk_transformation_versions")
+        ),
+    )
+    op.create_index(
+        op.f("ix_transformation_versions_published_by"),
+        "transformation_versions",
+        ["published_by"],
+        unique=False,
+    )
+    op.create_table(
+        "transformation_version_files",
+        sa.Column("transformation_id", sa.Uuid(), nullable=False),
+        sa.Column("number", sa.Integer(), nullable=False),
+        sa.Column("path", sa.Text(), nullable=False),
+        sa.Column("hash", sa.String(length=64), nullable=False),
+        sa.Column("size", sa.BigInteger(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["hash"],
+            ["workspace_blobs.hash"],
+            name=op.f("fk_transformation_version_files_hash_workspace_blobs"),
+        ),
+        sa.ForeignKeyConstraint(
+            ["transformation_id", "number"],
+            ["transformation_versions.transformation_id", "transformation_versions.number"],
+            name="fk_transformation_version_files_version",
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint(
+            "transformation_id", "number", "path", name=op.f("pk_transformation_version_files")
+        ),
+    )
+    op.create_index(
+        op.f("ix_transformation_version_files_hash"),
+        "transformation_version_files",
+        ["hash"],
+        unique=False,
     )
     op.create_table(
         "jobs",
@@ -815,6 +881,7 @@ def upgrade() -> None:
             ),
             nullable=False,
         ),
+        sa.Column("code_version", sa.Integer(), nullable=True),
         sa.Column("parameters", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("result", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
         sa.Column("error", sa.Text(), nullable=True),
@@ -851,6 +918,12 @@ def upgrade() -> None:
             ["target_id"],
             ["targets.id"],
             name=op.f("fk_runs_target_id_targets"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["target_id", "code_version"],
+            ["transformation_versions.transformation_id", "transformation_versions.number"],
+            name=op.f("fk_runs_target_id_transformation_versions"),
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_runs")),
@@ -1025,6 +1098,14 @@ def downgrade() -> None:
     op.drop_table("job_triggers")
     op.drop_index(op.f("ix_jobs_target_id"), table_name="jobs")
     op.drop_table("jobs")
+    op.drop_index(
+        op.f("ix_transformation_version_files_hash"), table_name="transformation_version_files"
+    )
+    op.drop_table("transformation_version_files")
+    op.drop_index(
+        op.f("ix_transformation_versions_published_by"), table_name="transformation_versions"
+    )
+    op.drop_table("transformation_versions")
     op.drop_table("transformations")
     op.drop_index(op.f("ix_ingestions_source_volume_id"), table_name="ingestions")
     op.drop_index(op.f("ix_ingestions_volume_id"), table_name="ingestions")

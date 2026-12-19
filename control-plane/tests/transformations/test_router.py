@@ -92,8 +92,12 @@ async def test_kinds_and_code_sources_are_listed(client: httpx.AsyncClient) -> N
     assert [(k["kind"], k["title"]) for k in kinds] == [("dbt", "dbt")]
     assert "project_dir" in kinds[0]["settings_schema"]["properties"]
     assert "select" in kinds[0]["run_request_schema"]["properties"]
-    assert [(c["kind"], c["secret"]["label"]) for c in sources] == [("git", "Access token")]
+    assert [(c["kind"], (c["secret"] or {}).get("label"), c["published"]) for c in sources] == [
+        ("git", "Access token", False),
+        ("workspace", None, True),
+    ]
     assert "url" in sources[0]["settings_schema"]["properties"]
+    assert {"folder", "main"} <= sources[1]["settings_schema"]["properties"].keys()
 
 
 @pytest.mark.parametrize(

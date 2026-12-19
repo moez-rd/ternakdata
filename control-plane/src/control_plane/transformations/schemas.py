@@ -45,6 +45,10 @@ class TransformationReadBase(BaseModel):
     has_code_secret: bool = Field(description="Whether a secret is saved; it is never shown")
     catalog: str
     namespace: str
+    published_version: int | None = Field(
+        description="The latest version, which runs run: code from a workspace only. Null "
+        "until an owner publishes one"
+    )
     created_at: datetime
     updated_at: datetime
 
@@ -81,6 +85,9 @@ def transformation_read(transformation: Transformation) -> TransformationReadBas
             "has_code_secret": transformation.sealed_code_secret is not None,
             "catalog": transformation.catalog.slug,
             "namespace": transformation.namespace,
+            "published_version": transformation.published_version
+            if code_settings(transformation.code).published
+            else None,
             "created_at": transformation.created_at,
             "updated_at": transformation.updated_at,
         }
@@ -102,3 +109,56 @@ class TransformationUpdate(BaseModel):
     code_secret: CodeSecret | None = Field(default=None, description="Empty to remove it")
     catalog: Reference | None = None
     namespace: Identifier | None = None
+
+
+class Publisher(BaseModel):
+    """Who published a version: a person, or a service account by its name."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    display_name: str | None = Field(description="A person's name, from their IdP")
+    email: str | None = Field(description="A person's email; unset for a service account")
+    name: str | None = Field(description="A service account's name; unset for a person")
+
+
+class TransformationVersionRead(BaseModel):
+    """Code an owner published from a workspace folder: what runs run."""
+
+    model_config = ConfigDict(from_attributes=True, validate_by_name=True)
+
+    number: int = Field(description="1 for the first, one more for each next")
+    folder: str = Field(description="The folder of the shared workspace it was published from")
+    main: str = Field(description="Its main file, relative to the folder")
+    file_count: int
+    size: int = Field(description="Its files' sizes added up, in bytes")
+    published_by: Publisher | None = Field(
+        validation_alias="publisher",
+        description="Null without authentication, and once the user is removed",
+    )
+    published_at: datetime
+
+
+class VersionFileRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    path: str = Field(description="Relative to the version's folder")
+    hash: str = Field(description="Git's blob hash of the content")
+    size: int
+
+
+class TransformationVersionDetail(TransformationVersionRead):
+    files: list[VersionFileRead] = Field(description="By path")
+
+
+class VersionChangesRead(BaseModel):
+    """What publishing now would change. Paths are relative to the code's folder."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    version: int | None = Field(description="The latest version; null before the first")
+    added: list[str]
+    changed: list[str]
+    removed: list[str]
+    location_changed: bool = Field(
+        description="The code's folder or main file is not the latest version's"
+    )

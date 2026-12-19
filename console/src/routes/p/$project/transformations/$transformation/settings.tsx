@@ -65,8 +65,9 @@ function SettingsForm({
   const [catalog, setCatalog] = useState(transformation.catalog)
   const [namespace, setNamespace] = useState(transformation.namespace)
   // As the control plane decides for Git: a token is kept for the same repository only.
-  const newPlace = code.url !== transformation.code.url
-  const secretLabel = source.secret.label.toLowerCase()
+  const saved = transformation.code
+  const newPlace = saved.kind === 'git' && code.url !== saved.url
+  const secretLabel = source.secret?.label.toLowerCase() ?? 'secret'
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

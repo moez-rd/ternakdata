@@ -4081,6 +4081,224 @@
         }
       }
     },
+    "/api/v1/projects/{project_slug}/transformations/{slug}/versions": {
+      "post": {
+        "tags": [
+          "transformations"
+        ],
+        "summary": "Publish Transformation",
+        "description": "Publishes the code's workspace folder as the next version, for owners: runs run it\nfrom then on. 409 when nothing changed since the latest version.",
+        "operationId": "publish_transformation_api_v1_projects__project_slug__transformations__slug__versions_post",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransformationVersionRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "transformations"
+        ],
+        "summary": "List Transformation Versions",
+        "description": "The latest first.",
+        "operationId": "list_transformation_versions_api_v1_projects__project_slug__transformations__slug__versions_get",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TransformationVersionRead"
+                  },
+                  "title": "Response List Transformation Versions Api V1 Projects  Project Slug  Transformations  Slug  Versions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_slug}/transformations/{slug}/versions/{number}": {
+      "get": {
+        "tags": [
+          "transformations"
+        ],
+        "summary": "Get Transformation Version",
+        "operationId": "get_transformation_version_api_v1_projects__project_slug__transformations__slug__versions__number__get",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransformationVersionDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_slug}/transformations/{slug}/changes": {
+      "get": {
+        "tags": [
+          "transformations"
+        ],
+        "summary": "Get Transformation Changes",
+        "description": "What publishing now would change: the paths added, changed and removed since the\nlatest version.",
+        "operationId": "get_transformation_changes_api_v1_projects__project_slug__transformations__slug__changes_get",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionChangesRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_slug}/transformations/{slug}/runs": {
       "post": {
         "tags": [
@@ -7117,7 +7335,20 @@
             "description": "The JSON Schema of its settings"
           },
           "secret": {
-            "$ref": "#/components/schemas/CodeSecretRead"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CodeSecretRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: it takes no secret"
+          },
+          "published": {
+            "type": "boolean",
+            "title": "Published",
+            "description": "Runs run only the versions an owner publishes, never the live code"
           }
         },
         "type": "object",
@@ -7125,7 +7356,8 @@
           "kind",
           "title",
           "settings_schema",
-          "secret"
+          "secret",
+          "published"
         ],
         "title": "CodeSourceRead"
       },
@@ -7553,8 +7785,23 @@
             "$ref": "#/components/schemas/DbtSettings"
           },
           "code": {
-            "$ref": "#/components/schemas/GitSettings",
-            "description": "Where the code is"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GitSettings"
+              },
+              {
+                "$ref": "#/components/schemas/WorkspaceSettings"
+              }
+            ],
+            "title": "Code",
+            "description": "Where the code is",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "git": "#/components/schemas/GitSettings",
+                "workspace": "#/components/schemas/WorkspaceSettings"
+              }
+            }
           },
           "code_secret": {
             "anyOf": [
@@ -7622,7 +7869,22 @@
             "$ref": "#/components/schemas/DbtSettings"
           },
           "code": {
-            "$ref": "#/components/schemas/GitSettings"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GitSettings"
+              },
+              {
+                "$ref": "#/components/schemas/WorkspaceSettings"
+              }
+            ],
+            "title": "Code",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "git": "#/components/schemas/GitSettings",
+                "workspace": "#/components/schemas/WorkspaceSettings"
+              }
+            }
           },
           "code_location": {
             "type": "string",
@@ -7641,6 +7903,18 @@
           "namespace": {
             "type": "string",
             "title": "Namespace"
+          },
+          "published_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version",
+            "description": "The latest version, which runs run: code from a workspace only. Null until an owner publishes one"
           },
           "created_at": {
             "type": "string",
@@ -7665,6 +7939,7 @@
           "has_code_secret",
           "catalog",
           "namespace",
+          "published_version",
           "created_at",
           "updated_at"
         ],
@@ -9857,6 +10132,54 @@
         ],
         "title": "ProtocolRead"
       },
+      "Publisher": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name",
+            "description": "A person's name, from their IdP"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email",
+            "description": "A person's email; unset for a service account"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "A service account's name; unset for a person"
+          }
+        },
+        "type": "object",
+        "required": [
+          "display_name",
+          "email",
+          "name"
+        ],
+        "title": "Publisher",
+        "description": "Who published a version: a person, or a service account by its name."
+      },
       "QueryResultRead": {
         "properties": {
           "columns": {
@@ -10415,6 +10738,18 @@
             "title": "Parameters",
             "description": "What the run was asked to do: an IngestionRunRequest, or the run request of the transformation's kind (DbtRunRequest)"
           },
+          "code_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Version",
+            "description": "The version of its code the run ran, for a transformation whose code is published from a workspace. Set when the run starts"
+          },
           "result": {
             "anyOf": [
               {
@@ -10500,6 +10835,7 @@
           "attempt",
           "not_before",
           "parameters",
+          "code_version",
           "result",
           "error",
           "created_at",
@@ -11804,12 +12140,27 @@
           "code": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/GitSettings"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/GitSettings"
+                  },
+                  {
+                    "$ref": "#/components/schemas/WorkspaceSettings"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "git": "#/components/schemas/GitSettings",
+                    "workspace": "#/components/schemas/WorkspaceSettings"
+                  }
+                }
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Code"
           },
           "code_secret": {
             "anyOf": [
@@ -11857,6 +12208,126 @@
         "type": "object",
         "title": "TransformationUpdate",
         "description": "Only what is given changes. New code settings that may not keep the saved secret\n(another Git server) remove it, unless code_secret gives a new one."
+      },
+      "TransformationVersionDetail": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "1 for the first, one more for each next"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder",
+            "description": "The folder of the shared workspace it was published from"
+          },
+          "main": {
+            "type": "string",
+            "title": "Main",
+            "description": "Its main file, relative to the folder"
+          },
+          "file_count": {
+            "type": "integer",
+            "title": "File Count"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size",
+            "description": "Its files' sizes added up, in bytes"
+          },
+          "published_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Publisher"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null without authentication, and once the user is removed"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Published At"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/VersionFileRead"
+            },
+            "type": "array",
+            "title": "Files",
+            "description": "By path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "folder",
+          "main",
+          "file_count",
+          "size",
+          "published_by",
+          "published_at",
+          "files"
+        ],
+        "title": "TransformationVersionDetail"
+      },
+      "TransformationVersionRead": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "1 for the first, one more for each next"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder",
+            "description": "The folder of the shared workspace it was published from"
+          },
+          "main": {
+            "type": "string",
+            "title": "Main",
+            "description": "Its main file, relative to the folder"
+          },
+          "file_count": {
+            "type": "integer",
+            "title": "File Count"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size",
+            "description": "Its files' sizes added up, in bytes"
+          },
+          "published_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Publisher"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null without authentication, and once the user is removed"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Published At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "folder",
+          "main",
+          "file_count",
+          "size",
+          "published_by",
+          "published_at"
+        ],
+        "title": "TransformationVersionRead",
+        "description": "Code an owner published from a workspace folder: what runs run."
       },
       "TriggerKind": {
         "type": "string",
@@ -12156,6 +12627,83 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VersionChangesRead": {
+        "properties": {
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "The latest version; null before the first"
+          },
+          "added": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Added"
+          },
+          "changed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Changed"
+          },
+          "removed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Removed"
+          },
+          "location_changed": {
+            "type": "boolean",
+            "title": "Location Changed",
+            "description": "The code's folder or main file is not the latest version's"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "added",
+          "changed",
+          "removed",
+          "location_changed"
+        ],
+        "title": "VersionChangesRead",
+        "description": "What publishing now would change. Paths are relative to the code's folder."
+      },
+      "VersionFileRead": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "Relative to the version's folder"
+          },
+          "hash": {
+            "type": "string",
+            "title": "Hash",
+            "description": "Git's blob hash of the content"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "hash",
+          "size"
+        ],
+        "title": "VersionFileRead"
       },
       "VolumeCreate": {
         "properties": {
@@ -12730,6 +13278,33 @@
           "updated_at"
         ],
         "title": "WorkspaceRead"
+      },
+      "WorkspaceSettings": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "workspace",
+            "title": "Kind"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder",
+            "description": "A folder of the project's shared workspace, such as dbt/shop; empty for its top. Runs get every file in it"
+          },
+          "main": {
+            "type": "string",
+            "title": "Main file",
+            "description": "The file the transformation runs, in the folder, as its kind asks: dbt_project.yml for dbt"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "folder",
+          "main"
+        ],
+        "title": "WorkspaceSettings"
       }
     }
   }

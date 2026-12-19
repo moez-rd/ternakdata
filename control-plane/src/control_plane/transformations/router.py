@@ -9,6 +9,10 @@ from control_plane.transformations.schemas import (
     TransformationCreate,
     TransformationRead,
     TransformationUpdate,
+    TransformationVersionDetail,
+    TransformationVersionRead,
+    VersionChangesRead,
+    VersionFileRead,
     transformation_read,
 )
 
@@ -49,6 +53,46 @@ async def delete_transformation(
 ) -> None:
     """Deletes the transformation and its runs. The tables and views it built stay."""
     await service.delete(project_slug, slug)
+
+
+@router.post("/{slug}/versions", status_code=status.HTTP_201_CREATED)
+async def publish_transformation(
+    project_slug: str, slug: str, service: TransformationServiceDep
+) -> TransformationVersionRead:
+    """Publishes the code's workspace folder as the next version, for owners: runs run it
+    from then on. 409 when nothing changed since the latest version."""
+    return TransformationVersionRead.model_validate(await service.publish(project_slug, slug))
+
+
+@router.get("/{slug}/versions")
+async def list_transformation_versions(
+    project_slug: str, slug: str, service: TransformationServiceDep
+) -> list[TransformationVersionRead]:
+    """The latest first."""
+    return [
+        TransformationVersionRead.model_validate(version)
+        for version in await service.list_versions(project_slug, slug)
+    ]
+
+
+@router.get("/{slug}/versions/{number}")
+async def get_transformation_version(
+    project_slug: str, slug: str, number: int, service: TransformationServiceDep
+) -> TransformationVersionDetail:
+    version, files = await service.get_version(project_slug, slug, number)
+    return TransformationVersionDetail(
+        **dict(TransformationVersionRead.model_validate(version)),
+        files=[VersionFileRead.model_validate(file) for file in files],
+    )
+
+
+@router.get("/{slug}/changes")
+async def get_transformation_changes(
+    project_slug: str, slug: str, service: TransformationServiceDep
+) -> VersionChangesRead:
+    """What publishing now would change: the paths added, changed and removed since the
+    latest version."""
+    return VersionChangesRead.model_validate(await service.changes(project_slug, slug))
 
 
 @router.post("/{slug}/runs", status_code=status.HTTP_202_ACCEPTED)

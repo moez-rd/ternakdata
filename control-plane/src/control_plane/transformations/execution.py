@@ -11,6 +11,7 @@ from control_plane.issuer.subjects import Access
 from control_plane.sealing import SecretBox
 from control_plane.targets.execution import (
     Internet,
+    RunCannotStart,
     RunContext,
     RunnerSpec,
     invalid_parameters,
@@ -19,6 +20,7 @@ from control_plane.transformations.code_sources.registry import CODE_SOURCES, co
 from control_plane.transformations.kinds.base import SpecParts
 from control_plane.transformations.kinds.registry import kind_of
 from control_plane.transformations.models import Transformation
+from control_plane.transformations.versions import no_version, published_code
 
 
 def _code_secret_of(transformation: Transformation, secret_box: SecretBox) -> str | None:
@@ -26,9 +28,10 @@ def _code_secret_of(transformation: Transformation, secret_box: SecretBox) -> st
 
     Raises UnreadableSecretError when a saved secret cannot be decrypted.
     """
-    if transformation.sealed_code_secret is None:
+    secret = CODE_SOURCES[transformation.code["kind"]].secret
+    if transformation.sealed_code_secret is None or secret is None:
         return None
-    label = CODE_SOURCES[transformation.code["kind"]].secret.label
+    label = secret.label
     secrets = secret_box.open_for(
         transformation.sealed_code_secret,
         transformation.id.bytes,
@@ -50,8 +53,15 @@ class TransformationExecutor:
             raise invalid_parameters(target, error) from None
 
     async def build_spec(self, target: Transformation, context: RunContext) -> RunnerSpec:
+        """Records on the run the version it runs, for published code: commit after."""
         context.require_active(target.catalog)
         secret = _code_secret_of(target, context.secret_box)
+        code = code_settings(target.code)
+        published = None
+        if code.published:
+            published = await published_code(context.session, target, context.run)
+            if published is None:
+                raise RunCannotStart(no_version(target))
         # Every active catalog of the project: models may read sources from any of them.
         catalogs = (
             await context.session.scalars(
@@ -66,7 +76,7 @@ class TransformationExecutor:
         kind = kind_of(target.transformation_kind)
         parts = SpecParts(
             name=target.runner_name,
-            code=code_settings(target.code).runner_spec(secret),
+            code=code.runner_spec(secret, published),
             spark={
                 "catalogs": [
                     {

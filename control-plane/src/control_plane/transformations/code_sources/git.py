@@ -1,12 +1,13 @@
 """A Git repository: one branch or tag of it, cloned at each run."""
 
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
 from control_plane.transformations.code_sources.base import (
     CodeSource,
     CodeSourceSettings,
+    PublishedCode,
     SecretInfo,
 )
 
@@ -29,11 +30,11 @@ class GitSettings(CodeSourceSettings):
     def location(self) -> str:
         return f"{self.url} @ {self.ref}"
 
-    def keeps_secret(self, old: Self) -> bool:
+    def keeps_secret(self, old: CodeSourceSettings) -> bool:
         # A token was given for one server: never send it to another.
-        return self.url == old.url
+        return isinstance(old, GitSettings) and self.url == old.url
 
-    def runner_spec(self, secret: str | None) -> dict[str, Any]:
+    def runner_spec(self, secret: str | None, published: PublishedCode | None) -> dict[str, Any]:
         return {
             "kind": "git",
             "url": self.url,

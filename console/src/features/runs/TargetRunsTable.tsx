@@ -150,11 +150,15 @@ function RunResultCell({ run }: { run: Run }) {
       </span>,
     )
   }
-  if (tr) {
-    if (tr.commit || nodes) {
+  if (tr || run.code_version !== null) {
+    const commit = tr?.commit
+    if (commit || run.code_version !== null || nodes) {
       parts.push(
         <span key="nodes" className="inline-flex flex-wrap items-center gap-1.5">
-          {tr.commit && <code>{tr.commit.slice(0, 7)}</code>}
+          {commit && <code>{commit.slice(0, 7)}</code>}
+          {run.code_version !== null && (
+            <code title={`Version ${run.code_version} of the code`}>v{run.code_version}</code>
+          )}
           {nodes && <span>{nodes}</span>}
         </span>,
       )

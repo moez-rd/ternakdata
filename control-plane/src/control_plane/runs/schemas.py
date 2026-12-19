@@ -132,6 +132,10 @@ class RunRead(BaseModel):
         description="What the run was asked to do: an IngestionRunRequest, or the run request "
         "of the transformation's kind (DbtRunRequest)"
     )
+    code_version: int | None = Field(
+        description="The version of its code the run ran, for a transformation whose code "
+        "is published from a workspace. Set when the run starts"
+    )
     result: RunResultRead | None = Field(
         description="What the runner reported, by the target's family. Unset while the run "
         "goes on, when it ended without one (cancelled, or the runner crashed), and when it "

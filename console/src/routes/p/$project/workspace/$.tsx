@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { TransformationEditorActions } from '@/features/transformations/EditorActions'
 import { workspacesQuery } from '@/features/workspaces/api'
 import { WorkspaceFileEditor } from '@/features/workspaces/WorkspaceFileEditor'
 import { parseTreeId } from '@/features/workspaces/workspacePaths'
@@ -42,6 +43,12 @@ function WorkspaceFilePage() {
       workspace={{ project, id: target.id }}
       scope={parsed.scope}
       path={parsed.path}
+      // Runs and versions come from the shared workspace only.
+      actions={
+        parsed.scope === 'shared' && (
+          <TransformationEditorActions project={project} path={parsed.path} />
+        )
+      }
     />
   )
 }

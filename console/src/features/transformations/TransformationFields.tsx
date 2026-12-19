@@ -5,7 +5,7 @@ import type { JsonSchema, Values } from '@/lib/jsonSchema'
 
 /**
  * Where a transformation's code is: its code source's settings, from its JSON Schema, and
- * its secret. `savedSecret`: a secret is saved and would be kept.
+ * its secret, if it takes one. `savedSecret`: a secret is saved and would be kept.
  */
 export function CodeFields({
   source,
@@ -30,17 +30,19 @@ export function CodeFields({
         onChange={onChange}
         omit={['kind']}
       />
-      <SecretField
-        label={savedSecret ? `New ${source.secret.label.toLowerCase()}` : source.secret.label}
-        required={false}
-        value={secret}
-        onChange={onSecretChange}
-        hint={
-          savedSecret
-            ? 'Leave empty to keep the saved one.'
-            : `${source.secret.description}. Stored encrypted.`
-        }
-      />
+      {source.secret && (
+        <SecretField
+          label={savedSecret ? `New ${source.secret.label.toLowerCase()}` : source.secret.label}
+          required={false}
+          value={secret}
+          onChange={onSecretChange}
+          hint={
+            savedSecret
+              ? 'Leave empty to keep the saved one.'
+              : `${source.secret.description}. Stored encrypted.`
+          }
+        />
+      )}
     </>
   )
 }

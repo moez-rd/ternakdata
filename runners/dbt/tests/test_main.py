@@ -35,7 +35,7 @@ def test_an_invalid_spec_exits_with_2_and_says_where(spec: dict[str, Any]) -> No
     assert json.loads(done.stdout) == {
         "status": "failed",
         "result": None,
-        "error": "Invalid run spec: code.ref",
+        "error": "Invalid run spec: code.git.ref",
     }
     assert spec["code"]["token"] not in done.stdout + done.stderr
 
@@ -116,6 +116,32 @@ def test_a_run_left_online_runs_none_of_its_code(
     assert result.error == "The run was not taken off the internet within 60 seconds"
     assert result.result is not None
     assert result.result.commit is not None
+
+
+def test_a_workspace_run_runs_the_version_s_files(
+    spec: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec["code"] = {
+        "kind": "workspace",
+        "version": 4,
+        "files": {"dbt/dbt_project.yml": "name: shop\n", "dbt/models/a.sql": "select 1"},
+    }
+    seen: list[Path] = []
+
+    def left_online() -> None:
+        raise StillOnline("offline")
+
+    def look(project: Path, workdir: Path) -> None:
+        seen.append(project)
+        assert (project / "models" / "a.sql").read_text() == "select 1"
+
+    monkeypatch.setattr("dbt_runner.transform.install_packages", look)
+
+    result = run(RunSpec.model_validate(spec), left_online)
+
+    assert (result.status, result.error) == ("failed", "offline")
+    assert result.result is not None and result.result.commit is None
+    assert [path.name for path in seen] == ["dbt"]
 
 
 def test_unknown_arguments_exit_with_2(spec: dict[str, Any]) -> None:

@@ -63,6 +63,7 @@ import { Route as PProjectSharingShareTabsRouteImport } from './routes/p/$projec
 import { Route as PProjectTransformationsTransformationIndexRouteImport } from './routes/p/$project/transformations/$transformation/index'
 import { Route as PProjectTransformationsTransformationRunsRouteImport } from './routes/p/$project/transformations/$transformation/runs'
 import { Route as PProjectTransformationsTransformationSettingsRouteImport } from './routes/p/$project/transformations/$transformation/settings'
+import { Route as PProjectTransformationsTransformationVersionsRouteImport } from './routes/p/$project/transformations/$transformation/versions'
 import { Route as PProjectCatalogCatalogTabsIndexRouteImport } from './routes/p/$project/catalog/$catalog/_tabs/index'
 import { Route as PProjectCatalogCatalogTabsSettingsRouteImport } from './routes/p/$project/catalog/$catalog/_tabs/settings'
 import { Route as PProjectSharingShareTabsIndexRouteImport } from './routes/p/$project/sharing/$share/_tabs/index'
@@ -366,6 +367,12 @@ const PProjectTransformationsTransformationSettingsRoute =
     path: '/settings',
     getParentRoute: () => PProjectTransformationsTransformationRouteRoute,
   } as any)
+const PProjectTransformationsTransformationVersionsRoute =
+  PProjectTransformationsTransformationVersionsRouteImport.update({
+    id: '/versions',
+    path: '/versions',
+    getParentRoute: () => PProjectTransformationsTransformationRouteRoute,
+  } as any)
 const PProjectCatalogCatalogTabsIndexRoute =
   PProjectCatalogCatalogTabsIndexRouteImport.update({
     id: '/',
@@ -510,6 +517,7 @@ export interface FileRoutesByFullPath {
   '/p/$project/jobs/$job/settings': typeof PProjectJobsJobSettingsRoute
   '/p/$project/transformations/$transformation/runs': typeof PProjectTransformationsTransformationRunsRoute
   '/p/$project/transformations/$transformation/settings': typeof PProjectTransformationsTransformationSettingsRoute
+  '/p/$project/transformations/$transformation/versions': typeof PProjectTransformationsTransformationVersionsRoute
   '/p/$project/connections/$connection/': typeof PProjectConnectionsConnectionIndexRoute
   '/p/$project/ingestions/$ingestion/': typeof PProjectIngestionsIngestionIndexRoute
   '/p/$project/jobs/$job/': typeof PProjectJobsJobIndexRoute
@@ -571,6 +579,7 @@ export interface FileRoutesByTo {
   '/p/$project/jobs/$job/settings': typeof PProjectJobsJobSettingsRoute
   '/p/$project/transformations/$transformation/runs': typeof PProjectTransformationsTransformationRunsRoute
   '/p/$project/transformations/$transformation/settings': typeof PProjectTransformationsTransformationSettingsRoute
+  '/p/$project/transformations/$transformation/versions': typeof PProjectTransformationsTransformationVersionsRoute
   '/p/$project/connections/$connection': typeof PProjectConnectionsConnectionIndexRoute
   '/p/$project/ingestions/$ingestion': typeof PProjectIngestionsIngestionIndexRoute
   '/p/$project/jobs/$job': typeof PProjectJobsJobIndexRoute
@@ -639,6 +648,7 @@ export interface FileRoutesById {
   '/p/$project/sharing/$share/_tabs': typeof PProjectSharingShareTabsRouteWithChildren
   '/p/$project/transformations/$transformation/runs': typeof PProjectTransformationsTransformationRunsRoute
   '/p/$project/transformations/$transformation/settings': typeof PProjectTransformationsTransformationSettingsRoute
+  '/p/$project/transformations/$transformation/versions': typeof PProjectTransformationsTransformationVersionsRoute
   '/p/$project/connections/$connection/': typeof PProjectConnectionsConnectionIndexRoute
   '/p/$project/ingestions/$ingestion/': typeof PProjectIngestionsIngestionIndexRoute
   '/p/$project/jobs/$job/': typeof PProjectJobsJobIndexRoute
@@ -710,6 +720,7 @@ export interface FileRouteTypes {
     | '/p/$project/jobs/$job/settings'
     | '/p/$project/transformations/$transformation/runs'
     | '/p/$project/transformations/$transformation/settings'
+    | '/p/$project/transformations/$transformation/versions'
     | '/p/$project/connections/$connection/'
     | '/p/$project/ingestions/$ingestion/'
     | '/p/$project/jobs/$job/'
@@ -771,6 +782,7 @@ export interface FileRouteTypes {
     | '/p/$project/jobs/$job/settings'
     | '/p/$project/transformations/$transformation/runs'
     | '/p/$project/transformations/$transformation/settings'
+    | '/p/$project/transformations/$transformation/versions'
     | '/p/$project/connections/$connection'
     | '/p/$project/ingestions/$ingestion'
     | '/p/$project/jobs/$job'
@@ -838,6 +850,7 @@ export interface FileRouteTypes {
     | '/p/$project/sharing/$share/_tabs'
     | '/p/$project/transformations/$transformation/runs'
     | '/p/$project/transformations/$transformation/settings'
+    | '/p/$project/transformations/$transformation/versions'
     | '/p/$project/connections/$connection/'
     | '/p/$project/ingestions/$ingestion/'
     | '/p/$project/jobs/$job/'
@@ -1257,6 +1270,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PProjectTransformationsTransformationSettingsRouteImport
       parentRoute: typeof PProjectTransformationsTransformationRouteRoute
     }
+    '/p/$project/transformations/$transformation/versions': {
+      id: '/p/$project/transformations/$transformation/versions'
+      path: '/versions'
+      fullPath: '/p/$project/transformations/$transformation/versions'
+      preLoaderRoute: typeof PProjectTransformationsTransformationVersionsRouteImport
+      parentRoute: typeof PProjectTransformationsTransformationRouteRoute
+    }
     '/p/$project/catalog/$catalog/_tabs/': {
       id: '/p/$project/catalog/$catalog/_tabs/'
       path: '/'
@@ -1582,6 +1602,7 @@ const PProjectSharingShareRouteRouteWithChildren =
 interface PProjectTransformationsTransformationRouteRouteChildren {
   PProjectTransformationsTransformationRunsRoute: typeof PProjectTransformationsTransformationRunsRoute
   PProjectTransformationsTransformationSettingsRoute: typeof PProjectTransformationsTransformationSettingsRoute
+  PProjectTransformationsTransformationVersionsRoute: typeof PProjectTransformationsTransformationVersionsRoute
   PProjectTransformationsTransformationIndexRoute: typeof PProjectTransformationsTransformationIndexRoute
 }
 
@@ -1591,6 +1612,8 @@ const PProjectTransformationsTransformationRouteRouteChildren: PProjectTransform
       PProjectTransformationsTransformationRunsRoute,
     PProjectTransformationsTransformationSettingsRoute:
       PProjectTransformationsTransformationSettingsRoute,
+    PProjectTransformationsTransformationVersionsRoute:
+      PProjectTransformationsTransformationVersionsRoute,
     PProjectTransformationsTransformationIndexRoute:
       PProjectTransformationsTransformationIndexRoute,
   }

@@ -1,5 +1,6 @@
 """dbt: a dbt project, built on Spark by the dbt runner (runners/dbt)."""
 
+import posixpath
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
@@ -68,6 +69,14 @@ def spec(parts: SpecParts, settings: DbtSettings, request: DbtRunRequest) -> dic
     }
 
 
+def check_main(settings: DbtSettings, main: str) -> str | None:
+    """dbt runs a project: its main file is the project's dbt_project.yml."""
+    expected = posixpath.join(settings.project_dir, "dbt_project.yml")
+    if main != expected:
+        return f"The main file of a dbt transformation is its project's {expected}"
+    return None
+
+
 DBT = TransformationKind(
     kind="dbt",
     title="dbt",
@@ -75,4 +84,5 @@ DBT = TransformationKind(
     settings=DbtSettings,
     run_request=DbtRunRequest,
     spec=spec,
+    check_main=check_main,
 )

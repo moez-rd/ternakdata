@@ -1,5 +1,6 @@
 import { python } from '@codemirror/lang-python'
 import { sql } from '@codemirror/lang-sql'
+import { yaml } from '@codemirror/lang-yaml'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { EditorState, Prec, type Extension } from '@codemirror/state'
 import { keymap } from '@codemirror/view'
@@ -13,6 +14,7 @@ import { cn } from '@/lib/cn'
 const LANGUAGES: Record<string, () => Extension> = {
   sql: () => sql(),
   python: () => python(),
+  yaml: () => yaml(),
 }
 
 // The console's colors, so the editor follows its light and dark themes.

@@ -44,7 +44,7 @@ async def listing(client: httpx.AsyncClient, team: str, path: str = "") -> list[
 async def test_file_types_are_listed(client: httpx.AsyncClient) -> None:
     types = (await client.get("/api/v1/workspace-file-types")).json()
 
-    assert [t["extension"] for t in types] == [".sql", ".py", ".ipynb", ".txt"]
+    assert [t["extension"] for t in types] == [".sql", ".py", ".ipynb", ".txt", ".yml"]
     assert types[2] == {
         "extension": ".ipynb",
         "media_type": "application/x-ipynb+json",

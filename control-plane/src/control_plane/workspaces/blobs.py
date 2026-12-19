@@ -2,6 +2,7 @@
 
 import hashlib
 import logging
+from collections.abc import Sequence
 from datetime import timedelta
 from typing import Any, cast
 
@@ -9,6 +10,7 @@ import anyio
 from sqlalchemy import CursorResult, delete, exists, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from control_plane.db import OpenDb
 from control_plane.workspaces.models import WorkspaceBlob, WorkspaceFile
@@ -44,28 +46,33 @@ async def read(session: AsyncSession, digest: str) -> bytes:
     return content
 
 
-async def delete_unused_blobs(open_db: OpenDb) -> int:
-    """Deletes the blobs no file uses, past GRACE; returns how many."""
+# The hash column of a table whose rows hold blobs, besides workspace files.
+Holder = InstrumentedAttribute[str]
+
+
+async def delete_unused_blobs(open_db: OpenDb, holders: Sequence[Holder] = ()) -> int:
+    """Deletes the blobs no file uses, nor any row of `holders` (such as published
+    versions' files), past GRACE; returns how many."""
+    unused = [
+        ~exists().where(holder == WorkspaceBlob.hash) for holder in (WorkspaceFile.hash, *holders)
+    ]
     async with open_db() as session:
         result = cast(
             CursorResult[Any],
             await session.execute(
-                delete(WorkspaceBlob).where(
-                    WorkspaceBlob.used_at < func.now() - GRACE,
-                    ~exists().where(WorkspaceFile.hash == WorkspaceBlob.hash),
-                )
+                delete(WorkspaceBlob).where(WorkspaceBlob.used_at < func.now() - GRACE, *unused)
             ),
         )
         await session.commit()
         return result.rowcount
 
 
-async def keep_deleting_unused_blobs(open_db: OpenDb) -> None:
+async def keep_deleting_unused_blobs(open_db: OpenDb, holders: Sequence[Holder] = ()) -> None:
     """Runs delete_unused_blobs every CLEANUP_INTERVAL, for as long as the control plane
     runs."""
     while True:
         try:
-            if deleted := await delete_unused_blobs(open_db):
+            if deleted := await delete_unused_blobs(open_db, holders):
                 logger.info("deleted %d unused workspace blobs", deleted)
         except Exception:
             logger.exception("could not delete the unused workspace blobs")

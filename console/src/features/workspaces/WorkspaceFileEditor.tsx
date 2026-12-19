@@ -54,7 +54,7 @@ export function WorkspaceFileEditor({
   workspace: WorkspaceRef
   scope: WorkspaceScope
   path: string
-  /** Extra toolbar actions before Save, such as Run and Publish (TD-27). */
+  /** Extra toolbar actions before Save, such as a transformation's Run and Publish. */
   actions?: ReactNode
 }) {
   const file = useQuery(fileQuery(workspace, path))

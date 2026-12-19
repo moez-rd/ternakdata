@@ -20,9 +20,16 @@ from control_plane.targets.execution import (
     list_target_runs,
 )
 from control_plane.targets.registry import start_run
-from control_plane.transformations.code_sources.registry import code_settings
+from control_plane.transformations import versions
+from control_plane.transformations.code_sources.base import CodeSourceSettings
+from control_plane.transformations.code_sources.registry import CODE_SOURCES, code_settings
+from control_plane.transformations.code_sources.workspace import WorkspaceSettings
 from control_plane.transformations.kinds.registry import kind_of
-from control_plane.transformations.models import Transformation
+from control_plane.transformations.models import (
+    Transformation,
+    TransformationVersion,
+    TransformationVersionFile,
+)
 from control_plane.transformations.schemas import TransformationCreate, TransformationUpdate
 
 
@@ -30,8 +37,9 @@ class TransformationService:
     """A project's transformations and starting their runs, as the caller (`principal`)
     may use them.
 
-    Owners define transformations. Every member may see them and start runs: a run only
-    builds what the code source holds, where its owner chose.
+    Owners define transformations and publish code from a workspace. Every member may see
+    them and start runs: a run only builds what the code source holds (for a workspace, the
+    latest version an owner published), where its owner chose.
     """
 
     def __init__(
@@ -66,6 +74,7 @@ class TransformationService:
 
     async def create(self, project_slug: str, data: TransformationCreate) -> Transformation:
         project = await self._project(project_slug, owner=True)
+        _check_code(data.kind, data.settings.model_dump(mode="json"), data.code)
         transformation = Transformation(
             # Known before the insert: the secret is sealed for this row.
             id=uuid.uuid7(),
@@ -79,7 +88,9 @@ class TransformationService:
             namespace=data.namespace,
         )
         if data.code_secret is not None:
-            self._set_secret(transformation, data.code_secret.get_secret_value())
+            self._set_secret(
+                transformation, transformation.code["kind"], data.code_secret.get_secret_value()
+            )
         self.session.add(transformation)
         try:
             await self.session.commit()
@@ -110,7 +121,15 @@ class TransformationService:
                 transformation.sealed_code_secret = None
             transformation.code = data.code.model_dump(mode="json")
         if data.code_secret is not None:
-            self._set_secret(transformation, data.code_secret.get_secret_value())
+            self._set_secret(
+                transformation, transformation.code["kind"], data.code_secret.get_secret_value()
+            )
+        if data.settings is not None or data.code is not None:
+            _check_code(
+                transformation.transformation_kind,
+                transformation.settings,
+                code_settings(transformation.code),
+            )
         if data.catalog is not None:
             transformation.catalog = await find_active_catalog(self.session, project, data.catalog)
         if data.namespace is not None:
@@ -133,6 +152,9 @@ class TransformationService:
         orchestrator starts it once the transformation's previous run has ended; its status
         tells how it goes."""
         transformation = await self.get(project_slug, slug)
+        published = code_settings(transformation.code).published
+        if published and transformation.published_version is None:
+            raise InvalidRequestError(versions.no_version(transformation))
         return await start_run(
             self.session, transformation, parameters, started_by_id=self.principal.user_id
         )
@@ -142,11 +164,48 @@ class TransformationService:
         transformation = await self.get(project_slug, slug)
         return await list_target_runs(self.session, transformation.id, limit)
 
-    def _set_secret(self, transformation: Transformation, secret: str) -> None:
+    async def publish(self, project_slug: str, slug: str) -> TransformationVersion:
+        """Publishes the code's workspace folder as the next version, which runs run from
+        then on."""
+        transformation = await self.get(project_slug, slug, owner=True)
+        return await versions.publish(self.session, transformation, self.principal.user_id)
+
+    async def changes(self, project_slug: str, slug: str) -> versions.Changes:
+        """What publishing now would change."""
+        transformation = await self.get(project_slug, slug)
+        return await versions.changes(self.session, transformation)
+
+    async def list_versions(self, project_slug: str, slug: str) -> Sequence[TransformationVersion]:
+        """The latest first."""
+        transformation = await self.get(project_slug, slug)
+        return await versions.list_versions(self.session, transformation)
+
+    async def get_version(
+        self, project_slug: str, slug: str, number: int
+    ) -> tuple[TransformationVersion, Sequence[TransformationVersionFile]]:
+        transformation = await self.get(project_slug, slug)
+        version = await self.session.get(TransformationVersion, (transformation.id, number))
+        if version is None:
+            raise NotFoundError(f"{transformation.label} has no version {number}")
+        return version, await versions.version_files(self.session, transformation, number)
+
+    def _set_secret(self, transformation: Transformation, source: str, secret: str) -> None:
         """Seals the secret for the row; an empty one removes it."""
+        if secret and CODE_SOURCES[source].secret is None:
+            raise InvalidRequestError(f"Code from a {source} takes no secret")
         transformation.sealed_code_secret = (
             self.secret_box.seal({"secret": secret}, transformation.id.bytes) if secret else None
         )
 
     async def _project(self, slug: str, *, owner: bool = False) -> Project:
         return await find_project(self.session, self.principal, slug, owner=owner)
+
+
+def _check_code(kind_name: str, settings: dict[str, Any], code: CodeSourceSettings) -> None:
+    """Refuses a workspace main file the kind cannot run."""
+    if not isinstance(code, WorkspaceSettings):
+        return
+    kind = kind_of(kind_name)
+    problem = kind.check_main(kind.settings.model_validate(settings), code.main)
+    if problem is not None:
+        raise InvalidRequestError(problem)

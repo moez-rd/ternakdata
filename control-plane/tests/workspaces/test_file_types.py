@@ -26,13 +26,21 @@ def test_git_hash_is_gits_blob_hash() -> None:
 
 @pytest.mark.parametrize(
     ("path", "extension"),
-    [("q.sql", ".sql"), ("a/b/job.py", ".py"), ("n.ipynb", ".ipynb"), ("requirements.txt", ".txt")],
+    [
+        ("q.sql", ".sql"),
+        ("a/b/job.py", ".py"),
+        ("n.ipynb", ".ipynb"),
+        ("requirements.txt", ".txt"),
+        ("dbt_project.yml", ".yml"),
+    ],
 )
 def test_the_type_follows_the_extension(path: str, extension: str) -> None:
     assert file_type(path).extension == extension
 
 
-@pytest.mark.parametrize("path", ["a.md", "Q.SQL", "Makefile", ".env", "a.sql/b", "x.py.bak"])
+@pytest.mark.parametrize(
+    "path", ["a.md", "Q.SQL", "Makefile", ".env", "a.sql/b", "x.py.bak", "profiles.yaml"]
+)
 def test_unknown_extensions_are_refused(path: str) -> None:
     with pytest.raises(UnknownFileTypeError):
         file_type(path)

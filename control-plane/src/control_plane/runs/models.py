@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
@@ -73,6 +74,12 @@ class Run(Base):
         # while one already waits is that one.
         _one_per_target("running"),
         _one_per_target("queued"),
+        # CASCADE: a version goes only with its transformation, and its runs with it.
+        ForeignKeyConstraint(
+            ["target_id", "code_version"],
+            ["transformation_versions.transformation_id", "transformation_versions.number"],
+            ondelete="CASCADE",
+        ),
     )
     __mapper_args__ = {"eager_defaults": True}
 
@@ -121,6 +128,9 @@ class Run(Base):
         ),
         default=RunStatus.QUEUED,
     )
+    # The version of its code the run runs, for a transformation whose code is published
+    # from a workspace: the latest one when the run starts.
+    code_version: Mapped[int | None] = mapped_column(Integer)
     # What this run was asked to do, as the target's run request says: an ingestion's
     # tables, a transformation's dbt command and selection.
     parameters: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)

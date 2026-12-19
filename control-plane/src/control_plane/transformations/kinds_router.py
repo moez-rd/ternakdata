@@ -30,7 +30,10 @@ class CodeSourceRead(BaseModel):
     kind: str
     title: str
     settings_schema: dict[str, Any] = Field(description="The JSON Schema of its settings")
-    secret: CodeSecretRead
+    secret: CodeSecretRead | None = Field(description="Null: it takes no secret")
+    published: bool = Field(
+        description="Runs run only the versions an owner publishes, never the live code"
+    )
 
 
 @router.get("/transformation-kinds")
@@ -53,9 +56,12 @@ async def list_code_sources() -> list[CodeSourceRead]:
     return [
         CodeSourceRead(
             kind=source.kind,
+            published=source.settings.published,
             title=source.title,
             settings_schema=source.settings.model_json_schema(),
-            secret=CodeSecretRead(label=source.secret.label, description=source.secret.description),
+            secret=CodeSecretRead(label=source.secret.label, description=source.secret.description)
+            if source.secret is not None
+            else None,
         )
         for source in CODE_SOURCES.values()
     ]

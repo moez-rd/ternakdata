@@ -23,7 +23,7 @@ from typing import TextIO
 
 from pydantic import ValidationError
 
-from dbt_runner.spec import DbtResult, NodeResult, RunResult, RunSpec
+from dbt_runner.spec import DbtResult, GitCode, NodeResult, RunResult, RunSpec
 
 logger = logging.getLogger("dbt_runner")
 
@@ -73,7 +73,7 @@ def main() -> int:
 def run(spec: RunSpec, fetched: Callable[[], None] | None = None) -> RunResult:
     """Fetches the code, calls `fetched`, then runs dbt on a Spark of the run's own."""
     # Imported here: dbt takes a while to load, and a bad spec should not wait for it.
-    from dbt_runner.git import GitError, checkout, project_dir
+    from dbt_runner.code import CodeError, describe, fetch, project_dir
     from dbt_runner.local_spark import SparkFailed, local_spark
     from dbt_runner.offline import StillOnline
     from dbt_runner.transform import DbtFailed, install_packages, run_dbt
@@ -83,18 +83,18 @@ def run(spec: RunSpec, fetched: Callable[[], None] | None = None) -> RunResult:
         workdir = Path(tmp)
         commit = None
         try:
-            logger.info("checking out %s at %s", spec.code.url, spec.code.ref)
-            commit = checkout(spec.code, workdir / "repo")
-            project = project_dir(workdir / "repo", spec.project_dir)
+            logger.info("fetching the code: %s", describe(spec.code))
+            commit = fetch(spec.code, workdir / "code")
+            project = project_dir(workdir / "code", spec.project_dir)
             install_packages(project, workdir)
             if fetched is not None:
                 logger.info("fetched the code: waiting to be taken off the internet")
                 fetched()
             logger.info("starting the run's Spark")
             with local_spark() as remote:
-                logger.info("running dbt %s on commit %s", " ".join(spec.dbt_args()), commit)
+                logger.info("running dbt %s", " ".join(spec.dbt_args()))
                 succeeded, nodes = run_dbt(spec, project, workdir, remote)
-        except (GitError, StillOnline, SparkFailed, DbtFailed) as exc:
+        except (CodeError, StillOnline, SparkFailed, DbtFailed) as exc:
             return _failed(spec, str(exc), commit)
         except Exception as exc:
             logger.exception("run failed")
@@ -129,8 +129,9 @@ def _first_line(error: BaseException) -> str:
 
 def _scrub(message: str, spec: RunSpec) -> str:
     """The message without any secret from the spec."""
-    secrets = [spec.code.token] if spec.code.token is not None else []
-    secrets += [catalog.auth.token for catalog in spec.spark.catalogs]
+    secrets = [catalog.auth.token for catalog in spec.spark.catalogs]
+    if isinstance(spec.code, GitCode) and spec.code.token is not None:
+        secrets.append(spec.code.token)
     for secret in secrets:
         if secret.get_secret_value():
             message = message.replace(secret.get_secret_value(), "***")

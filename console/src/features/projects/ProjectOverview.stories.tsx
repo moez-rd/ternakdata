@@ -17,6 +17,7 @@ function makeRun(change: Partial<Run>): Run {
     job_id: null,
     cause: 'manual',
     cause_run_id: null,
+    code_version: null,
     started_by: null,
     attempt: 1,
     not_before: null,

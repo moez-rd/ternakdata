@@ -52,6 +52,61 @@ export const transformationRunsQuery = (project: string, slug: string) =>
     refetchInterval: (query) => (query.state.data?.some(isActive) ? 2000 : false),
   })
 
+/** Its published versions, the latest first. */
+export const transformationVersionsQuery = (project: string, slug: string) =>
+  queryOptions({
+    queryKey: ['projects', project, 'transformations', slug, 'versions'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/projects/{project_slug}/transformations/{slug}/versions', {
+          params: { path: { project_slug: project, slug } },
+        }),
+      ),
+  })
+
+/** What publishing now would change: paths added, changed and removed since the latest version. */
+export const transformationChangesQuery = (project: string, slug: string) =>
+  queryOptions({
+    queryKey: ['projects', project, 'transformations', slug, 'changes'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/projects/{project_slug}/transformations/{slug}/changes', {
+          params: { path: { project_slug: project, slug } },
+        }),
+      ),
+    // Files change in the editor: always read them again.
+    staleTime: 0,
+  })
+
+/** Publishes the code's workspace folder as the next version, which runs run from then on. */
+export function usePublishTransformation(project: string, slug: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST('/api/v1/projects/{project_slug}/transformations/{slug}/versions', {
+          params: { path: { project_slug: project, slug } },
+        }),
+      ),
+    onSuccess: (version) => {
+      queryClient.setQueryData(transformationVersionsQuery(project, slug).queryKey, (versions) => [
+        version,
+        ...(versions ?? []),
+      ])
+      queryClient.setQueryData(transformationQuery(project, slug).queryKey, (transformation) =>
+        transformation && { ...transformation, published_version: version.number },
+      )
+      void queryClient.invalidateQueries({
+        queryKey: transformationChangesQuery(project, slug).queryKey,
+      })
+      return queryClient.invalidateQueries({
+        queryKey: transformationsQuery(project).queryKey,
+        exact: true,
+      })
+    },
+  })
+}
+
 function saved(queryClient: QueryClient, project: string, transformation: Transformation) {
   queryClient.setQueryData(
     transformationQuery(project, transformation.slug).queryKey,

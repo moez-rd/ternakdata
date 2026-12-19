@@ -366,3 +366,27 @@ async def test_transformation_spec_matches_dbt_runner_contract(
     )
     assert spec["code"]["token"] == "glpat-s3cret"
     assert [c["name"] for c in spec["spark"]["catalogs"]] == ["lab", "raw"]
+
+
+async def test_workspace_code_spec_matches_dbt_runner_contract(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+) -> None:
+    schema = json.loads((RUNNERS_DIR / "dbt" / "spec.schema.json").read_text(encoding="utf-8"))
+    [shared] = (await client.get(f"{PROJECT}/workspaces")).json()
+    for path in ("dbt/dbt_project.yml", "dbt/models/a.sql"):
+        await client.post(
+            f"{PROJECT}/workspaces/{shared['id']}/files", json={"path": path, "content": "x"}
+        )
+    code = {"kind": "workspace", "folder": "dbt", "main": "dbt_project.yml"}
+    await client.patch(f"{PROJECT}/transformations/shop", json={"code": code})
+    await client.post(f"{PROJECT}/transformations/shop/versions")
+    queued = await client.post(f"{PROJECT}/transformations/shop/runs")
+
+    spec = (await orchestrator.claimed_spec(queued.json()["id"]))["spec"]
+
+    jsonschema.validate(spec, schema)
+    assert spec["code"] == {
+        "kind": "workspace",
+        "version": 1,
+        "files": {"dbt_project.yml": "x", "models/a.sql": "x"},
+    }

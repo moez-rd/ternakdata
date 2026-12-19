@@ -293,6 +293,21 @@ class WorkspaceService:
             )
 
 
+async def shared_folder_files(
+    session: AsyncSession, project_id: uuid.UUID, folder: str, *, lock: bool = False
+) -> Sequence[WorkspaceFile]:
+    """The files under `folder` (as paths.check_folder gives it) of the project's shared
+    workspace, by path. With `lock`, no write changes the workspace until the commit, so
+    the files are one state of the folder."""
+    query = select(Workspace).where(Workspace.project_id == project_id, Workspace.user_id.is_(None))
+    workspace = await session.scalar(query.with_for_update() if lock else query)
+    assert workspace is not None, "every project has a shared workspace"
+    files = await session.scalars(
+        select(WorkspaceFile).where(_under(workspace, folder)).order_by(WorkspaceFile.path)
+    )
+    return files.all()
+
+
 def shared_workspace(project_id: uuid.UUID) -> Workspace:
     """The shared workspace a project gets when it is created."""
     return Workspace(id=uuid.uuid7(), project_id=project_id, user_id=None)

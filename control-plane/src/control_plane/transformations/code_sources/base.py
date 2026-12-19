@@ -1,7 +1,16 @@
 from dataclasses import dataclass
-from typing import Any, Self
+from typing import Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict
+
+
+@dataclass(frozen=True)
+class PublishedCode:
+    """A published version's files, as a run gets them."""
+
+    version: int
+    # Text, by path relative to the version's folder.
+    files: dict[str, str]
 
 
 class CodeSourceSettings(BaseModel):
@@ -9,16 +18,21 @@ class CodeSourceSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    # Whether runs run only what an owner published (a TransformationVersion), never the
+    # live code.
+    published: ClassVar[bool] = False
+
     def location(self) -> str:
         """Where the code is, as people write it."""
         raise NotImplementedError
 
-    def keeps_secret(self, old: Self) -> bool:
+    def keeps_secret(self, old: CodeSourceSettings) -> bool:
         """Whether the secret saved with `old` may still be sent with these settings."""
         return True
 
-    def runner_spec(self, secret: str | None) -> dict[str, Any]:
-        """The `code` field of a runner's spec. Holds the secret."""
+    def runner_spec(self, secret: str | None, published: PublishedCode | None) -> dict[str, Any]:
+        """The `code` field of a runner's spec. Holds the secret. `published` is the
+        version the run runs, for a code source that is published."""
         raise NotImplementedError
 
 
@@ -33,4 +47,5 @@ class CodeSource:
     kind: str  # stored in transformations.code_source: never rename it
     title: str
     settings: type[CodeSourceSettings]
-    secret: SecretInfo
+    # None: the code source takes no secret.
+    secret: SecretInfo | None

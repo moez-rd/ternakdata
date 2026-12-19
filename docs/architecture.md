@@ -53,7 +53,8 @@ its [connector](#connectors).
 - A **workspace** is a tree of code files in a project, each member's private one or the
   project's shared one ([Workspaces](/workspaces)). What people write lives in PostgreSQL:
   `workspace_files` maps a path to a hash, `workspace_blobs` a hash (Git's blob hash) to
-  the content, stored once. A background task deletes blobs nothing uses.
+  the content, stored once. A background task deletes blobs nothing uses, neither a file
+  nor a published version.
   `control_plane/paths.py` checks paths for volumes and workspaces alike;
   `control_plane/workspaces/file_types/` is the registry of file types, keyed by extension.
   The console picks an editor by the type's `editor` (`console/src/features/workspaces/editors/`),
@@ -227,10 +228,17 @@ A transformation has two axes, each a registry in
 | Axis | Registry | Each entry holds | Today |
 |---|---|---|---|
 | **Kind** (what the code is) | `kinds/registry.py` | Settings and run request models, the runner's name (`<name>-runner` in the runner image), and how to build that runner's spec | `dbt.py` |
-| **Code source** (where the code is) | `code_sources/registry.py` | Settings model, secret label, and its part of a runner's spec (`code`) | `git.py` |
+| **Code source** (where the code is) | `code_sources/registry.py` | Settings model, secret label (if any), whether runs run only published versions, and its part of a runner's spec (`code`) | `git.py`, `workspace.py` |
 
 `transformations` stores `kind` and `settings`, `code` (the code source's settings, with its
-own `kind`) and one sealed `code_secret`. Any kind may take code from any code source.
+own `kind`) and one sealed `code_secret`. Any kind may take code from any code source; a
+kind checks a workspace source's main file (`check_main`).
+
+Code from a workspace runs as published (`transformations/versions.py`): a version is a
+manifest, `transformation_version_files` mapping its paths to workspace blob hashes, and
+`transformations.published_version` names the latest. A run records the version it ran in
+`runs.code_version` when its spec is built, and the spec carries the version's files, so
+the runner needs nothing but its spec.
 
 A runner owns its spec. The dbt runner exports the spec's JSON Schema (`dbt-runner
 --print-schema` into `runners/dbt/spec.schema.json`, kept current by its tests), and a

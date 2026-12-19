@@ -37,6 +37,16 @@ Tests in `_staging.yml` and `_marts.yml` check primary keys, order statuses and 
    ORDER BY order_date DESC
    ```
 
+### From a workspace instead of Git
+
+1. In **Workspace** › **Shared**, put the project's files under a folder such as
+   `dbt/shop`, keeping their paths: upload each folder's files into the same folder there
+   (`dbt_project.yml` into `dbt/shop`, the staging models into `dbt/shop/models/staging`, …).
+2. Create the transformation with code from **Workspace**: folder `dbt/shop`, main file
+   `dbt_project.yml`, and an empty project folder.
+3. **Publish** it, then **Run**. Edits run once published again
+   ([Publishing workspace code](/transformations#publishing-workspace-code)).
+
 After running `changes.sql` and refreshing the `shop_raw` ingestion, the next transformation run merges only changed order lines into `fct_order_lines`.
 
 To run the dbt runner standalone without the control plane, see [`runners/dbt`](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt).

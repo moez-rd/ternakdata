@@ -6,6 +6,7 @@ import { FormPage, FormSection } from '@/components/templates/FormPage'
 import { TemplateHeader } from '@/components/templates/TemplateHeader'
 import { Banner } from '@/components/ui/Banner'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
+import { RadioGroup, RadioItem } from '@/components/ui/RadioGroup'
 import { Select } from '@/components/ui/Select'
 import { catalogsQuery } from '@/features/catalogs/api'
 import { useCanManageProject } from '@/features/projects/api'
@@ -50,6 +51,13 @@ function NewTransformationPage() {
   return <CreateTransformationForm project={project} breadcrumb={breadcrumb} />
 }
 
+// What each code source means for runs.
+const SOURCE_HINTS: Record<string, string> = {
+  git: 'A branch or tag of a Git repository: each run takes its latest commit.',
+  workspace:
+    "A folder of the project's shared workspace: runs take the version an owner published last.",
+}
+
 /** A SQL identifier, as the API accepts for namespaces. */
 const IDENTIFIER_PATTERN = '[A-Za-z_][A-Za-z0-9_]*'
 
@@ -66,11 +74,12 @@ function CreateTransformationForm({
   const createTransformation = useCreateTransformation(project)
   const [displayName, setDisplayName] = useState('')
   const [editedSlug, setEditedSlug] = useState<string | null>(null)
-  // One kind and one code source so far: the first of each, until there is a choice.
+  // One kind so far: the first, until there is a choice.
   const { data: kinds } = useSuspenseQuery(transformationKindsQuery)
   const { data: sources } = useSuspenseQuery(codeSourcesQuery)
   const kind = kinds[0]
-  const source = sources[0]
+  const [sourceKind, setSourceKind] = useState(sources[0].kind)
+  const source = sources.find((s) => s.kind === sourceKind) ?? sources[0]
   const [settings, setSettings] = useState(() => newSettings(kind))
   const [code, setCode] = useState(() => newCode(source))
   const [secret, setSecret] = useState('')
@@ -102,7 +111,7 @@ function CreateTransformationForm({
         kind: kind.kind,
         settings,
         code,
-        code_secret: secret || null,
+        code_secret: source.secret ? secret || null : null,
         catalog,
         namespace,
       } as TransformationCreate,
@@ -151,7 +160,21 @@ function CreateTransformationForm({
           </small>
         </label>
       </FormSection>
-      <FormSection title={`Code: ${source.title}`}>
+      <FormSection title="Code">
+        <RadioGroup
+          value={sourceKind}
+          onValueChange={(next) => {
+            setSourceKind(next)
+            setCode(newCode(sources.find((s) => s.kind === next) ?? sources[0]))
+          }}
+        >
+          {sources.map((s) => (
+            <RadioItem key={s.kind} value={s.kind}>
+              {s.title}
+              <small className="block font-normal text-muted">{SOURCE_HINTS[s.kind]}</small>
+            </RadioItem>
+          ))}
+        </RadioGroup>
         <CodeFields
           source={source}
           code={code}

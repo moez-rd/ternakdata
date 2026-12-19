@@ -146,6 +146,40 @@
       ],
       "title": "SparkCatalog",
       "type": "object"
+    },
+    "WorkspaceCode": {
+      "additionalProperties": false,
+      "description": "Code an owner published from a workspace: one version of a folder's files.",
+      "properties": {
+        "kind": {
+          "const": "workspace",
+          "title": "Kind",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "maxLength": 1024
+          },
+          "title": "Files",
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "version",
+        "files"
+      ],
+      "title": "WorkspaceCode",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -157,7 +191,22 @@
       "type": "string"
     },
     "code": {
-      "$ref": "#/$defs/GitCode"
+      "discriminator": {
+        "mapping": {
+          "git": "#/$defs/GitCode",
+          "workspace": "#/$defs/WorkspaceCode"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/GitCode"
+        },
+        {
+          "$ref": "#/$defs/WorkspaceCode"
+        }
+      ],
+      "title": "Code"
     },
     "project_dir": {
       "default": "",

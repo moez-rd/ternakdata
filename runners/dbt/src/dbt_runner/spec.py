@@ -38,6 +38,12 @@ def _plain_path(value: str) -> str:
     return "/".join(parts)
 
 
+def _file_path(value: str) -> str:
+    if value != _plain_path(value) or not value:
+        raise ValueError("must be a plain relative file path, without . or .. parts")
+    return value
+
+
 class GitCode(Strict):
     """Code in a Git repository: one branch or tag of it."""
 
@@ -51,6 +57,20 @@ class GitCode(Strict):
     # Most Git servers accept any user name with a token.
     username: str | None = None
     token: SecretStr | None = None
+
+
+class WorkspaceCode(Strict):
+    """Code an owner published from a workspace: one version of a folder's files."""
+
+    kind: Literal["workspace"]
+    version: int = Field(ge=1)
+    # Text, by path relative to the folder. The control plane caps a version's size.
+    files: dict[Annotated[str, Field(max_length=1024), AfterValidator(_file_path)], str] = Field(
+        min_length=1
+    )
+
+
+Code = Annotated[GitCode | WorkspaceCode, Field(discriminator="kind")]
 
 
 class CatalogAuth(Strict):
@@ -103,7 +123,7 @@ class RunSpec(Strict):
     # Names the transformation in logs.
     transformation: Identifier
     # Where the code is. Each code source has its own `kind`.
-    code: GitCode
+    code: Code
     # The folder of the code that holds dbt_project.yml; empty for its root.
     project_dir: Annotated[str, Field(max_length=255), AfterValidator(_plain_path)] = ""
     spark: Spark
@@ -149,7 +169,7 @@ class NodeResult(Strict):
 class DbtResult(Strict):
     """What a run reports as its `result`, failed or not."""
 
-    # The commit the run used, once the repository was checked out.
+    # The commit the run used, once the repository was checked out: Git code only.
     commit: str | None = None
     nodes: list[NodeResult] = []
 

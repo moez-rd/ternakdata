@@ -1,7 +1,9 @@
 # Workspaces
 
-A **workspace** is a tree of code files in a project: SQL, Python and notebooks written
-in the platform. The project stays the top container; a workspace holds code, never data.
+A **workspace** is a tree of code files in a project: SQL, Python, notebooks and dbt
+projects written in the platform. The project stays the top container; a workspace holds
+code, never data. A transformation runs code of the shared workspace once an owner
+[publishes](./transformations.md#publishing-workspace-code) it.
 
 | Workspace | Who has it | Who sees it |
 |---|---|---|
@@ -18,6 +20,7 @@ A file's **type** follows its extension. Any other extension is refused.
 | `.py` | code (Python) | UTF-8 text, as written |
 | `.ipynb` | notebook | A valid Jupyter notebook (nbformat 4), **without outputs**: those belong to runs. Empty content makes a notebook without cells |
 | `.txt` | plain | UTF-8 text, as written, such as `requirements.txt` |
+| `.yml` | code (YAML) | UTF-8 text, as written, such as a dbt project's `dbt_project.yml` |
 
 `GET /api/v1/workspace-file-types` lists them, for clients to pick an editor.
 
@@ -54,7 +57,9 @@ but not run).
 
 The toolbar shows the file's breadcrumb path, its save state (`Saved`, `Unsaved changes`,
 `Saving…`), **Save** and `⋯`; the status bar shows the file type, who last saved it and
-when, and the cursor's line and column.
+when, and the cursor's line and column. A shared file that is the main file of a
+[transformation](./transformations.md#publishing-workspace-code) also gets **Run**, which
+runs its published version, and for owners **Publish**.
 
 The tree takes arrow keys: up and down move, right opens a folder, left closes it or goes
 to its parent. Tab indents in the editor; Esc, then Tab, leaves it. Leaving a file or the

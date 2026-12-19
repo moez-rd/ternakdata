@@ -3,7 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from dbt_runner.git import GitError, checkout, project_dir
+from dbt_runner.code import project_dir
+from dbt_runner.git import GitError, checkout
 from dbt_runner.spec import GitCode
 
 
@@ -46,12 +47,3 @@ def test_a_missing_repository_says_so(tmp_path: Path) -> None:
 
     with pytest.raises(GitError):
         checkout(source, tmp_path / "checkout")
-
-
-def test_a_folder_without_a_project_says_where(repository: Path, tmp_path: Path) -> None:
-    checkout(GitCode(kind="git", url=repository.as_uri()), tmp_path / "checkout")
-
-    with pytest.raises(GitError, match="the repository's root"):
-        project_dir(tmp_path / "checkout", "")
-    with pytest.raises(GitError, match="folder models"):
-        project_dir(tmp_path / "checkout", "models")

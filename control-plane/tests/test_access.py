@@ -33,6 +33,7 @@ from control_plane.sharing.schemas import ConsumerAdd, ShareCreate, ShareUpdate
 from control_plane.sharing.service import SharingService
 from control_plane.targets.models import TargetKind
 from control_plane.targets.schemas import TargetRef
+from control_plane.transformations.code_sources.registry import code_settings
 from control_plane.transformations.schemas import TransformationCreate, TransformationUpdate
 from control_plane.transformations.service import TransformationService
 from control_plane.users.admission import admit, principal_of
@@ -489,6 +490,38 @@ async def test_members_run_transformations(actors: Actors) -> None:
         await nina.start_run("sales", "shop", {})
     with pytest.raises(NotFoundError):
         await nina_runs.cancel("sales", run.id)
+
+
+async def test_only_owners_publish_workspace_code(actors: Actors) -> None:
+    olivia, max_ = actors.users["olivia"], actors.users["max"]
+    [_, shared] = await actors.workspaces(max_).list("sales")
+    await actors.workspaces(max_).create_file(
+        "sales", shared.id, WorkspaceFileCreate(path="shop/dbt_project.yml", content="name: shop")
+    )
+    code = {"kind": "workspace", "folder": "shop", "main": "dbt_project.yml"}
+    await actors.transformations(olivia).create(
+        "sales", SHOP_TRANSFORMATION.model_copy(update={"code": code_settings(code)})
+    )
+    max_transformations = actors.transformations(max_)
+
+    with pytest.raises(ForbiddenError):
+        await max_transformations.publish("sales", "shop")
+    version = await actors.transformations(olivia).publish("sales", "shop")
+
+    # Members see the versions and what publishing would change, and run the latest.
+    assert [v.number for v in await max_transformations.list_versions("sales", "shop")] == [1]
+    assert (await max_transformations.changes("sales", "shop")).version == 1
+    await max_transformations.start_run("sales", "shop", {})
+    assert (version.number, version.published_by) == (1, olivia.user_id)
+    nina = actors.transformations(actors.users["nina"])
+    for call in (
+        nina.publish("sales", "shop"),
+        nina.list_versions("sales", "shop"),
+        nina.get_version("sales", "shop", 1),
+        nina.changes("sales", "shop"),
+    ):
+        with pytest.raises(NotFoundError):
+            await call
 
 
 # --- Jobs -------------------------------------------------------------------------------

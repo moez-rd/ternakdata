@@ -811,6 +811,69 @@ export interface paths {
         patch: operations["update_transformation_api_v1_projects__project_slug__transformations__slug__patch"];
         trace?: never;
     };
+    "/api/v1/projects/{project_slug}/transformations/{slug}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Transformation Versions
+         * @description The latest first.
+         */
+        get: operations["list_transformation_versions_api_v1_projects__project_slug__transformations__slug__versions_get"];
+        put?: never;
+        /**
+         * Publish Transformation
+         * @description Publishes the code's workspace folder as the next version, for owners: runs run it
+         *     from then on. 409 when nothing changed since the latest version.
+         */
+        post: operations["publish_transformation_api_v1_projects__project_slug__transformations__slug__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/transformations/{slug}/versions/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Transformation Version */
+        get: operations["get_transformation_version_api_v1_projects__project_slug__transformations__slug__versions__number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/transformations/{slug}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Transformation Changes
+         * @description What publishing now would change: the paths added, changed and removed since the
+         *     latest version.
+         */
+        get: operations["get_transformation_changes_api_v1_projects__project_slug__transformations__slug__changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_slug}/transformations/{slug}/runs": {
         parameters: {
             query?: never;
@@ -1688,7 +1751,13 @@ export interface components {
             settings_schema: {
                 [key: string]: unknown;
             };
-            secret: components["schemas"]["CodeSecretRead"];
+            /** @description Null: it takes no secret */
+            secret: components["schemas"]["CodeSecretRead"] | null;
+            /**
+             * Published
+             * @description Runs run only the versions an owner publishes, never the live code
+             */
+            published: boolean;
         };
         /** ColumnInfo */
         ColumnInfo: {
@@ -1891,8 +1960,11 @@ export interface components {
              */
             kind: "dbt";
             settings?: components["schemas"]["DbtSettings"];
-            /** @description Where the code is */
-            code: components["schemas"]["GitSettings"];
+            /**
+             * Code
+             * @description Where the code is
+             */
+            code: components["schemas"]["GitSettings"] | components["schemas"]["WorkspaceSettings"];
             /**
              * Code Secret
              * @description The code source's secret, such as a Git access token. Never shown again
@@ -1926,7 +1998,8 @@ export interface components {
              */
             kind: "dbt";
             settings: components["schemas"]["DbtSettings"];
-            code: components["schemas"]["GitSettings"];
+            /** Code */
+            code: components["schemas"]["GitSettings"] | components["schemas"]["WorkspaceSettings"];
             /**
              * Code Location
              * @description Where the code is, as people write it
@@ -1941,6 +2014,11 @@ export interface components {
             catalog: string;
             /** Namespace */
             namespace: string;
+            /**
+             * Published Version
+             * @description The latest version, which runs run: code from a workspace only. Null until an owner publishes one
+             */
+            published_version: number | null;
             /**
              * Created At
              * Format: date-time
@@ -2152,8 +2230,8 @@ export interface components {
         /** GitSettings */
         GitSettings: {
             /**
-             * Kind
-             * @constant
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
             kind: "git";
             /**
@@ -2921,6 +2999,27 @@ export interface components {
              */
             objects: string[];
         };
+        /**
+         * Publisher
+         * @description Who published a version: a person, or a service account by its name.
+         */
+        Publisher: {
+            /**
+             * Display Name
+             * @description A person's name, from their IdP
+             */
+            display_name: string | null;
+            /**
+             * Email
+             * @description A person's email; unset for a service account
+             */
+            email: string | null;
+            /**
+             * Name
+             * @description A service account's name; unset for a person
+             */
+            name: string | null;
+        };
         /** QueryResultRead */
         QueryResultRead: {
             /** Columns */
@@ -3175,6 +3274,11 @@ export interface components {
             parameters: {
                 [key: string]: unknown;
             };
+            /**
+             * Code Version
+             * @description The version of its code the run ran, for a transformation whose code is published from a workspace. Set when the run starts
+             */
+            code_version: number | null;
             /**
              * Result
              * @description What the runner reported, by the target's family. Unset while the run goes on, when it ended without one (cancelled, or the runner crashed), and when it is of no shape the API knows
@@ -3813,7 +3917,8 @@ export interface components {
             settings?: {
                 [key: string]: unknown;
             } | null;
-            code?: components["schemas"]["GitSettings"] | null;
+            /** Code */
+            code?: (components["schemas"]["GitSettings"] | components["schemas"]["WorkspaceSettings"]) | null;
             /**
              * Code Secret
              * @description Empty to remove it
@@ -3823,6 +3928,78 @@ export interface components {
             catalog?: string | null;
             /** Namespace */
             namespace?: string | null;
+        };
+        /** TransformationVersionDetail */
+        TransformationVersionDetail: {
+            /**
+             * Number
+             * @description 1 for the first, one more for each next
+             */
+            number: number;
+            /**
+             * Folder
+             * @description The folder of the shared workspace it was published from
+             */
+            folder: string;
+            /**
+             * Main
+             * @description Its main file, relative to the folder
+             */
+            main: string;
+            /** File Count */
+            file_count: number;
+            /**
+             * Size
+             * @description Its files' sizes added up, in bytes
+             */
+            size: number;
+            /** @description Null without authentication, and once the user is removed */
+            published_by: components["schemas"]["Publisher"] | null;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /**
+             * Files
+             * @description By path
+             */
+            files: components["schemas"]["VersionFileRead"][];
+        };
+        /**
+         * TransformationVersionRead
+         * @description Code an owner published from a workspace folder: what runs run.
+         */
+        TransformationVersionRead: {
+            /**
+             * Number
+             * @description 1 for the first, one more for each next
+             */
+            number: number;
+            /**
+             * Folder
+             * @description The folder of the shared workspace it was published from
+             */
+            folder: string;
+            /**
+             * Main
+             * @description Its main file, relative to the folder
+             */
+            main: string;
+            /** File Count */
+            file_count: number;
+            /**
+             * Size
+             * @description Its files' sizes added up, in bytes
+             */
+            size: number;
+            /** @description Null without authentication, and once the user is removed */
+            published_by: components["schemas"]["Publisher"] | null;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
         };
         /**
          * TriggerKind
@@ -3948,6 +4125,43 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * VersionChangesRead
+         * @description What publishing now would change. Paths are relative to the code's folder.
+         */
+        VersionChangesRead: {
+            /**
+             * Version
+             * @description The latest version; null before the first
+             */
+            version: number | null;
+            /** Added */
+            added: string[];
+            /** Changed */
+            changed: string[];
+            /** Removed */
+            removed: string[];
+            /**
+             * Location Changed
+             * @description The code's folder or main file is not the latest version's
+             */
+            location_changed: boolean;
+        };
+        /** VersionFileRead */
+        VersionFileRead: {
+            /**
+             * Path
+             * @description Relative to the version's folder
+             */
+            path: string;
+            /**
+             * Hash
+             * @description Git's blob hash of the content
+             */
+            hash: string;
+            /** Size */
+            size: number;
         };
         /** VolumeCreate */
         VolumeCreate: {
@@ -4249,6 +4463,24 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** WorkspaceSettings */
+        WorkspaceSettings: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "workspace";
+            /**
+             * Folder
+             * @description A folder of the project's shared workspace, such as dbt/shop; empty for its top. Runs get every file in it
+             */
+            folder: string;
+            /**
+             * Main file
+             * @description The file the transformation runs, in the folder, as its kind asks: dbt_project.yml for dbt
+             */
+            main: string;
         };
     };
     responses: never;
@@ -6514,6 +6746,135 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DbtTransformationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_transformation_versions_api_v1_projects__project_slug__transformations__slug__versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransformationVersionRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_transformation_api_v1_projects__project_slug__transformations__slug__versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransformationVersionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_transformation_version_api_v1_projects__project_slug__transformations__slug__versions__number__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransformationVersionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_transformation_changes_api_v1_projects__project_slug__transformations__slug__changes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionChangesRead"];
                 };
             };
             /** @description Validation Error */

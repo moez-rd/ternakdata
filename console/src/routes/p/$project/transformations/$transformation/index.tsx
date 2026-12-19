@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { Details } from '@/components/ui/Details'
 import {
   transformationQuery,
@@ -30,10 +30,27 @@ function TransformationOverview() {
       <dt>Code</dt>
       <dd>
         {source.title}
-        {transformation.has_code_secret && (
+        {transformation.has_code_secret && source.secret && (
           <span className="text-muted"> (with a {source.secret.label.toLowerCase()})</span>
         )}
       </dd>
+      {source.published && (
+        <>
+          <dt>Published version</dt>
+          <dd>
+            {transformation.published_version === null ? (
+              <span className="text-muted">None yet: an owner publishes the folder first</span>
+            ) : (
+              <Link
+                to="/p/$project/transformations/$transformation/versions"
+                params={{ project, transformation: slug }}
+              >
+                Version {transformation.published_version}
+              </Link>
+            )}
+          </dd>
+        </>
+      )}
       <TransformationDetails
         source={source}
         kind={kind}

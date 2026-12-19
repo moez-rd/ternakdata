@@ -42,6 +42,8 @@ FILE_TYPES = {
             ".ipynb", "application/x-ipynb+json", Editor.NOTEBOOK, "python", notebook.normalize
         ),
         FileType(".txt", "text/plain", Editor.PLAIN, None, text.normalize),
+        # dbt projects: dbt_project.yml, sources and model properties.
+        FileType(".yml", "application/yaml", Editor.CODE, "yaml", text.normalize),
     )
 }
 

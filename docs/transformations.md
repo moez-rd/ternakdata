@@ -3,7 +3,12 @@
 A **transformation** gets code from a **code source** and runs it on Spark Connect,
 writing Iceberg tables and views into the catalogs of its Ternakdata project. Its **kind**
 says what the code is. Today the only kind is `dbt` (a [dbt](https://docs.getdbt.com)
-project) and the only code source is `git`.
+project).
+
+| Code source | Runs take |
+|---|---|
+| `git` | The latest commit of a branch or tag of a Git repository |
+| `workspace` | The **version** an owner published last from a folder of the project's shared [workspace](./workspaces.md), never the files as they are now |
 
 ## Configuring a transformation
 
@@ -11,8 +16,8 @@ project) and the only code source is `git`.
 |---|---|
 | `kind` | `dbt` |
 | `settings` | Of the kind. dbt: `project_dir`, the folder that holds `dbt_project.yml` (empty for the root) |
-| `code` | Where the code is, with its own `kind`. `git`: `url`, `ref` (branch or tag, default `main`) and `username` (for a token; default `x-access-token`) |
-| `code_secret` | The code source's secret, such as a Git access token for a private repository. Encrypted at rest and write-only. A new `code.url` removes it |
+| `code` | Where the code is, with its own `kind`. `git`: `url`, `ref` (branch or tag, default `main`) and `username` (for a token; default `x-access-token`). `workspace`: `folder` of the shared workspace (empty for its top) and `main`, the file it runs, relative to the folder: for dbt, the project's `dbt_project.yml` (`<project_dir>/dbt_project.yml`) |
+| `code_secret` | The code source's secret, such as a Git access token for a private repository. Encrypted at rest and write-only. A new `code.url` removes it. `workspace` takes none |
 | `catalog` | Target catalog where dbt writes models (`spark.sql.defaultCatalog`) |
 | `namespace` | Default Iceberg namespace for models that do not set `+schema` |
 
@@ -22,10 +27,30 @@ online, then runs without the internet ([Run containers](./architecture.md#run-c
 `GET /api/v1/code-sources` give the JSON Schemas of each kind's settings and run requests
 and each code source's settings; the console builds its forms from them.
 
+## Publishing workspace code
+
+An owner **publishes** the code's folder: its files as saved become the transformation's
+next **version**, numbered 1, 2, … Versions are kept. A run takes the latest one when it
+starts and records its number (`code_version`); editing the files changes no run until
+the next publish. Until a first version, the transformation cannot run: **Run** is off,
+and the API refuses with `400` (`422` to the orchestrator for a run already queued).
+
+| Method and path, under `/api/v1/projects/{project}/transformations/{slug}` | Does |
+|---|---|
+| `GET /changes` | The paths `added`, `changed` and `removed` since the latest version, and `location_changed` if the folder or main file moved |
+| `POST /versions` | Publish, for owners. `400` without the main file, `413` past 50 MiB, `409` when nothing changed |
+| `GET /versions` | The versions, the latest first |
+| `GET /versions/{number}` | One version, with its files' paths, hashes and sizes |
+
+A version keeps its files' content: deleting them from the workspace does not change it.
+In the console, **Publish** is on the transformation's page and in the workspace editor
+of its main file, and lists the changes first; **Versions** lists what was published.
+
 ## How a run executes
 
-1. Clones `--depth 1 --branch <ref>` of the repository into an isolated temporary folder
-   and records the commit in the run's result.
+1. Gets the code into an isolated temporary folder: a `git` run clones
+   `--depth 1 --branch <ref>` of the repository and records the commit in the run's
+   result; a `workspace` run writes the files of its version, which come in its spec.
 2. Opens a Spark Connect session configured with **every active catalog** of the project,
    setting the transformation's catalog as `spark.sql.defaultCatalog`. Models also read the
    files of the catalogs' volumes, and write those of the target catalog, by

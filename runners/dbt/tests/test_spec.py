@@ -3,7 +3,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from dbt_runner.spec import GitCode, RunSpec
+from dbt_runner.spec import GitCode, RunSpec, WorkspaceCode
 
 
 def test_a_complete_spec_is_valid(spec: dict[str, Any]) -> None:
@@ -109,3 +109,25 @@ def test_dbt_args_carry_the_selection(spec: dict[str, Any]) -> None:
 def test_bad_selections_are_refused(spec: dict[str, Any], change: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         RunSpec.model_validate(spec | change)
+
+
+def test_workspace_code_is_a_published_version(spec: dict[str, Any]) -> None:
+    spec["code"] = {"kind": "workspace", "version": 2, "files": {"dbt/dbt_project.yml": "x"}}
+
+    code = RunSpec.model_validate(spec).code
+
+    assert isinstance(code, WorkspaceCode)
+    assert (code.version, list(code.files)) == (2, ["dbt/dbt_project.yml"])
+
+
+@pytest.mark.parametrize(
+    "path", ["", "/a.sql", "a/", "../a.sql", "a/./b.sql", "a//b.sql", r"a\b.sql"]
+)
+def test_workspace_files_stay_in_the_code(path: str) -> None:
+    with pytest.raises(ValidationError, match="plain relative"):
+        WorkspaceCode(kind="workspace", version=1, files={path: ""})
+
+
+def test_workspace_code_has_files() -> None:
+    with pytest.raises(ValidationError, match="files"):
+        WorkspaceCode(kind="workspace", version=1, files={})

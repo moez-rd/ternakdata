@@ -20,10 +20,12 @@ import {
   transformationKindsQuery,
   transformationQuery,
   transformationRunsQuery,
+  useCodeSource,
   useDeleteTransformation,
   useStartTransformationRun,
   useTransformationKind,
 } from '@/features/transformations/api'
+import { PublishDialog } from '@/features/transformations/PublishDialog'
 import { createdSearch } from '@/lib/created'
 
 export const Route = createFileRoute('/p/$project/transformations/$transformation')({
@@ -59,6 +61,10 @@ function TransformationPage() {
   const navigate = useNavigate()
   const canManage = useCanManageProject(project)
   const kind = useTransformationKind(transformation.kind)
+  const source = useCodeSource(transformation.code.kind)
+  // Code from a workspace runs only once an owner publishes a version of it.
+  const unpublished = source.published && transformation.published_version === null
+  const [publishing, setPublishing] = useState(false)
   const [confirmingRefresh, setConfirmingRefresh] = useState(false)
   const [startedRun, setStartedRun] = useState<Run | null>(null)
   const waiting = runs.data?.some(isQueued) ?? false
@@ -84,17 +90,29 @@ function TransformationPage() {
         </>
       }
       action={
-        <Button
-          type="button"
-          disabled={start.isPending || waiting}
-          onClick={() => start.mutate(undefined, { onSuccess: (run) => setStartedRun(run) })}
-        >
-          <Icon name="play" />
-          {waiting ? 'Queued…' : 'Run'}
-        </Button>
+        <>
+          {source.published && canManage && (
+            <Button type="button" variant="quiet" onClick={() => setPublishing(true)}>
+              <Icon name="upload" />
+              Publish
+            </Button>
+          )}
+          <Button
+            type="button"
+            disabled={start.isPending || waiting || unpublished}
+            title={unpublished ? 'Publish a version first: runs run the published code' : undefined}
+            onClick={() => start.mutate(undefined, { onSuccess: (run) => setStartedRun(run) })}
+          >
+            <Icon name="play" />
+            {waiting ? 'Queued…' : 'Run'}
+          </Button>
+        </>
       }
       menu={
-        <MenuItem disabled={start.isPending || waiting} onClick={() => setConfirmingRefresh(true)}>
+        <MenuItem
+          disabled={start.isPending || waiting || unpublished}
+          onClick={() => setConfirmingRefresh(true)}
+        >
           <Icon name="refresh" />
           Run full refresh
         </MenuItem>
@@ -124,6 +142,15 @@ function TransformationPage() {
           params,
           count: runs.data?.length,
         },
+        ...(source.published
+          ? [
+              {
+                label: 'Versions',
+                to: '/p/$project/transformations/$transformation/versions' as const,
+                params,
+              },
+            ]
+          : []),
         ...(canManage
           ? [
               {
@@ -160,9 +187,24 @@ function TransformationPage() {
           .
         </Banner>
       )}
+      {unpublished && (
+        <Banner tone="info" className="mb-0">
+          Runs run the version an owner published last, and none is published yet.{' '}
+          {canManage
+            ? 'Publish the folder to run it.'
+            : 'Ask a project owner to publish the folder.'}
+        </Banner>
+      )}
       <ErrorMessage error={start.error} />
       <NoOrchestrator when={waiting} />
       <Outlet />
+      <PublishDialog
+        project={project}
+        slug={slug}
+        label={transformation.display_name}
+        open={publishing}
+        onOpenChange={setPublishing}
+      />
       <FullRefreshNotice
         open={confirmingRefresh}
         disabled={start.isPending || waiting}

@@ -25,3 +25,6 @@ class TransformationKind[S: BaseModel, R: BaseModel]:
     run_request: type[R]
     # The runner's spec for one run. Holds secrets.
     spec: Callable[[SpecParts, S, R], dict[str, Any]]
+    # Why a code source's main file (a path in the code) cannot be this kind's, with these
+    # settings; None when it can.
+    check_main: Callable[[S, str], str | None]
