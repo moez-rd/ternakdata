@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from pydantic import ValidationError
@@ -11,16 +11,16 @@ from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
 from control_plane.projects.models import Project
-from control_plane.runs import queue
 from control_plane.runs.models import Run
 from control_plane.sealing import SecretBox
-from control_plane.targets.helpers import (
+from control_plane.targets.execution import (
     check_starts_no_job,
     ensure_no_active_run,
     find_active_catalog,
     list_target_runs,
 )
-from control_plane.transformations.code_sources.registry import CODE_SOURCES, code_settings
+from control_plane.targets.registry import start_run
+from control_plane.transformations.code_sources.registry import code_settings
 from control_plane.transformations.kinds.registry import kind_of
 from control_plane.transformations.models import Transformation
 from control_plane.transformations.schemas import TransformationCreate, TransformationUpdate
@@ -126,17 +126,15 @@ class TransformationService:
         await self.session.delete(transformation)
         await self.session.commit()
 
-    async def start_run(self, project_slug: str, slug: str, parameters: dict[str, Any]) -> Run:
+    async def start_run(
+        self, project_slug: str, slug: str, parameters: Mapping[str, Any] | None = None
+    ) -> Run:
         """Queues a run, with `parameters` as the transformation's kind takes them. The
         orchestrator starts it once the transformation's previous run has ended; its status
         tells how it goes."""
         transformation = await self.get(project_slug, slug)
-        request = run_request(transformation, parameters)
-        run = Run(target=transformation, parameters=request, started_by_id=self.principal.user_id)
-        return await queue.enqueue(
-            self.session,
-            run,
-            already_queued=f"Transformation '{slug}' already has a run waiting",
+        return await start_run(
+            self.session, transformation, parameters, started_by_id=self.principal.user_id
         )
 
     async def list_runs(self, project_slug: str, slug: str, limit: int) -> Sequence[Run]:
@@ -152,37 +150,3 @@ class TransformationService:
 
     async def _project(self, slug: str, *, owner: bool = False) -> Project:
         return await find_project(self.session, self.principal, slug, owner=owner)
-
-
-def run_request(transformation: Transformation, parameters: dict[str, Any]) -> dict[str, Any]:
-    """The run's parameters, checked by the transformation's kind, with their defaults.
-
-    Raises InvalidRequestError, saying what is wrong.
-    """
-    kind = kind_of(transformation.transformation_kind)
-    try:
-        return kind.run_request.model_validate(parameters).model_dump()
-    except ValidationError as error:
-        problems = "; ".join(
-            f"{'.'.join(str(part) for part in e['loc']) or 'parameters'}: {e['msg']}"
-            for e in error.errors()
-        )
-        raise InvalidRequestError(
-            f"Not valid parameters for {transformation.label}: {problems}"
-        ) from None
-
-
-def code_secret_of(transformation: Transformation, secret_box: SecretBox) -> str | None:
-    """The decrypted secret of the code source, or None when none is saved.
-
-    Raises UnreadableSecretError when a saved secret cannot be decrypted.
-    """
-    if transformation.sealed_code_secret is None:
-        return None
-    label = CODE_SOURCES[transformation.code["kind"]].secret.label
-    secrets = secret_box.open_for(
-        transformation.sealed_code_secret,
-        transformation.id.bytes,
-        f"The {label.lower()} of transformation '{transformation.slug}'",
-    )
-    return secrets["secret"]

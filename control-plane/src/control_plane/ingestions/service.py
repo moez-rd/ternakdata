@@ -1,5 +1,6 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -10,6 +11,7 @@ from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog
 from control_plane.connections.models import Connection
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.ingestions.execution import missing_tables
 from control_plane.ingestions.models import Ingestion
 from control_plane.ingestions.schemas import (
     IngestionCreate,
@@ -22,15 +24,14 @@ from control_plane.ingestions.schemas import (
 from control_plane.jobs.models import Job
 from control_plane.paths import InvalidPathError
 from control_plane.projects.models import Project
-from control_plane.runs import queue
 from control_plane.runs.models import Run
-from control_plane.runs.schemas import IngestionRunRequest
-from control_plane.targets.helpers import (
+from control_plane.targets.execution import (
     check_starts_no_job,
     ensure_no_active_run,
     find_active_catalog,
     list_target_runs,
 )
+from control_plane.targets.registry import start_run
 from control_plane.volumes.models import Volume
 from control_plane.volumes.paths import check_folder
 from ternakdata_connectors import volume as volume_source
@@ -139,22 +140,14 @@ class IngestionService:
         await self.session.delete(ingestion)
         await self.session.commit()
 
-    async def start_run(self, project_slug: str, slug: str, request: IngestionRunRequest) -> Run:
+    async def start_run(
+        self, project_slug: str, slug: str, parameters: Mapping[str, Any] | None = None
+    ) -> Run:
         """Queues a run. The orchestrator starts it once the ingestion's previous run has
         ended; its status tells how it goes."""
         ingestion = await self.get(project_slug, slug)
-        if request.tables is not None:
-            known = set(ingestion.table_names)
-            unknown = sorted(set(request.tables) - known)
-            if unknown:
-                raise InvalidRequestError(f"Ingestion '{slug}' has no table {', '.join(unknown)}")
-        run = Run(
-            target=ingestion,
-            parameters=request.model_dump(exclude_none=True),
-            started_by_id=self.principal.user_id,
-        )
-        return await queue.enqueue(
-            self.session, run, already_queued=f"Ingestion '{slug}' already has a run waiting"
+        return await start_run(
+            self.session, ingestion, parameters, started_by_id=self.principal.user_id
         )
 
     async def list_runs(self, project_slug: str, slug: str, limit: int) -> Sequence[Run]:
@@ -163,19 +156,16 @@ class IngestionService:
         return await list_target_runs(self.session, ingestion.id, limit)
 
     async def _check_job_tables(self, ingestion: Ingestion) -> None:
-        known = set(ingestion.table_names)
         jobs = await self.session.scalars(
             select(Job).where(Job.target_id == ingestion.id).order_by(Job.slug)
         )
         for job in jobs:
-            selected = job.parameters.get("tables")
-            if selected:
-                missing = sorted(set(selected) - known)
-                if missing:
-                    raise ConflictError(
-                        f"Job '{job.slug}' selects table {', '.join(missing)}, "
-                        f"which is no longer in ingestion '{ingestion.slug}'"
-                    )
+            missing = missing_tables(ingestion, job.parameters)
+            if missing:
+                raise ConflictError(
+                    f"Job '{job.slug}' selects table {', '.join(missing)}, "
+                    f"which is no longer in ingestion '{ingestion.slug}'"
+                )
 
     async def _reading(
         self, project: Project, connection_slug: str | None, source: IngestionSource

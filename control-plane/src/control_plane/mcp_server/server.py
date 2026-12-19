@@ -41,7 +41,6 @@ from control_plane.queries.service import QueryService
 from control_plane.runs.models import Run
 from control_plane.runs.schemas import (
     IngestionResultRead,
-    IngestionRunRequest,
     TableRowsRead,
     result_of,
 )
@@ -342,7 +341,7 @@ def create_mcp_server(
         orchestrator starts the run when the ingestion is free, so follow it with list_runs."""
         with _app_errors():
             async with open_services(caller(ctx)) as services:
-                run = await services.ingestions.start_run(project, ingestion, IngestionRunRequest())
+                run = await services.ingestions.start_run(project, ingestion)
         return _run(run)
 
     @server.tool(annotations=READ_ONLY)

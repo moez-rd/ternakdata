@@ -3,7 +3,6 @@ from collections import deque
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-from pydantic import ValidationError
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,17 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
-from control_plane.ingestions.models import Ingestion
 from control_plane.jobs.models import Job, JobTrigger, TriggerKind
 from control_plane.jobs.schemas import JobCreate, JobUpdate, ScheduleTrigger, Trigger
 from control_plane.projects.models import Project
-from control_plane.runs import queue
 from control_plane.runs.models import Run, RunCause, RunStatus
-from control_plane.runs.schemas import IngestionRunRequest
+from control_plane.targets.execution import enqueue_run
 from control_plane.targets.models import Target
+from control_plane.targets.registry import validate_parameters
 from control_plane.targets.schemas import TargetRef
-from control_plane.transformations.models import Transformation
-from control_plane.transformations.service import run_request
 
 type _TriggerList = list[JobTrigger]
 
@@ -61,7 +57,7 @@ class JobService:
             slug=data.slug,
             display_name=data.display_name,
             target=target,
-            parameters=_parameters(target, data.parameters),
+            parameters=validate_parameters(target, data.parameters),
             retries=data.retries,
             retry_delay_seconds=data.retry_delay_seconds,
             enabled=data.enabled,
@@ -85,7 +81,7 @@ class JobService:
         if data.display_name is not None:
             job.display_name = data.display_name
         if data.parameters is not None:
-            job.parameters = _parameters(target, data.parameters)
+            job.parameters = validate_parameters(target, data.parameters)
         if data.retries is not None:
             job.retries = data.retries
         if data.retry_delay_seconds is not None:
@@ -116,15 +112,13 @@ class JobService:
         """Queues a run of the job's target with the job's parameters, as if a trigger had
         fired; a disabled job too. A failed run is retried as the job says."""
         job = await self.get(project_slug, slug)
-        run = Run(
-            target=job.target,
+        return await enqueue_run(
+            self.session,
+            job.target,
+            job.parameters,
+            started_by_id=self.principal.user_id,
             job_id=job.id,
             cause=RunCause.MANUAL,
-            parameters=job.parameters,
-            started_by_id=self.principal.user_id,
-        )
-        return await queue.enqueue(
-            self.session, run, already_queued=f"{job.target.label} already has a run waiting"
         )
 
     async def list_runs(self, project_slug: str, slug: str, limit: int) -> Sequence[Run]:
@@ -239,30 +233,6 @@ class JobService:
 
     async def _project(self, slug: str, *, owner: bool = False) -> Project:
         return await find_project(self.session, self.principal, slug, owner=owner)
-
-
-def _parameters(target: Target, parameters: dict[str, Any]) -> dict[str, Any]:
-    """The parameters checked for the target, as its run requests take them."""
-    try:
-        match target:
-            case Ingestion() as ingestion:
-                request = IngestionRunRequest.model_validate(parameters)
-                known = set(ingestion.table_names)
-                unknown = sorted(set(request.tables or []) - known)
-                if unknown:
-                    raise InvalidRequestError(
-                        f"Ingestion '{ingestion.slug}' has no table {', '.join(unknown)}"
-                    )
-                return request.model_dump(exclude_none=True)
-            case Transformation() as transformation:
-                return run_request(transformation, parameters)
-    except ValidationError as error:
-        problems = "; ".join(
-            f"{'.'.join(str(part) for part in e['loc']) or 'parameters'}: {e['msg']}"
-            for e in error.errors()
-        )
-        raise InvalidRequestError(f"Not valid parameters for {target.label}: {problems}") from None
-    raise InvalidRequestError(f"Unsupported target kind: {target.kind}")
 
 
 def _key(trigger: JobTrigger) -> tuple[Any, ...]:

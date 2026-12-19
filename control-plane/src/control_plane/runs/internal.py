@@ -16,8 +16,9 @@ from pydantic import BaseModel
 from control_plane.db import SessionDep
 from control_plane.deps import IssuerDep, ObjectStorageDep, RunEnvironmentDep, SecretBoxDep
 from control_plane.runs.models import Run, RunStatus
-from control_plane.runs.specs import Internet, RunCannotStart, build_spec
 from control_plane.settings import get_settings
+from control_plane.targets.execution import Internet, RunCannotStart
+from control_plane.targets.registry import build_spec
 
 bearer = HTTPBearer(auto_error=False)
 

@@ -1,0 +1,173 @@
+"""Shared execution contracts, context, and lifecycle helpers for runnable targets."""
+
+import uuid
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Any, Protocol
+
+from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from control_plane.catalogs.models import Catalog, CatalogStatus
+from control_plane.errors import ConflictError, InvalidRequestError
+from control_plane.issuer.service import Issuer
+from control_plane.issuer.subjects import Access
+from control_plane.jobs.models import Job, JobTrigger
+from control_plane.ports import ObjectStorage, StorageKeys
+from control_plane.projects.models import Project
+from control_plane.runs import queue
+from control_plane.runs.environment import RunEnvironment
+from control_plane.runs.models import ACTIVE_STATUSES, Run, RunCause
+from control_plane.runs.tokens import issue_run_token
+from control_plane.sealing import SecretBox
+from control_plane.targets.models import Target
+
+
+class RunCannotStart(Exception):
+    """The run's target cannot be run as it is. The message is safe to show."""
+
+
+class Internet(StrEnum):
+    """How long a run's container may reach the internet. Besides, it reaches only the
+    control plane, the catalog server and the object storage."""
+
+    # The whole run: ingestions read outside systems.
+    RUN = "run"
+    # Only while the runner fetches the code (a Git repository, dbt packages): the
+    # orchestrator takes the run off the internet before any of the code runs.
+    FETCH = "fetch"
+
+
+@dataclass(frozen=True)
+class RunnerSpec:
+    """What the orchestrator starts for a run."""
+
+    # The runner, `<runner>-runner` in the runner image.
+    runner: str
+    internet: Internet
+    # Holds secrets: never log it.
+    spec: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class RunContext:
+    """Resources a target executor uses to build a run's spec."""
+
+    session: AsyncSession
+    run: Run
+    secret_box: SecretBox
+    environment: RunEnvironment
+    issuer: Issuer
+    object_storage: ObjectStorage
+
+    def catalog_auth(self, catalog: Catalog, access: Access) -> dict[str, Any]:
+        """The `auth` entry of a catalog in a run's spec: a run token and where to renew it."""
+        token = issue_run_token(
+            self.issuer, self.run.id, catalog.id, access, self.environment.run_token_lifetime
+        )
+        return {"token": token.value, "exchange_url": self.issuer.token_endpoint}
+
+    def require_active(self, catalog: Catalog) -> None:
+        if catalog.status != CatalogStatus.ACTIVE:
+            raise RunCannotStart(f"Catalog '{catalog.slug}' is not active")
+
+    async def storage_keys(self, catalog: Catalog, prefix: str) -> StorageKeys:
+        """Temporary object storage keys scoped to `prefix` inside `catalog`'s bucket."""
+        return await self.object_storage.keys_for(
+            catalog.bucket, prefix, self.environment.storage_key_lifetime
+        )
+
+
+class TargetExecutor[T: Target](Protocol):
+    """Validates run parameters and builds runner specs for one target family."""
+
+    def validate_parameters(self, target: T, parameters: Mapping[str, Any]) -> dict[str, Any]: ...
+
+    async def build_spec(self, target: T, context: RunContext) -> RunnerSpec: ...
+
+
+def invalid_parameters(target: Target, error: ValidationError) -> InvalidRequestError:
+    """Turns a Pydantic ValidationError into an InvalidRequestError for `target`."""
+    problems = "; ".join(
+        f"{'.'.join(str(part) for part in e['loc']) or 'parameters'}: {e['msg']}"
+        for e in error.errors()
+    )
+    return InvalidRequestError(f"Not valid parameters for {target.label}: {problems}")
+
+
+async def find_active_catalog(session: AsyncSession, project: Project, slug: str) -> Catalog:
+    catalog = await session.scalar(
+        select(Catalog).where(Catalog.project_id == project.id, Catalog.slug == slug)
+    )
+    if catalog is None:
+        raise InvalidRequestError(f"Project '{project.slug}' has no catalog '{slug}'")
+    if catalog.status != CatalogStatus.ACTIVE:
+        raise InvalidRequestError(f"Catalog '{slug}' is not active")
+    return catalog
+
+
+async def ensure_no_active_run(session: AsyncSession, target: Target) -> None:
+    active = await session.scalar(
+        select(Run.id).where(Run.target_id == target.id, Run.status.in_(ACTIVE_STATUSES))
+    )
+    if active is not None:
+        raise ConflictError(f"{target.label} has a run in progress: wait for it to end")
+
+
+async def check_starts_no_job(session: AsyncSession, target: Target) -> None:
+    """Refuses deletion while after triggers of other targets' jobs point at `target`:
+    deleting it would take those triggers away unseen."""
+    slugs = (
+        await session.scalars(
+            select(Job.slug)
+            .join(JobTrigger, JobTrigger.job_id == Job.id)
+            .where(
+                JobTrigger.after_target_id == target.id,
+                Job.target_id != target.id,
+            )
+            .distinct()
+            .order_by(Job.slug)
+        )
+    ).all()
+    if slugs:
+        raise ConflictError(
+            f"{target.label} starts jobs {', '.join(slugs)}: remove their after "
+            "triggers on it first"
+        )
+
+
+async def list_target_runs(
+    session: AsyncSession, target_id: uuid.UUID, limit: int
+) -> Sequence[Run]:
+    """The latest runs of a target first."""
+    result = await session.scalars(
+        select(Run)
+        .where(Run.target_id == target_id)
+        .order_by(Run.created_at.desc(), Run.id.desc())
+        .limit(limit)
+    )
+    return result.all()
+
+
+async def enqueue_run(
+    session: AsyncSession,
+    target: Target,
+    parameters: dict[str, Any],
+    *,
+    started_by_id: uuid.UUID | None,
+    job_id: uuid.UUID | None = None,
+    cause: RunCause = RunCause.MANUAL,
+) -> Run:
+    """Queues a run of `target` with validated `parameters`."""
+    run = Run(
+        target=target,
+        job_id=job_id,
+        cause=cause,
+        parameters=parameters,
+        started_by_id=started_by_id,
+    )
+    return await queue.enqueue(
+        session, run, already_queued=f"{target.label} already has a run waiting"
+    )

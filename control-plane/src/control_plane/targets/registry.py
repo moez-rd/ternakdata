@@ -1,0 +1,81 @@
+"""Single dispatch seam for runnable targets: parameter checks, queueing, and run specs."""
+
+import uuid
+from collections.abc import Mapping
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from control_plane.errors import InvalidRequestError, UnreadableSecretError
+from control_plane.ingestions.execution import INGESTION_EXECUTOR
+from control_plane.issuer.service import Issuer
+from control_plane.ports import ObjectStorage
+from control_plane.runs.environment import RunEnvironment
+from control_plane.runs.models import Run
+from control_plane.sealing import SecretBox
+from control_plane.targets.execution import (
+    RunCannotStart,
+    RunContext,
+    RunnerSpec,
+    TargetExecutor,
+    enqueue_run,
+)
+from control_plane.targets.models import Target, TargetKind
+from control_plane.transformations.execution import TRANSFORMATION_EXECUTOR
+
+EXECUTORS: dict[TargetKind, TargetExecutor[Any]] = {
+    TargetKind.INGESTION: INGESTION_EXECUTOR,
+    TargetKind.TRANSFORMATION: TRANSFORMATION_EXECUTOR,
+}
+
+
+def validate_parameters(
+    target: Target, parameters: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """Validates and normalizes run parameters for `target`."""
+    executor = EXECUTORS.get(target.kind)
+    if executor is None:
+        raise InvalidRequestError(f"Unsupported target kind: {target.kind}")
+    return executor.validate_parameters(target, parameters or {})
+
+
+async def start_run(
+    session: AsyncSession,
+    target: Target,
+    parameters: Mapping[str, Any] | None = None,
+    *,
+    started_by_id: uuid.UUID | None,
+) -> Run:
+    """Validates `parameters` for `target` and queues a manual run."""
+    checked = validate_parameters(target, parameters)
+    return await enqueue_run(session, target, checked, started_by_id=started_by_id)
+
+
+async def build_spec(
+    session: AsyncSession,
+    run: Run,
+    secret_box: SecretBox,
+    environment: RunEnvironment,
+    issuer: Issuer,
+    object_storage: ObjectStorage,
+) -> RunnerSpec:
+    """The runner for the run, and its spec.
+
+    Raises RunCannotStart when the target cannot be run, saying why.
+    """
+    target = await session.get(Target, run.target_id)
+    executor = EXECUTORS.get(target.kind) if target is not None else None
+    if target is None or executor is None:
+        raise RunCannotStart("The run belongs to no runnable target")
+    context = RunContext(
+        session=session,
+        run=run,
+        secret_box=secret_box,
+        environment=environment,
+        issuer=issuer,
+        object_storage=object_storage,
+    )
+    try:
+        return await executor.build_spec(target, context)
+    except UnreadableSecretError as exc:
+        raise RunCannotStart(str(exc)) from None

@@ -25,7 +25,7 @@ from control_plane.projects.schemas import ProjectCreate, ProjectUpdate
 from control_plane.projects.service import ProjectService
 from control_plane.queries.service import QueryService
 from control_plane.runs.models import RunStatus
-from control_plane.runs.schemas import IngestionRunRequest, RunRead, RunStarter
+from control_plane.runs.schemas import RunRead, RunStarter
 from control_plane.runs.service import RunService
 from control_plane.sealing import SecretBox
 from control_plane.sharing.objects.query_endpoint import EndpointCreate, EndpointUpdate
@@ -436,7 +436,7 @@ async def test_members_run_ingestions(actors: Actors) -> None:
     max_ = actors.ingestions(actors.users["max"])
     max_runs = actors.runs(actors.users["max"])
 
-    run = await max_.start_run("sales", "shop", IngestionRunRequest())
+    run = await max_.start_run("sales", "shop")
     cancelled = await max_runs.cancel("sales", run.id)
 
     assert [p.slug for p in await max_.list("sales")] == ["shop"]
@@ -447,7 +447,7 @@ async def test_members_run_ingestions(actors: Actors) -> None:
     nina = actors.ingestions(actors.users["nina"])
     nina_runs = actors.runs(actors.users["nina"])
     with pytest.raises(NotFoundError):
-        await nina.start_run("sales", "shop", IngestionRunRequest())
+        await nina.start_run("sales", "shop")
     with pytest.raises(NotFoundError):
         await nina_runs.logs("sales", run.id, after=0, limit=10)
 

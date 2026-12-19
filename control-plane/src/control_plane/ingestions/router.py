@@ -50,8 +50,8 @@ async def start_run(
 ) -> RunRead:
     """Queues a run, of all the ingestion's tables unless the body names some. The
     orchestrator starts it; follow it with GET /projects/{project_slug}/runs/{run_id}."""
-    request = data or IngestionRunRequest()
-    return RunRead.model_validate(await service.start_run(project_slug, slug, request))
+    parameters = data.model_dump(exclude_none=True) if data is not None else {}
+    return RunRead.model_validate(await service.start_run(project_slug, slug, parameters))
 
 
 @router.get("/{slug}/runs")
