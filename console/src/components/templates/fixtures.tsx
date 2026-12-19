@@ -25,8 +25,8 @@ const PARAMS = { project: 'sales-analytics' }
 export function FakeEditor({ text }: { text: string }) {
   const lines = text.split('\n')
   return (
-    <div className="flex min-h-full font-mono text-code leading-[22px]">
-      <div aria-hidden="true" className="border-r border-border/60 bg-bg py-3 pr-3 pl-4 text-right text-muted select-none">
+    <div className="flex min-h-full bg-code-bg font-mono text-code leading-[22px]">
+      <div aria-hidden="true" className="border-r border-border/60 bg-code-bg py-3 pr-3 pl-4 text-right text-muted select-none">
         {lines.map((_, index) => (
           <div key={index}>{index + 1}</div>
         ))}

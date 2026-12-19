@@ -182,7 +182,7 @@ export function RunLog({ project, run, page = false }: { project: string; run: R
         ref={box}
         onScroll={onScroll}
         className={cn(
-          'mb-4 overflow-auto rounded-md border border-border bg-bg font-mono text-xs leading-relaxed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+          'mb-4 overflow-auto rounded-md border border-border bg-code-bg font-mono text-xs leading-relaxed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
           page ? 'h-[calc(100dvh-20rem)] min-h-64' : 'max-h-[50vh]',
         )}
       >

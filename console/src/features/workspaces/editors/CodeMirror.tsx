@@ -21,7 +21,7 @@ const LANGUAGES: Record<string, () => Extension> = {
 const theme = EditorView.theme({
   '&': {
     color: 'var(--text)',
-    backgroundColor: 'var(--bg)',
+    backgroundColor: 'var(--code-bg)',
     border: '1px solid var(--border-field)',
     borderRadius: '6px',
     fontSize: '0.875rem',
@@ -32,7 +32,7 @@ const theme = EditorView.theme({
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--text)' },
   '.cm-gutters': {
     color: 'var(--muted)',
-    backgroundColor: 'var(--bg)',
+    backgroundColor: 'var(--code-bg)',
     borderRight: '1px solid var(--border)',
     borderRadius: '6px 0 0 6px',
   },
@@ -56,7 +56,7 @@ const theme = EditorView.theme({
     color: 'var(--accent-text)',
     backgroundColor: 'var(--accent)',
   },
-  '.cm-foldPlaceholder': { color: 'var(--muted)', backgroundColor: 'var(--bg)', border: 'none' },
+  '.cm-foldPlaceholder': { color: 'var(--muted)', backgroundColor: 'var(--code-bg)', border: 'none' },
 })
 
 const bareTheme = EditorView.theme({

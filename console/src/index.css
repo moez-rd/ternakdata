@@ -13,13 +13,13 @@
   --mobile-bar: 3.5rem;
   color-scheme: light dark;
   /* Grays tinted toward the accent's hue. */
-  --bg: #f4f7f9;
+  --bg: #f7f9fa;
   --surface: #ffffff;
   /* A row or item under the pointer, on the page background. */
-  --hover: #e8edf1;
+  --hover: #eaeff3;
   --text: #16202a;
   --muted: #56636f;
-  --border: #dbe2e8;
+  --border: #dde4e9;
   /* The edge of a form field: at least 3:1 against the surface and the page. */
   --border-field: #7d8b97;
   --accent: #0076a4;
@@ -38,7 +38,8 @@
   --fail-bg: #fde8e6;
   --neutral: #4a5661;
   --neutral-bg: #edf1f4;
-  /* Code in the editor: at least 4.5:1 against the page background, which the editor uses. */
+  /* Code in editors and logs: at least 4.5:1 against --code-bg, which editors and logs use. */
+  --code-bg: #eff3f6;
   --code-keyword: #8a2c9c;
   --code-string: #1f6b3d;
   --code-number: #9a4a00;
@@ -49,13 +50,13 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
-    --bg: #0e1418;
-    --surface: #1b252d;
-    --hover: #1b252d;
+    --bg: #14181e;
+    --surface: #1d222a;
+    --hover: #232933;
     --text: #e4ecf1;
     --muted: #93a3b0;
-    --border: #2b3842;
-    --border-field: #617281;
+    --border: #2d3440;
+    --border-field: #637082;
     --accent: #4cbbe6;
     --accent-hover: #63c3e9;
     --accent-text: #04222e;
@@ -70,7 +71,8 @@
     --fail: #ff9a8f;
     --fail-bg: #3d1714;
     --neutral: #aab7c2;
-    --neutral-bg: #26323b;
+    --neutral-bg: #262d38;
+    --code-bg: #0e1116;
     --code-keyword: #d4a5f4;
     --code-string: #8fd4a4;
     --code-number: #f0b27a;
@@ -82,13 +84,13 @@
 
 .dark {
   color-scheme: dark;
-  --bg: #0e1418;
-  --surface: #1b252d;
-  --hover: #1b252d;
+  --bg: #14181e;
+  --surface: #1d222a;
+  --hover: #232933;
   --text: #e4ecf1;
   --muted: #93a3b0;
-  --border: #2b3842;
-  --border-field: #617281;
+  --border: #2d3440;
+  --border-field: #637082;
   --accent: #4cbbe6;
   --accent-hover: #63c3e9;
   --accent-text: #04222e;
@@ -103,7 +105,8 @@
   --fail: #ff9a8f;
   --fail-bg: #3d1714;
   --neutral: #aab7c2;
-  --neutral-bg: #26323b;
+  --neutral-bg: #262d38;
+  --code-bg: #0e1116;
   --code-keyword: #d4a5f4;
   --code-string: #8fd4a4;
   --code-number: #f0b27a;
@@ -118,6 +121,7 @@
 
 @theme inline {
   --color-bg: var(--bg);
+  --color-code-bg: var(--code-bg);
   --color-surface: var(--surface);
   --color-hover: var(--hover);
   --color-text: var(--text);
