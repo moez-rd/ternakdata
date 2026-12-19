@@ -1,9 +1,10 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { Details } from '@/components/ui/Details'
 import { useConnector } from '@/features/connections/api'
 import { ingestionQuery } from '@/features/ingestions/api'
 import { ItemsTable, SourceDetails } from '@/features/ingestions/SourceFields'
+import { IngestionFrom } from '@/features/ingestions/IngestionFrom'
 import { IngestionTarget } from '@/features/ingestions/IngestionTarget'
 import { targetText } from '@/features/ingestions/targetText'
 import { formatDateTime } from '@/lib/format'
@@ -29,10 +30,7 @@ function IngestionOverview() {
         </dd>
         <dt>From</dt>
         <dd>
-          <Link to="/p/$project/connections/$connection" params={{ project, connection: ingestion.connection }}>
-            {ingestion.connection}
-          </Link>{' '}
-          ({connector.title})
+          <IngestionFrom project={project} ingestion={ingestion} title={connector.title} />
         </dd>
         <SourceDetails connector={connector} source={source} />
         <dt>Into</dt>

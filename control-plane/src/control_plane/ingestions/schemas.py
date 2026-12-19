@@ -1,15 +1,17 @@
 from datetime import datetime
-from typing import TYPE_CHECKING, Annotated, Any, Self
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from control_plane.ingestions.models import Ingestion
 from control_plane.projects.schemas import DisplayName, Slug
+from control_plane.volumes.paths import logical_path
 from control_plane.volumes.schemas import VolumeName
 from ternakdata_connectors.base import Source
 from ternakdata_connectors.registry import variants
 from ternakdata_connectors.types import Identifier
+from ternakdata_connectors.volume import VolumeSource
 
 # Catalog slugs use underscores, project-style slugs hyphens: take either, check in the service.
 Reference = Annotated[str, Field(min_length=1, max_length=40)]
@@ -17,6 +19,20 @@ Reference = Annotated[str, Field(min_length=1, max_length=40)]
 Folder = Annotated[str, Field(max_length=900)]
 VOLUME = "For a connector that reads files: the volume, in the namespace, to copy them into"
 FOLDER = "The folder in the volume they go below, such as landing/shop. Empty: the volume"
+# catalog.namespace.volume: a catalog slug, a namespace and a volume name.
+VolumeReference = Annotated[
+    str, Field(pattern=r"^[a-z][a-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*\.[a-z_][a-z0-9_]*$")
+]
+
+
+class VolumeIngestionSource(VolumeSource):
+    """Files of a volume of the project, each set loaded into a table. No connection."""
+
+    kind: Literal["volume"]
+    volume: VolumeReference = Field(
+        description="The volume to read, as catalog.namespace.volume, in any catalog of the project"
+    )
+
 
 if TYPE_CHECKING:
 
@@ -24,20 +40,36 @@ if TYPE_CHECKING:
         kind: str
 
 else:
-    # PostgresIngestionSource, RestApiIngestionSource, ...: the connector's Source, with its kind.
-    IngestionSource = variants(lambda connector: connector.source, "IngestionSource")
+    # PostgresIngestionSource, RestApiIngestionSource, ...: the connector's Source, with its
+    # kind; and VolumeIngestionSource.
+    IngestionSource = variants(
+        lambda connector: connector.source, "IngestionSource", extra=[VolumeIngestionSource]
+    )
 
 _INGESTION_SOURCE: TypeAdapter[IngestionSource] = TypeAdapter(IngestionSource)
 
 
 def source_of(ingestion: Ingestion) -> IngestionSource:
-    """The ingestion's source, with the kind of its connection."""
-    return _INGESTION_SOURCE.validate_python({"kind": ingestion.connection.kind} | ingestion.source)
+    """The ingestion's source, with its kind and, for a volume, the volume's name now."""
+    data = {"kind": ingestion.source_kind} | ingestion.source
+    if ingestion.source_volume is not None:
+        data["volume"] = ingestion.source_volume.full_name
+    return _INGESTION_SOURCE.validate_python(data)
+
+
+def target_of(ingestion: Ingestion) -> str:
+    """Where it writes, as people name it: catalog.namespace, or a volume folder's logical
+    path."""
+    volume = ingestion.volume
+    if volume is None:
+        return f"{ingestion.catalog.slug}.{ingestion.namespace}"
+    return logical_path(volume.catalog.slug, volume.namespace, volume.name, ingestion.folder)
 
 
 def stored(source: IngestionSource) -> dict[str, Any]:
-    """The source as ingestions.source keeps it: without the kind, which is its connection's."""
-    return source.model_dump(exclude={"kind"})
+    """The source as ingestions.source keeps it: without the kind, which is its connection's,
+    or the volume, which source_volume_id keeps."""
+    return source.model_dump(exclude={"kind", "volume"})
 
 
 class IngestionCreate(BaseModel):
@@ -45,8 +77,12 @@ class IngestionCreate(BaseModel):
 
     slug: Slug
     display_name: DisplayName
-    connection: Reference = Field(description="Slug of a connection of the project")
-    source: IngestionSource = Field(description="What to read, of the connection's kind")
+    connection: Reference | None = Field(
+        default=None, description="Slug of a connection of the project. None for a volume source"
+    )
+    source: IngestionSource = Field(
+        description="What to read: of the connection's kind, or of kind volume"
+    )
     catalog: Reference = Field(description="Slug of a catalog of the project, to write to")
     namespace: Identifier = Field(
         description="For tables, created on the first run if it does not exist. For files, "
@@ -59,7 +95,7 @@ class IngestionCreate(BaseModel):
 class IngestionUpdate(BaseModel):
     """Only what is given changes. A new namespace, catalog, volume or folder starts
     over: the first run there copies everything again. A connection of another kind needs
-    a new source."""
+    a new source; so does a volume source, which takes no connection."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -76,7 +112,7 @@ class IngestionRead(BaseModel):
     id: UUID
     slug: str
     display_name: str
-    connection: str
+    connection: str | None = Field(description="None for a volume source")
     source: IngestionSource
     tables: list[str] = Field(
         description="What it writes, one per item of its source: tables, or for files the "
@@ -96,7 +132,7 @@ class IngestionRead(BaseModel):
             id=ingestion.id,
             slug=ingestion.slug,
             display_name=ingestion.display_name,
-            connection=ingestion.connection.slug,
+            connection=ingestion.connection.slug if ingestion.connection is not None else None,
             source=source,
             tables=source.table_names,
             catalog=ingestion.catalog.slug,

@@ -28,7 +28,7 @@ fill a folder from a bucket on every run.
 
 | Who | May |
 |---|---|
-| Project owner | Create, rename and delete volumes. Deleting a volume deletes every file in it; first change or delete the ingestions that copy into it |
+| Project owner | Create, rename and delete volumes. Deleting a volume deletes every file in it; first change or delete the ingestions that copy into it or read it |
 | Project member | List volumes and their folders, upload, download and delete files, delete folders |
 
 Deleting a catalog deletes its volumes and their files.
@@ -49,6 +49,7 @@ With a volume selected:
 | Look at a PNG, JPEG, WebP or PDF | **Preview** opens it in a new tab. Other types only download |
 | Use a file elsewhere | **Copy path** gives its `volume://…` path |
 | Delete a file or a folder | **Delete**, then confirm. A folder goes with every file in it |
+| Load files into a table | **Load into table** in the ⋯ menu (owners), for the folder shown: opens **Create ingestion** with [the volume as its source](./ingestion.md#files-of-a-volume-into-tables) |
 
 A folder shows 200 entries at a time; **Show more** reads the next ones. Leaving the page
 cancels the uploads still going.
@@ -101,7 +102,9 @@ shown, so a page or an image with a script in it cannot run as the console.
 
 ## From runs
 
-Runs hold no storage key for volumes. The control plane's **volume signer** signs each S3
+Ingestions [copy files into volumes](./ingestion.md#files-into-a-volume) and
+[load files of volumes into tables](./ingestion.md#files-of-a-volume-into-tables). Runs hold no
+storage key for volumes. The control plane's **volume signer** signs each S3
 request a run makes for a volume's files; the run sends it to RustFS itself, so the bytes
 never pass through the control plane. It is Iceberg's S3 remote signer: signer URI
 `<control plane>/volume-signer` (`POST /volume-signer/v1/aws/s3/sign`), with a run token

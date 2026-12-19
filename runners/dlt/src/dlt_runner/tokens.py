@@ -112,18 +112,27 @@ _current: RunToken | None = None
 
 
 @contextmanager
-def renewing(auth: CatalogAuth) -> Generator[RunToken]:
-    """Keeps the run token renewed in the background for this run, and hands it to
-    RunTokenAuth."""
-    global _current
+def renewed(auth: CatalogAuth) -> Generator[RunToken]:
+    """Keeps a run token renewed in the background while the block runs."""
     token = RunToken(auth)
     token.start()
-    _current = token
     try:
         yield token
     finally:
-        _current = None
         token.stop()
+
+
+@contextmanager
+def renewing(auth: CatalogAuth) -> Generator[RunToken]:
+    """Keeps the run token of the run's target renewed in the background for this run, and
+    hands it to RunTokenAuth."""
+    global _current
+    with renewed(auth) as token:
+        _current = token
+        try:
+            yield token
+        finally:
+            _current = None
 
 
 class RunTokenAuth(AuthManager):

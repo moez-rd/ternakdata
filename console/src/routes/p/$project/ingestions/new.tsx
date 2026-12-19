@@ -1,4 +1,4 @@
-import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { useQueries, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import type { Connection, Connector, IngestionSource } from '@/api/client'
@@ -8,20 +8,35 @@ import { Banner } from '@/components/ui/Banner'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { Select } from '@/components/ui/Select'
 import { catalogsQuery, volumesQuery } from '@/features/catalogs/api'
-import { connectionsQuery, connectorsQuery } from '@/features/connections/api'
+import {
+  connectionsQuery,
+  connectorsQuery,
+  VOLUME_SOURCE,
+  volumeConnector,
+  volumeSourceQuery,
+} from '@/features/connections/api'
 import { useCreateIngestion } from '@/features/ingestions/api'
 import { SourceFields } from '@/features/ingestions/SourceFields'
 import { newSource, sourceProblem } from '@/features/ingestions/sources'
 import { useCanManageProject } from '@/features/projects/api'
 import { SLUG_PATTERN, slugify } from '@/lib/slug'
 
+/** From the catalog explorer's Load into table: the volume, as catalog.namespace.volume, and
+ * a folder in it, to read. */
+type NewIngestionSearch = { volume?: string; path?: string }
+
 export const Route = createFileRoute('/p/$project/ingestions/new')({
   staticData: { template: true },
+  validateSearch: (search: Record<string, unknown>): NewIngestionSearch => ({
+    volume: typeof search.volume === 'string' ? search.volume : undefined,
+    path: typeof search.path === 'string' ? search.path : undefined,
+  }),
   loader: ({ context, params }) =>
     Promise.all([
       context.queryClient.ensureQueryData(connectionsQuery(params.project)),
       context.queryClient.ensureQueryData(catalogsQuery(params.project)),
       context.queryClient.ensureQueryData(connectorsQuery),
+      context.queryClient.ensureQueryData(volumeSourceQuery),
     ]),
   component: NewIngestionPage,
 })
@@ -49,6 +64,8 @@ function NewIngestionPage() {
 
 /** A SQL identifier, as the API accepts for namespaces. */
 const IDENTIFIER_PATTERN = '[A-Za-z_][A-Za-z0-9_]*'
+/** "From" for the volume source: no connection slug starts with a colon. */
+const FROM_VOLUME = ':volume'
 
 function CreateIngestionForm({
   project,
@@ -58,16 +75,41 @@ function CreateIngestionForm({
   breadcrumb: BreadcrumbItem[]
 }) {
   const navigate = useNavigate()
+  const search = Route.useSearch()
   const { data: connections } = useSuspenseQuery(connectionsQuery(project))
   const { data: catalogs } = useSuspenseQuery(catalogsQuery(project))
   const { data: connectors } = useSuspenseQuery(connectorsQuery)
+  const { data: volumeSource } = useSuspenseQuery(volumeSourceQuery)
   const activeCatalogs = catalogs.filter((catalog) => catalog.status === 'active')
   const createIngestion = useCreateIngestion(project)
   const [displayName, setDisplayName] = useState('')
   const [editedSlug, setEditedSlug] = useState<string | null>(null)
-  const [connection, setConnection] = useState(connections[0]?.slug ?? '')
-  const connector = connectorOf(connections, connectors, connection)
-  const [source, setSource] = useState(() => (connector ? newSource(connector) : {}))
+  // A connection's slug, or FROM_VOLUME to read files of a volume.
+  const [from, setFrom] = useState(
+    search.volume || connections.length === 0 ? FROM_VOLUME : connections[0].slug,
+  )
+  const readsVolume = from === FROM_VOLUME
+  const connector = readsVolume
+    ? volumeConnector(volumeSource)
+    : connectorOf(connections, connectors, from)
+  const [source, setSource] = useState(() =>
+    search.volume
+      ? { tables: [loadedFolder(search.volume, search.path ?? '')] }
+      : connector
+        ? newSource(connector)
+        : {},
+  )
+  // For a volume source: every volume of the active catalogs, as catalog.namespace.volume.
+  const readable = useQueries({
+    queries: activeCatalogs.map((c) => ({ ...volumesQuery(project, c.slug), enabled: readsVolume })),
+  })
+  const readableKeys = readable.flatMap((query) =>
+    (query.data ?? []).map((v) => `${v.catalog}.${v.namespace}.${v.name}`),
+  )
+  const [chosenSourceVolume, setChosenSourceVolume] = useState(search.volume ?? '')
+  const sourceVolume = readableKeys.includes(chosenSourceVolume)
+    ? chosenSourceVolume
+    : (readableKeys[0] ?? '')
   const [catalog, setCatalog] = useState(activeCatalogs[0]?.slug ?? '')
   const [namespace, setNamespace] = useState('')
   // For files: the volume, as namespace.name, and the folder in it.
@@ -84,25 +126,29 @@ function CreateIngestionForm({
       <div className="flex max-w-[640px] flex-col gap-5 px-8 pt-6 pb-12 max-md:px-4">
         <TemplateHeader breadcrumb={breadcrumb} title="Create ingestion" />
         <Banner tone="info" className="mb-0">
-          An ingestion needs a{' '}
+          An ingestion reads a{' '}
           <Link to="/p/$project/connections" params={{ project }}>
             connection
           </Link>{' '}
-          to read from and an active{' '}
+          or files of a volume, and writes to an active{' '}
           <Link to="/p/$project/catalog" params={{ project }}>
             catalog
-          </Link>{' '}
-          to write to. Create those first.
+          </Link>
+          . Create one first.
         </Banner>
       </div>
     )
   }
   const problem =
-    files && !volume
-      ? volumes.isPending
+    readsVolume && !sourceVolume
+      ? readable.some((query) => query.isPending)
         ? 'wait for the volumes to load'
-        : `create a volume in catalog ${catalog} first`
-      : sourceProblem(connector, source)
+        : 'create a volume to read first'
+      : files && !volume
+        ? volumes.isPending
+          ? 'wait for the volumes to load'
+          : `create a volume in catalog ${catalog} first`
+        : sourceProblem(connector, source)
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -110,8 +156,10 @@ function CreateIngestionForm({
       {
         slug,
         display_name: displayName,
-        connection,
-        source: { ...source, kind: connector?.kind } as IngestionSource,
+        connection: readsVolume ? null : from,
+        source: (readsVolume
+          ? { ...source, kind: VOLUME_SOURCE, volume: sourceVolume }
+          : { ...source, kind: connector?.kind }) as IngestionSource,
         catalog,
         namespace: files ? volume.split('.')[0] : namespace,
         volume: files ? volume.split('.')[1] : null,
@@ -167,20 +215,35 @@ function CreateIngestionForm({
       </FormSection>
       <FormSection title="Target">
         <label>
-          From connection
+          From
           <Select
-            value={connection}
+            value={from}
             onValueChange={(next) => {
-              setConnection(next)
-              const nextConnector = connectorOf(connections, connectors, next)
+              setFrom(next)
+              const nextConnector =
+                next === FROM_VOLUME
+                  ? volumeConnector(volumeSource)
+                  : connectorOf(connections, connectors, next)
               setSource(nextConnector ? newSource(nextConnector) : {})
             }}
-            options={connections.map((c) => ({
-              value: c.slug,
-              label: `${c.display_name} (${c.slug})`,
-            }))}
+            options={[
+              ...connections.map((c) => ({
+                value: c.slug,
+                label: `${c.display_name} (${c.slug})`,
+              })),
+              { value: FROM_VOLUME, label: 'Files of a volume' },
+            ]}
           />
         </label>
+        {readsVolume && (
+          <SourceVolumeField
+            project={project}
+            keys={readableKeys}
+            loading={readable.some((query) => query.isPending)}
+            volume={sourceVolume}
+            onChange={setChosenSourceVolume}
+          />
+        )}
         <label>
           Into catalog
           <Select
@@ -210,7 +273,7 @@ function CreateIngestionForm({
               required
               pattern={IDENTIFIER_PATTERN}
               maxLength={63}
-              placeholder={`${connection.replaceAll('-', '_')}_raw`}
+              placeholder={`${(readsVolume ? sourceVolume.split('.')[2] || 'files' : from).replaceAll('-', '_')}_raw`}
               value={namespace}
               onChange={(event) => setNamespace(event.target.value)}
             />
@@ -226,10 +289,10 @@ function CreateIngestionForm({
       </FormSection>
       <FormSection title="Source">
         <SourceFields
-          key={connection}
+          key={from}
           connector={connector}
           projectSlug={project}
-          connection={connection}
+          connection={readsVolume ? '' : from}
           source={source}
           onChange={setSource}
         />
@@ -305,6 +368,64 @@ function VolumeFields({
       </label>
     </>
   )
+}
+
+/** The volume a volume source reads, of any active catalog. */
+function SourceVolumeField({
+  project,
+  keys,
+  loading,
+  volume,
+  onChange,
+}: {
+  project: string
+  keys: string[]
+  loading: boolean
+  volume: string
+  onChange: (key: string) => void
+}) {
+  return (
+    <label>
+      Volume
+      {keys.length > 0 ? (
+        <Select
+          value={volume}
+          onValueChange={onChange}
+          options={keys.map((key) => ({ value: key, label: key }))}
+        />
+      ) : (
+        <small className="text-muted">
+          {loading ? (
+            'Loading the volumes…'
+          ) : (
+            <>
+              No catalog has a volume. Create one in the{' '}
+              <Link to="/p/$project/catalog" params={{ project }}>
+                catalog explorer
+              </Link>{' '}
+              first.
+            </>
+          )}
+        </small>
+      )}
+      <small className="text-muted">
+        Its CSV, JSON or Parquet files load into tables. Each run reads the files new or changed
+        since the last, and every row gets <code>_file_path</code> and{' '}
+        <code>_file_modified_at</code>.
+      </small>
+    </label>
+  )
+}
+
+/** A set of files to load, for a folder of a volume: into a table named after the folder. */
+function loadedFolder(volume: string, folder: string) {
+  const path = folder.replace(/^\/+|\/+$/g, '')
+  const last = path.split('/').pop() || volume.split('.').pop() || 'files'
+  let name = last.toLowerCase().replace(/[^a-z0-9_]+/g, '_').slice(0, 63)
+  if (!/^[a-z_]/.test(name)) {
+    name = `_${name}`.slice(0, 63)
+  }
+  return { name, path, glob: '**', format: 'csv', mode: 'append', primary_key: [] }
 }
 
 /** The connector of the connection `slug`, or undefined when there is none. */

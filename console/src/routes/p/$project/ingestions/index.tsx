@@ -5,7 +5,8 @@ import { Icon } from '@/components/Icon'
 import { ListPage, type ListColumn } from '@/components/templates/ListPage'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ingestionsQuery } from '@/features/ingestions/api'
-import { targetText } from '@/features/ingestions/targetText'
+import { IngestionFrom } from '@/features/ingestions/IngestionFrom'
+import { sourceText, targetText } from '@/features/ingestions/targetText'
 import { useCanManageProject } from '@/features/projects/api'
 import { buttonStyles } from '@/lib/styles'
 
@@ -43,12 +44,8 @@ function IngestionsPage() {
     {
       header: 'From',
       width: '18%',
-      sortValue: (ingestion) => ingestion.connection,
-      cell: (ingestion) => (
-        <Link to="/p/$project/connections/$connection" params={{ project, connection: ingestion.connection }}>
-          {ingestion.connection}
-        </Link>
-      ),
+      sortValue: sourceText,
+      cell: (ingestion) => <IngestionFrom project={project} ingestion={ingestion} />,
     },
     {
       header: 'Into',
@@ -78,9 +75,9 @@ function IngestionsPage() {
       columns={columns}
       rowKey={(ingestion) => ingestion.id}
       filterText={(ingestion) =>
-        `${ingestion.display_name} ${ingestion.slug} ${ingestion.connection} ${targetText(ingestion)} ${ingestion.tables.join(' ')}`
+        `${ingestion.display_name} ${ingestion.slug} ${sourceText(ingestion)} ${targetText(ingestion)} ${ingestion.tables.join(' ')}`
       }
-      filterPlaceholder="Filter by name, connection, target or table"
+      filterPlaceholder="Filter by name, source, target or table"
       initialSort={{ column: 0, direction: 'ascending' }}
       empty={
         <EmptyState

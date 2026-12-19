@@ -91,7 +91,7 @@ function SourceForm({
           <SourceFields
             connector={connector}
             projectSlug={project}
-            connection={ingestion.connection}
+            connection={ingestion.connection ?? ''}
             source={source}
             onChange={setSource}
           />

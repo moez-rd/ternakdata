@@ -15,6 +15,7 @@ import {
   type Connector,
   type SampleRequest,
   unwrap,
+  type VolumeSourceRead,
 } from '@/api/client'
 
 export const connectionsQuery = (project: string) =>
@@ -173,9 +174,38 @@ export const connectorsQuery = queryOptions({
   staleTime: Infinity,
 })
 
-/** The connector of `kind`. Load connectorsQuery in the route's loader first. */
+/** The kind of an ingestion's source that reads files of a volume, with no connection. */
+export const VOLUME_SOURCE = 'volume'
+
+/** What an ingestion of the volume source takes as its source. */
+export const volumeSourceQuery = queryOptions({
+  queryKey: ['volume-source'],
+  queryFn: () => unwrap(api.GET('/api/v1/volume-source')),
+  staleTime: Infinity,
+})
+
+/**
+ * The volume source as a connector with no connection, so the forms and tables of sources
+ * take it as they take a connector's.
+ */
+export function volumeConnector(read: VolumeSourceRead): Connector {
+  return {
+    ...read,
+    reads: 'rows',
+    secret: { label: '', description: '', always: false },
+    settings_schema: {},
+    source_scope: null,
+  }
+}
+
+/** The connector of `kind`, or the volume source's. Load connectorsQuery and
+ * volumeSourceQuery in the route's loader first. */
 export function useConnector(kind: string): Connector {
   const { data: connectors } = useSuspenseQuery(connectorsQuery)
+  const { data: volumeSource } = useSuspenseQuery(volumeSourceQuery)
+  if (kind === VOLUME_SOURCE) {
+    return volumeConnector(volumeSource)
+  }
   const connector = connectors.find((c) => c.kind === kind)
   if (!connector) {
     throw new Error(`The control plane has no connector of kind ${kind}`)

@@ -347,6 +347,9 @@ export function Tree({
                   className="min-w-44"
                   // Back to the row, so the arrow keys go on working.
                   finalFocus={() => elements.current.get(item.id) ?? true}
+                  // A click in the menu reaches the row through the portal, and would open it
+                  // after the item's own action.
+                  onClick={(event) => event.stopPropagation()}
                 >
                   {item.actions}
                 </MenuContent>

@@ -62,10 +62,24 @@ function VolumePage() {
       }
       menu={
         canManage && (
-          <MenuItem onClick={() => setRenaming(true)}>
-            <Icon name="rename" />
-            Rename volume
-          </MenuItem>
+          <>
+            <MenuItem
+              onClick={() =>
+                void navigate({
+                  to: '/p/$project/ingestions/new',
+                  params: { project },
+                  search: { volume: `${catalog}.${namespace}.${name}`, path: folder },
+                })
+              }
+            >
+              <Icon name="ingestions" />
+              Load into table
+            </MenuItem>
+            <MenuItem onClick={() => setRenaming(true)}>
+              <Icon name="rename" />
+              Rename volume
+            </MenuItem>
+          </>
         )
       }
       remove={

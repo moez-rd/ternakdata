@@ -253,3 +253,48 @@ def test_a_mysql_spec_is_parsed_by_its_connector() -> None:
     )
 
     assert parse(data).kind == "mysql"
+
+
+SOURCE_VOLUME = {
+    "endpoint": "http://rustfs:9000",
+    "bucket": "ternakdata-01a24ae3-f05e-756a-80e5-57fccda8ed29",
+    "prefix": "volumes/01a24b26-0000-7000-8000-000000000000/",
+    "path": "volume://lab/landing/uploads/",
+    "signer_uri": "http://control-plane:8000/volume-signer",
+    "auth": {"token": "reader-token", "exchange_url": "http://control-plane:8000/oauth/token"},
+}
+
+
+def volume_source_spec(**changes: Any) -> dict[str, Any]:
+    data = spec(
+        kind="volume",
+        settings={},
+        secret=None,
+        source={"tables": [{"name": "sales", "path": "sales", "format": "csv"}]},
+        source_volume=SOURCE_VOLUME,
+    )
+    data.update(changes)
+    return data
+
+
+def test_a_volume_source_reads_files_into_tables_without_a_connection() -> None:
+    run = parse(volume_source_spec())
+
+    assert run.names == ["sales"]
+    assert isinstance(run.target, TableTarget)
+    assert run.source_volume is not None
+    assert run.source_volume.auth.token.get_secret_value() == "reader-token"
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        (volume_source_spec(source_volume=None), "a source_volume is for a volume source"),
+        (spec(source_volume=SOURCE_VOLUME), "a source_volume is for a volume source"),
+        (volume_source_spec(target=volume_spec()["target"]), "volume writes tables"),
+        (volume_source_spec(settings={"host": "db"}), "settings"),
+    ],
+)
+def test_only_a_volume_source_has_a_source_volume(data: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        parse(data)

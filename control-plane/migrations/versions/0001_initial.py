@@ -614,10 +614,15 @@ def upgrade() -> None:
         "ingestions",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("project_id", sa.Uuid(), nullable=False),
-        sa.Column("connection_id", sa.Uuid(), nullable=False),
+        sa.Column("connection_id", sa.Uuid(), nullable=True),
+        sa.Column("source_volume_id", sa.Uuid(), nullable=True),
         sa.Column("source", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("volume_id", sa.Uuid(), nullable=True),
         sa.Column("folder", sa.Text(), server_default="", nullable=False),
+        sa.CheckConstraint(
+            "(connection_id IS NULL) <> (source_volume_id IS NULL)",
+            name=op.f("ck_ingestions_one_source"),
+        ),
         sa.ForeignKeyConstraint(
             ["id", "project_id"],
             ["targets.id", "targets.project_id"],
@@ -631,6 +636,12 @@ def upgrade() -> None:
             ondelete="RESTRICT",
         ),
         sa.ForeignKeyConstraint(
+            ["source_volume_id"],
+            ["volumes.id"],
+            name=op.f("fk_ingestions_source_volume_id_volumes"),
+            ondelete="NO ACTION",
+        ),
+        sa.ForeignKeyConstraint(
             ["volume_id"],
             ["volumes.id"],
             name=op.f("fk_ingestions_volume_id_volumes"),
@@ -642,6 +653,9 @@ def upgrade() -> None:
         op.f("ix_ingestions_connection_id"), "ingestions", ["connection_id"], unique=False
     )
     op.create_index(op.f("ix_ingestions_volume_id"), "ingestions", ["volume_id"], unique=False)
+    op.create_index(
+        op.f("ix_ingestions_source_volume_id"), "ingestions", ["source_volume_id"], unique=False
+    )
     op.create_table(
         "transformations",
         sa.Column("id", sa.Uuid(), nullable=False),
@@ -1012,6 +1026,7 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_jobs_target_id"), table_name="jobs")
     op.drop_table("jobs")
     op.drop_table("transformations")
+    op.drop_index(op.f("ix_ingestions_source_volume_id"), table_name="ingestions")
     op.drop_index(op.f("ix_ingestions_volume_id"), table_name="ingestions")
     op.drop_index(op.f("ix_ingestions_connection_id"), table_name="ingestions")
     op.drop_table("ingestions")

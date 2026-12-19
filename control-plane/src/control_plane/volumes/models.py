@@ -11,8 +11,9 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from control_plane.catalogs.models import Catalog
 from control_plane.db import Base
 
 # A volume is named like a table: catalog.namespace.volume.
@@ -40,6 +41,14 @@ class Volume(Base):
     catalog_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("catalogs.id", ondelete="CASCADE"))
     namespace: Mapped[str] = mapped_column(String(63))
     name: Mapped[str] = mapped_column(String(63))
+
+    catalog: Mapped[Catalog] = relationship(lazy="joined")
+
+    @property
+    def full_name(self) -> str:
+        """catalog.namespace.volume, as people name it."""
+        return f"{self.catalog.slug}.{self.namespace}.{self.name}"
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

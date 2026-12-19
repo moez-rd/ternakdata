@@ -1,17 +1,22 @@
 """Copies a source into Iceberg tables with dlt, through the Iceberg REST catalog. The
-connector of the spec's kind reads the source."""
+connector of the spec's kind reads the source, or for a volume source, volume_source."""
 
 import tempfile
+from collections.abc import Generator
+from contextlib import contextmanager
 from typing import Any
 
 import dlt
 import s3fs
 from dlt.common.pipeline import LoadInfo
+from dlt.common.schema.utils import normalize_schema_name
+from dlt.sources import DltSource
 
 from dlt_runner.spec import RunSpec, TableResult, TableTarget
-from dlt_runner.tokens import RunTokenAuth, renewing
+from dlt_runner.tokens import RunTokenAuth, renewed, renewing
 from ternakdata_connectors.base import Options
 from ternakdata_connectors.registry import connector
+from ternakdata_connectors.volume import VolumeSource
 
 # pyiceberg gives every table its own request signer (remote signing), but fsspec hands
 # every table in the process the same cached S3FileSystem, so the last table's signer
@@ -21,18 +26,36 @@ s3fs.S3FileSystem.cachable = False
 
 def ingest(spec: RunSpec) -> list[TableResult]:
     """Runs the ingestion once. Raises when it fails, with dlt's exception."""
-    with renewing(spec.target.auth):
-        return _ingest(spec)
+    with renewing(spec.target.auth), _source(spec) as source:
+        return _ingest(spec, source)
 
 
-def _ingest(spec: RunSpec) -> list[TableResult]:
+@contextmanager
+def _source(spec: RunSpec) -> Generator[DltSource]:
+    """The dlt source that reads the spec's source, while the run lasts."""
+    if spec.source_volume is None:
+        secret = spec.secret.get_secret_value() if spec.secret is not None else None
+        options = Options(allow_private=spec.allow_private)
+        yield connector(spec.kind).read(spec.settings, secret, spec.source, options)
+        return
+    # Imported here: only volume sources need them.
+    from dlt_runner.volume import signed_file_system
+    from dlt_runner.volume_source import volume_source
+
+    assert isinstance(spec.source, VolumeSource)
+    with renewed(spec.source_volume.auth) as token:
+        files = signed_file_system(spec.source_volume, token)
+        yield volume_source(spec.source, spec.source_volume, files)
+
+
+def _ingest(spec: RunSpec, source: DltSource) -> list[TableResult]:
     target = spec.target
     assert isinstance(target, TableTarget)
     _configure_dlt(target)
-    secret = spec.secret.get_secret_value() if spec.secret is not None else None
-    source = connector(spec.kind).read(
-        spec.settings, secret, spec.source, Options(allow_private=spec.allow_private)
-    )
+    # dlt keeps one schema per name in the namespace, named after the source by default.
+    # Two ingestions of one kind into a namespace would share it, and a full refresh of
+    # one would empty only the tables the other loaded last.
+    source = source.clone(with_name=normalize_schema_name(spec.ingestion))
     if spec.select is not None:
         # A child resource still reads its parent; only the selected ones are loaded.
         source = source.with_resources(*spec.select)

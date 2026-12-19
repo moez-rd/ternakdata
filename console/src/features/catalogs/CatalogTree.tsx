@@ -264,6 +264,18 @@ export function CatalogTree({ project, selection }: { project: string; selection
           </MenuItem>
           {canManage && (
             <>
+              <MenuItem
+                onClick={() =>
+                  void navigate({
+                    to: '/p/$project/ingestions/new',
+                    params: { project },
+                    search: { volume: `${catalog}.${volume.namespace}.${volume.name}` },
+                  })
+                }
+              >
+                <Icon name="ingestions" />
+                Load into table
+              </MenuItem>
               <MenuSeparator />
               <MenuItem
                 className="text-danger data-[highlighted]:text-danger"

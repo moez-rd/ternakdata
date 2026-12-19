@@ -584,6 +584,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/volume-source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Volume Source
+         * @description What an ingestion that reads files of a volume, with no connection, takes as its
+         *     source: sets of files, each loaded into a table.
+         */
+        get: operations["get_volume_source_api_v1_volume_source_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_slug}/connections": {
         parameters: {
             query?: never;
@@ -2187,14 +2208,14 @@ export interface components {
             display_name: string;
             /**
              * Connection
-             * @description Slug of a connection of the project
+             * @description Slug of a connection of the project. None for a volume source
              */
-            connection: string;
+            connection?: string | null;
             /**
              * Source
-             * @description What to read, of the connection's kind
+             * @description What to read: of the connection's kind, or of kind volume
              */
-            source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"];
+            source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"] | components["schemas"]["VolumeIngestionSource"];
             /**
              * Catalog
              * @description Slug of a catalog of the project, to write to
@@ -2228,10 +2249,13 @@ export interface components {
             slug: string;
             /** Display Name */
             display_name: string;
-            /** Connection */
-            connection: string;
+            /**
+             * Connection
+             * @description None for a volume source
+             */
+            connection: string | null;
             /** Source */
-            source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"];
+            source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"] | components["schemas"]["VolumeIngestionSource"];
             /**
              * Tables
              * @description What it writes, one per item of its source: tables, or for files the folders below the volume's folder
@@ -2291,7 +2315,7 @@ export interface components {
          * IngestionUpdate
          * @description Only what is given changes. A new namespace, catalog, volume or folder starts
          *     over: the first run there copies everything again. A connection of another kind needs
-         *     a new source.
+         *     a new source; so does a volume source, which takes no connection.
          */
         IngestionUpdate: {
             /** Display Name */
@@ -2299,7 +2323,7 @@ export interface components {
             /** Connection */
             connection?: string | null;
             /** Source */
-            source?: (components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"]) | null;
+            source?: (components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"] | components["schemas"]["VolumeIngestionSource"]) | null;
             /** Catalog */
             catalog?: string | null;
             /** Namespace */
@@ -3273,7 +3297,7 @@ export interface components {
             prefix: string;
             /**
              * Glob
-             * @description Which files below the prefix: * within one folder, ** across folders, such as **\/*.pdf
+             * @description Which files below the prefix: * within one folder, ** across folders, such as **\/*.csv
              * @default **
              */
             glob: string;
@@ -3935,6 +3959,24 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * VolumeIngestionSource
+         * @description Files of a volume of the project, each set loaded into a table. No connection.
+         */
+        VolumeIngestionSource: {
+            /** Tables */
+            tables: components["schemas"]["VolumeTable"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "volume";
+            /**
+             * Volume
+             * @description The volume to read, as catalog.namespace.volume, in any catalog of the project
+             */
+            volume: string;
+        };
         /** VolumeRead */
         VolumeRead: {
             /**
@@ -3963,6 +4005,72 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** VolumeSourceRead */
+        VolumeSourceRead: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "volume";
+            /** Title */
+            title: string;
+            /**
+             * Capabilities
+             * @description What it can do, as a connector's
+             */
+            capabilities: ("check" | "list_objects" | "sample" | "incremental" | "merge")[];
+            /**
+             * Source Schema
+             * @description The JSON Schema of what an ingestion reads from a volume, without the volume itself
+             */
+            source_schema: {
+                [key: string]: unknown;
+            };
+            /**
+             * Source Items
+             * @description The source field that lists its items, each loaded into the table of its name
+             */
+            source_items: string;
+        };
+        /**
+         * VolumeTable
+         * @description A set of files of the volume, loaded into the table of its name.
+         */
+        VolumeTable: {
+            /** Table */
+            name: string;
+            /**
+             * Folder
+             * @description The folder in the volume. Empty: all of it
+             * @default
+             */
+            path: string;
+            /**
+             * Glob
+             * @description Which files below the folder: * within one folder, ** across folders, such as **\/*.csv
+             * @default **
+             */
+            glob: string;
+            /**
+             * Format
+             * @description csv: with a header row. jsonl: one JSON object per line. json: an array of objects, or one object. parquet
+             * @default csv
+             * @enum {string}
+             */
+            format: "csv" | "jsonl" | "json" | "parquet";
+            /**
+             * Mode
+             * @description append: add the rows of the files new or changed since the last run. merge: the same, upserted by primary key. replace: read every file each run
+             * @default append
+             * @enum {string}
+             */
+            mode: "replace" | "append" | "merge";
+            /**
+             * Primary key
+             * @default []
+             */
+            primary_key: string[];
         };
         /** VolumeUpdate */
         VolumeUpdate: {
@@ -5732,6 +5840,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConnectorRead"][];
+                };
+            };
+        };
+    };
+    get_volume_source_api_v1_volume_source_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolumeSourceRead"];
                 };
             };
         };

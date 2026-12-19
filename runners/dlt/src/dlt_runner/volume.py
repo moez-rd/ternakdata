@@ -21,8 +21,8 @@ from botocore import UNSIGNED
 from botocore.awsrequest import AWSRequest
 from s3fs import S3FileSystem
 
-from dlt_runner.spec import FilesCopied, RunSpec, VolumeTarget
-from dlt_runner.tokens import RunToken, renewing
+from dlt_runner.spec import FilesCopied, RunSpec, VolumeFolder, VolumeTarget
+from dlt_runner.tokens import renewing
 from ternakdata_connectors.base import Options
 from ternakdata_connectors.registry import connector
 
@@ -120,16 +120,16 @@ def _copies(volume: S3FileSystem, folder: str) -> dict[str, Copy]:
     }
 
 
-def signed_file_system(target: VolumeTarget, token: RunToken) -> S3FileSystem:
+def signed_file_system(folder: VolumeFolder, token: CurrentToken) -> S3FileSystem:
     """An S3 client whose every request the volume signer signs."""
     volume = S3FileSystem(
-        client_kwargs={"endpoint_url": target.endpoint, "region_name": target.region},
+        client_kwargs={"endpoint_url": folder.endpoint, "region_name": folder.region},
         # The signer signs path-style requests only.
         config_kwargs={"signature_version": UNSIGNED, "s3": {"addressing_style": "path"}},
         use_listings_cache=False,
         skip_instance_cache=True,
     )
-    signer = RemoteSigner(target.signer_uri, token)
+    signer = RemoteSigner(folder.signer_uri, token)
     volume.s3.meta.events.register_last("before-sign.s3", signer, unique_id="volume-signer")
     return volume
 

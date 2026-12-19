@@ -127,6 +127,13 @@ class VolumeService:
             raise ConflictError(
                 f"Ingestion '{filler}' copies into volume '{name}': change or delete it first"
             )
+        reader = await self.session.scalar(
+            select(Ingestion.slug).where(Ingestion.source_volume_id == volume.id).limit(1)
+        )
+        if reader is not None:
+            raise ConflictError(
+                f"Ingestion '{reader}' reads volume '{name}': change or delete it first"
+            )
         # Files first: if that fails, the volume stays, and deleting it again finishes.
         uploads = await self.session.scalars(
             select(VolumeUpload).where(VolumeUpload.volume_id == volume.id)

@@ -15,6 +15,8 @@ from control_plane.ingestions.schemas import (
     IngestionCreate,
     IngestionSource,
     IngestionUpdate,
+    VolumeIngestionSource,
+    source_of,
     stored,
 )
 from control_plane.jobs.models import Job
@@ -31,6 +33,7 @@ from control_plane.targets.helpers import (
 )
 from control_plane.volumes.models import Volume
 from control_plane.volumes.paths import check_folder
+from ternakdata_connectors import volume as volume_source
 from ternakdata_connectors.registry import connector
 
 
@@ -38,7 +41,7 @@ class IngestionService:
     """A project's ingestions and starting their runs, as the caller (`principal`) may use them.
 
     Owners define ingestions. Every member may see them and start runs: a run only
-    refreshes the tables its owner chose, with the connection its owner set.
+    refreshes the tables its owner chose, from the connection or volume its owner set.
     """
 
     def __init__(self, session: AsyncSession, principal: Principal) -> None:
@@ -63,16 +66,16 @@ class IngestionService:
 
     async def create(self, project_slug: str, data: IngestionCreate) -> Ingestion:
         project = await self._project(project_slug, owner=True)
-        connection = await self._connection(project, data.connection)
-        _check_source(connection, data.source)
+        reading = await self._reading(project, data.connection, data.source)
         place = await self._place(
-            project, connection, data.catalog, data.namespace, data.volume, data.folder
+            project, data.source.kind, data.catalog, data.namespace, data.volume, data.folder
         )
         ingestion = Ingestion(
             project_id=project.id,
             slug=data.slug,
             display_name=data.display_name,
-            connection=connection,
+            connection=reading.connection,
+            source_volume=reading.volume,
             source=stored(data.source),
             catalog=place.catalog,
             namespace=place.namespace,
@@ -94,23 +97,28 @@ class IngestionService:
         project = await self.session.get_one(Project, ingestion.project_id)
         if data.display_name is not None:
             ingestion.display_name = data.display_name
-        if data.connection is not None:
-            connection = await self._connection(project, data.connection)
-            if data.source is None:
-                _check_kind(connection, ingestion.connection.kind)
-            ingestion.connection = connection
-        if data.source is not None:
-            _check_source(ingestion.connection, data.source)
-            ingestion.source = stored(data.source)
+        if data.connection is not None or data.source is not None:
+            # What it reads is checked whole: a source of another kind may need another
+            # connection, or none.
+            source = data.source if data.source is not None else source_of(ingestion)
+            connection = data.connection
+            if connection is None and ingestion.connection is not None:
+                connection = ingestion.connection.slug
+            if source.kind == volume_source.KIND and data.connection is None:
+                connection = None
+            reading = await self._reading(project, connection, source)
+            ingestion.connection = reading.connection
+            ingestion.source_volume = reading.volume
+            ingestion.source = stored(source)
             await self._check_job_tables(ingestion)
         given = data.model_fields_set
-        if given & {"connection", "catalog", "namespace", "volume", "folder"}:
+        if given & {"connection", "source", "catalog", "namespace", "volume", "folder"}:
             # Where it writes is checked whole: a volume belongs to a namespace, and a
-            # connection of another kind may write tables instead of files.
+            # source of another kind may write tables instead of files.
             volume = ingestion.volume.name if ingestion.volume is not None else None
             place = await self._place(
                 project,
-                ingestion.connection,
+                ingestion.source_kind,
                 data.catalog or ingestion.catalog.slug,
                 data.namespace or ingestion.namespace,
                 data.volume if "volume" in given else volume,
@@ -169,27 +177,59 @@ class IngestionService:
                         f"which is no longer in ingestion '{ingestion.slug}'"
                     )
 
+    async def _reading(
+        self, project: Project, connection_slug: str | None, source: IngestionSource
+    ) -> Reading:
+        """What an ingestion of `source` reads: the connection named, or for a volume source
+        the volume it names, and no connection."""
+        if isinstance(source, VolumeIngestionSource):
+            if connection_slug is not None:
+                raise InvalidRequestError("A volume source reads no connection: leave it out")
+            return Reading(None, await self._source_volume(project, source.volume))
+        if connection_slug is None:
+            raise InvalidRequestError(f"A {source.kind} source needs a connection: name it")
+        connection = await self._connection(project, connection_slug)
+        _check_source(connection, source)
+        return Reading(connection, None)
+
+    async def _source_volume(self, project: Project, name: str) -> Volume:
+        catalog_slug, namespace, volume_name = name.split(".")
+        catalog = await find_active_catalog(self.session, project, catalog_slug)
+        volume = await self.session.scalar(
+            select(Volume).where(
+                Volume.catalog_id == catalog.id,
+                Volume.namespace == namespace,
+                Volume.name == volume_name,
+            )
+        )
+        if volume is None:
+            raise InvalidRequestError(f"Project '{project.slug}' has no volume {name}")
+        return volume
+
     async def _place(
         self,
         project: Project,
-        connection: Connection,
+        source_kind: str,
         catalog_slug: str,
         namespace: str,
         volume_name: str | None,
         folder: str,
     ) -> Place:
-        """Where an ingestion reading with `connection` writes: tables of the namespace, or
-        for files, a folder of a volume there, which must exist."""
+        """Where an ingestion of `source_kind` writes: tables of the namespace, or for a
+        connector that reads files, a folder of a volume there, which must exist."""
         catalog = await find_active_catalog(self.session, project, catalog_slug)
-        kind = connector(connection.kind)
-        if kind.reads == "rows":
+        if source_kind == volume_source.KIND:
+            title, reads = volume_source.TITLE, "rows"
+        else:
+            title, reads = connector(source_kind).title, connector(source_kind).reads
+        if reads == "rows":
             if volume_name is not None or folder:
                 raise InvalidRequestError(
-                    f"{kind.title} writes tables: an ingestion of it has no volume or folder"
+                    f"{title} writes tables: an ingestion of it has no volume or folder"
                 )
             return Place(catalog, namespace, None, "")
         if volume_name is None:
-            raise InvalidRequestError(f"{kind.title} copies files: name the volume to copy into")
+            raise InvalidRequestError(f"{title} copies files: name the volume to copy into")
         volume = await self.session.scalar(
             select(Volume).where(
                 Volume.catalog_id == catalog.id,
@@ -217,6 +257,14 @@ class IngestionService:
 
     async def _project(self, slug: str, *, owner: bool = False) -> Project:
         return await find_project(self.session, self.principal, slug, owner=owner)
+
+
+@dataclass(frozen=True)
+class Reading:
+    """What an ingestion reads: a connection, or a volume's files."""
+
+    connection: Connection | None
+    volume: Volume | None
 
 
 @dataclass(frozen=True)

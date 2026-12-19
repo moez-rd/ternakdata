@@ -30,7 +30,7 @@ from control_plane.catalogs.schemas import TableDescription
 from control_plane.catalogs.service import CatalogService
 from control_plane.errors import AppError
 from control_plane.ingestions.models import Ingestion
-from control_plane.ingestions.schemas import IngestionSource, source_of
+from control_plane.ingestions.schemas import IngestionSource, source_of, target_of
 from control_plane.ingestions.service import IngestionService
 from control_plane.oauth.resource import RESOURCE_METADATA_PATH, base_url, mcp_url
 from control_plane.oauth.tokens import SCOPE, access_user, is_access_token
@@ -158,9 +158,16 @@ class ShareSummary(BaseModel):
 class IngestionSummary(BaseModel):
     slug: str
     display_name: str
-    connection: str = Field(description="The connection it reads with")
-    source: IngestionSource = Field(description="What it reads: tables, or a REST API's resources")
-    target: str = Field(description="catalog.namespace the tables are written to, in SQL")
+    connection: str | None = Field(
+        description="The connection it reads with. None: it reads files of source.volume"
+    )
+    source: IngestionSource = Field(
+        description="What it reads: tables, a REST API's resources, files"
+    )
+    target: str = Field(
+        description="catalog.namespace the tables are written to, in SQL, or the volume "
+        "folder files are copied into"
+    )
 
 
 class RunSummary(BaseModel):
@@ -522,9 +529,9 @@ def _ingestion(ingestion: Ingestion) -> IngestionSummary:
     return IngestionSummary(
         slug=ingestion.slug,
         display_name=ingestion.display_name,
-        connection=ingestion.connection.slug,
+        connection=ingestion.connection.slug if ingestion.connection is not None else None,
         source=source_of(ingestion),
-        target=f"{ingestion.catalog.slug}.{ingestion.namespace}",
+        target=target_of(ingestion),
     )
 
 

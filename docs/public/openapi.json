@@ -2882,6 +2882,28 @@
         }
       }
     },
+    "/api/v1/volume-source": {
+      "get": {
+        "tags": [
+          "connectors"
+        ],
+        "summary": "Get Volume Source",
+        "description": "What an ingestion that reads files of a volume, with no connection, takes as its\nsource: sets of files, each loaded into a table.",
+        "operationId": "get_volume_source_api_v1_volume_source_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VolumeSourceRead"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_slug}/connections": {
       "get": {
         "tags": [
@@ -8180,11 +8202,18 @@
             "title": "Display Name"
           },
           "connection": {
-            "type": "string",
-            "maxLength": 40,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Connection",
-            "description": "Slug of a connection of the project"
+            "description": "Slug of a connection of the project. None for a volume source"
           },
           "source": {
             "oneOf": [
@@ -8199,17 +8228,21 @@
               },
               {
                 "$ref": "#/components/schemas/S3IngestionSource"
+              },
+              {
+                "$ref": "#/components/schemas/VolumeIngestionSource"
               }
             ],
             "title": "Source",
-            "description": "What to read, of the connection's kind",
+            "description": "What to read: of the connection's kind, or of kind volume",
             "discriminator": {
               "propertyName": "kind",
               "mapping": {
                 "mysql": "#/components/schemas/MysqlIngestionSource",
                 "postgres": "#/components/schemas/PostgresIngestionSource",
                 "rest_api": "#/components/schemas/RestApiIngestionSource",
-                "s3": "#/components/schemas/S3IngestionSource"
+                "s3": "#/components/schemas/S3IngestionSource",
+                "volume": "#/components/schemas/VolumeIngestionSource"
               }
             }
           },
@@ -8253,7 +8286,6 @@
         "required": [
           "slug",
           "display_name",
-          "connection",
           "source",
           "catalog",
           "namespace"
@@ -8276,8 +8308,16 @@
             "title": "Display Name"
           },
           "connection": {
-            "type": "string",
-            "title": "Connection"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connection",
+            "description": "None for a volume source"
           },
           "source": {
             "oneOf": [
@@ -8292,6 +8332,9 @@
               },
               {
                 "$ref": "#/components/schemas/S3IngestionSource"
+              },
+              {
+                "$ref": "#/components/schemas/VolumeIngestionSource"
               }
             ],
             "title": "Source",
@@ -8301,7 +8344,8 @@
                 "mysql": "#/components/schemas/MysqlIngestionSource",
                 "postgres": "#/components/schemas/PostgresIngestionSource",
                 "rest_api": "#/components/schemas/RestApiIngestionSource",
-                "s3": "#/components/schemas/S3IngestionSource"
+                "s3": "#/components/schemas/S3IngestionSource",
+                "volume": "#/components/schemas/VolumeIngestionSource"
               }
             }
           },
@@ -8458,6 +8502,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/S3IngestionSource"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VolumeIngestionSource"
                   }
                 ],
                 "discriminator": {
@@ -8466,7 +8513,8 @@
                     "mysql": "#/components/schemas/MysqlIngestionSource",
                     "postgres": "#/components/schemas/PostgresIngestionSource",
                     "rest_api": "#/components/schemas/RestApiIngestionSource",
-                    "s3": "#/components/schemas/S3IngestionSource"
+                    "s3": "#/components/schemas/S3IngestionSource",
+                    "volume": "#/components/schemas/VolumeIngestionSource"
                   }
                 }
               },
@@ -8530,7 +8578,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "IngestionUpdate",
-        "description": "Only what is given changes. A new namespace, catalog, volume or folder starts\nover: the first run there copies everything again. A connection of another kind needs\na new source."
+        "description": "Only what is given changes. A new namespace, catalog, volume or folder starts\nover: the first run there copies everything again. A connection of another kind needs\na new source; so does a volume source, which takes no connection."
       },
       "JobCreate": {
         "properties": {
@@ -10636,7 +10684,7 @@
             "maxLength": 200,
             "minLength": 1,
             "title": "Glob",
-            "description": "Which files below the prefix: * within one folder, ** across folders, such as **/*.pdf",
+            "description": "Which files below the prefix: * within one folder, ** across folders, such as **/*.csv",
             "default": "**"
           }
         },
@@ -12131,6 +12179,39 @@
         ],
         "title": "VolumeCreate"
       },
+      "VolumeIngestionSource": {
+        "properties": {
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/VolumeTable"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Tables"
+          },
+          "kind": {
+            "type": "string",
+            "const": "volume",
+            "title": "Kind"
+          },
+          "volume": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*\\.[a-z_][a-z0-9_]*$",
+            "title": "Volume",
+            "description": "The volume to read, as catalog.namespace.volume, in any catalog of the project"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tables",
+          "kind",
+          "volume"
+        ],
+        "title": "VolumeIngestionSource",
+        "description": "Files of a volume of the project, each set loaded into a table. No connection."
+      },
       "VolumeRead": {
         "properties": {
           "id": {
@@ -12177,6 +12258,119 @@
           "updated_at"
         ],
         "title": "VolumeRead"
+      },
+      "VolumeSourceRead": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "volume",
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "check",
+                "list_objects",
+                "sample",
+                "incremental",
+                "merge"
+              ]
+            },
+            "type": "array",
+            "title": "Capabilities",
+            "description": "What it can do, as a connector's"
+          },
+          "source_schema": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Source Schema",
+            "description": "The JSON Schema of what an ingestion reads from a volume, without the volume itself"
+          },
+          "source_items": {
+            "type": "string",
+            "title": "Source Items",
+            "description": "The source field that lists its items, each loaded into the table of its name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "title",
+          "capabilities",
+          "source_schema",
+          "source_items"
+        ],
+        "title": "VolumeSourceRead"
+      },
+      "VolumeTable": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 63,
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Table"
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 900,
+            "title": "Folder",
+            "description": "The folder in the volume. Empty: all of it",
+            "default": ""
+          },
+          "glob": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Glob",
+            "description": "Which files below the folder: * within one folder, ** across folders, such as **/*.csv",
+            "default": "**"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "csv",
+              "jsonl",
+              "json",
+              "parquet"
+            ],
+            "title": "Format",
+            "description": "csv: with a header row. jsonl: one JSON object per line. json: an array of objects, or one object. parquet",
+            "default": "csv"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "replace",
+              "append",
+              "merge"
+            ],
+            "title": "Mode",
+            "description": "append: add the rows of the files new or changed since the last run. merge: the same, upserted by primary key. replace: read every file each run",
+            "default": "append"
+          },
+          "primary_key": {
+            "items": {
+              "type": "string",
+              "maxLength": 63,
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "type": "array",
+            "title": "Primary key",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "VolumeTable",
+        "description": "A set of files of the volume, loaded into the table of its name."
       },
       "VolumeUpdate": {
         "properties": {

@@ -11,7 +11,8 @@ import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { MenuItem } from '@/components/ui/Menu'
-import { connectorsQuery, useConnector } from '@/features/connections/api'
+import { connectorsQuery, useConnector, volumeSourceQuery } from '@/features/connections/api'
+import { IngestionFrom } from '@/features/ingestions/IngestionFrom'
 import {
   ingestionQuery,
   runsQuery,
@@ -34,6 +35,7 @@ export const Route = createFileRoute('/p/$project/ingestions/$ingestion')({
       await Promise.all([
         context.queryClient.ensureQueryData(ingestionQuery(params.project, params.ingestion)),
         context.queryClient.ensureQueryData(connectorsQuery),
+        context.queryClient.ensureQueryData(volumeSourceQuery),
       ])
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
@@ -91,11 +93,8 @@ function IngestionPage() {
       badge={latestRun && <StatusBadge status={latestRun.status} />}
       summary={
         <>
-          From{' '}
-          <Link to="/p/$project/connections/$connection" params={{ project, connection: ingestion.connection }}>
-            {ingestion.connection}
-          </Link>{' '}
-          ({connector.title}) into <IngestionTarget project={project} ingestion={ingestion} />
+          From <IngestionFrom project={project} ingestion={ingestion} title={connector.title} /> into{' '}
+          <IngestionTarget project={project} ingestion={ingestion} />
         </>
       }
       action={

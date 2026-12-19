@@ -3,7 +3,8 @@
 A **connection** holds the credentials and network settings to reach an external data
 source. An **ingestion** uses a connection to copy selected tables or resources into an
 Iceberg namespace of a catalog, or files into a [volume](./volumes.md), powered by
-[dlt](https://dlthub.com/docs).
+[dlt](https://dlthub.com/docs). An ingestion with no connection loads
+[files of a volume into tables](#files-of-a-volume-into-tables).
 
 Each connection has a **kind**, served by a connector, and one write-only `secret`: a
 database password, an API token or a client secret, as its kind takes it. Secrets are encrypted at rest with
@@ -67,6 +68,36 @@ volume://lab/landing/files/shop/invoices/2026/INV-0001.pdf
 | Access | The run holds no storage key: the [volume signer](./volumes.md#from-runs) signs each request with the run's writer token |
 | Result | Per set, files `copied`, `skipped` (up to date) and `failed`. If any file fails, the others are still copied, the run fails and says which file was first; the next run tries the failed ones again |
 
+### Files of a volume into tables
+
+An ingestion whose `source` has `"kind": "volume"` takes no `connection`. It loads CSV, JSON or
+Parquet files of a volume of any catalog of the project into tables of its namespace:
+
+```json
+{
+  "kind": "volume",
+  "volume": "raw.landing.uploads",
+  "tables": [{ "name": "orders", "path": "orders", "glob": "**/*.csv", "format": "csv", "mode": "append" }]
+}
+```
+
+| Field of a table | |
+|---|---|
+| `path`, `glob` | The folder in the volume (empty: all of it) and which files below it: `*` within one folder, `**` across folders |
+| `format` | `csv` (with a header row), `jsonl` (one object per line), `json` (an array of objects, or one object) or `parquet`. A `.gz` file is read as what it holds |
+| `mode`, `primary_key` | As [write modes](#write-modes); `merge` upserts by `primary_key`, so a changed file updates its rows |
+
+| | |
+|---|---|
+| Which files | `append` and `merge` read the files new or changed since the last run, by modification time. `replace` reads every file each run |
+| Each row | Gets `_file_path`, the file's logical path, and `_file_modified_at` |
+| Access | The run reads the volume through the [volume signer](./volumes.md#from-runs) with a reader token of the volume's catalog, and writes the tables with a writer token of its own |
+| Errors | A file that is not its format fails the run, naming the file; nothing of that run is loaded |
+
+`GET /api/v1/volume-source` gives its JSON Schema. In the console, **Load into table** in the
+**⋯** menu of a volume, in the catalog explorer, opens **Create ingestion** for its folder.
+A volume an ingestion reads cannot be deleted.
+
 ## Running an ingestion
 
 When starting a manual run (**Run**, or **Run full refresh** in the **⋯** menu) or configuring a [job](./jobs-and-runs.md), two
@@ -78,4 +109,4 @@ optional parameters customize the run:
   saved cursors, and reloads all rows from scratch while preserving the tables, their
   schemas and prior Iceberg snapshot history. Use this after hard deletes in the source,
   which incremental `append` and `merge` do not propagate. For files: copies every file
-  of the selected sets again, up to date or not.
+  of the selected sets again, up to date or not. For files of a volume: reads every file again.

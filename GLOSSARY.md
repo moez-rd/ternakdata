@@ -30,7 +30,7 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Kind | The variant of a connection, transformation or protocol, served by one module in a registry |
 | Connector | The module that serves one kind of connection: its settings, how to check and look inside it, how to read it |
 | Capability | What a connector can do beyond checking its connection: list objects, sample, read incrementally, merge |
-| Ingestion | Copies data from a connection into a catalog namespace |
+| Ingestion | Copies data from a connection into a catalog namespace, or loads files of a volume into tables |
 | Transformation | Builds tables from tables, with code of a kind (dbt) from a code source |
 | Code source | Where a transformation's code lives: Git now, a workspace later |
 | Target | What a job or run runs: an ingestion or a transformation |

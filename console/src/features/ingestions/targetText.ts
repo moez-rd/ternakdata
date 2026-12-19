@@ -8,3 +8,24 @@ export function targetText(ingestion: Ingestion): string {
   }
   return `${ingestion.catalog}.${ingestion.namespace}`
 }
+
+/** The volume an ingestion reads files of, as catalog, namespace and name; null for one that
+ * reads a connection. */
+export function sourceVolume(
+  ingestion: Ingestion,
+): { catalog: string; namespace: string; volume: string } | null {
+  if (ingestion.connection !== null || !('volume' in ingestion.source)) {
+    return null
+  }
+  const [catalog, namespace, volume] = ingestion.source.volume.split('.')
+  return { catalog, namespace, volume }
+}
+
+/** What an ingestion reads, as text: its connection, or the logical path of its volume. */
+export function sourceText(ingestion: Ingestion): string {
+  const volume = sourceVolume(ingestion)
+  if (!volume) {
+    return ingestion.connection ?? ''
+  }
+  return `volume://${volume.catalog}/${volume.namespace}/${volume.volume}/`
+}

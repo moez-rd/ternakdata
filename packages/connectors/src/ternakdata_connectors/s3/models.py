@@ -1,42 +1,14 @@
-import re
-from pathlib import PurePosixPath
 from typing import Annotated, ClassVar, Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ternakdata_connectors.base import Settings, Source
-from ternakdata_connectors.types import Identifier, unique
+from ternakdata_connectors.types import GLOB_DESCRIPTION, Folder, Glob, Identifier, matches, unique
 
 # S3's rules for bucket names: 3 to 63 lowercase letters, digits, dots and dashes.
 BUCKET = r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
 HttpUrl = Annotated[str, Field(pattern=r"^https?://[^\s/?#]+/?$", max_length=500)]
-CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
-
-
-def _folder(path: str) -> str:
-    """A folder in the bucket: "" for all of it, else parts without `.`, `..`, empty
-    ones, backslashes or control characters. Kept without a trailing slash."""
-    folder = path.strip("/")
-    if not folder:
-        return ""
-    if "\\" in folder or CONTROL.search(folder):
-        raise ValueError("a folder holds no backslash or control character")
-    if any(part in ("", ".", "..") for part in folder.split("/")):
-        raise ValueError("a folder has no empty, '.' or '..' part")
-    return folder
-
-
-def _glob(pattern: str) -> str:
-    if pattern.startswith("/") or "\\" in pattern or CONTROL.search(pattern):
-        raise ValueError("a glob is relative to the prefix, with '/' between folders")
-    if any(part in (".", "..") for part in pattern.split("/")):
-        raise ValueError("a glob has no '.' or '..' part")
-    return pattern
-
-
-Folder = Annotated[str, Field(max_length=900), AfterValidator(_folder)]
-Glob = Annotated[str, Field(min_length=1, max_length=200), AfterValidator(_glob)]
 
 
 class S3Settings(Settings):
@@ -80,15 +52,11 @@ class S3Files(BaseModel):
 
     name: Identifier = Field(description="The folder they are copied into")
     prefix: Folder = Field(default="", description="The folder in the bucket. Empty: all of it")
-    glob: Glob = Field(
-        default="**",
-        description="Which files below the prefix: * within one folder, ** across folders, "
-        "such as **/*.pdf",
-    )
+    glob: Glob = Field(default="**", description=GLOB_DESCRIPTION.format(below="the prefix"))
 
     def matches(self, relative_path: str) -> bool:
         """Whether the file at `relative_path` (below the prefix) is one of these files."""
-        return PurePosixPath(relative_path).full_match(self.glob)
+        return matches(self.glob, relative_path)
 
     @property
     def key_prefix(self) -> str:

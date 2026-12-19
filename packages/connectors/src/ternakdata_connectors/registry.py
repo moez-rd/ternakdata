@@ -4,7 +4,7 @@ Adding a connector is one line in CONNECTORS.
 """
 
 import operator
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import reduce
 from typing import Annotated, Any, Literal
 
@@ -44,15 +44,17 @@ def variants(
     base: Callable[[Connector[Any, Any]], type[BaseModel]],
     suffix: str,
     fields: Callable[[Connector[Any, Any]], dict[str, Any]] = lambda connector: {},
+    extra: Sequence[type[BaseModel]] = (),
 ) -> Any:
     """A union of models, one per connector, told apart by `kind`.
 
     Each subclasses the model `base` gives for its connector. It is named <connector
     name><suffix>, such as PostgresConnectionRead, has `kind` fixed to its connector's, and
-    takes the fields `fields` gives as (type, default) pairs. Use the union as a type at
-    runtime: type checkers see none of it.
+    takes the fields `fields` gives as (type, default) pairs. `extra` models, each with a
+    `kind` of its own, join the union. Use the union as a type at runtime: type checkers see
+    none of it.
     """
-    models = []
+    models: list[type[BaseModel]] = []
     for connector in CONNECTORS.values():
         parent = base(connector)
         # Literal[kind], built from a value.
@@ -62,6 +64,7 @@ def variants(
         models.append(
             create_model(name, __base__=parent, __module__=parent.__module__, **definitions)
         )
+    models += extra
     if len(models) == 1:
         return models[0]
     return operator.getitem(Annotated, (any_of(models), Field(discriminator="kind")))

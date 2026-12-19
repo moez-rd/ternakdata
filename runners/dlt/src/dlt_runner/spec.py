@@ -10,7 +10,8 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter, model_validator
 
-from ternakdata_connectors.base import Settings, Source
+from ternakdata_connectors import volume
+from ternakdata_connectors.base import Reads, Settings, Source
 from ternakdata_connectors.registry import connector, variants
 from ternakdata_connectors.types import Identifier
 
@@ -55,24 +56,38 @@ class TableTarget(Strict):
     storage: Storage
 
 
-class VolumeTarget(Strict):
-    """A folder of a volume: each item's files into a folder of its name below it.
+class VolumeFolder(Strict):
+    """A folder of a volume, reached with no storage key: the control plane's volume signer
+    signs each request, for the run token's catalog and only within its volumes."""
 
-    No storage key: the control plane's volume signer signs each request, for the run
-    token's catalog and only within its volumes."""
-
-    kind: Literal["volume"]
     # The object storage, which the run reaches directly.
     endpoint: str
     region: str = "us-east-1"
     bucket: str
-    # Where the copies' keys start: volumes/<volume id>/<folder>, "" or ending in "/".
+    # Where the keys of its files start: volumes/<volume id>/<folder>, ending in "/".
     prefix: str
-    # The folder as people name it, volume://catalog/namespace/volume/folder, for messages.
+    # The folder as people name it, volume://catalog/namespace/volume/folder, ending in "/".
     path: str
     # Iceberg's S3 remote signer: POST <signer_uri>/v1/aws/s3/sign.
     signer_uri: str
     auth: CatalogAuth
+
+
+class VolumeTarget(VolumeFolder):
+    """A folder of a volume, written with a writer token: each item's files into a folder
+    of its name below it."""
+
+    kind: Literal["volume"]
+
+
+class NoSettings(Settings):
+    """A volume source's: it reads no connection."""
+
+    def address(self) -> str:
+        return ""
+
+    def needs_secret(self) -> bool:
+        return False
 
 
 Target = Annotated[TableTarget | VolumeTarget, Field(discriminator="kind")]
@@ -82,14 +97,17 @@ class RunSpec(Strict):
     # Names the dlt pipeline. Its state (the cursors) is kept in the target under this
     # name, so it must stay the same for every run of one ingestion.
     ingestion: Identifier
-    # The connector, from ternakdata_connectors.registry. Says what settings and source are.
+    # The connector, from ternakdata_connectors.registry, or "volume" for files of a volume.
+    # Says what settings and source are.
     kind: str
-    # The connection's settings and secret.
+    # The connection's settings and secret. A volume source has neither.
     settings: Settings
     secret: SecretStr | None = None
-    # What to read: tables, resources, sets of files... Each becomes a table, or for files
-    # a folder of the volume.
+    # What to read: tables, resources, sets of files... Each becomes a table, or for a
+    # connector that reads files, a folder of the target volume.
     source: Source
+    # For a volume source: the volume, its whole folder, read with a reader token.
+    source_volume: VolumeFolder | None = None
     # Whether requests may go to private addresses (loopback, private networks).
     allow_private: bool = False
     # Copy only these of the source's tables. None: all of them.
@@ -103,7 +121,9 @@ class RunSpec(Strict):
     def _check_select(self) -> Self:
         if self.settings.needs_secret() and self.secret is None:
             raise ValueError("these settings need a secret")
-        files = connector(self.kind).reads == "files"
+        if (self.kind == volume.KIND) != (self.source_volume is not None):
+            raise ValueError("a source_volume is for a volume source, and only for it")
+        files = reads(self.kind) == "files"
         if files != isinstance(self.target, VolumeTarget):
             raise ValueError(f"{self.kind} writes {'files to a volume' if files else 'tables'}")
         if self.select is not None:
@@ -118,7 +138,19 @@ class RunSpec(Strict):
         return self.select if self.select is not None else self.source.table_names
 
 
-# A RunSpec of one connector: PostgresRunSpec, RestApiRunSpec, ... told apart by kind.
+def reads(kind: str) -> Reads:
+    """What a source of `kind` reads: a volume source reads rows of its files."""
+    return "rows" if kind == volume.KIND else connector(kind).reads
+
+
+class VolumeRunSpec(RunSpec):
+    kind: Literal["volume"]
+    settings: NoSettings = NoSettings()
+    source: volume.VolumeSource
+
+
+# A RunSpec of one connector: PostgresRunSpec, RestApiRunSpec, ... told apart by kind; and
+# VolumeRunSpec.
 _RUN_SPEC: TypeAdapter[Any] = TypeAdapter(
     variants(
         lambda connector: RunSpec,
@@ -127,6 +159,7 @@ _RUN_SPEC: TypeAdapter[Any] = TypeAdapter(
             "settings": (connector.settings, ...),
             "source": (connector.source, ...),
         },
+        extra=[VolumeRunSpec],
     )
 )
 
