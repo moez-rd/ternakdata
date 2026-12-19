@@ -550,6 +550,7 @@ RUN_ENVIRONMENT = RunEnvironment(
     catalog_uri="http://lakekeeper.test/catalog",
     storage_endpoint="http://s3.test:9000",
     storage_region="us-east-1",
+    volume_signer_uri="http://control-plane.test/volume-signer",
 )
 S3_ACCESS_KEY = "test-access-key"
 S3_SECRET_KEY = "test-secret-key"

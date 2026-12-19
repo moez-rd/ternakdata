@@ -62,7 +62,7 @@ def test_folders_are_listed_at_every_depth() -> None:
     ],
 )
 def test_files_are_those_below_the_prefix_that_the_glob_picks(glob: str, paths: list[str]) -> None:
-    item = S3Files(name="invoices", prefix="invoices", glob=glob, mode="append")
+    item = S3Files(name="invoices", prefix="invoices", glob=glob)
 
     rows = _files(FakeClient(KEYS), "b", item)  # ty: ignore[invalid-argument-type]
 
@@ -76,7 +76,7 @@ def test_files_are_those_below_the_prefix_that_the_glob_picks(glob: str, paths: 
 
 
 def test_a_prefix_is_a_folder_not_a_start_of_name() -> None:
-    item = S3Files(name="i", prefix="invoices/2026", mode="append")
+    item = S3Files(name="i", prefix="invoices/2026")
     keys = ["invoices/2026/a.pdf", "invoices/2026-old/b.pdf"]
 
     rows = _files(FakeClient(keys), "b", item)  # ty: ignore[invalid-argument-type]

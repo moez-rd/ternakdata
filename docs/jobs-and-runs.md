@@ -79,7 +79,8 @@ gets **storage keys** too:
   nothing else in the catalog or in other catalogs.
 - They last `RUN_TIMEOUT_SECONDS`, within the 15 minutes to 12 hours RustFS allows, and
   are not renewed. They cannot be revoked: they expire.
-- Transformations get none: Spark reaches files through Lakekeeper only.
+- Transformations get none: Spark reaches files through Lakekeeper only. Nor does an
+  ingestion into a volume: the [volume signer](/volumes#from-runs) signs its requests.
 
 ## Jobs
 

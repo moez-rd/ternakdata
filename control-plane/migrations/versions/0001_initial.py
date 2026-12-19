@@ -616,6 +616,8 @@ def upgrade() -> None:
         sa.Column("project_id", sa.Uuid(), nullable=False),
         sa.Column("connection_id", sa.Uuid(), nullable=False),
         sa.Column("source", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+        sa.Column("volume_id", sa.Uuid(), nullable=True),
+        sa.Column("folder", sa.Text(), server_default="", nullable=False),
         sa.ForeignKeyConstraint(
             ["id", "project_id"],
             ["targets.id", "targets.project_id"],
@@ -628,11 +630,18 @@ def upgrade() -> None:
             name=op.f("fk_ingestions_project_id_connections"),
             ondelete="RESTRICT",
         ),
+        sa.ForeignKeyConstraint(
+            ["volume_id"],
+            ["volumes.id"],
+            name=op.f("fk_ingestions_volume_id_volumes"),
+            ondelete="NO ACTION",
+        ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_ingestions")),
     )
     op.create_index(
         op.f("ix_ingestions_connection_id"), "ingestions", ["connection_id"], unique=False
     )
+    op.create_index(op.f("ix_ingestions_volume_id"), "ingestions", ["volume_id"], unique=False)
     op.create_table(
         "transformations",
         sa.Column("id", sa.Uuid(), nullable=False),
@@ -1003,6 +1012,7 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_jobs_target_id"), table_name="jobs")
     op.drop_table("jobs")
     op.drop_table("transformations")
+    op.drop_index(op.f("ix_ingestions_volume_id"), table_name="ingestions")
     op.drop_index(op.f("ix_ingestions_connection_id"), table_name="ingestions")
     op.drop_table("ingestions")
     op.drop_index(op.f("ix_targets_catalog_id"), table_name="targets")

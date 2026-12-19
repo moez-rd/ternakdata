@@ -5,6 +5,7 @@ import { Icon } from '@/components/Icon'
 import { ListPage, type ListColumn } from '@/components/templates/ListPage'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ingestionsQuery } from '@/features/ingestions/api'
+import { targetText } from '@/features/ingestions/targetText'
 import { useCanManageProject } from '@/features/projects/api'
 import { buttonStyles } from '@/lib/styles'
 
@@ -52,12 +53,8 @@ function IngestionsPage() {
     {
       header: 'Into',
       width: '24%',
-      sortValue: (ingestion) => `${ingestion.catalog}.${ingestion.namespace}`,
-      cell: (ingestion) => (
-        <code>
-          {ingestion.catalog}.{ingestion.namespace}
-        </code>
-      ),
+      sortValue: targetText,
+      cell: (ingestion) => <code className="wrap-anywhere">{targetText(ingestion)}</code>,
     },
     {
       header: 'Tables',
@@ -81,7 +78,7 @@ function IngestionsPage() {
       columns={columns}
       rowKey={(ingestion) => ingestion.id}
       filterText={(ingestion) =>
-        `${ingestion.display_name} ${ingestion.slug} ${ingestion.connection} ${ingestion.catalog}.${ingestion.namespace} ${ingestion.tables.join(' ')}`
+        `${ingestion.display_name} ${ingestion.slug} ${ingestion.connection} ${targetText(ingestion)} ${ingestion.tables.join(' ')}`
       }
       filterPlaceholder="Filter by name, connection, target or table"
       initialSort={{ column: 0, direction: 'ascending' }}
@@ -98,7 +95,7 @@ function IngestionsPage() {
           }
         >
           {canManage
-            ? 'An ingestion copies tables or resources from a connection into a namespace.'
+            ? 'An ingestion copies tables or resources from a connection into a namespace, or files into a volume.'
             : 'The project owners create them.'}
         </EmptyState>
       }

@@ -13,7 +13,7 @@ import sys
 
 from pydantic import ValidationError
 
-from dlt_runner.spec import IngestResult, RunResult, RunSpec, parse_spec
+from dlt_runner.spec import FilesResult, IngestResult, RunResult, RunSpec, VolumeTarget, parse_spec
 
 logger = logging.getLogger("dlt_runner")
 
@@ -34,6 +34,8 @@ def main() -> int:
         fields = ", ".join(".".join(map(str, error["loc"])) for error in exc.errors())
         return _finish(RunResult(status="failed", error=f"Invalid run spec: {fields}"), 2)
 
+    if isinstance(spec.target, VolumeTarget):
+        return _copy(spec)
     # Imported here: dlt and its dependencies take a while to load, and a bad spec
     # should not wait for them.
     from dlt_runner.ingest import ingest
@@ -44,6 +46,22 @@ def main() -> int:
         logger.exception("run failed")
         return _finish(RunResult(status="failed", error=safe_message(exc, spec)), 1)
     return _finish(RunResult(status="succeeded", result=IngestResult(tables=tables)), 0)
+
+
+def _copy(spec: RunSpec) -> int:
+    """Copies files into a volume. The run fails when any file does, with the count of
+    each item's files either way, and the next run tries the failed ones again."""
+    from dlt_runner.volume import copy_files
+
+    try:
+        files, failure = copy_files(spec)
+    except Exception as exc:
+        logger.exception("run failed")
+        return _finish(RunResult(status="failed", error=safe_message(exc, spec)), 1)
+    result = FilesResult(files=files)
+    if failure is not None:
+        return _finish(RunResult(status="failed", result=result, error=scrub(failure, spec)), 1)
+    return _finish(RunResult(status="succeeded", result=result), 0)
 
 
 def _finish(result: RunResult, code: int) -> int:
@@ -60,15 +78,20 @@ def safe_message(error: BaseException, spec: RunSpec) -> str:
             break
         error = inner
     lines = str(error).strip().splitlines()
-    message = f"{type(error).__name__}: {lines[0]}" if lines else type(error).__name__
+    return scrub(f"{type(error).__name__}: {lines[0]}" if lines else type(error).__name__, spec)
+
+
+def scrub(message: str, spec: RunSpec) -> str:
+    """`message` without any secret from the spec, or a run token."""
     for secret in _secrets(spec):
         message = message.replace(secret, "***")
     return JWT.sub("***", message)
 
 
 def _secrets(spec: RunSpec) -> list[str]:
-    storage = spec.storage
-    values = [storage.secret_key, storage.session_token, spec.secret, spec.target.auth.token]
+    values = [spec.secret, spec.target.auth.token]
+    if not isinstance(spec.target, VolumeTarget):
+        values += [spec.target.storage.secret_key, spec.target.storage.session_token]
     return [value.get_secret_value() for value in values if value and value.get_secret_value()]
 
 

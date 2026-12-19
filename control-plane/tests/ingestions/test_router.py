@@ -131,25 +131,6 @@ async def test_references_must_exist(client: httpx.AsyncClient, change: dict, me
     assert (response.status_code, response.json()["detail"]) == (400, message)
 
 
-async def test_files_cannot_be_ingested_yet(client: httpx.AsyncClient) -> None:
-    await client.post(
-        "/api/v1/projects/sales/connections",
-        json={
-            "slug": "files",
-            "display_name": "Files",
-            "kind": "s3",
-            "settings": {"bucket": "shop-files", "access_key_id": "reader"},
-            "secret": "s3cret",
-        },
-    )
-    source = {"kind": "s3", "files": [{"name": "invoices", "mode": "append"}]}
-
-    response = await client.post(INGESTIONS, json=SHOP | {"connection": "files", "source": source})
-
-    assert response.status_code == 400, response.text
-    assert "cannot load yet" in response.text
-
-
 async def test_duplicate_slug_is_a_conflict(client: httpx.AsyncClient) -> None:
     await create(client)
 
@@ -286,12 +267,12 @@ async def test_spec_of_a_claimed_run(
     assert spec["select"] is None
     assert spec["full_refresh"] is False
     target = spec["target"]
-    assert target["catalog_uri"] == "http://lakekeeper.test/catalog"
+    assert (target["kind"], target["catalog_uri"]) == ("tables", "http://lakekeeper.test/catalog")
     assert target["warehouse"].endswith("/lab")
     assert target["namespace"] == "shop_raw"
     assert set(target["auth"]) == {"token", "exchange_url"}
     assert target["bucket"]
-    assert spec["storage"]["session_token"] == "temporary-session"
+    assert target["storage"]["session_token"] == "temporary-session"
 
 
 async def test_run_of_some_tables(

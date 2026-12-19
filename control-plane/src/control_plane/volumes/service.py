@@ -19,6 +19,7 @@ from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.catalogs.service import CatalogService
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.ingestions.models import Ingestion
 from control_plane.ports import (
     CatalogServer,
     ObjectStorage,
@@ -119,6 +120,13 @@ class VolumeService:
         if confirm_name != name:
             raise InvalidRequestError("confirm_name must match the volume name")
         catalog, volume = await self.get(project_slug, catalog_slug, namespace, name, owner=True)
+        filler = await self.session.scalar(
+            select(Ingestion.slug).where(Ingestion.volume_id == volume.id).limit(1)
+        )
+        if filler is not None:
+            raise ConflictError(
+                f"Ingestion '{filler}' copies into volume '{name}': change or delete it first"
+            )
         # Files first: if that fails, the volume stays, and deleting it again finishes.
         uploads = await self.session.scalars(
             select(VolumeUpload).where(VolumeUpload.volume_id == volume.id)

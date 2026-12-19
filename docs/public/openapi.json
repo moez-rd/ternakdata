@@ -7978,6 +7978,56 @@
         ],
         "title": "EntryRead"
       },
+      "FilesCopiedRead": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The item, and the folder its files went into"
+          },
+          "copied": {
+            "type": "integer",
+            "title": "Copied",
+            "description": "Files new or changed since the last run, copied now"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped",
+            "description": "Files whose copy is up to date"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "description": "Files that could not be copied; the next run tries again"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "copied",
+          "skipped",
+          "failed"
+        ],
+        "title": "FilesCopiedRead",
+        "description": "How one item's files went, for an ingestion into a volume."
+      },
+      "FilesResultRead": {
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FilesCopiedRead"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "title": "FilesResultRead",
+        "description": "An ingestion's run into a volume, failed or not: it fails when any file did."
+      },
       "FolderDeleted": {
         "properties": {
           "deleted_files": {
@@ -8175,7 +8225,27 @@
             "maxLength": 63,
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "title": "Namespace",
-            "description": "Created on the first run if it does not exist"
+            "description": "For tables, created on the first run if it does not exist. For files, the volume's"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z_][a-z0-9_]{0,62}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume",
+            "description": "For a connector that reads files: the volume, in the namespace, to copy them into"
+          },
+          "folder": {
+            "type": "string",
+            "maxLength": 900,
+            "title": "Folder",
+            "description": "The folder in the volume they go below, such as landing/shop. Empty: the volume",
+            "default": ""
           }
         },
         "additionalProperties": false,
@@ -8241,7 +8311,7 @@
             },
             "type": "array",
             "title": "Tables",
-            "description": "The tables it writes, one per item of its source"
+            "description": "What it writes, one per item of its source: tables, or for files the folders below the volume's folder"
           },
           "catalog": {
             "type": "string",
@@ -8250,6 +8320,23 @@
           "namespace": {
             "type": "string",
             "title": "Namespace"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume",
+            "description": "For a connector that reads files: the volume, in the namespace, to copy them into"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder",
+            "description": "The folder in the volume they go below, such as landing/shop. Empty: the volume"
           },
           "created_at": {
             "type": "string",
@@ -8272,6 +8359,8 @@
           "tables",
           "catalog",
           "namespace",
+          "volume",
+          "folder",
           "created_at",
           "updated_at"
         ],
@@ -8292,7 +8381,7 @@
           "tables"
         ],
         "title": "IngestionResultRead",
-        "description": "An ingestion's run, once it succeeded."
+        "description": "An ingestion's run into tables, once it succeeded."
       },
       "IngestionRunRequest": {
         "properties": {
@@ -8317,7 +8406,7 @@
           "full_refresh": {
             "type": "boolean",
             "title": "Full Refresh",
-            "description": "Start the tables over: empty them, forget their cursors and copy every row again",
+            "description": "Start the tables over: empty them, forget their cursors and copy every row again. For files: copy every file again, up to date or not",
             "default": false
           }
         },
@@ -8412,12 +8501,36 @@
               }
             ],
             "title": "Namespace"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z_][a-z0-9_]{0,62}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 900
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "IngestionUpdate",
-        "description": "Only what is given changes. A new namespace or catalog starts over: the first run\nthere copies everything again. A connection of another kind needs a new source."
+        "description": "Only what is given changes. A new namespace, catalog, volume or folder starts\nover: the first run there copies everything again. A connection of another kind needs\na new source."
       },
       "JobCreate": {
         "properties": {
@@ -10260,6 +10373,9 @@
                 "$ref": "#/components/schemas/IngestionResultRead"
               },
               {
+                "$ref": "#/components/schemas/FilesResultRead"
+              },
+              {
                 "$ref": "#/components/schemas/TransformationResultRead"
               },
               {
@@ -10522,25 +10638,15 @@
             "title": "Glob",
             "description": "Which files below the prefix: * within one folder, ** across folders, such as **/*.pdf",
             "default": "**"
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "append",
-              "replace"
-            ],
-            "title": "Mode",
-            "description": "append: copy new and changed files. replace: also delete the copies of files gone from the bucket"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "name",
-          "mode"
+          "name"
         ],
         "title": "S3Files",
-        "description": "Files of the bucket, copied into a folder of its name in the ingestion's volume,\nwith their paths below `prefix`."
+        "description": "Files of the bucket, copied into a folder of its name in the ingestion's volume,\nwith their paths below `prefix`. Each run copies the new and changed ones."
       },
       "S3IngestionSource": {
         "properties": {

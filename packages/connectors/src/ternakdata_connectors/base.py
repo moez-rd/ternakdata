@@ -174,7 +174,8 @@ class Connector[S: Settings, R: Source]:
     # Builds the probe. Imports the probe module, and its dependencies, only when called.
     probe: Callable[[Options], Probe[S]]
     # Builds the dlt source that reads `source`. Imports dlt only when called. For files,
-    # each resource gives dlt's file items, whose bytes are read when asked for.
+    # each resource gives dlt's file items, whose bytes are read when asked for, each with
+    # an `etag` that changes when the file does.
     read: Callable[[S, str | None, R, Options], DltSource]
     reads: Reads = "rows"
 

@@ -6,12 +6,12 @@ Everything a run needs is in the spec, secrets included: the runner reads no
 configuration of its own, and keeps nothing between runs.
 """
 
-from typing import Any, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, SecretStr, TypeAdapter, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter, model_validator
 
 from ternakdata_connectors.base import Settings, Source
-from ternakdata_connectors.registry import variants
+from ternakdata_connectors.registry import connector, variants
 from ternakdata_connectors.types import Identifier
 
 
@@ -28,18 +28,6 @@ class CatalogAuth(Strict):
     exchange_url: str
 
 
-class Target(Strict):
-    """The Iceberg catalog to write to, on the Iceberg REST catalog server (Lakekeeper)."""
-
-    catalog_uri: str
-    # Lakekeeper names a warehouse by its project: "<project id>/<catalog slug>".
-    warehouse: str
-    namespace: Identifier
-    # The catalog's bucket. dlt keeps its own state files there too, beside the tables.
-    bucket: str
-    auth: CatalogAuth
-
-
 class Storage(Strict):
     """Direct access to the object storage, for dlt's own files (its state and load
     records). Table data goes through the catalog server instead (remote signing). The keys
@@ -52,6 +40,44 @@ class Storage(Strict):
     session_token: SecretStr
 
 
+class TableTarget(Strict):
+    """Tables of a namespace of an Iceberg catalog, on the Iceberg REST catalog server
+    (Lakekeeper): each item of the source into the table of its name."""
+
+    kind: Literal["tables"]
+    catalog_uri: str
+    # Lakekeeper names a warehouse by its project: "<project id>/<catalog slug>".
+    warehouse: str
+    namespace: Identifier
+    # The catalog's bucket. dlt keeps its own state files there too, beside the tables.
+    bucket: str
+    auth: CatalogAuth
+    storage: Storage
+
+
+class VolumeTarget(Strict):
+    """A folder of a volume: each item's files into a folder of its name below it.
+
+    No storage key: the control plane's volume signer signs each request, for the run
+    token's catalog and only within its volumes."""
+
+    kind: Literal["volume"]
+    # The object storage, which the run reaches directly.
+    endpoint: str
+    region: str = "us-east-1"
+    bucket: str
+    # Where the copies' keys start: volumes/<volume id>/<folder>, "" or ending in "/".
+    prefix: str
+    # The folder as people name it, volume://catalog/namespace/volume/folder, for messages.
+    path: str
+    # Iceberg's S3 remote signer: POST <signer_uri>/v1/aws/s3/sign.
+    signer_uri: str
+    auth: CatalogAuth
+
+
+Target = Annotated[TableTarget | VolumeTarget, Field(discriminator="kind")]
+
+
 class RunSpec(Strict):
     # Names the dlt pipeline. Its state (the cursors) is kept in the target under this
     # name, so it must stay the same for every run of one ingestion.
@@ -61,22 +87,25 @@ class RunSpec(Strict):
     # The connection's settings and secret.
     settings: Settings
     secret: SecretStr | None = None
-    # What to read: tables, resources, ... Each becomes a table.
+    # What to read: tables, resources, sets of files... Each becomes a table, or for files
+    # a folder of the volume.
     source: Source
     # Whether requests may go to private addresses (loopback, private networks).
     allow_private: bool = False
     # Copy only these of the source's tables. None: all of them.
     select: list[str] | None = None
     target: Target
-    storage: Storage
     # Start the selected tables over: empty them, forget their cursors, and copy every row
-    # again. The others keep theirs.
+    # again. The others keep theirs. For files: copy every file again, up to date or not.
     full_refresh: bool = False
 
     @model_validator(mode="after")
     def _check_select(self) -> Self:
         if self.settings.needs_secret() and self.secret is None:
             raise ValueError("these settings need a secret")
+        files = connector(self.kind).reads == "files"
+        if files != isinstance(self.target, VolumeTarget):
+            raise ValueError(f"{self.kind} writes {'files to a volume' if files else 'tables'}")
         if self.select is not None:
             unknown = sorted(set(self.select) - set(self.source.table_names))
             if unknown or not self.select:
@@ -85,7 +114,7 @@ class RunSpec(Strict):
 
     @property
     def names(self) -> list[str]:
-        """The tables this run writes, as the source names them."""
+        """The tables (or folders of files) this run writes, as the source names them."""
         return self.select if self.select is not None else self.source.table_names
 
 
@@ -114,14 +143,30 @@ class TableResult(Strict):
 
 
 class IngestResult(Strict):
-    """What a succeeded run reports as its `result`."""
+    """What a succeeded run into tables reports as its `result`."""
 
     tables: list[TableResult]
+
+
+class FilesCopied(Strict):
+    """How one item's files went."""
+
+    name: str
+    copied: int = 0
+    # The copy is up to date: same etag, or not older than the file and of its size.
+    skipped: int = 0
+    failed: int = 0
+
+
+class FilesResult(Strict):
+    """What a run into a volume reports as its `result`, failed or not."""
+
+    files: list[FilesCopied]
 
 
 class RunResult(Strict):
     status: Literal["succeeded", "failed"]
     # The orchestrator keeps it as given; the control plane reads it.
-    result: IngestResult | None = None
+    result: IngestResult | FilesResult | None = None
     # Why the run failed, safe to show to users: secrets from the spec are removed.
     error: str | None = None

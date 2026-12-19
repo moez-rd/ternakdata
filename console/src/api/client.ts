@@ -58,6 +58,7 @@ export type Paginator = NonNullable<RestResource['paginator']>
 export type Run = components['schemas']['RunRead']
 export type NodeResult = components['schemas']['NodeResultRead']
 export type IngestionResultRead = components['schemas']['IngestionResultRead']
+export type FilesResultRead = components['schemas']['FilesResultRead']
 export type TransformationResultRead = components['schemas']['TransformationResultRead']
 export type RunStatus = components['schemas']['RunStatus']
 export type RunCause = components['schemas']['RunCause']

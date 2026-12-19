@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from dlt_runner.ingest import catalog_config, refresh
 from dlt_runner.main import safe_message
-from dlt_runner.spec import RunSpec, parse_spec
+from dlt_runner.spec import RunSpec, TableTarget, parse_spec
 from ternakdata_connectors.postgres.models import PostgresSettings, PostgresSource
 from ternakdata_connectors.rest_api.models import RestApiSource
 
@@ -29,6 +29,7 @@ def spec(**changes: Any) -> dict[str, Any]:
             ],
         },
         "target": {
+            "kind": "tables",
             "catalog_uri": "http://lakekeeper:8181/catalog",
             "warehouse": "01a24a9e-6ded-7529-9ec5-3b32d7c58cf1/lab",
             "namespace": "shop_raw",
@@ -37,12 +38,12 @@ def spec(**changes: Any) -> dict[str, Any]:
                 "token": RUN_TOKEN,
                 "exchange_url": "http://control-plane:8000/oauth/token",
             },
-        },
-        "storage": {
-            "endpoint": "http://rustfs:9000",
-            "access_key": "key",
-            "secret_key": "s3-secret",
-            "session_token": "s3-session",
+            "storage": {
+                "endpoint": "http://rustfs:9000",
+                "access_key": "key",
+                "secret_key": "s3-secret",
+                "session_token": "s3-session",
+            },
         },
     }
     data.update(changes)
@@ -109,7 +110,45 @@ def test_the_catalog_server_always_needs_a_run_token() -> None:
     data = spec()
     del data["target"]["auth"]
 
-    with pytest.raises(ValidationError, match=r"target\.auth"):
+    with pytest.raises(ValidationError, match=r"target\.tables\.auth"):
+        parse(data)
+
+
+def volume_spec(**changes: Any) -> dict[str, Any]:
+    data = spec(
+        kind="s3",
+        settings={"bucket": "shop-files", "access_key_id": "reader"},
+        source={"files": [{"name": "invoices", "prefix": "invoices", "glob": "**/*.pdf"}]},
+        target={
+            "kind": "volume",
+            "endpoint": "http://rustfs:9000",
+            "bucket": "ternakdata-01a24ae3-f05e-756a-80e5-57fccda8ed29",
+            "prefix": "volumes/01a24b26-0000-7000-8000-000000000000/landing/",
+            "path": "volume://lab/shop_raw/files/landing/",
+            "signer_uri": "http://control-plane:8000/volume-signer",
+            "auth": {"token": RUN_TOKEN, "exchange_url": "http://control-plane:8000/oauth/token"},
+        },
+    )
+    data.update(changes)
+    return data
+
+
+def test_files_go_to_a_volume_without_a_storage_key() -> None:
+    run = parse(volume_spec())
+
+    assert run.names == ["invoices"]
+    assert "storage" not in run.target.model_dump()
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        (volume_spec(target=spec()["target"]), "s3 writes files to a volume"),
+        (spec(target=volume_spec()["target"]), "postgres writes tables"),
+    ],
+)
+def test_the_target_fits_what_the_connector_reads(data: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
         parse(data)
 
 
@@ -124,6 +163,7 @@ def test_without_auth_a_rest_api_needs_no_secret() -> None:
 
 def test_the_catalog_signs_in_with_the_renewed_run_token() -> None:
     run = parse(spec())
+    assert isinstance(run.target, TableTarget)
 
     config = catalog_config(run.target)
 

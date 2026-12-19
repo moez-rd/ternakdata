@@ -16,6 +16,7 @@ import { RunStartedBy } from '@/features/runs/RunLinks'
 import { RunStatusCell } from '@/features/runs/RunStatusCell'
 import {
   describeParameters,
+  filesSummary,
   ingestionResult,
   nodeSummary,
   runDuration,
@@ -27,7 +28,8 @@ import { formatDateTime } from '@/lib/format'
 export type TargetRunsKind = 'ingestion' | 'transformation' | 'job'
 
 const RESULT_HEADER: Record<TargetRunsKind, string> = {
-  ingestion: 'Rows',
+  // Rows of each table, or for files how many were copied.
+  ingestion: 'Result',
   transformation: 'Nodes',
   job: 'Result',
 }
@@ -135,8 +137,12 @@ function RunResultCell({ run }: { run: Run }) {
   const ing = ingestionResult(run)
   const tr = transformationResult(run)
   const nodes = nodeSummary(run)
+  const files = filesSummary(run)
 
   const parts: ReactNode[] = []
+  if (files) {
+    parts.push(<span key="files">{files}</span>)
+  }
   if (ing && ing.tables.length > 0) {
     parts.push(
       <span key="tables">

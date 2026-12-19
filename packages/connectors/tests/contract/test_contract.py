@@ -94,8 +94,11 @@ def test_items_have_what_the_capabilities_say(kind: str) -> None:
     properties = item["properties"]
 
     assert "name" in properties
-    modes = TypeAdapter[Any](c.source.item_model().model_fields["mode"].annotation)
-    assert modes.json_schema()["enum"].count("merge") == ("merge" in c.capabilities)
+    # Files are copied as they are: no write mode.
+    assert ("mode" in properties) == (c.reads == "rows")
+    if c.reads == "rows":
+        modes = TypeAdapter[Any](c.source.item_model().model_fields["mode"].annotation)
+        assert modes.json_schema()["enum"].count("merge") == ("merge" in c.capabilities)
     assert ("cursor" in properties) == ("incremental" in c.capabilities)
 
 
@@ -211,4 +214,6 @@ def test_read_gives_the_files_bytes(kind: str, live: Live) -> None:
 
     assert files
     assert all(file["relative_path"] and file["size_in_bytes"] >= 0 for file in files)
+    # What a run compares with the copy, to copy only new and changed files.
+    assert all(file["etag"] for file in files)
     assert len(files[0].read_bytes()) == files[0]["size_in_bytes"]

@@ -1,4 +1,5 @@
 import type {
+  FilesResultRead,
   IngestionResultRead,
   IngestionRunRequest,
   Run,
@@ -11,6 +12,27 @@ import { formatDuration } from '@/lib/format'
 /** An ingestion run's result, once it succeeded. */
 export function ingestionResult(run: Run): IngestionResultRead | null {
   return run.result && 'tables' in run.result ? run.result : null
+}
+
+/** The result of an ingestion's run into a volume, failed or not: its files' counts. */
+export function filesResult(run: Run): FilesResultRead | null {
+  return run.result && 'files' in run.result ? run.result : null
+}
+
+/** "3 copied, 10 up to date, 1 failed": how a run's files went, all items together. */
+export function filesSummary(run: Run): string {
+  const items = filesResult(run)?.files
+  if (!items) {
+    return ''
+  }
+  const total = (key: 'copied' | 'skipped' | 'failed') =>
+    items.reduce((sum, item) => sum + item[key], 0)
+  const words = [`${total('copied').toLocaleString()} copied`]
+  words.push(`${total('skipped').toLocaleString()} up to date`)
+  if (total('failed') > 0) {
+    words.push(`${total('failed').toLocaleString()} failed`)
+  }
+  return words.join(', ')
 }
 
 /** A transformation run's result: its commit and nodes. */
@@ -78,7 +100,7 @@ export function runName(run: Run): string {
 
 /** What a run was asked to do: "orders · full refresh", "dbt build", or all of an ingestion. */
 export function runMode(run: Run): string {
-  return describeParameters(run.parameters) || 'All tables'
+  return describeParameters(run.parameters) || (filesResult(run) ? 'All files' : 'All tables')
 }
 
 /** How long the run took, or has taken so far; empty before it started. */

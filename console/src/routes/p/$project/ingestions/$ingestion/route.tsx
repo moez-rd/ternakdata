@@ -19,6 +19,7 @@ import {
   useStartRun,
 } from '@/features/ingestions/api'
 import { FullRefreshNotice } from '@/features/ingestions/FullRefreshNotice'
+import { IngestionTarget } from '@/features/ingestions/IngestionTarget'
 import { useCanManageProject } from '@/features/projects/api'
 import { isQueued } from '@/features/runs/api'
 import { NoOrchestrator } from '@/features/runs/NoOrchestrator'
@@ -94,10 +95,7 @@ function IngestionPage() {
           <Link to="/p/$project/connections/$connection" params={{ project, connection: ingestion.connection }}>
             {ingestion.connection}
           </Link>{' '}
-          ({connector.title}) into{' '}
-          <code>
-            {ingestion.catalog}.{ingestion.namespace}
-          </code>
+          ({connector.title}) into <IngestionTarget project={project} ingestion={ingestion} />
         </>
       }
       action={
@@ -125,8 +123,10 @@ function IngestionPage() {
               onDeleted: () => void navigate({ to: '/p/$project/ingestions', params: { project } }),
               children: (
                 <p>
-                  This deletes the ingestion and the history of its runs. The tables it wrote stay
-                  in the catalog.
+                  This deletes the ingestion and the history of its runs.{' '}
+                  {ingestion.volume
+                    ? 'The files it copied stay in the volume.'
+                    : 'The tables it wrote stay in the catalog.'}
                 </p>
               ),
             }
@@ -185,11 +185,18 @@ function IngestionPage() {
         onStart={() => refreshing && startFullRefresh(refreshing)}
         onCancel={() => setRefreshing(null)}
       >
-        <p>
-          A full refresh empties the tables you pick, forgets how far earlier runs got, and copies
-          every row again. Use it when a table has drifted from the source, such as after rows were
-          deleted there. The tables keep their history.
-        </p>
+        {ingestion.volume ? (
+          <p>
+            A full refresh copies every file of the sets you pick again, up to date or not. Use it
+            when copies were changed in the volume. Copies of files gone from the bucket stay.
+          </p>
+        ) : (
+          <p>
+            A full refresh empties the tables you pick, forgets how far earlier runs got, and copies
+            every row again. Use it when a table has drifted from the source, such as after rows
+            were deleted there. The tables keep their history.
+          </p>
+        )}
         {refreshing !== null && (
           <fieldset>
             {allNames.map((name) => (

@@ -14,7 +14,7 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 | [Control plane](https://github.com/moez-rd/ternakdata/tree/main/control-plane) | Python, FastAPI, SQLAlchemy (async), Alembic | The REST API, the MCP server, OIDC login, the issuer of machine identities, and the built console. The source of truth for projects, access, ingestions, jobs and runs |
 | [Console](https://github.com/moez-rd/ternakdata/tree/main/console) | React 19, TanStack Router and Query, Vite, Bun | The web UI, bundled into the control plane image and served under `/console` |
 | [Orchestrator](https://github.com/moez-rd/ternakdata/tree/main/orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts each in a run container, keeps logs, retries, cancels |
-| [dlt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dlt) | dlt | One run of an ingestion: PostgreSQL or MySQL tables, or REST API resources, into Iceberg |
+| [dlt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dlt) | dlt | One run of an ingestion: PostgreSQL or MySQL tables, or REST API resources, into Iceberg; or S3 files into a volume |
 | [dbt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt) | dbt-spark, over Spark Connect | One run of a dbt transformation: a dbt project from Git, on a Spark it starts in its run container |
 | PostgreSQL 17 | | Three databases: `ternakdata` (control plane and orchestrator), `lakekeeper` and `openfga` |
 | Lakekeeper | | Iceberg REST catalog. Trusts only the control plane's issuer |
@@ -78,9 +78,9 @@ its [connector](#connectors).
 - A run signs in to Lakekeeper with **run tokens**, one per catalog of its spec, which
   it renews at the control plane while it runs ([Run tokens](/jobs-and-runs#run-tokens)).
 - Table files go through Lakekeeper (remote signing), volume files through the control
-  plane's volume signer. An ingestion run also gets temporary RustFS keys for dlt's own
-  files, limited to its namespace ([Storage keys](/jobs-and-runs#storage-keys)). No run
-  gets RustFS's root key.
+  plane's volume signer. An ingestion run into tables also gets temporary RustFS keys for
+  dlt's own files, limited to its namespace ([Storage keys](/jobs-and-runs#storage-keys));
+  one into a volume gets none. No run gets RustFS's root key.
 - Runs can be cancelled, and they fail after `RUN_TIMEOUT_SECONDS`. Runs of an
   orchestrator that dies fail once their lease runs out.
 - Details: [orchestrator/README.md](https://github.com/moez-rd/ternakdata/blob/main/orchestrator/README.md).
@@ -193,8 +193,9 @@ field that lists its items (`items_field`) and, for `list_objects`, the field it
 (`scope_field`, such as `db_schema`).
 
 A connector **reads** `rows` (each item into a table) or `files` (each item's files into a
-folder of a volume; `list_objects` lists folders, `sample` lists files). The `s3` connector
-reads files; ingestions refuse its sources until loading into volumes is built.
+folder of a volume; `list_objects` lists folders, `sample` lists files). For files, `read`
+gives dlt file items with an `etag` each; the dlt runner copies them itself, without a dlt
+pipeline, comparing each with its copy ([Files into a volume](/ingestion#files-into-a-volume)).
 
 The console asks `GET /api/v1/connectors` for each kind's capabilities and the JSON Schemas
 of its `Settings` and `Source`. `SchemaForm.tsx` renders the forms from those schemas, and

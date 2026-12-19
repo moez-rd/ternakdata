@@ -68,7 +68,8 @@ export function SourceDetails({ connector, source }: { connector: Connector; sou
   )
 }
 
-/** A source's items, one row each, landing in `into` (catalog.namespace). */
+/** A source's items, one row each, landing in `into`: tables of catalog.namespace, or for
+ * files, folders below a volume folder's logical path (ending in "/"). */
 export function ItemsTable({
   connector,
   source,
@@ -91,7 +92,7 @@ export function ItemsTable({
       <table>
         <thead>
           <tr>
-            <th>Table</th>
+            <th>{connector.reads === 'files' ? 'Folder' : 'Table'}</th>
             {columns.map(([name, property]) => (
               <th key={name}>{titleOf(name, unwrapNullable(property, item).schema)}</th>
             ))}
@@ -101,8 +102,8 @@ export function ItemsTable({
           {items.map((it) => (
             <tr key={it.name}>
               <td>
-                <code>
-                  {into}.{it.name}
+                <code className="wrap-anywhere">
+                  {connector.reads === 'files' ? `${into}${it.name}/` : `${into}.${it.name}`}
                 </code>
               </td>
               {columns.map(([name]) => (

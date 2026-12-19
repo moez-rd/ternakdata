@@ -178,7 +178,7 @@ async def test_an_ingestion_run_gets_storage_keys_for_its_namespace_only(
 ) -> None:
     run_id = await queue(client, "ingestions")
 
-    storage = (await orchestrator.claimed_spec(run_id))["spec"]["storage"]
+    storage = (await orchestrator.claimed_spec(run_id))["spec"]["target"]["storage"]
 
     [bucket] = object_storage.buckets
     assert object_storage.keys == [(bucket, "shop_raw", RUN_ENVIRONMENT.storage_key_lifetime)]

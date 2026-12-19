@@ -45,6 +45,10 @@ can reach `http://source-s3:9000` on Docker's private network.
 Use **Check connection** and **Show tables** (its folders). In a new ingestion, **Try** a set
 with prefix `invoices` and glob `**/*.pdf`: it lists the three invoices.
 
+To copy them, first create a volume (**Catalog** → a namespace's ⋯ → **Create volume**), then
+pick it as the ingestion's volume and **Run**. The run copies the three invoices into
+`<volume>/invoices/`; a second run finds them up to date and copies none.
+
 ## Start over
 
 `docker compose down -v` wipes `source-s3-data` along with the rest of the stack.

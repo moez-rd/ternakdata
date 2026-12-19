@@ -40,11 +40,7 @@ def start() -> Generator[Live]:
             settings=settings.model_dump(mode="json"),
             secret=secret,
             wrong_secret="wrong-secret-access-key",
-            source={
-                "files": [
-                    {"name": "invoices", "prefix": "invoices", "glob": "**/*.pdf", "mode": "append"}
-                ]
-            },
+            source={"files": [{"name": "invoices", "prefix": "invoices", "glob": "**/*.pdf"}]},
             item="invoices",
             listed="invoices/2026/",
             # The server listens on loopback.

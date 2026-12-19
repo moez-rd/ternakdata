@@ -8,7 +8,7 @@ import dlt
 import s3fs
 from dlt.common.pipeline import LoadInfo
 
-from dlt_runner.spec import RunSpec, TableResult, Target
+from dlt_runner.spec import RunSpec, TableResult, TableTarget
 from dlt_runner.tokens import RunTokenAuth, renewing
 from ternakdata_connectors.base import Options
 from ternakdata_connectors.registry import connector
@@ -26,7 +26,9 @@ def ingest(spec: RunSpec) -> list[TableResult]:
 
 
 def _ingest(spec: RunSpec) -> list[TableResult]:
-    _configure_dlt(spec.target)
+    target = spec.target
+    assert isinstance(target, TableTarget)
+    _configure_dlt(target)
     secret = spec.secret.get_secret_value() if spec.secret is not None else None
     source = connector(spec.kind).read(
         spec.settings, secret, spec.source, Options(allow_private=spec.allow_private)
@@ -35,14 +37,15 @@ def _ingest(spec: RunSpec) -> list[TableResult]:
         # A child resource still reads its parent; only the selected ones are loaded.
         source = source.with_resources(*spec.select)
 
+    storage = target.storage
     destination = dlt.destinations.filesystem(
-        bucket_url=f"s3://{spec.target.bucket}",
+        bucket_url=f"s3://{target.bucket}",
         credentials={
-            "aws_access_key_id": spec.storage.access_key,
-            "aws_secret_access_key": spec.storage.secret_key.get_secret_value(),
-            "aws_session_token": spec.storage.session_token.get_secret_value(),
-            "endpoint_url": spec.storage.endpoint,
-            "region_name": spec.storage.region,
+            "aws_access_key_id": storage.access_key,
+            "aws_secret_access_key": storage.secret_key.get_secret_value(),
+            "aws_session_token": storage.session_token.get_secret_value(),
+            "endpoint_url": storage.endpoint,
+            "region_name": storage.region,
         },
     )
     # A fresh working directory every run: dlt restores the pipeline's state (its
@@ -51,14 +54,14 @@ def _ingest(spec: RunSpec) -> list[TableResult]:
         pipeline = dlt.pipeline(
             pipeline_name=spec.ingestion,
             destination=destination,
-            dataset_name=spec.target.namespace,
+            dataset_name=target.namespace,
             pipelines_dir=work_dir,
         )
         info = pipeline.run(source, table_format="iceberg", **refresh(spec))
         return _rows(spec.names, pipeline, info)
 
 
-def _configure_dlt(target: Target) -> None:
+def _configure_dlt(target: TableTarget) -> None:
     # One run per process, so configuring dlt globally is configuring this run.
     # No usage reports to dltHub from a self-hosted platform.
     dlt.config["runtime.dlthub_telemetry"] = False
@@ -66,7 +69,7 @@ def _configure_dlt(target: Target) -> None:
     dlt.secrets["iceberg_catalog.iceberg_catalog_config"] = catalog_config(target)
 
 
-def catalog_config(target: Target) -> dict[str, Any]:
+def catalog_config(target: TableTarget) -> dict[str, Any]:
     """PyIceberg's REST catalog config for the target."""
     return {
         "type": "rest",

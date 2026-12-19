@@ -6,12 +6,17 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from control_plane.ingestions.models import Ingestion
 from control_plane.projects.schemas import DisplayName, Slug
+from control_plane.volumes.schemas import VolumeName
 from ternakdata_connectors.base import Source
 from ternakdata_connectors.registry import variants
 from ternakdata_connectors.types import Identifier
 
 # Catalog slugs use underscores, project-style slugs hyphens: take either, check in the service.
 Reference = Annotated[str, Field(min_length=1, max_length=40)]
+# A folder in a volume, checked in the service as volumes/paths.py checks folders.
+Folder = Annotated[str, Field(max_length=900)]
+VOLUME = "For a connector that reads files: the volume, in the namespace, to copy them into"
+FOLDER = "The folder in the volume they go below, such as landing/shop. Empty: the volume"
 
 if TYPE_CHECKING:
 
@@ -43,12 +48,18 @@ class IngestionCreate(BaseModel):
     connection: Reference = Field(description="Slug of a connection of the project")
     source: IngestionSource = Field(description="What to read, of the connection's kind")
     catalog: Reference = Field(description="Slug of a catalog of the project, to write to")
-    namespace: Identifier = Field(description="Created on the first run if it does not exist")
+    namespace: Identifier = Field(
+        description="For tables, created on the first run if it does not exist. For files, "
+        "the volume's"
+    )
+    volume: VolumeName | None = Field(default=None, description=VOLUME)
+    folder: Folder = Field(default="", description=FOLDER)
 
 
 class IngestionUpdate(BaseModel):
-    """Only what is given changes. A new namespace or catalog starts over: the first run
-    there copies everything again. A connection of another kind needs a new source."""
+    """Only what is given changes. A new namespace, catalog, volume or folder starts
+    over: the first run there copies everything again. A connection of another kind needs
+    a new source."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -57,6 +68,8 @@ class IngestionUpdate(BaseModel):
     source: IngestionSource | None = None
     catalog: Reference | None = None
     namespace: Identifier | None = None
+    volume: VolumeName | None = None
+    folder: Folder | None = None
 
 
 class IngestionRead(BaseModel):
@@ -65,9 +78,14 @@ class IngestionRead(BaseModel):
     display_name: str
     connection: str
     source: IngestionSource
-    tables: list[str] = Field(description="The tables it writes, one per item of its source")
+    tables: list[str] = Field(
+        description="What it writes, one per item of its source: tables, or for files the "
+        "folders below the volume's folder"
+    )
     catalog: str
     namespace: str
+    volume: str | None = Field(description=VOLUME)
+    folder: str = Field(description=FOLDER)
     created_at: datetime
     updated_at: datetime
 
@@ -83,6 +101,8 @@ class IngestionRead(BaseModel):
             tables=source.table_names,
             catalog=ingestion.catalog.slug,
             namespace=ingestion.namespace,
+            volume=ingestion.volume.name if ingestion.volume is not None else None,
+            folder=ingestion.folder,
             created_at=ingestion.created_at,
             updated_at=ingestion.updated_at,
         )

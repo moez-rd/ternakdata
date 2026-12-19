@@ -15,5 +15,6 @@ export function sourceProblem(connector: Connector, source: Values): string | nu
   if (check) {
     return check(source)
   }
-  return itemsProblem((source[connector.source_items] ?? []) as Item[])
+  const noun = connector.reads === 'files' ? 'set of files' : 'table'
+  return itemsProblem((source[connector.source_items] ?? []) as Item[], noun)
 }

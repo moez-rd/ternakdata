@@ -2,7 +2,8 @@
 
 A **connection** holds the credentials and network settings to reach an external data
 source. An **ingestion** uses a connection to copy selected tables or resources into an
-Iceberg namespace of a catalog, powered by [dlt](https://dlthub.com/docs).
+Iceberg namespace of a catalog, or files into a [volume](./volumes.md), powered by
+[dlt](https://dlthub.com/docs).
 
 Each connection has a **kind**, served by a connector, and one write-only `secret`: a
 database password, an API token or a client secret, as its kind takes it. Secrets are encrypted at rest with
@@ -33,7 +34,8 @@ one, see [Adding a connector](https://github.com/moez-rd/ternakdata/blob/main/CO
 
 ## Ingestions
 
-An ingestion writes into one target **catalog** and **namespace**. Table files are written
+An ingestion writes into one target **catalog** and **namespace**: tables, or for a
+connector that reads files, a [folder of a volume](#files-into-a-volume). Table files are written
 through Lakekeeper (remote signing) into the catalog's RustFS bucket, while dlt stores its
 incremental cursor state beside the tables, under the namespace, with
 [keys limited to that namespace](./jobs-and-runs.md#storage-keys). Nothing is kept on the
@@ -47,6 +49,24 @@ runner's local disk between runs.
 | `append` | Appends rows. With a cursor, copies only rows past the last run's cursor; without one, appends every row read |
 | `merge` | Upserts rows by `primary_key`. Requires at least one primary key column |
 
+### Files into a volume
+
+A connector that reads files (such as [S3](./connectors/s3.md)) copies them into a volume
+of the namespace, which must exist: give `volume` and an optional `folder`. Each item (a set
+of files) goes into a folder of its name below it, keeping the files' paths:
+
+```text
+volume://lab/landing/files/shop/invoices/2026/INV-0001.pdf
+                     └volume└folder└set  └path below the set's prefix
+```
+
+| | |
+|---|---|
+| Which files | Each run copies files new or changed since their copy was written: a copy with the file's `etag`, or written after the file changed and of its size, is up to date. A changed file replaces its copy |
+| Deletions | Copies of files gone from the source stay. A volume an ingestion copies into cannot be deleted |
+| Access | The run holds no storage key: the [volume signer](./volumes.md#from-runs) signs each request with the run's writer token |
+| Result | Per set, files `copied`, `skipped` (up to date) and `failed`. If any file fails, the others are still copied, the run fails and says which file was first; the next run tries the failed ones again |
+
 ## Running an ingestion
 
 When starting a manual run (**Run**, or **Run full refresh** in the **⋯** menu) or configuring a [job](./jobs-and-runs.md), two
@@ -57,4 +77,5 @@ optional parameters customize the run:
 - **Full refresh** (`full_refresh`): Empties the selected target tables, resets their
   saved cursors, and reloads all rows from scratch while preserving the tables, their
   schemas and prior Iceberg snapshot history. Use this after hard deletes in the source,
-  which incremental `append` and `merge` do not propagate.
+  which incremental `append` and `merge` do not propagate. For files: copies every file
+  of the selected sets again, up to date or not.

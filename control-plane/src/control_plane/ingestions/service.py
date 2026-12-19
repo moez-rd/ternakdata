@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -6,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
+from control_plane.catalogs.models import Catalog
 from control_plane.connections.models import Connection
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
 from control_plane.ingestions.models import Ingestion
@@ -16,6 +18,7 @@ from control_plane.ingestions.schemas import (
     stored,
 )
 from control_plane.jobs.models import Job
+from control_plane.paths import InvalidPathError
 from control_plane.projects.models import Project
 from control_plane.runs import queue
 from control_plane.runs.models import Run
@@ -26,6 +29,8 @@ from control_plane.targets.helpers import (
     find_active_catalog,
     list_target_runs,
 )
+from control_plane.volumes.models import Volume
+from control_plane.volumes.paths import check_folder
 from ternakdata_connectors.registry import connector
 
 
@@ -60,14 +65,19 @@ class IngestionService:
         project = await self._project(project_slug, owner=True)
         connection = await self._connection(project, data.connection)
         _check_source(connection, data.source)
+        place = await self._place(
+            project, connection, data.catalog, data.namespace, data.volume, data.folder
+        )
         ingestion = Ingestion(
             project_id=project.id,
             slug=data.slug,
             display_name=data.display_name,
             connection=connection,
             source=stored(data.source),
-            catalog=await find_active_catalog(self.session, project, data.catalog),
-            namespace=data.namespace,
+            catalog=place.catalog,
+            namespace=place.namespace,
+            volume=place.volume,
+            folder=place.folder,
         )
         self.session.add(ingestion)
         try:
@@ -93,10 +103,23 @@ class IngestionService:
             _check_source(ingestion.connection, data.source)
             ingestion.source = stored(data.source)
             await self._check_job_tables(ingestion)
-        if data.catalog is not None:
-            ingestion.catalog = await find_active_catalog(self.session, project, data.catalog)
-        if data.namespace is not None:
-            ingestion.namespace = data.namespace
+        given = data.model_fields_set
+        if given & {"connection", "catalog", "namespace", "volume", "folder"}:
+            # Where it writes is checked whole: a volume belongs to a namespace, and a
+            # connection of another kind may write tables instead of files.
+            volume = ingestion.volume.name if ingestion.volume is not None else None
+            place = await self._place(
+                project,
+                ingestion.connection,
+                data.catalog or ingestion.catalog.slug,
+                data.namespace or ingestion.namespace,
+                data.volume if "volume" in given else volume,
+                data.folder if data.folder is not None else ingestion.folder,
+            )
+            ingestion.catalog = place.catalog
+            ingestion.namespace = place.namespace
+            ingestion.volume = place.volume
+            ingestion.folder = place.folder
         ingestion.updated_at = func.now()
         await self.session.commit()
         return ingestion
@@ -146,6 +169,44 @@ class IngestionService:
                         f"which is no longer in ingestion '{ingestion.slug}'"
                     )
 
+    async def _place(
+        self,
+        project: Project,
+        connection: Connection,
+        catalog_slug: str,
+        namespace: str,
+        volume_name: str | None,
+        folder: str,
+    ) -> Place:
+        """Where an ingestion reading with `connection` writes: tables of the namespace, or
+        for files, a folder of a volume there, which must exist."""
+        catalog = await find_active_catalog(self.session, project, catalog_slug)
+        kind = connector(connection.kind)
+        if kind.reads == "rows":
+            if volume_name is not None or folder:
+                raise InvalidRequestError(
+                    f"{kind.title} writes tables: an ingestion of it has no volume or folder"
+                )
+            return Place(catalog, namespace, None, "")
+        if volume_name is None:
+            raise InvalidRequestError(f"{kind.title} copies files: name the volume to copy into")
+        volume = await self.session.scalar(
+            select(Volume).where(
+                Volume.catalog_id == catalog.id,
+                Volume.namespace == namespace,
+                Volume.name == volume_name,
+            )
+        )
+        if volume is None:
+            raise InvalidRequestError(
+                f"Catalog '{catalog.slug}' has no volume {namespace}.{volume_name}"
+            )
+        try:
+            checked = check_folder(folder)
+        except InvalidPathError as exc:
+            raise InvalidRequestError(f"folder: {exc}") from None
+        return Place(catalog, namespace, volume, checked)
+
     async def _connection(self, project: Project, slug: str) -> Connection:
         connection = await self.session.scalar(
             select(Connection).where(Connection.project_id == project.id, Connection.slug == slug)
@@ -156,6 +217,17 @@ class IngestionService:
 
     async def _project(self, slug: str, *, owner: bool = False) -> Project:
         return await find_project(self.session, self.principal, slug, owner=owner)
+
+
+@dataclass(frozen=True)
+class Place:
+    """Where an ingestion writes."""
+
+    catalog: Catalog
+    namespace: str
+    volume: Volume | None
+    # As check_folder gives it; "" without a volume.
+    folder: str
 
 
 def _check_kind(connection: Connection, kind: str) -> None:
@@ -170,7 +242,5 @@ def _check_source(connection: Connection, source: IngestionSource) -> None:
     """The source must be of the connection's kind, and ask only what its connector can."""
     _check_kind(connection, source.kind)
     kind = connector(connection.kind)
-    if kind.reads == "files":
-        raise InvalidRequestError(f"{kind.title} copies files, which ingestions cannot load yet")
     if lacking := kind.lacking(source):
         raise InvalidRequestError(lacking)

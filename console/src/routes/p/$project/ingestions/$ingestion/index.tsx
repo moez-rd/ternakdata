@@ -4,6 +4,8 @@ import { Details } from '@/components/ui/Details'
 import { useConnector } from '@/features/connections/api'
 import { ingestionQuery } from '@/features/ingestions/api'
 import { ItemsTable, SourceDetails } from '@/features/ingestions/SourceFields'
+import { IngestionTarget } from '@/features/ingestions/IngestionTarget'
+import { targetText } from '@/features/ingestions/targetText'
 import { formatDateTime } from '@/lib/format'
 import type { Values } from '@/lib/jsonSchema'
 
@@ -16,7 +18,7 @@ function IngestionOverview() {
   const { data: ingestion } = useSuspenseQuery(ingestionQuery(project, slug))
   const connector = useConnector(ingestion.source.kind)
   const source = ingestion.source as Values
-  const into = `${ingestion.catalog}.${ingestion.namespace}`
+  const into = targetText(ingestion)
 
   return (
     <>
@@ -35,7 +37,7 @@ function IngestionOverview() {
         <SourceDetails connector={connector} source={source} />
         <dt>Into</dt>
         <dd>
-          <code>{into}</code>
+          <IngestionTarget project={project} ingestion={ingestion} />
         </dd>
         <dt>Created</dt>
         <dd>{formatDateTime(ingestion.created_at)}</dd>

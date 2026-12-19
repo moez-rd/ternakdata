@@ -21,13 +21,14 @@ volume://lab/shop_raw/landing/2026/orders.csv
 | Path in the volume | Folders separated by `/`. No `..`, `.`, empty parts, `\`, control characters or leading `/`, also when percent-encoded; at most 900 bytes |
 
 Renaming a volume changes its paths but moves no file. Folders exist while they hold a
-file; there are no empty folders.
+file; there are no empty folders. An [ingestion](./ingestion.md#files-into-a-volume) can
+fill a folder from a bucket on every run.
 
 ## Access
 
 | Who | May |
 |---|---|
-| Project owner | Create, rename and delete volumes. Deleting a volume deletes every file in it |
+| Project owner | Create, rename and delete volumes. Deleting a volume deletes every file in it; first change or delete the ingestions that copy into it |
 | Project member | List volumes and their folders, upload, download and delete files, delete folders |
 
 Deleting a catalog deletes its volumes and their files.

@@ -2076,6 +2076,40 @@ export interface components {
              */
             etag: string | null;
         };
+        /**
+         * FilesCopiedRead
+         * @description How one item's files went, for an ingestion into a volume.
+         */
+        FilesCopiedRead: {
+            /**
+             * Name
+             * @description The item, and the folder its files went into
+             */
+            name: string;
+            /**
+             * Copied
+             * @description Files new or changed since the last run, copied now
+             */
+            copied: number;
+            /**
+             * Skipped
+             * @description Files whose copy is up to date
+             */
+            skipped: number;
+            /**
+             * Failed
+             * @description Files that could not be copied; the next run tries again
+             */
+            failed: number;
+        };
+        /**
+         * FilesResultRead
+         * @description An ingestion's run into a volume, failed or not: it fails when any file did.
+         */
+        FilesResultRead: {
+            /** Files */
+            files: components["schemas"]["FilesCopiedRead"][];
+        };
         /** FolderDeleted */
         FolderDeleted: {
             /** Deleted Files */
@@ -2168,9 +2202,20 @@ export interface components {
             catalog: string;
             /**
              * Namespace
-             * @description Created on the first run if it does not exist
+             * @description For tables, created on the first run if it does not exist. For files, the volume's
              */
             namespace: string;
+            /**
+             * Volume
+             * @description For a connector that reads files: the volume, in the namespace, to copy them into
+             */
+            volume?: string | null;
+            /**
+             * Folder
+             * @description The folder in the volume they go below, such as landing/shop. Empty: the volume
+             * @default
+             */
+            folder: string;
         };
         /** IngestionRead */
         IngestionRead: {
@@ -2189,13 +2234,23 @@ export interface components {
             source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"];
             /**
              * Tables
-             * @description The tables it writes, one per item of its source
+             * @description What it writes, one per item of its source: tables, or for files the folders below the volume's folder
              */
             tables: string[];
             /** Catalog */
             catalog: string;
             /** Namespace */
             namespace: string;
+            /**
+             * Volume
+             * @description For a connector that reads files: the volume, in the namespace, to copy them into
+             */
+            volume: string | null;
+            /**
+             * Folder
+             * @description The folder in the volume they go below, such as landing/shop. Empty: the volume
+             */
+            folder: string;
             /**
              * Created At
              * Format: date-time
@@ -2209,7 +2264,7 @@ export interface components {
         };
         /**
          * IngestionResultRead
-         * @description An ingestion's run, once it succeeded.
+         * @description An ingestion's run into tables, once it succeeded.
          */
         IngestionResultRead: {
             /** Tables */
@@ -2227,15 +2282,16 @@ export interface components {
             tables?: string[] | null;
             /**
              * Full Refresh
-             * @description Start the tables over: empty them, forget their cursors and copy every row again
+             * @description Start the tables over: empty them, forget their cursors and copy every row again. For files: copy every file again, up to date or not
              * @default false
              */
             full_refresh: boolean;
         };
         /**
          * IngestionUpdate
-         * @description Only what is given changes. A new namespace or catalog starts over: the first run
-         *     there copies everything again. A connection of another kind needs a new source.
+         * @description Only what is given changes. A new namespace, catalog, volume or folder starts
+         *     over: the first run there copies everything again. A connection of another kind needs
+         *     a new source.
          */
         IngestionUpdate: {
             /** Display Name */
@@ -2248,6 +2304,10 @@ export interface components {
             catalog?: string | null;
             /** Namespace */
             namespace?: string | null;
+            /** Volume */
+            volume?: string | null;
+            /** Folder */
+            folder?: string | null;
         };
         /** JobCreate */
         JobCreate: {
@@ -3095,7 +3155,7 @@ export interface components {
              * Result
              * @description What the runner reported, by the target's family. Unset while the run goes on, when it ended without one (cancelled, or the runner crashed), and when it is of no shape the API knows
              */
-            result: components["schemas"]["IngestionResultRead"] | components["schemas"]["TransformationResultRead"] | null;
+            result: components["schemas"]["IngestionResultRead"] | components["schemas"]["FilesResultRead"] | components["schemas"]["TransformationResultRead"] | null;
             /**
              * Error
              * @description Why the run failed
@@ -3197,7 +3257,7 @@ export interface components {
         /**
          * S3Files
          * @description Files of the bucket, copied into a folder of its name in the ingestion's volume,
-         *     with their paths below `prefix`.
+         *     with their paths below `prefix`. Each run copies the new and changed ones.
          */
         S3Files: {
             /**
@@ -3217,12 +3277,6 @@ export interface components {
              * @default **
              */
             glob: string;
-            /**
-             * Mode
-             * @description append: copy new and changed files. replace: also delete the copies of files gone from the bucket
-             * @enum {string}
-             */
-            mode: "append" | "replace";
         };
         /** S3IngestionSource */
         S3IngestionSource: {

@@ -43,13 +43,13 @@ export function suggestItem(
 
 /** Why the runner would refuse these items, or null: the checks every source gets. The API
  * checks these and the connector's own. */
-export function itemsProblem(items: Item[]): string | null {
+export function itemsProblem(items: Item[], noun = 'table'): string | null {
   if (items.length === 0) {
-    return 'pick at least one table'
+    return `pick at least one ${noun}`
   }
   for (const item of items) {
     if (!item.name) {
-      return 'give each table a name'
+      return `give each ${noun} a name`
     }
     if (items.filter((other) => other.name === item.name).length > 1) {
       return `${item.name} is listed twice`

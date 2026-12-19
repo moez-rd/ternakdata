@@ -4,7 +4,8 @@ The orchestrator has no secrets of its own: it asks the control plane for each r
 spec (through runs/internal.py), and the control plane decrypts what it needs here. A
 run signs in to the catalog server with run tokens (runs/tokens.py), never with a secret
 of the IdP. The dlt runner also writes its own files beside the tables, with storage
-keys that reach only its namespace and expire when the run must have ended.
+keys that reach only its namespace and expire when the run must have ended. Copying files
+into a volume, it gets no storage key: the volume signer signs each request.
 """
 
 from dataclasses import dataclass
@@ -18,7 +19,7 @@ from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.connections.service import secret_of
 from control_plane.errors import UnreadableSecretError
 from control_plane.ingestions.models import Ingestion
-from control_plane.ingestions.spec import ingestion_spec
+from control_plane.ingestions.spec import ingestion_spec, table_target, volume_target
 from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import Access
 from control_plane.ports import ObjectStorage
@@ -117,12 +118,16 @@ async def _ingestion(
 ) -> dict[str, Any]:
     _check_active(ingestion.catalog)
     secret = secret_of(ingestion.connection, secret_box)
-    # dlt keeps everything of the ingestion, its tables too, under <bucket>/<namespace>/.
-    keys = await object_storage.keys_for(
-        ingestion.catalog.bucket, ingestion.namespace, environment.storage_key_lifetime
-    )
     catalog_auth = auth(ingestion.catalog, Access.WRITER)
-    spec = ingestion_spec(ingestion, secret, environment, catalog_auth, keys)
+    if ingestion.volume is not None:
+        target = volume_target(ingestion, environment, catalog_auth)
+    else:
+        # dlt keeps everything of the ingestion, its tables too, under <bucket>/<namespace>/.
+        keys = await object_storage.keys_for(
+            ingestion.catalog.bucket, ingestion.namespace, environment.storage_key_lifetime
+        )
+        target = table_target(ingestion, environment, catalog_auth, keys)
+    spec = ingestion_spec(ingestion, secret, environment, target)
     request = IngestionRunRequest.model_validate(run.parameters)
     spec["full_refresh"] = request.full_refresh
     spec["select"] = None

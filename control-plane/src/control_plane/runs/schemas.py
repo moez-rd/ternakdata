@@ -23,13 +23,22 @@ class IngestionRunRequest(BaseModel):
     full_refresh: bool = Field(
         default=False,
         description="Start the tables over: empty them, forget their cursors and copy "
-        "every row again",
+        "every row again. For files: copy every file again, up to date or not",
     )
 
 
 class TableRowsRead(BaseModel):
     name: str
     rows: int = Field(description="Rows written: all for replace, new or changed otherwise")
+
+
+class FilesCopiedRead(BaseModel):
+    """How one item's files went, for an ingestion into a volume."""
+
+    name: str = Field(description="The item, and the folder its files went into")
+    copied: int = Field(description="Files new or changed since the last run, copied now")
+    skipped: int = Field(description="Files whose copy is up to date")
+    failed: int = Field(description="Files that could not be copied; the next run tries again")
 
 
 class NodeResultRead(BaseModel):
@@ -49,9 +58,15 @@ logger = logging.getLogger(__name__)
 
 
 class IngestionResultRead(BaseModel):
-    """An ingestion's run, once it succeeded."""
+    """An ingestion's run into tables, once it succeeded."""
 
     tables: list[TableRowsRead]
+
+
+class FilesResultRead(BaseModel):
+    """An ingestion's run into a volume, failed or not: it fails when any file did."""
+
+    files: list[FilesCopiedRead]
 
 
 class TransformationResultRead(BaseModel):
@@ -63,7 +78,7 @@ class TransformationResultRead(BaseModel):
     nodes: list[NodeResultRead] = Field(description="How each dbt node went")
 
 
-RunResultRead = IngestionResultRead | TransformationResultRead
+RunResultRead = IngestionResultRead | FilesResultRead | TransformationResultRead
 _RUN_RESULT: TypeAdapter[RunResultRead] = TypeAdapter(RunResultRead)
 
 

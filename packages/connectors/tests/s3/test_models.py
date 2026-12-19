@@ -17,7 +17,7 @@ def settings(**change: Any) -> S3Settings:
 
 
 def files(**change: Any) -> S3Files:
-    return S3Files.model_validate({"name": "invoices", "mode": "append"} | change)
+    return S3Files.model_validate({"name": "invoices"} | change)
 
 
 def test_the_address_is_the_service_and_bucket() -> None:
@@ -77,7 +77,7 @@ def test_a_prefix_is_kept_as_a_folder(prefix: str, kept: str) -> None:
         {"glob": "../*.pdf"},
         {"glob": ""},
         {"name": "has space"},
-        {"mode": "merge"},
+        {"mode": "append"},
     ],
 )
 def test_bad_files_are_refused(change: dict[str, Any]) -> None:
@@ -105,6 +105,4 @@ def test_a_glob_picks_files_below_the_prefix(glob: str, path: str, matches: bool
 
 def test_a_source_names_each_set_once() -> None:
     with pytest.raises(ValidationError, match="each set of files may be listed once"):
-        S3Source.model_validate(
-            {"files": [{"name": "a", "mode": "append"}, {"name": "a", "mode": "replace"}]}
-        )
+        S3Source.model_validate({"files": [{"name": "a"}, {"name": "a", "prefix": "b"}]})

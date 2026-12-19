@@ -74,7 +74,7 @@ def _service(settings: S3Settings) -> str:
 
 class S3Files(BaseModel):
     """Files of the bucket, copied into a folder of its name in the ingestion's volume,
-    with their paths below `prefix`."""
+    with their paths below `prefix`. Each run copies the new and changed ones."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -84,10 +84,6 @@ class S3Files(BaseModel):
         default="**",
         description="Which files below the prefix: * within one folder, ** across folders, "
         "such as **/*.pdf",
-    )
-    mode: Literal["append", "replace"] = Field(
-        description="append: copy new and changed files. replace: also delete the copies of "
-        "files gone from the bucket"
     )
 
     def matches(self, relative_path: str) -> bool:

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { isActive, runQuery, useCancelRun } from '@/features/runs/api'
 import { RunStartedBy, RunTarget } from '@/features/runs/RunLinks'
-import { runDuration, runMode, runName } from '@/features/runs/runs'
+import { filesSummary, runDuration, runMode, runName } from '@/features/runs/runs'
 import { formatDateTime } from '@/lib/format'
 
 // A run: how it goes or went, with its log as the one tab. The Output tab comes with TD-30.
@@ -56,6 +56,7 @@ function RunPage() {
           <Fact label="Started">{run.started_at ? formatDateTime(run.started_at) : '-'}</Fact>
           <Fact label="Duration">{runDuration(run) || '-'}</Fact>
           <Fact label="Mode">{runMode(run)}</Fact>
+          {filesSummary(run) && <Fact label="Files">{filesSummary(run)}</Fact>}
         </span>
       }
       action={

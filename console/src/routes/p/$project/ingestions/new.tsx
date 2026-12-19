@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import type { Connection, Connector, IngestionSource } from '@/api/client'
@@ -7,7 +7,7 @@ import { TemplateHeader } from '@/components/templates/TemplateHeader'
 import { Banner } from '@/components/ui/Banner'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { Select } from '@/components/ui/Select'
-import { catalogsQuery } from '@/features/catalogs/api'
+import { catalogsQuery, volumesQuery } from '@/features/catalogs/api'
 import { connectionsQuery, connectorsQuery } from '@/features/connections/api'
 import { useCreateIngestion } from '@/features/ingestions/api'
 import { SourceFields } from '@/features/ingestions/SourceFields'
@@ -70,6 +70,13 @@ function CreateIngestionForm({
   const [source, setSource] = useState(() => (connector ? newSource(connector) : {}))
   const [catalog, setCatalog] = useState(activeCatalogs[0]?.slug ?? '')
   const [namespace, setNamespace] = useState('')
+  // For files: the volume, as namespace.name, and the folder in it.
+  const files = connector?.reads === 'files'
+  const volumes = useQuery({ ...volumesQuery(project, catalog), enabled: files && !!catalog })
+  const [chosenVolume, setChosenVolume] = useState('')
+  const [folder, setFolder] = useState('')
+  const volumeKeys = (volumes.data ?? []).map((v) => `${v.namespace}.${v.name}`)
+  const volume = volumeKeys.includes(chosenVolume) ? chosenVolume : (volumeKeys[0] ?? '')
   const slug = editedSlug ?? slugify(displayName)
 
   if (!connector || activeCatalogs.length === 0) {
@@ -90,7 +97,12 @@ function CreateIngestionForm({
       </div>
     )
   }
-  const problem = sourceProblem(connector, source)
+  const problem =
+    files && !volume
+      ? volumes.isPending
+        ? 'wait for the volumes to load'
+        : `create a volume in catalog ${catalog} first`
+      : sourceProblem(connector, source)
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -101,7 +113,9 @@ function CreateIngestionForm({
         connection,
         source: { ...source, kind: connector?.kind } as IngestionSource,
         catalog,
-        namespace,
+        namespace: files ? volume.split('.')[0] : namespace,
+        volume: files ? volume.split('.')[1] : null,
+        folder: files ? folder : '',
       },
       {
         onSuccess: (ingestion) =>
@@ -178,24 +192,37 @@ function CreateIngestionForm({
             }))}
           />
         </label>
-        <label>
-          Namespace
-          <input
-            required
-            pattern={IDENTIFIER_PATTERN}
-            maxLength={63}
-            placeholder={`${connection.replaceAll('-', '_')}_raw`}
-            value={namespace}
-            onChange={(event) => setNamespace(event.target.value)}
+        {files ? (
+          <VolumeFields
+            project={project}
+            catalog={catalog}
+            keys={volumeKeys}
+            loading={volumes.isPending}
+            volume={volume}
+            onVolumeChange={setChosenVolume}
+            folder={folder}
+            onFolderChange={setFolder}
           />
-          <small className="text-muted">
-            Created on the first run. Tables land as{' '}
-            <code>
-              {catalog}.{namespace || 'namespace'}.table
-            </code>
-            .
-          </small>
-        </label>
+        ) : (
+          <label>
+            Namespace
+            <input
+              required
+              pattern={IDENTIFIER_PATTERN}
+              maxLength={63}
+              placeholder={`${connection.replaceAll('-', '_')}_raw`}
+              value={namespace}
+              onChange={(event) => setNamespace(event.target.value)}
+            />
+            <small className="text-muted">
+              Created on the first run. Tables land as{' '}
+              <code>
+                {catalog}.{namespace || 'namespace'}.table
+              </code>
+              .
+            </small>
+          </label>
+        )}
       </FormSection>
       <FormSection title="Source">
         <SourceFields
@@ -208,6 +235,75 @@ function CreateIngestionForm({
         />
       </FormSection>
     </FormPage>
+  )
+}
+
+/** Where files go: a volume of the catalog, and a folder in it. */
+function VolumeFields({
+  project,
+  catalog,
+  keys,
+  loading,
+  volume,
+  onVolumeChange,
+  folder,
+  onFolderChange,
+}: {
+  project: string
+  catalog: string
+  keys: string[]
+  loading: boolean
+  volume: string
+  onVolumeChange: (key: string) => void
+  folder: string
+  onFolderChange: (folder: string) => void
+}) {
+  const [namespace, name] = volume.split('.')
+  const shown = folder.replace(/^\/+|\/+$/g, '')
+  return (
+    <>
+      <label>
+        Volume
+        {keys.length > 0 ? (
+          <Select
+            value={volume}
+            onValueChange={onVolumeChange}
+            options={keys.map((key) => ({ value: key, label: key }))}
+          />
+        ) : (
+          <small className="text-muted">
+            {loading ? (
+              'Loading the volumes…'
+            ) : (
+              <>
+                Catalog {catalog} has no volume. Create one in the{' '}
+                <Link to="/p/$project/catalog" params={{ project }}>
+                  catalog explorer
+                </Link>{' '}
+                first.
+              </>
+            )}
+          </small>
+        )}
+      </label>
+      <label>
+        Folder
+        <input
+          maxLength={900}
+          placeholder="Optional, such as landing/shop"
+          value={folder}
+          onChange={(event) => onFolderChange(event.target.value)}
+        />
+        <small className="text-muted">
+          Each set of files goes in a folder of its name below it, keeping its paths:{' '}
+          <code className="wrap-anywhere">
+            volume://{catalog}/{namespace || 'namespace'}/{name || 'volume'}/
+            {shown ? `${shown}/` : ''}set/path
+          </code>
+          . Each run copies the files new or changed since the last.
+        </small>
+      </label>
+    </>
   )
 }
 

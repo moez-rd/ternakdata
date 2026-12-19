@@ -189,6 +189,7 @@ def create_app(
                         catalog_uri=internal_catalog_uri,
                         storage_endpoint=s3_endpoint_internal,
                         storage_region=resolved_settings.s3_region,
+                        volume_signer_uri=f"{resolved_settings.issuer_url}/volume-signer",
                         storage_key_lifetime=timedelta(
                             seconds=resolved_settings.run_timeout_seconds
                         ),
