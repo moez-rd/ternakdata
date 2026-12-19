@@ -1,42 +1,171 @@
-"""The parts of the Spark adapter that need no Spark server."""
+"""The Spark adapter exercised across SparkConnectEngine.run without a Spark server."""
 
 import datetime as dt
+import threading
 import uuid
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from decimal import Decimal
+from typing import Any
 
 import pytest
+from pyspark.errors import PySparkException
 
-from control_plane.ports import QueryCatalog
-from control_plane.spark.engine import VOLUME_SIGNER_URI, SparkConnectEngine, _json
+from control_plane.ports import (
+    QueryCatalog,
+    QueryEngineError,
+    QueryFailedError,
+    ResultColumn,
+)
+from control_plane.spark.engine import VOLUME_SIGNER_URI, SparkConnectEngine
+
+pytestmark = pytest.mark.anyio
 
 PROJECT = uuid.UUID("01a24a9e-6ded-7529-9ec5-3b32d7c58cf1")
 CATALOG = QueryCatalog("prod", PROJECT, uuid.uuid7())
+SAMPLE_UUID = uuid.UUID("0196d83f-561e-77d6-89cb-95f7510f4389")
 
 
-def engine() -> SparkConnectEngine:
-    return SparkConnectEngine(
+@dataclass(frozen=True)
+class _FakeType:
+    name: str
+
+    def simpleString(self) -> str:
+        return self.name
+
+
+@dataclass(frozen=True)
+class _FakeField:
+    name: str
+    dataType: _FakeType
+
+
+@dataclass(frozen=True)
+class _FakeSchema:
+    fields: list[_FakeField]
+
+
+class _FakeColumn:
+    def __init__(self, values: list[Any]) -> None:
+        self._values = values
+
+    def to_pylist(self) -> list[Any]:
+        return list(self._values)
+
+
+class _FakeTable:
+    def __init__(self, columns: list[list[Any]]) -> None:
+        self._columns = columns
+        self.num_columns = len(columns)
+
+    def column(self, index: int) -> _FakeColumn:
+        return _FakeColumn(self._columns[index])
+
+
+class _FakeDataFrame:
+    def __init__(
+        self,
+        schema: _FakeSchema,
+        rows: Sequence[Sequence[Any]],
+        limit_calls: list[int],
+    ) -> None:
+        self.schema = schema
+        self._rows = list(rows)
+        self._limit_calls = limit_calls
+
+    def limit(self, n: int) -> _FakeDataFrame:
+        self._limit_calls.append(n)
+        return _FakeDataFrame(self.schema, self._rows[:n], self._limit_calls)
+
+    def toArrow(self) -> _FakeTable:
+        if not self._rows:
+            return _FakeTable([[] for _ in self.schema.fields])
+        columns = [list(col) for col in zip(*self._rows, strict=True)]
+        return _FakeTable(columns)
+
+
+class _FakeSparkSession:
+    def __init__(
+        self,
+        fields: list[_FakeField] | None = None,
+        rows: Sequence[Sequence[Any]] = (),
+        error: Exception | None = None,
+        block_until_interrupted: bool = False,
+    ) -> None:
+        self._schema = _FakeSchema(fields or [_FakeField("value", _FakeType("string"))])
+        self._rows = list(rows)
+        self._error = error
+        self._block = block_until_interrupted
+        self._interrupt_event = threading.Event()
+        self.sql_calls: list[tuple[str, dict[str, Any] | None]] = []
+        self.limit_calls: list[int] = []
+        self.interrupted = False
+        self.stopped = False
+
+    def sql(self, sqlQuery: str, args: dict[str, Any] | None = None) -> _FakeDataFrame:
+        self.sql_calls.append((sqlQuery, args))
+        if self._block:
+            self._interrupt_event.wait(timeout=5)
+        if self._error is not None:
+            raise self._error
+        return _FakeDataFrame(self._schema, self._rows, self.limit_calls)
+
+    def interruptAll(self) -> list[str]:
+        self.interrupted = True
+        self._interrupt_event.set()
+        return []
+
+    def stop(self) -> None:
+        self.stopped = True
+
+
+def _make_engine(
+    session: _FakeSparkSession | None = None,
+    *,
+    timeout: float = 60,
+    open_error: Exception | None = None,
+) -> tuple[SparkConnectEngine, list[dict[str, str]], _FakeSparkSession]:
+    opened_confs: list[dict[str, str]] = []
+    target = session or _FakeSparkSession()
+
+    def open_session(conf: Mapping[str, str]) -> _FakeSparkSession:
+        opened_confs.append(dict(conf))
+        if open_error is not None:
+            raise open_error
+        return target
+
+    engine = SparkConnectEngine(
         "sc://spark:15002",
         "http://lakekeeper:8181/catalog",
         "http://control-plane:8000/volume-signer",
-        timeout=60,
+        timeout=timeout,
         catalog_token=lambda catalog_id, valid_for: f"{catalog_id}-for-{valid_for:g}s",
+        open_session=open_session,
     )
+    return engine, opened_confs, target
 
 
-def test_session_has_only_the_given_catalogs() -> None:
-    conf = engine()._session_conf([CATALOG])
+async def test_session_has_only_the_given_catalogs() -> None:
+    engine, confs, spark = _make_engine()
 
+    await engine.run([CATALOG], "SELECT 1", max_rows=10)
+
+    (conf,) = confs
     assert conf["spark.sql.catalog.prod"] == "org.apache.iceberg.spark.SparkCatalog"
     assert conf["spark.sql.catalog.prod.uri"] == "http://lakekeeper:8181/catalog"
     assert conf["spark.sql.catalog.prod.warehouse"] == f"{PROJECT}/prod"
     assert conf["spark.sql.variable.substitute"] == "false"
     catalogs = {key.split(".")[3] for key in conf if key.startswith("spark.sql.catalog.")}
     assert catalogs == {"prod"}
+    assert spark.stopped is True
 
 
-def test_session_reads_volumes_through_the_volume_signer_only() -> None:
-    conf = engine()._session_conf([CATALOG])
+async def test_session_reads_volumes_through_the_volume_signer_only() -> None:
+    engine, confs, _ = _make_engine()
 
+    await engine.run([CATALOG], "SELECT 1", max_rows=10)
+
+    (conf,) = confs
     assert conf[VOLUME_SIGNER_URI] == "http://control-plane:8000/volume-signer"
     # Files by path: check_query lets through `volume://` paths only.
     assert conf["spark.sql.runSQLOnFiles"] == "true"
@@ -44,11 +173,13 @@ def test_session_reads_volumes_through_the_volume_signer_only() -> None:
     assert conf["fs.volume.impl.disable.cache"] == "true"
 
 
-def test_each_catalog_gets_its_own_token_that_outlasts_the_query() -> None:
+async def test_each_catalog_gets_its_own_token_that_outlasts_the_query() -> None:
     other = QueryCatalog("lab", PROJECT, uuid.uuid7())
+    engine, confs, _ = _make_engine()
 
-    conf = engine()._session_conf([CATALOG, other])
+    await engine.run([CATALOG, other], "SELECT 1", max_rows=10)
 
+    (conf,) = confs
     for catalog in (CATALOG, other):
         name = catalog.name
         assert conf[f"spark.sql.catalog.{name}.token"] == f"{catalog.catalog_id}-for-90s"
@@ -70,10 +201,96 @@ def test_each_catalog_gets_its_own_token_that_outlasts_the_query() -> None:
         (dt.timedelta(days=2), "PT172800S"),
         (dt.timedelta(seconds=1.5), "PT1.5S"),
         (b"hi", "aGk="),
+        (SAMPLE_UUID, str(SAMPLE_UUID)),
         ([Decimal("1.0"), None], ["1.0", None]),
         ({"x": Decimal("2")}, {"x": "2"}),
         ([("k", 1)], [["k", 1]]),
     ],
 )
-def test_values_become_json(value: object, expected: object) -> None:
-    assert _json(value) == expected
+async def test_values_become_json(value: object, expected: object) -> None:
+    session = _FakeSparkSession(rows=[[value]])
+    engine, _, _ = _make_engine(session)
+
+    result = await engine.run([CATALOG], "SELECT 1", max_rows=10)
+
+    assert result.rows == [[expected]]
+
+
+async def test_truncation_and_duplicate_column_names() -> None:
+    fields = [_FakeField("id", _FakeType("bigint")), _FakeField("id", _FakeType("string"))]
+    session = _FakeSparkSession(fields=fields, rows=[[1, "a"], [2, "b"], [3, "c"]])
+    engine, _, spark = _make_engine(session)
+
+    result = await engine.run([CATALOG], "SELECT 1 AS id, 'a' AS id", max_rows=2)
+
+    assert result.columns == [ResultColumn("id", "bigint"), ResultColumn("id", "string")]
+    assert result.rows == [[1, "a"], [2, "b"]]
+    assert result.truncated is True
+    assert session.limit_calls == [3]
+    assert spark.stopped is True
+
+
+async def test_exact_and_empty_results_are_not_truncated() -> None:
+    fields = [_FakeField("id", _FakeType("bigint"))]
+    exact_session = _FakeSparkSession(fields=fields, rows=[[1], [2]])
+    engine, _, _ = _make_engine(exact_session)
+    assert (await engine.run([CATALOG], "SELECT 1", max_rows=2)).truncated is False
+
+    empty_session = _FakeSparkSession(fields=fields, rows=[])
+    empty_engine, _, _ = _make_engine(empty_session)
+    empty_result = await empty_engine.run([CATALOG], "SELECT 1", max_rows=2)
+    assert empty_result.rows == []
+    assert empty_result.truncated is False
+
+
+async def test_parameters_are_forwarded_as_bound_args() -> None:
+    session = _FakeSparkSession()
+    engine, _, _ = _make_engine(session)
+
+    await engine.run([CATALOG], "SELECT :n", max_rows=10, args={"n": 42})
+    await engine.run([CATALOG], "SELECT 1", max_rows=10)
+
+    assert session.sql_calls == [("SELECT :n", {"n": 42}), ("SELECT 1", None)]
+
+
+async def test_timeout_interrupts_and_stops_session() -> None:
+    session = _FakeSparkSession(block_until_interrupted=True)
+    engine, _, spark = _make_engine(session, timeout=0.05)
+
+    with pytest.raises(
+        QueryFailedError, match="The query took longer than 0.05 seconds and was stopped"
+    ):
+        await engine.run([CATALOG], "SELECT 1", max_rows=10)
+
+    assert spark.interrupted is True
+    assert spark.stopped is True
+
+
+async def test_open_error_maps_to_query_engine_error() -> None:
+    engine, _, spark = _make_engine(open_error=OSError("refused"))
+
+    with pytest.raises(QueryEngineError, match="Could not reach the query engine: refused"):
+        await engine.run([CATALOG], "SELECT 1", max_rows=10)
+
+    assert spark.stopped is False
+
+
+async def test_pyspark_error_maps_to_first_line_and_stops_session() -> None:
+    session = _FakeSparkSession(error=PySparkException("syntax error\nplan details\nstack"))
+    engine, _, spark = _make_engine(session)
+
+    with pytest.raises(QueryFailedError) as exc_info:
+        await engine.run([CATALOG], "SELECT bad", max_rows=10)
+
+    assert str(exc_info.value) == "syntax error"
+    assert spark.stopped is True
+
+
+async def test_unexpected_error_maps_to_query_engine_error_and_stops_session() -> None:
+    session = _FakeSparkSession(error=RuntimeError("boom"))
+    engine, _, spark = _make_engine(session)
+
+    with pytest.raises(QueryEngineError, match="The query engine failed: boom"):
+        await engine.run([CATALOG], "SELECT 1", max_rows=10)
+
+    assert spark.stopped is True

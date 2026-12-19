@@ -1,11 +1,123 @@
+"""Guarded read-only SQL checking and execution on a project's active catalogs.
+
+Checked before the engine sees the query, because the engine session holds the
+project's catalog tokens: a statement that changes the session (SET), writes data, or
+reaches outside the project's catalogs must never get there. Files are read by path only
+in the volumes of those catalogs, as binaryFile.`volume://<catalog>/…`.
+Parsed once with sqlglot, in Spark's dialect.
+"""
+
+import uuid
+from collections.abc import Collection, Iterator, Mapping
+
+import sqlglot
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlglot import exp
+from sqlglot.errors import ParseError
 
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog, CatalogStatus
-from control_plane.ports import QueryCatalog, QueryEngine, QueryResult
-from control_plane.queries.statements import check_query
+from control_plane.errors import InvalidRequestError
+from control_plane.paths import InvalidPathError
+from control_plane.ports import QueryArg, QueryCatalog, QueryEngine, QueryResult
+from control_plane.volumes.paths import SCHEME, VolumePath
+
+# Spark functions that call Java methods on the engine's server.
+FORBIDDEN_FUNCTIONS = frozenset({"reflect", "java_method", "try_reflect"})
+# Spark's file formats that read files by path, as <format>.`volume://…` (lower case).
+FILE_FORMATS = frozenset({"binaryfile", "csv", "json", "orc", "parquet", "text", "xml"})
+
+
+class QueryNotAllowedError(InvalidRequestError):
+    pass
+
+
+# Unqualified table names also fail here before reaching Spark's table-existence check.
+def check_query(sql: str, catalogs: Collection[str]) -> set[str]:
+    """Validate `sql` in one pass and return the names of its named parameters (`:name`).
+
+    Raises QueryNotAllowedError unless `sql` is one query that reads only `catalogs`,
+    with no forbidden functions, no positional parameters (`?`), and no parameters that
+    name tables or columns (`IDENTIFIER(:name)`).
+    """
+    try:
+        statements = [s for s in sqlglot.parse(sql, read="spark") if s is not None]
+    except ParseError as exc:
+        raise QueryNotAllowedError(f"Could not parse the query: {_first_line(exc)}") from None
+    if len(statements) != 1:
+        raise QueryNotAllowedError("Send exactly one statement")
+    (statement,) = statements
+    if not isinstance(statement, exp.Query):
+        raise QueryNotAllowedError(
+            "Only queries that read data can run here (SELECT, WITH ... SELECT)"
+        )
+
+    for function in statement.find_all(exp.Func):
+        name = function.name if isinstance(function, exp.Anonymous) else function.sql_name()
+        if name.lower() in FORBIDDEN_FUNCTIONS:
+            raise QueryNotAllowedError(f"The function {name.lower()} is not allowed")
+
+    known = {catalog.lower() for catalog in catalogs}
+    ctes = {cte.alias_or_name.lower() for cte in statement.find_all(exp.CTE)}
+    for table in statement.find_all(exp.Table):
+        if not isinstance(table.this, exp.Identifier | exp.Dot):
+            raise QueryNotAllowedError(f"Table functions are not allowed: {table.this.sql()}")
+        parts = [part.name for part in table.parts]
+        if len(parts) == 1 and parts[0].lower() in ctes:
+            continue
+        if len(parts) == 2 and parts[0].lower() in FILE_FORMATS:
+            _check_files(parts[1], known)
+            continue
+        if len(parts) < 3 or parts[0].lower() not in known:
+            raise QueryNotAllowedError(
+                f"Name tables in full, as catalog.namespace.table, with a catalog of "
+                f"this project: {'.'.join(parts)}"
+            )
+
+    names: set[str] = set()
+    for placeholder in statement.find_all(exp.Placeholder):
+        if not placeholder.name or placeholder.name == "?":
+            raise QueryNotAllowedError("Name each parameter, as in :customer_id; ? is not allowed")
+        if any(
+            isinstance(node, exp.Anonymous) and node.name.lower() == "identifier"
+            for node in _ancestors(placeholder)
+        ):
+            raise QueryNotAllowedError(
+                f"A parameter cannot name a table or a column: IDENTIFIER(:{placeholder.name})"
+            )
+        names.add(placeholder.name)
+    return names
+
+
+async def _active_catalogs(session: AsyncSession, project_id: uuid.UUID) -> list[QueryCatalog]:
+    catalogs = await session.scalars(
+        select(Catalog)
+        .where(Catalog.project_id == project_id, Catalog.status == CatalogStatus.ACTIVE)
+        .order_by(Catalog.slug)
+    )
+    return [QueryCatalog(c.slug, c.project_id, c.id) for c in catalogs]
+
+
+async def check_project_query(session: AsyncSession, project_id: uuid.UUID, sql: str) -> set[str]:
+    """Check `sql` against the project's active catalogs and return its named parameters."""
+    catalogs = await _active_catalogs(session, project_id)
+    return check_query(sql, [c.name for c in catalogs])
+
+
+async def run_project_query(
+    session: AsyncSession,
+    engine: QueryEngine,
+    project_id: uuid.UUID,
+    sql: str,
+    max_rows: int,
+    args: Mapping[str, QueryArg] | None = None,
+) -> QueryResult:
+    """Check `sql` against the project's active catalogs and run it on `engine`."""
+    catalogs = await _active_catalogs(session, project_id)
+    check_query(sql, [c.name for c in catalogs])
+    return await engine.run(catalogs, sql, max_rows, args)
 
 
 class QueryService:
@@ -22,14 +134,27 @@ class QueryService:
 
     async def run(self, project_slug: str, sql: str, max_rows: int) -> QueryResult:
         project = await find_project(self.session, self.principal, project_slug)
-        catalogs = (
-            await self.session.scalars(
-                select(Catalog)
-                .where(Catalog.project_id == project.id, Catalog.status == CatalogStatus.ACTIVE)
-                .order_by(Catalog.slug)
-            )
-        ).all()
-        check_query(sql, [catalog.slug for catalog in catalogs])
-        return await self.engine.run(
-            [QueryCatalog(c.slug, c.project_id, c.id) for c in catalogs], sql, max_rows
-        )
+        return await run_project_query(self.session, self.engine, project.id, sql, max_rows)
+
+
+def _check_files(path: str, catalogs: Collection[str]) -> None:
+    """Spark reads files by path only in the volumes of `catalogs`."""
+    if not path.startswith(SCHEME):
+        raise QueryNotAllowedError(f"Files are read from volumes only, as {SCHEME}…: {path}")
+    try:
+        catalog = VolumePath.parse(path).catalog
+    except InvalidPathError as exc:
+        raise QueryNotAllowedError(f"{exc}: {path}") from None
+    if catalog.lower() not in catalogs:
+        raise QueryNotAllowedError(f"The catalog {catalog} is not one of this project: {path}")
+
+
+def _ancestors(node: exp.Expr) -> Iterator[exp.Expr]:
+    while node.parent is not None:
+        node = node.parent
+        yield node
+
+
+def _first_line(error: ParseError) -> str:
+    # sqlglot's message continues with the query, underlined with terminal escapes.
+    return str(error).splitlines()[0]

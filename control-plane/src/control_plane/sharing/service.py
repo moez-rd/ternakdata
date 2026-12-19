@@ -7,11 +7,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
-from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.errors import ConflictError, ForbiddenError, InvalidRequestError, NotFoundError
-from control_plane.ports import QueryCatalog, QueryEngine, QueryResult
+from control_plane.ports import QueryEngine, QueryResult
 from control_plane.projects.models import Project
-from control_plane.queries.statements import QueryNotAllowedError, check_query, query_parameters
+from control_plane.queries.service import (
+    QueryNotAllowedError,
+    check_project_query,
+    run_project_query,
+)
 from control_plane.sharing.models import QueryEndpoint, Share, ShareConsumer
 from control_plane.sharing.objects.query_endpoint import (
     EndpointCreate,
@@ -264,14 +267,14 @@ class SharingService:
             args = call_args(parameters_of(endpoint.parameters), values)
         except ValueError as error:
             raise InvalidRequestError(str(error)) from None
-        catalogs = await self._catalogs(project)
+        max_rows = min(limit or endpoint.max_rows, endpoint.max_rows)
         try:
-            check_query(endpoint.sql, [c.name for c in catalogs])
+            return await run_project_query(
+                self.session, self.engine, project.id, endpoint.sql, max_rows, args
+            )
         except QueryNotAllowedError as error:
             # A catalog it reads was deleted or is not active.
             raise ConflictError(f"The endpoint's query cannot run now: {error}") from None
-        max_rows = min(limit or endpoint.max_rows, endpoint.max_rows)
-        return await self.engine.run(catalogs, endpoint.sql, max_rows, args)
 
     # --- Helpers --------------------------------------------------------------------------
 
@@ -332,21 +335,12 @@ class SharingService:
         )
         return found.all()
 
-    async def _catalogs(self, project: Project) -> Sequence[QueryCatalog]:
-        catalogs = await self.session.scalars(
-            select(Catalog)
-            .where(Catalog.project_id == project.id, Catalog.status == CatalogStatus.ACTIVE)
-            .order_by(Catalog.slug)
-        )
-        return [QueryCatalog(c.slug, c.project_id, c.id) for c in catalogs]
-
     async def _check(
         self, project: Project, sql: str, parameters: Sequence[EndpointParameter]
     ) -> None:
         """Refuses a query that may not run here, or whose parameters are not those
         declared."""
-        check_query(sql, [c.name for c in await self._catalogs(project)])
-        used = query_parameters(sql)
+        used = await check_project_query(self.session, project.id, sql)
         declared = {p.name for p in parameters}
         if undeclared := sorted(used - declared):
             raise InvalidRequestError(

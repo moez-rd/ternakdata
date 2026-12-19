@@ -13,7 +13,7 @@ import math
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal
-from typing import Any
+from typing import Any, Protocol
 
 import anyio
 from anyio import to_thread
@@ -38,6 +38,16 @@ CatalogToken = Callable[[uuid.UUID, float], str]
 VOLUME_SIGNER_URI = "spark.ternakdata.volume-signer.uri"
 
 
+class _SparkSession(Protocol):
+    def sql(self, sqlQuery: str, args: dict[str, Any] | None = None) -> Any: ...
+    def interruptAll(self) -> Any: ...
+    def stop(self) -> None: ...
+
+
+# Opens an isolated Spark Connect session configured with `conf`.
+SessionOpener = Callable[[Mapping[str, str]], _SparkSession]
+
+
 class SparkConnectEngine:
     def __init__(
         self,
@@ -46,6 +56,8 @@ class SparkConnectEngine:
         volume_signer_uri: str,
         timeout: float,
         catalog_token: CatalogToken,
+        *,
+        open_session: SessionOpener | None = None,
     ) -> None:
         """`url` is the Spark Connect address (sc://host:port); `catalog_uri` the Iceberg
         REST catalog and `volume_signer_uri` the volume signer as the Spark server reaches
@@ -55,6 +67,7 @@ class SparkConnectEngine:
         self._volume_signer_uri = volume_signer_uri
         self._timeout = timeout
         self._catalog_token = catalog_token
+        self._open_session: SessionOpener = open_session or self._connect
 
     async def run(
         self,
@@ -78,12 +91,15 @@ class SparkConnectEngine:
         finally:
             await to_thread.run_sync(spark.stop)
 
-    def _open(self, conf: dict[str, str]) -> SparkSession:
-        # A Builder of its own: SparkSession.builder is shared by the whole process.
+    def _open(self, conf: dict[str, str]) -> _SparkSession:
         try:
-            return SparkSession.Builder().remote(self._url).config(map={**conf}).create()
+            return self._open_session(conf)
         except Exception as exc:
             raise QueryEngineError(f"Could not reach the query engine: {exc}") from exc
+
+    def _connect(self, conf: Mapping[str, str]) -> SparkSession:
+        # A Builder of its own: SparkSession.builder is shared by the whole process.
+        return SparkSession.Builder().remote(self._url).config(map=dict(conf)).create()
 
     def _session_conf(self, catalogs: Sequence[QueryCatalog]) -> dict[str, str]:
         conf = {
@@ -117,7 +133,7 @@ class SparkConnectEngine:
 
 
 def _fetch(
-    spark: SparkSession, sql: str, max_rows: int, args: Mapping[str, QueryArg] | None
+    spark: _SparkSession, sql: str, max_rows: int, args: Mapping[str, QueryArg] | None
 ) -> QueryResult:
     try:
         # Spark binds the named parameters (:name) itself.

@@ -1,6 +1,6 @@
 import pytest
 
-from control_plane.queries.statements import QueryNotAllowedError, check_query
+from control_plane.queries.service import QueryNotAllowedError, check_query
 
 CATALOGS = ["prod", "lab"]
 
@@ -70,3 +70,25 @@ def test_a_cte_name_is_not_a_table_elsewhere() -> None:
     # "recent" names the CTE, so it needs no catalog; "orders" is a real table and does.
     with pytest.raises(QueryNotAllowedError, match="orders"):
         check_query("WITH recent AS (SELECT 1) SELECT * FROM recent, orders", CATALOGS)
+
+
+def test_named_parameters_are_collected_in_one_pass() -> None:
+    params = check_query(
+        "SELECT * FROM prod.bronze.orders WHERE id = :id AND day >= :since", CATALOGS
+    )
+    assert params == {"id", "since"}
+
+
+def test_question_marks_and_colons_in_strings_are_not_parameters() -> None:
+    params = check_query("SELECT 'why?', ':not_a_param' FROM prod.bronze.orders", CATALOGS)
+    assert params == set()
+
+
+def test_positional_parameter_is_refused() -> None:
+    with pytest.raises(QueryNotAllowedError, match=r"\? is not allowed"):
+        check_query("SELECT * FROM prod.bronze.orders WHERE id = ?", CATALOGS)
+
+
+def test_identifier_parameter_is_refused() -> None:
+    with pytest.raises(QueryNotAllowedError, match="cannot name a table or a column"):
+        check_query("SELECT IDENTIFIER(:col) FROM prod.bronze.orders", CATALOGS)
