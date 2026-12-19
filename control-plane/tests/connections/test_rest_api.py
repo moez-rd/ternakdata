@@ -1,5 +1,6 @@
 """REST API connections: settings, the sealed secret, Test and Try."""
 
+from dataclasses import replace
 from typing import Any
 
 import httpx
@@ -9,7 +10,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.connections.models import Connection
-from control_plane.deps import get_secret_box
 from control_plane.sealing import SecretBox
 from ternakdata_connectors.rest_api.models import BasicAuth
 from tests.conftest import FakeRestApiProbe
@@ -235,7 +235,7 @@ async def test_undecryptable_secret_returns_conflict_until_replaced(
 ) -> None:
     await create(client)
     other_key = SecretBox("another-test-key-that-is-long-enough")
-    app.dependency_overrides[get_secret_box] = lambda: other_key
+    app.state.runtime = replace(app.state.runtime, secret_box=other_key)
 
     tested = await client.post(f"{CONNECTIONS}/shop-api/test")
     sampled = await client.post(f"{CONNECTIONS}/shop-api/sample", json={"item": ORDERS})

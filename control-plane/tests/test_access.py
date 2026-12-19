@@ -27,7 +27,7 @@ from control_plane.queries.service import QueryService
 from control_plane.runs.models import RunStatus
 from control_plane.runs.schemas import RunRead, RunStarter
 from control_plane.runs.service import RunService
-from control_plane.sealing import SecretBox
+from control_plane.runtime import Runtime
 from control_plane.sharing.objects.query_endpoint import EndpointCreate, EndpointUpdate
 from control_plane.sharing.schemas import ConsumerAdd, ShareCreate, ShareUpdate
 from control_plane.sharing.service import SharingService
@@ -47,13 +47,9 @@ from control_plane.workspaces.schemas import (
 )
 from control_plane.workspaces.service import WorkspaceService
 from tests.conftest import (
-    UPLOAD_LIMITS,
-    WORKSPACE_LIMITS,
     FakeCatalogServer,
-    FakeObjectStorage,
     FakePostgresProbe,
     FakeQueryEngine,
-    FakeRestApiProbe,
     FakeVolumeStorage,
 )
 
@@ -80,17 +76,18 @@ class Actors:
     def __init__(
         self,
         session: AsyncSession,
+        runtime: Runtime,
         catalog_server: FakeCatalogServer,
-        object_storage: FakeObjectStorage,
+        volume_storage: FakeVolumeStorage,
+        query_engine: FakeQueryEngine,
+        postgres_probe: FakePostgresProbe,
     ) -> None:
         self.session = session
+        self.runtime = runtime
         self.catalog_server = catalog_server
-        self.object_storage = object_storage
-        self.volume_storage = FakeVolumeStorage()
-        self.query_engine = FakeQueryEngine()
-        self.postgres_probe = FakePostgresProbe()
-        self.probes = {"postgres": self.postgres_probe, "rest_api": FakeRestApiProbe()}
-        self.secret_box = SecretBox("a-test-key-that-is-long-enough-to-use")
+        self.volume_storage = volume_storage
+        self.query_engine = query_engine
+        self.postgres_probe = postgres_probe
         self.users: dict[str, Principal] = {}
 
     async def setup(self) -> None:
@@ -101,66 +98,62 @@ class Actors:
         members = self.members(admin)
         await members.add("sales", MemberAdd(email="olivia@example.com", role=ProjectRole.OWNER))
         await members.add("sales", MemberAdd(email="max@example.com"))
-        await UserService(self.session, admin, self.catalog_server).create(
-            UserCreate(email="nina@example.com")
-        )
+        await self.users_of(admin).create(UserCreate(email="nina@example.com"))
         for name in ("olivia", "max", "nina"):
             user = await admit(self.session, identity(name), frozenset())
             assert user is not None
             self.users[name] = principal_of(user, ())
 
     def projects(self, principal: Principal) -> ProjectService:
-        return ProjectService(self.session, self.catalog_server, principal)
+        return self.runtime.projects(self.session, principal)
 
     def catalogs(self, principal: Principal) -> CatalogService:
-        return CatalogService(self.session, self.catalog_server, self.object_storage, principal)
+        return self.runtime.catalogs(self.session, principal)
 
     def volumes(self, principal: Principal) -> VolumeService:
-        return VolumeService(
-            self.session,
-            self.catalog_server,
-            self.object_storage,
-            self.volume_storage,
-            UPLOAD_LIMITS,
-            principal,
-        )
+        return self.runtime.volumes(self.session, principal)
 
     def users_of(self, principal: Principal) -> UserService:
-        return UserService(self.session, principal, self.catalog_server)
+        return self.runtime.users(self.session, principal)
 
     def queries(self, principal: Principal) -> QueryService:
-        return QueryService(self.session, self.query_engine, principal)
+        return self.runtime.queries(self.session, principal)
 
     def connections(self, principal: Principal) -> ConnectionService:
-        return ConnectionService(self.session, self.probes, self.secret_box, principal)
+        return self.runtime.connections(self.session, principal)
 
     def ingestions(self, principal: Principal) -> IngestionService:
-        return IngestionService(self.session, principal)
+        return self.runtime.ingestions(self.session, principal)
 
     def transformations(self, principal: Principal) -> TransformationService:
-        return TransformationService(self.session, self.secret_box, principal)
+        return self.runtime.transformations(self.session, principal)
 
     def jobs(self, principal: Principal) -> JobService:
-        return JobService(self.session, principal)
+        return self.runtime.jobs(self.session, principal)
 
     def runs(self, principal: Principal) -> RunService:
-        return RunService(self.session, principal)
+        return self.runtime.runs(self.session, principal)
 
     def workspaces(self, principal: Principal) -> WorkspaceService:
-        return WorkspaceService(self.session, WORKSPACE_LIMITS, principal)
+        return self.runtime.workspaces(self.session, principal)
 
     def members(self, principal: Principal) -> MemberService:
-        return MemberService(self.session, principal)
+        return self.runtime.members(self.session, principal)
 
     def sharing(self, principal: Principal) -> SharingService:
-        return SharingService(self.session, self.query_engine, principal)
+        return self.runtime.sharing(self.session, principal)
 
 
 @pytest.fixture
 async def actors(
-    session: AsyncSession, catalog_server: FakeCatalogServer, object_storage: FakeObjectStorage
+    session: AsyncSession,
+    runtime: Runtime,
+    catalog_server: FakeCatalogServer,
+    volume_storage: FakeVolumeStorage,
+    query_engine: FakeQueryEngine,
+    postgres_probe: FakePostgresProbe,
 ) -> Actors:
-    actors = Actors(session, catalog_server, object_storage)
+    actors = Actors(session, runtime, catalog_server, volume_storage, query_engine, postgres_probe)
     await actors.setup()
     return actors
 

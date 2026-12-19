@@ -1,24 +1,44 @@
 """Long-lived resources and output port adapters owned by an application's lifespan."""
 
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import AsyncGenerator, Mapping
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 from typing import Any
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from control_plane.auth.authenticator import Authenticator
+from control_plane.auth.principal import Principal
+from control_plane.catalogs.service import CatalogService
+from control_plane.connections.service import ConnectionService
 from control_plane.db import OpenDb
+from control_plane.ingestions.service import IngestionService
 from control_plane.issuer.service import Issuer
+from control_plane.jobs.service import JobService
+from control_plane.mcp_server.server import Services
+from control_plane.members.service import MemberService
 from control_plane.oauth.clients import ClientResolver
+from control_plane.oauth.service import OAuthService
 from control_plane.ports import (
     CatalogServer,
     ObjectStorage,
     QueryEngine,
     VolumeStorage,
 )
+from control_plane.projects.service import ProjectService
+from control_plane.queries.service import QueryService
 from control_plane.runs.environment import RunEnvironment
+from control_plane.runs.service import RunService
 from control_plane.sealing import SecretBox
+from control_plane.service_accounts.service import ServiceAccountService
+from control_plane.sharing.service import SharingService
+from control_plane.transformations.service import TransformationService
+from control_plane.users.service import UserService
+from control_plane.volumes.service import VolumeService
 from control_plane.volumes.signer import VolumeSigner
 from control_plane.volumes.uploads import UploadLimits
 from control_plane.workspaces.limits import WorkspaceLimits
+from control_plane.workspaces.service import WorkspaceService
 from ternakdata_connectors.base import Probe
 
 
@@ -49,3 +69,72 @@ class Runtime:
     run_environment: RunEnvironment
     # MCP clients that sign people in, for the authorization server.
     clients: ClientResolver
+    # Secret shared with the orchestrator for internal endpoints.
+    internal_token: str | None = field(default=None, repr=False)
+
+    def oauth(self, session: AsyncSession, principal: Principal) -> OAuthService:
+        return OAuthService(session, principal)
+
+    def projects(self, session: AsyncSession, principal: Principal) -> ProjectService:
+        return ProjectService(session, self.catalog_server, principal)
+
+    def catalogs(self, session: AsyncSession, principal: Principal) -> CatalogService:
+        return CatalogService(session, self.catalog_server, self.object_storage, principal)
+
+    def volumes(self, session: AsyncSession, principal: Principal) -> VolumeService:
+        return VolumeService(
+            session,
+            self.catalog_server,
+            self.volume_storage,
+            self.upload_limits,
+            principal,
+        )
+
+    def workspaces(self, session: AsyncSession, principal: Principal) -> WorkspaceService:
+        return WorkspaceService(session, self.workspace_limits, principal)
+
+    def queries(self, session: AsyncSession, principal: Principal) -> QueryService:
+        return QueryService(session, self.query_engine, principal)
+
+    def connections(self, session: AsyncSession, principal: Principal) -> ConnectionService:
+        return ConnectionService(session, self.probes, self.secret_box, principal)
+
+    def ingestions(self, session: AsyncSession, principal: Principal) -> IngestionService:
+        return IngestionService(session, principal)
+
+    def transformations(self, session: AsyncSession, principal: Principal) -> TransformationService:
+        return TransformationService(session, self.secret_box, principal)
+
+    def jobs(self, session: AsyncSession, principal: Principal) -> JobService:
+        return JobService(session, principal)
+
+    def runs(self, session: AsyncSession, principal: Principal) -> RunService:
+        return RunService(session, principal)
+
+    def members(self, session: AsyncSession, principal: Principal) -> MemberService:
+        return MemberService(session, principal)
+
+    def users(self, session: AsyncSession, principal: Principal) -> UserService:
+        return UserService(session, principal, self.catalog_server)
+
+    def service_accounts(
+        self, session: AsyncSession, principal: Principal
+    ) -> ServiceAccountService:
+        return ServiceAccountService(session, principal)
+
+    def sharing(self, session: AsyncSession, principal: Principal) -> SharingService:
+        return SharingService(session, self.query_engine, principal)
+
+    def mcp_services(self, session: AsyncSession, principal: Principal) -> Services:
+        return Services(
+            projects=self.projects(session, principal),
+            catalogs=self.catalogs(session, principal),
+            queries=self.queries(session, principal),
+            ingestions=self.ingestions(session, principal),
+            sharing=self.sharing(session, principal),
+        )
+
+    @asynccontextmanager
+    async def open_mcp_services(self, principal: Principal) -> AsyncGenerator[Services]:
+        async with self.open_db() as session:
+            yield self.mcp_services(session, principal)

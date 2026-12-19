@@ -1,6 +1,5 @@
 import uuid
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -11,27 +10,19 @@ from pydantic import TypeAdapter
 from sqlalchemy import func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
+from control_plane.auth.principal import LOCAL_PRINCIPAL
 from control_plane.catalogs.schemas import CatalogCreate
-from control_plane.catalogs.service import CatalogService
 from control_plane.connections.schemas import ConnectionCreate
-from control_plane.connections.service import ConnectionService
 from control_plane.ingestions.schemas import IngestionCreate
-from control_plane.ingestions.service import IngestionService
 from control_plane.mcp_server.server import Services, create_mcp_server
 from control_plane.projects.schemas import ProjectCreate
-from control_plane.projects.service import ProjectService
-from control_plane.queries.service import QueryService
 from control_plane.runs.models import Run, RunStatus
-from control_plane.sealing import SecretBox
+from control_plane.runtime import Runtime
 from control_plane.sharing.objects.query_endpoint import EndpointCreate
 from control_plane.sharing.schemas import ShareCreate
-from control_plane.sharing.service import SharingService
 from tests.conftest import (
     FakeCatalogServer,
-    FakeObjectStorage,
     FakeQueryEngine,
-    fake_probes,
     make_table,
 )
 
@@ -39,29 +30,14 @@ pytestmark = pytest.mark.anyio
 
 
 @pytest.fixture
-def services(
-    session: AsyncSession,
-    catalog_server: FakeCatalogServer,
-    object_storage: FakeObjectStorage,
-    query_engine: FakeQueryEngine,
-) -> Services:
-    return Services(
-        projects=ProjectService(session, catalog_server, LOCAL_PRINCIPAL),
-        catalogs=CatalogService(session, catalog_server, object_storage, LOCAL_PRINCIPAL),
-        queries=QueryService(session, query_engine, LOCAL_PRINCIPAL),
-        ingestions=IngestionService(session, LOCAL_PRINCIPAL),
-        sharing=SharingService(session, query_engine, LOCAL_PRINCIPAL),
-    )
+def services(session: AsyncSession, runtime: Runtime) -> Services:
+    return runtime.mcp_services(session, LOCAL_PRINCIPAL)
 
 
 @pytest.fixture
-async def client(services: Services) -> AsyncGenerator[Client]:
-    @asynccontextmanager
-    async def open_services(principal: Principal) -> AsyncGenerator[Services]:
-        yield services
-
+async def client(runtime: Runtime) -> AsyncGenerator[Client]:
     # In memory there is no HTTP request to carry the caller; access is tested in test_access.
-    server = create_mcp_server(open_services, caller=lambda ctx: LOCAL_PRINCIPAL)
+    server = create_mcp_server(runtime.open_mcp_services, caller=lambda ctx: LOCAL_PRINCIPAL)
     async with Client(server) as client:
         yield client
 
@@ -264,9 +240,9 @@ async def test_call_endpoint_never_returns_more_than_its_max(
 
 
 @pytest.fixture
-async def shop(services: Services, session: AsyncSession, secret_box: SecretBox) -> None:
+async def shop(services: Services, session: AsyncSession, runtime: Runtime) -> None:
     """Ingestion shop: shop's public.orders into prod.shop_raw."""
-    connections = ConnectionService(session, fake_probes(), secret_box, LOCAL_PRINCIPAL)
+    connections = runtime.connections(session, LOCAL_PRINCIPAL)
     await connections.create(
         "sales",
         TypeAdapter(ConnectionCreate).validate_python(

@@ -23,6 +23,23 @@ from control_plane.projects.models import Project, ProjectStatus
 from control_plane.volumes.models import Volume
 
 
+async def find_catalog(
+    session: AsyncSession,
+    principal: Principal,
+    project_slug: str,
+    slug: str,
+    *,
+    owner: bool = False,
+) -> Catalog:
+    project = await find_project(session, principal, project_slug, owner=owner)
+    catalog = await session.scalar(
+        select(Catalog).where(Catalog.project_id == project.id, Catalog.slug == slug)
+    )
+    if catalog is None:
+        raise NotFoundError(f"Catalog '{slug}' not found in project '{project_slug}'")
+    return catalog
+
+
 async def grant_catalog(catalog_server: CatalogServer, catalog_id: uuid.UUID) -> None:
     """Lets the catalog's reader and writer subjects (run tokens, query sessions) use it."""
     await catalog_server.grant_catalog(
@@ -60,13 +77,7 @@ class CatalogService:
         return result.all()
 
     async def get(self, project_slug: str, slug: str, *, owner: bool = False) -> Catalog:
-        project = await self._project(project_slug, owner=owner)
-        catalog = await self.session.scalar(
-            select(Catalog).where(Catalog.project_id == project.id, Catalog.slug == slug)
-        )
-        if catalog is None:
-            raise NotFoundError(f"Catalog '{slug}' not found in project '{project_slug}'")
-        return catalog
+        return await find_catalog(self.session, self.principal, project_slug, slug, owner=owner)
 
     async def create(self, project_slug: str, data: CatalogCreate) -> Catalog:
         project = await self._project(project_slug, owner=True)

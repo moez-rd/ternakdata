@@ -90,9 +90,6 @@ class S3VolumeStorage:
             modified_at=parsedate_to_datetime(response.headers["last-modified"]),
         )
 
-    async def write(self, bucket: str, volume_id: uuid.UUID, path: str, data: bytes) -> VolumeEntry:
-        return await to_thread.run_sync(self._write, bucket, volume_id, path, data)
-
     async def delete_file(self, bucket: str, volume_id: uuid.UUID, path: str) -> None:
         await to_thread.run_sync(self._delete_file, bucket, volume_id, path)
 
@@ -194,11 +191,6 @@ class S3VolumeStorage:
         with _errors(path):
             found = self._client.head_object(Bucket=bucket, Key=object_key(volume_id, path))
         return _entry(path, found["ContentLength"], found["LastModified"], found["ETag"])
-
-    def _write(self, bucket: str, volume_id: uuid.UUID, path: str, data: bytes) -> VolumeEntry:
-        with _errors():
-            self._client.put_object(Bucket=bucket, Key=object_key(volume_id, path), Body=data)
-        return self._head(bucket, volume_id, path)
 
     def _delete_file(self, bucket: str, volume_id: uuid.UUID, path: str) -> None:
         # S3 deletes a missing key without complaint; the caller should hear of it.

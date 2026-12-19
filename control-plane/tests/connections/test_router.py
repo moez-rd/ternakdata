@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import httpx
 import pytest
 from fastapi import FastAPI
@@ -5,7 +7,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.connections.models import Connection
-from control_plane.deps import get_secret_box
 from control_plane.sealing import SecretBox
 from tests.conftest import FakePostgresProbe
 
@@ -236,7 +237,7 @@ async def test_undecryptable_secret_returns_conflict_until_replaced(
 ) -> None:
     await client.post(CONNECTIONS, json=SHOP)
     other_key = SecretBox("another-test-key-that-is-long-enough")
-    app.dependency_overrides[get_secret_box] = lambda: other_key
+    app.state.runtime = replace(app.state.runtime, secret_box=other_key)
 
     tested = await client.post(f"{CONNECTIONS}/shop/test")
     listed = await client.get(f"{CONNECTIONS}/shop/objects")

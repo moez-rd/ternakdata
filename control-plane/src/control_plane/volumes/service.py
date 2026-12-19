@@ -17,12 +17,11 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog, CatalogStatus
-from control_plane.catalogs.service import CatalogService
+from control_plane.catalogs.service import find_catalog
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
 from control_plane.ingestions.models import Ingestion
 from control_plane.ports import (
     CatalogServer,
-    ObjectStorage,
     VolumeDownload,
     VolumeEntry,
     VolumeListing,
@@ -49,7 +48,6 @@ class VolumeService:
         self,
         session: AsyncSession,
         catalog_server: CatalogServer,
-        object_storage: ObjectStorage,
         storage: VolumeStorage,
         limits: UploadLimits,
         principal: Principal,
@@ -59,12 +57,11 @@ class VolumeService:
         self.storage = storage
         self.limits = limits
         self.principal = principal
-        self.catalogs = CatalogService(session, catalog_server, object_storage, principal)
 
     async def list(
         self, project_slug: str, catalog_slug: str, namespace: str | None = None
     ) -> tuple[Catalog, Sequence[Volume]]:
-        catalog = await self.catalogs.get(project_slug, catalog_slug)
+        catalog = await find_catalog(self.session, self.principal, project_slug, catalog_slug)
         query = select(Volume).where(Volume.catalog_id == catalog.id)
         if namespace is not None:
             query = query.where(Volume.namespace == namespace)
@@ -80,7 +77,9 @@ class VolumeService:
         *,
         owner: bool = False,
     ) -> tuple[Catalog, Volume]:
-        catalog = await self.catalogs.get(project_slug, catalog_slug, owner=owner)
+        catalog = await find_catalog(
+            self.session, self.principal, project_slug, catalog_slug, owner=owner
+        )
         volume = await self.session.scalar(
             select(Volume).where(
                 Volume.catalog_id == catalog.id,
@@ -95,7 +94,9 @@ class VolumeService:
     async def create(
         self, project_slug: str, catalog_slug: str, data: VolumeCreate
     ) -> tuple[Catalog, Volume]:
-        catalog = await self.catalogs.get(project_slug, catalog_slug, owner=True)
+        catalog = await find_catalog(
+            self.session, self.principal, project_slug, catalog_slug, owner=True
+        )
         _require_active(catalog)
         await self.catalog_server.create_namespace(catalog.id, (data.namespace,))
         volume = Volume(

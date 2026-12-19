@@ -39,6 +39,14 @@ async def read(
     return b"".join([chunk async for chunk in download.body])
 
 
+async def upload(
+    storage: VolumeStorage, bucket: str, volume_id: uuid.UUID, path: str, data: bytes
+) -> None:
+    upload_id = await storage.start_upload(bucket, volume_id, path)
+    await storage.send_part(bucket, volume_id, path, upload_id, 1, len(data), chunks(data))
+    await storage.complete_upload(bucket, volume_id, path, upload_id)
+
+
 @pytest.fixture
 async def bucket() -> AsyncGenerator[tuple[S3VolumeStorage, str]]:
     client = create_s3_client(
@@ -69,8 +77,8 @@ async def test_files_round_trip_and_list_one_level_in_pages(
 ) -> None:
     storage, name = bucket
     for path in ("b.csv", "a.csv", "raw/2026/x.csv", "raw/y.csv", "z/1", "Grüße q1;%+&=.csv"):
-        await storage.write(name, VOLUME, path, path.encode())
-    await storage.write(name, OTHER, "secret.csv", b"other volume")
+        await upload(storage, name, VOLUME, path, path.encode())
+    await upload(storage, name, OTHER, "secret.csv", b"other volume")
 
     first = await storage.list(name, VOLUME, "", None, 2)
     seen = [e.path for e in first.entries]
@@ -112,8 +120,8 @@ async def test_deletes_stay_in_their_folder_and_volume(
 ) -> None:
     storage, name = bucket
     for path in ("raw/a", "raw/2026/b", "rawer/c", "d"):
-        await storage.write(name, VOLUME, path, b"x")
-    await storage.write(name, OTHER, "raw/a", b"x")
+        await upload(storage, name, VOLUME, path, b"x")
+    await upload(storage, name, OTHER, "raw/a", b"x")
 
     assert await storage.delete_folder(name, VOLUME, "raw/") == 2
     await storage.delete_file(name, VOLUME, "d")

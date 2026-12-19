@@ -1,9 +1,10 @@
 """Output ports: the outside systems the services drive, described from their side.
 
 Adapters: lakekeeper/client.py implements CatalogServer, s3/client.py ObjectStorage,
-volumes/storage.py VolumeStorage and spark/engine.py QueryEngine. deps.py picks the
-adapters; tests use in-memory fakes. A connection reaches its system through its
-connector's Probe (ternakdata_connectors), which Runtime.probes holds the same way.
+volumes/storage.py VolumeStorage and spark/engine.py QueryEngine. main.py builds a Runtime
+with the real adapters; tests build one with in-memory fakes. A connection reaches its
+system through its connector's Probe (ternakdata_connectors), which Runtime.probes holds
+the same way.
 """
 
 from collections.abc import AsyncIterator, Mapping, Sequence
@@ -267,10 +268,6 @@ class VolumeStorage(Protocol):
         Raises VolumeObjectNotFoundError when it is missing, VolumeRangeError when the range
         starts past its end.
         """
-        ...
-
-    async def write(self, bucket: str, volume_id: UUID, path: str, data: bytes) -> VolumeEntry:
-        """Create or overwrite the file."""
         ...
 
     async def delete_file(self, bucket: str, volume_id: UUID, path: str) -> None:

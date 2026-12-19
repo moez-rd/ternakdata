@@ -199,6 +199,11 @@ def create_app(
                         allow_private_sources=resolved_settings.allow_private_sources,
                     ),
                     clients=clients,
+                    internal_token=(
+                        resolved_settings.internal_token.get_secret_value()
+                        if resolved_settings.internal_token is not None
+                        else None
+                    ),
                 )
                 background.start_soon(keys.keep_refreshing)
                 background.start_soon(prepare_catalog_server, catalog_server)

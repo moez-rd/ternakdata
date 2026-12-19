@@ -14,7 +14,6 @@ from fastapi import FastAPI
 
 from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.oidc import OidcClient
-from control_plane.deps import get_secret_box
 from control_plane.issuer.service import Issuer
 from control_plane.sealing import SecretBox
 from control_plane.settings import get_settings
@@ -112,11 +111,11 @@ async def test_only_the_orchestrator_gets_specs(
 
 
 async def test_no_specs_without_an_internal_token(
-    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, monkeypatch: pytest.MonkeyPatch
+    client: httpx.AsyncClient, app: FastAPI, orchestrator: FakeOrchestrator
 ) -> None:
     run_id = await queue(client, "ingestions")
     await orchestrator.claim(run_id)
-    monkeypatch.setattr(get_settings(), "internal_token", None)
+    app.state.runtime = replace(app.state.runtime, internal_token=None)
 
     response = await orchestrator.spec(run_id)
 
@@ -151,7 +150,7 @@ async def test_undecryptable_secrets_stop_the_run(
     run_id = await queue(client, kind)
     await orchestrator.claim(run_id)
     other_key = SecretBox("another-test-key-that-is-long-enough")
-    app.dependency_overrides[get_secret_box] = lambda: other_key
+    app.state.runtime = replace(app.state.runtime, secret_box=other_key)
 
     response = await orchestrator.spec(run_id)
 

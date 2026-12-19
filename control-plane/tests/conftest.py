@@ -10,7 +10,6 @@ from uuid import UUID
 import httpx
 import pytest
 from fastapi import FastAPI
-from pydantic import SecretStr
 from sqlalchemy import func, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -294,6 +293,7 @@ class FakeVolumeStorage:
         return VolumeDownload(body(), end - start, content_range, etag, modified_at)
 
     async def write(self, bucket: str, volume_id: UUID, path: str, data: bytes) -> VolumeEntry:
+        """Test-only seeding helper; not part of the production VolumeStorage port."""
         self._check()
         self.objects[(bucket, object_key(volume_id, path))] = (data, datetime.now(UTC))
         return await self.head(bucket, volume_id, path)
@@ -477,10 +477,6 @@ class FakeRestApiProbe(FakeProbe):
             rows=self.rows,
             row_count=len(self.rows),
         )
-
-
-def fake_probes() -> dict[str, Probe[Any]]:
-    return {"postgres": FakePostgresProbe(), "rest_api": FakeRestApiProbe()}
 
 
 class FakeClientDocuments:
@@ -688,7 +684,7 @@ def authenticator() -> Authenticator:
 
 
 @pytest.fixture
-def app(
+def runtime(
     session: AsyncSession,
     catalog_server: FakeCatalogServer,
     object_storage: FakeObjectStorage,
@@ -700,10 +696,8 @@ def app(
     issuer: Issuer,
     authenticator: Authenticator,
     client_documents: FakeClientDocuments,
-    monkeypatch: pytest.MonkeyPatch,
-) -> FastAPI:
-    app = create_app(authenticator)
-    app.state.runtime = Runtime(
+) -> Runtime:
+    return Runtime(
         open_db=lambda: nullcontext(session),
         authenticator=authenticator,
         secret_box=secret_box,
@@ -726,8 +720,14 @@ def app(
         clients=ClientResolver(
             httpx.AsyncClient(transport=client_documents.transport), allow_private=True
         ),
+        internal_token=INTERNAL_TOKEN,
     )
-    monkeypatch.setattr(get_settings(), "internal_token", SecretStr(INTERNAL_TOKEN))
+
+
+@pytest.fixture
+def app(authenticator: Authenticator, runtime: Runtime) -> FastAPI:
+    app = create_app(authenticator)
+    app.state.runtime = runtime
     return app
 
 
