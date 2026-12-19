@@ -42,7 +42,13 @@ class DbtFailed(Exception):
 
 def session_conf(spark: Spark) -> dict[str, str]:
     """The Spark session's settings: the run's catalogs, and which one is the default."""
-    conf = {"spark.sql.defaultCatalog": spark.default_catalog}
+    conf = {
+        "spark.sql.defaultCatalog": spark.default_catalog,
+        # Files of the catalogs' volumes, as volume://<catalog>/…, with their run tokens.
+        "spark.ternakdata.volume-signer.uri": spark.volume_signer_uri,
+        # A new volume:// file system for each use, with the token of that moment.
+        "fs.volume.impl.disable.cache": "true",
+    }
     for catalog in spark.catalogs:
         prefix = f"spark.sql.catalog.{catalog.name}"
         conf |= {

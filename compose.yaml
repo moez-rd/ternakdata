@@ -242,6 +242,9 @@ services:
       - spark.sql.extensions=org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions
       - --conf
       - spark.driver.memory=1g
+      # A volume:// file system holds one session's catalog token: never shared.
+      - --conf
+      - spark.hadoop.fs.volume.impl.disable.cache=true
     environment:
       # Keep the server in the foreground, otherwise the container exits at once.
       SPARK_NO_DAEMONIZE: "true"
@@ -254,7 +257,8 @@ services:
       timeout: 5s
       retries: 30
       start_period: 15s
-    # Catalogs renew their tokens at the control plane's token exchange (ISSUER_URL).
+    # Catalogs renew their tokens at the control plane's token exchange (ISSUER_URL), and
+    # volume:// paths are signed by its volume signer.
     extra_hosts: *host-gateway
 
   # One-shot: applies Alembic schema migrations for the control plane.

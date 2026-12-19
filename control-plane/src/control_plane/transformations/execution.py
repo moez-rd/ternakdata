@@ -81,6 +81,7 @@ class TransformationExecutor:
                     }
                     for catalog in catalogs
                 ],
+                "volume_signer_uri": context.environment.volume_signer_uri,
                 "default_catalog": target.catalog.slug,
                 "default_namespace": target.namespace,
             },

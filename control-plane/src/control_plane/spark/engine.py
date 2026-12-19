@@ -2,8 +2,9 @@
 
 Every run opens its own Spark Connect session and sets up only the catalogs it is
 given, so one caller's session never holds another project's catalogs. Each catalog
-signs in as its reader: Lakekeeper refuses a write, and any catalog not given. The Spark
-Connect client blocks, so it runs in worker threads.
+signs in as its reader: Lakekeeper refuses a write, and any catalog not given. The same
+token reads the catalog's volumes through Spark's `volume://` file system, which asks the
+volume signer. The Spark Connect client blocks, so it runs in worker threads.
 """
 
 import base64
@@ -33,19 +34,25 @@ from control_plane.ports import (
 # the given seconds.
 CatalogToken = Callable[[uuid.UUID, float], str]
 
+# Where Spark's `volume://` file system finds the volume signer.
+VOLUME_SIGNER_URI = "spark.ternakdata.volume-signer.uri"
+
 
 class SparkConnectEngine:
     def __init__(
         self,
         url: str,
         catalog_uri: str,
+        volume_signer_uri: str,
         timeout: float,
         catalog_token: CatalogToken,
     ) -> None:
-        """`url` is the Spark Connect address (sc://host:port), `catalog_uri` the
-        Iceberg REST catalog as the Spark server reaches it."""
+        """`url` is the Spark Connect address (sc://host:port); `catalog_uri` the Iceberg
+        REST catalog and `volume_signer_uri` the volume signer as the Spark server reaches
+        them."""
         self._url = url
         self._catalog_uri = catalog_uri
+        self._volume_signer_uri = volume_signer_uri
         self._timeout = timeout
         self._catalog_token = catalog_token
 
@@ -82,7 +89,12 @@ class SparkConnectEngine:
         conf = {
             # Already refused by check_query; set here as well, in the session itself.
             "spark.sql.variable.substitute": "false",
-            "spark.sql.runSQLOnFiles": "false",
+            # Files of volumes, as binaryFile.`volume://…`: check_query refuses any other.
+            "spark.sql.runSQLOnFiles": "true",
+            # A volume:// file system holds its session's tokens: Hadoop must never hand
+            # it to another session, whose catalog of the same name is another project's.
+            "fs.volume.impl.disable.cache": "true",
+            VOLUME_SIGNER_URI: self._volume_signer_uri,
         }
         for catalog in catalogs:
             # The token must outlast the query: Spark sends it with every catalog call,

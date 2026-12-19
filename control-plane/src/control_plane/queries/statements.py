@@ -1,8 +1,9 @@
 """Which SQL a caller may run: one read-only query, on the project's own catalogs.
 
 Checked before the engine sees the query, because the engine session holds the
-control plane's own catalog credential: a statement that changes the session (SET),
-writes data, or reaches outside the project's catalogs must never get there.
+project's catalog tokens: a statement that changes the session (SET), writes data, or
+reaches outside the project's catalogs must never get there. Files are read by path only
+in the volumes of those catalogs, as binaryFile.`volume://<catalog>/…`.
 Parsed with sqlglot, in Spark's dialect.
 """
 
@@ -13,9 +14,13 @@ from sqlglot import exp
 from sqlglot.errors import ParseError
 
 from control_plane.errors import InvalidRequestError
+from control_plane.paths import InvalidPathError
+from control_plane.volumes.paths import SCHEME, VolumePath
 
 # Spark functions that call Java methods on the engine's server.
 FORBIDDEN_FUNCTIONS = frozenset({"reflect", "java_method", "try_reflect"})
+# Spark's file formats that read files by path, as <format>.`volume://…` (lower case).
+FILE_FORMATS = frozenset({"binaryfile", "csv", "json", "orc", "parquet", "text", "xml"})
 
 
 class QueryNotAllowedError(InvalidRequestError):
@@ -50,11 +55,26 @@ def check_query(sql: str, catalogs: Collection[str]) -> None:
         parts = [part.name for part in table.parts]
         if len(parts) == 1 and parts[0].lower() in ctes:
             continue
+        if len(parts) == 2 and parts[0].lower() in FILE_FORMATS:
+            _check_files(parts[1], known)
+            continue
         if len(parts) < 3 or parts[0].lower() not in known:
             raise QueryNotAllowedError(
                 f"Name tables in full, as catalog.namespace.table, with a catalog of "
                 f"this project: {'.'.join(parts)}"
             )
+
+
+def _check_files(path: str, catalogs: Collection[str]) -> None:
+    """Spark reads files by path only in the volumes of `catalogs`."""
+    if not path.startswith(SCHEME):
+        raise QueryNotAllowedError(f"Files are read from volumes only, as {SCHEME}…: {path}")
+    try:
+        catalog = VolumePath.parse(path).catalog
+    except InvalidPathError as exc:
+        raise QueryNotAllowedError(f"{exc}: {path}") from None
+    if catalog.lower() not in catalogs:
+        raise QueryNotAllowedError(f"The catalog {catalog} is not one of this project: {path}")
 
 
 def query_parameters(sql: str) -> set[str]:

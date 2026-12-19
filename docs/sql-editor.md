@@ -13,6 +13,9 @@ use the MCP tool `run_query`:
   [catalog reader](./authentication.md#catalog-grants), which may not write.
 - **Full table names**: Always reference tables as `catalog.namespace.table` (for example
   `lab.shop_mart.fct_daily_sales`), using any active catalog of the current project.
+- **Files of volumes**: Read by path as ``<format>.`volume://…` ``, for example
+  ``SELECT path, length FROM binaryFile.`volume://lab/shop_raw/landing/` ``
+  ([From Spark](./volumes.md#from-spark)). No other path is read.
 - **Row cap & timeout**: Returns up to `max_rows` rows (1–10,000; default `1,000` in the
   API, `100` in MCP), with `truncated: true` if more rows matched, and stops queries that
   exceed `QUERY_TIMEOUT` (default 2 minutes).

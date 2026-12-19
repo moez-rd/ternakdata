@@ -27,7 +27,9 @@ and each code source's settings; the console builds its forms from them.
 1. Clones `--depth 1 --branch <ref>` of the repository into an isolated temporary folder
    and records the commit in the run's result.
 2. Opens a Spark Connect session configured with **every active catalog** of the project,
-   setting the transformation's catalog as `spark.sql.defaultCatalog`.
+   setting the transformation's catalog as `spark.sql.defaultCatalog`. Models also read the
+   files of the catalogs' volumes, and write those of the target catalog, by
+   `volume://` path ([From Spark](./volumes.md#from-spark)).
 3. Generates a temporary `profiles.yml` using dbt-spark's `session` method (`threads: 1`).
    Your repository does not need a `profiles.yml` and holds no credentials.
 4. Runs `dbt deps` automatically if `packages.yml` or `dependencies.yml` is present, then

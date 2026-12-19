@@ -16,6 +16,7 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 | [Orchestrator](https://github.com/moez-rd/ternakdata/tree/main/orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts each in a run container, keeps logs, retries, cancels |
 | [dlt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dlt) | dlt | One run of an ingestion: PostgreSQL or MySQL tables, REST API resources or files of a volume, into Iceberg; or S3 files into a volume |
 | [dbt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt) | dbt-spark, over Spark Connect | One run of a dbt transformation: a dbt project from Git, on a Spark it starts in its run container |
+| [Volume file system](https://github.com/moez-rd/ternakdata/tree/main/runners/volume-fs) | Java, Hadoop `FileSystem` | Spark's `volume://` paths, in the Spark image: each S3 request signed by the control plane's volume signer |
 | PostgreSQL 17 | | Three databases: `ternakdata` (control plane and orchestrator), `lakekeeper` and `openfga` |
 | Lakekeeper | | Iceberg REST catalog. Trusts only the control plane's issuer |
 | OpenFGA | | Lakekeeper's authorization: which subject may do what on which catalog |
@@ -43,9 +44,10 @@ its [connector](#connectors).
   control plane's database. Its files sit in the catalog's bucket under
   `volumes/<volume id>/`, apart from the tables' files, and have logical paths
   `volume://<catalog>/<namespace>/<volume>/<path>`. `control_plane/volumes/paths.py` checks
-  every path and builds every key; `control_plane/volumes/storage.py` is the only code
-  that reaches RustFS for them ([Volumes](/volumes)), and `control_plane/volumes/signer.py`
-  signs runs' S3 requests for them ([From runs](/volumes#from-runs)). Files go through the control plane
+  every path and builds every key; `control_plane/volumes/storage.py` is the only control
+  plane code that reaches RustFS for them ([Volumes](/volumes)), and `control_plane/volumes/signer.py`
+  signs the S3 requests of runs and Spark for them ([From runs](/volumes#from-runs),
+  [From Spark](/volumes#from-spark)). Files go through the control plane
   both ways, uploads in parts (multipart uploads), streamed. Open uploads are rows of
   `volume_uploads`; a background task aborts those older than 24 hours.
 - A **workspace** is a tree of code files in a project, each member's private one or the
@@ -157,7 +159,7 @@ compose.yaml       PostgreSQL, OpenFGA, Lakekeeper, RustFS, Spark Connect, contr
 control-plane/     src/control_plane/<feature>/ (models, schemas, service, router), migrations/, tests/, Dockerfile (bundles the console)
 console/           src/routes/ (pages), src/features/<feature>/ (its queries, components, helpers), src/components/ and src/lib/ (shared)
 orchestrator/      the Rust orchestrator and its Dockerfile
-runners/           dlt/, dbt/, and the Dockerfile of the runner image and the Spark image
+runners/           dlt/, dbt/, volume-fs/ (Spark's volume:// file system, Java), and the Dockerfile of the runner image and the Spark image
 packages/          connectors/: one folder per kind of connection, shared by the control plane and the dlt runner; _template/ to copy; tests/contract/
 examples/          an IdP (Keycloak), a source for each connector (PostgreSQL, MySQL, REST API, S3), a dbt project
 scripts/           install.sh and install.ps1: the installer; setup-env.sh and setup-env.ps1: create .env

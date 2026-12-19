@@ -30,6 +30,8 @@
     "dbt-runner:test": "uv --directory runners/dbt run pytest",
     "dbt-runner:check": "uv --directory runners/dbt run ruff check && uv --directory runners/dbt run ruff format --check && uv --directory runners/dbt run ty check --config-file ../../ty.toml",
 
+    "volume-fs:test": "docker build -f runners/Dockerfile --target volume-fs .",
+
     "orchestrator:dev": "cd orchestrator && cargo run",
     "orchestrator:test": "cd orchestrator && cargo test",
     "orchestrator:test:isolation": "cd orchestrator && cargo test -- --ignored --test-threads 2",

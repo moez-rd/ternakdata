@@ -81,6 +81,9 @@ class Spark(Strict):
 
     # Every catalog the run may read; sources in another one are written in full.
     catalogs: list[SparkCatalog] = Field(min_length=1)
+    # The control plane's volume signer, as the run reaches it: Spark's volume://
+    # file system asks it, with a catalog's run token, to sign each request for its files.
+    volume_signer_uri: str
     # Where models are written: the catalog of names without one (dbt's "database") and
     # the namespace of models without a schema of their own (dbt's target schema).
     default_catalog: Identifier

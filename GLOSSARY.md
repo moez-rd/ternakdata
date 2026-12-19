@@ -42,7 +42,8 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Issuer | The control plane as an OIDC issuer: signs the tokens of every machine identity, and Lakekeeper trusts only it. The IdP proves who people are |
 | Run token | A run's short-lived token for one catalog, reader or writer, renewed while the run runs |
 | Storage keys | An ingestion run's temporary object storage keys, limited to its namespace, for dlt's own files |
-| Volume signer | The control plane signing a run's S3 requests for the files of its catalog's volumes, so runs hold no storage key for them |
+| Volume signer | The control plane signing the S3 requests of runs and Spark sessions for the files of their catalog's volumes, so neither holds a storage key for them |
+| Volume file system | Spark's `volume://` paths: a Hadoop `FileSystem` whose every S3 request the volume signer signs |
 | Catalog reader | The identity that may only read one catalog: what query sessions and reading runs sign in as |
 | Catalog writer | The identity that may read and change one catalog: what a run that writes it signs in as |
 

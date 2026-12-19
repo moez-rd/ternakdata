@@ -242,6 +242,8 @@ async def test_spec_of_a_claimed_run(
     )
     spark = spec["spark"]
     assert (spark["default_catalog"], spark["default_namespace"]) == ("lab", "analytics")
+    # Files of the catalogs' volumes, signed with the same run tokens.
+    assert spark["volume_signer_uri"] == "http://control-plane.test/volume-signer"
     # Every active catalog of the project, so models can read from them.
     assert [c["name"] for c in spark["catalogs"]] == ["lab", "raw"]
     for catalog in spark["catalogs"]:

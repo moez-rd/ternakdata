@@ -19,7 +19,7 @@ from control_plane.issuer.subjects import CATALOG_SERVER_AUDIENCE
 from control_plane.oauth.protocol import AUTHORIZATION_CODE, REFRESH_TOKEN, exchange_grant
 from control_plane.oauth.tokens import GrantError
 from control_plane.runs.environment import RunEnvironment
-from control_plane.runs.tokens import RunTokenRefused, renew_run_token
+from control_plane.runs.tokens import TokenRefused, renew_run_token
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +84,7 @@ async def _exchange(
         renewed = await renew_run_token(
             session, issuer, form["subject_token"], environment.run_token_lifetime
         )
-    except RunTokenRefused as exc:
+    except TokenRefused as exc:
         logger.info("token exchange refused: %s", exc)
         return _error("invalid_grant", str(exc))
     return JSONResponse(

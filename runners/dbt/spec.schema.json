@@ -90,6 +90,10 @@
           "title": "Catalogs",
           "type": "array"
         },
+        "volume_signer_uri": {
+          "title": "Volume Signer Uri",
+          "type": "string"
+        },
         "default_catalog": {
           "maxLength": 63,
           "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
@@ -105,6 +109,7 @@
       },
       "required": [
         "catalogs",
+        "volume_signer_uri",
         "default_catalog",
         "default_namespace"
       ],

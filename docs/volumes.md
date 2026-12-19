@@ -21,8 +21,9 @@ volume://lab/shop_raw/landing/2026/orders.csv
 | Path in the volume | Folders separated by `/`. No `..`, `.`, empty parts, `\`, control characters or leading `/`, also when percent-encoded; at most 900 bytes |
 
 Renaming a volume changes its paths but moves no file. Folders exist while they hold a
-file; there are no empty folders. An [ingestion](./ingestion.md#files-into-a-volume) can
-fill a folder from a bucket on every run.
+file, or an empty folder marker (`<folder>/`) that [Spark](#from-spark) or another tool
+left. An [ingestion](./ingestion.md#files-into-a-volume) can fill a folder from a bucket on
+every run.
 
 ## Access
 
@@ -105,14 +106,17 @@ shown, so a page or an image with a script in it cannot run as the console.
 Ingestions [copy files into volumes](./ingestion.md#files-into-a-volume) and
 [load files of volumes into tables](./ingestion.md#files-of-a-volume-into-tables). Runs hold no
 storage key for volumes. The control plane's **volume signer** signs each S3
-request a run makes for a volume's files; the run sends it to RustFS itself, so the bytes
-never pass through the control plane. It is Iceberg's S3 remote signer: signer URI
-`<control plane>/volume-signer` (`POST /volume-signer/v1/aws/s3/sign`), with a run token
-as bearer ([Run tokens](./jobs-and-runs.md#run-tokens)).
+request a run, or [Spark](#from-spark), makes for a volume's files; the run sends it to
+RustFS itself, so the bytes never pass through the control plane. It is Iceberg's S3
+remote signer: signer URI `<control plane>/volume-signer`
+(`POST /volume-signer/v1/aws/s3/sign`), with a catalog token as bearer
+([Run tokens](./jobs-and-runs.md#run-tokens)).
+`GET /volume-signer/v1/volumes/{catalog}/{namespace}/{volume}` tells where a volume's files
+are (`bucket`, `prefix`, `endpoint`, `region`), for a token of that catalog.
 
 | A request is signed when | |
 |---|---|
-| Token | A run token, while its run runs and no cancel was asked for |
+| Token | A run token, while its run runs and no cancel was asked for; or a query session's token, a reader's |
 | Bucket | The token's catalog's |
 | Keys | Under `volumes/<id>/` of a volume of that catalog, with a path the rules above accept. So are a list's `prefix`, a copy's source and every key of a DeleteObjects |
 | Reader token | `GET`, `HEAD`, lists |
@@ -123,3 +127,49 @@ hold, restore, select) and the headers `x-amz-acl`, `x-amz-grant-*` and
 `x-amz-object-lock-*`. A DeleteObjects sends its body, and that body's SHA-256 in
 `x-amz-content-sha256`, so RustFS refuses any other body. Errors take Iceberg's shape,
 `{"error": {"message", "type", "code"}}`.
+
+
+## From Spark
+
+Spark reads and writes files of volumes by their logical paths, in the
+[SQL editor](./sql-editor.md) (and endpoints and MCP) and in
+[dbt runs](./transformations.md). Its `volume://` file system
+([runners/volume-fs](https://github.com/moez-rd/ternakdata/tree/main/runners/volume-fs))
+asks the [volume signer](#from-runs) where a volume's files are and to sign each request,
+with the session's catalog token. Spark holds no storage key, and sees no volume id or
+bucket: paths, listings, `input_file_name()` and errors are all `volume://…`.
+
+| Where | Token | Files of a catalog's volumes |
+|---|---|---|
+| SQL editor, endpoints, MCP | The query session's: each catalog's reader | Read |
+| dbt run | The run's: writer of its target catalog, reader of the others | Read; write in the target catalog |
+
+In SQL, name the files with Spark's ``<format>.`path` ``. The format is one of `binaryFile`,
+`csv`, `json`, `orc`, `parquet`, `text` and `xml`, and the catalog one of the project's;
+a query reads no other path. Reading options (`header`, a schema) need the DataFrame API.
+Spark reads the files of the folder named, not those of its subfolders: name them with a
+glob (`orders/*/*.csv`), or set `recursiveFileLookup` in the DataFrame API.
+
+```sql
+-- The files of a folder, with their metadata: content is read only when selected.
+SELECT path, length, modificationTime FROM binaryFile.`volume://lab/shop_raw/landing/2026/`;
+
+SELECT *, input_file_name() AS file FROM csv.`volume://lab/shop_raw/landing/2026/*.csv`;
+```
+
+A dbt run writes files with SQL, for example in a model's `post_hook`:
+
+```sql
+INSERT OVERWRITE DIRECTORY 'volume://lab/shop_raw/exports/orders' USING parquet
+SELECT * FROM lab.shop_mart.fct_orders
+```
+
+With the DataFrame API (PySpark):
+
+```python
+spark.read.format("binaryFile").load("volume://lab/shop_raw/landing/").drop("content")
+orders.write.mode("overwrite").parquet("volume://lab/shop_raw/exports/orders")
+```
+
+Spark writes into a `_temporary` folder first and then renames, which on object storage
+copies each file once. It never deletes a volume itself: write into a folder of it.

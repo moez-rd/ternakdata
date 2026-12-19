@@ -28,6 +28,9 @@ def test_session_conf_has_every_catalog(spec: dict[str, Any]) -> None:
         assert conf[f"{prefix}.oauth2-server-uri"] == catalog["auth"]["exchange_url"]
     # No secret to get tokens with: Spark only renews the ones it was given.
     assert not [key for key in conf if key.endswith((".credential", ".scope"))]
+    # Volumes, through the volume signer, with the token each catalog has at the time.
+    assert conf["spark.ternakdata.volume-signer.uri"] == spec["spark"]["volume_signer_uri"]
+    assert conf["fs.volume.impl.disable.cache"] == "true"
 
 
 def test_profiles_use_the_runner_session(spec: dict[str, Any]) -> None:

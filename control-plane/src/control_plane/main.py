@@ -28,8 +28,6 @@ from control_plane.issuer.service import Issuer, IssuerAuth
 from control_plane.issuer.subjects import (
     CATALOG_SERVER_AUDIENCE,
     CONTROL_PLANE,
-    Access,
-    catalog_subject,
 )
 from control_plane.jobs import router as jobs
 from control_plane.lakekeeper.bootstrap import bootstrap
@@ -46,6 +44,7 @@ from control_plane.queries import router as queries
 from control_plane.runs import internal
 from control_plane.runs import router as runs
 from control_plane.runs.environment import RunEnvironment
+from control_plane.runs.tokens import issue_query_token
 from control_plane.runtime import Runtime
 from control_plane.s3.client import S3ObjectStorage, create_s3_client, create_sts_client
 from control_plane.sealing import SecretBox
@@ -112,6 +111,8 @@ def create_app(
             resolved_settings.s3_endpoint_internal or resolved_settings.s3_endpoint
         )
         internal_catalog_uri = lakekeeper_url_internal.rstrip("/") + "/catalog"
+        # The volume signer (volumes/signer_router.py), as runs and Spark reach it.
+        volume_signer_uri = f"{resolved_settings.issuer_url}/volume-signer"
         if not resolved_auth.enabled:
             logger.warning("No IdP configured (OIDC_ISSUER): authentication is off")
 
@@ -128,9 +129,7 @@ def create_app(
 
         def catalog_token(catalog_id: uuid.UUID, valid_for: float) -> str:
             # Query sessions only read: the catalog's reader, not the control plane.
-            subject = catalog_subject(catalog_id, Access.READER)
-            lifetime = timedelta(seconds=valid_for)
-            return issuer.issue(subject, CATALOG_SERVER_AUDIENCE, lifetime).value
+            return issue_query_token(issuer, catalog_id, timedelta(seconds=valid_for)).value
 
         async def prepare_catalog_server(catalog_server: LakekeeperClient) -> None:
             await bootstrap(http)
@@ -183,6 +182,7 @@ def create_app(
                     query_engine=SparkConnectEngine(
                         resolved_settings.spark_connect_url,
                         catalog_uri=internal_catalog_uri,
+                        volume_signer_uri=volume_signer_uri,
                         timeout=resolved_settings.query_timeout.total_seconds(),
                         catalog_token=catalog_token,
                     ),
@@ -191,7 +191,7 @@ def create_app(
                         catalog_uri=internal_catalog_uri,
                         storage_endpoint=s3_endpoint_internal,
                         storage_region=resolved_settings.s3_region,
-                        volume_signer_uri=f"{resolved_settings.issuer_url}/volume-signer",
+                        volume_signer_uri=volume_signer_uri,
                         storage_key_lifetime=timedelta(
                             seconds=resolved_settings.run_timeout_seconds
                         ),

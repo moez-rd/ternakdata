@@ -191,6 +191,19 @@ jobs:
       - run: uv --directory runners/${{ matrix.runner }} run ty check --config-file ../../ty.toml
       - run: uv --directory runners/${{ matrix.runner }} run pytest
 
+  volume-fs:
+    name: Volume file system
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      # Compiles with warnings as errors, and runs the tests.
+      - run: mvn -B -f runners/volume-fs verify
+
   orchestrator:
     name: Orchestrator
     runs-on: ubuntu-latest

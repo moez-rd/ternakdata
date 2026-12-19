@@ -38,6 +38,7 @@ def make_spec(**changes: Any) -> dict[str, Any]:
                     "auth": {"token": run_token("prod"), "exchange_url": EXCHANGE_URL},
                 },
             ],
+            "volume_signer_uri": "http://control-plane:8000/volume-signer",
             "default_catalog": "lab",
             "default_namespace": "analytics",
         },

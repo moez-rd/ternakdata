@@ -29,6 +29,8 @@ DEFAULT_HEAP = "1g"
 SETTINGS = {
     # Static: Iceberg's SQL extensions (MERGE INTO, CALL) must be set at start.
     "spark.sql.extensions": "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions",
+    # A volume:// file system holds the catalog token of its time: made new for each use.
+    "spark.hadoop.fs.volume.impl.disable.cache": "true",
     # Reachable from inside the container only.
     "spark.connect.grpc.binding.address": "127.0.0.1",
     "spark.connect.grpc.binding.port": str(PORT),

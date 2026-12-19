@@ -1,6 +1,7 @@
 """The issuer's endpoints: discovery and keys for Lakekeeper, and renewing run tokens
 (RFC 8693 token exchange) as Iceberg clients do."""
 
+import uuid
 from datetime import timedelta
 from typing import Any
 
@@ -10,6 +11,7 @@ from joserfc import jwt
 
 from control_plane.issuer.service import Issuer
 from control_plane.runs.models import RunStatus
+from control_plane.runs.tokens import issue_query_token
 from tests.conftest import ISSUER_URL, FakeOrchestrator
 
 pytestmark = pytest.mark.anyio
@@ -180,7 +182,23 @@ async def test_non_catalog_subject_is_not_renewed_even_with_a_run_id(
     assert response.status_code == 400
     assert response.json() == {
         "error": "invalid_grant",
-        "error_description": "Only run tokens are accepted",
+        "error_description": "Only tokens of runs and query sessions are accepted",
+    }
+
+
+async def test_a_query_sessions_token_is_not_renewed(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, issuer: Issuer
+) -> None:
+    """It lasts as long as one query may, no longer."""
+    await running_run(client, orchestrator)
+    session = issue_query_token(issuer, uuid.uuid7(), timedelta(minutes=5)).value
+
+    response = await exchange(client, exchange_form(session))
+
+    assert response.status_code == 400
+    assert response.json() == {
+        "error": "invalid_grant",
+        "error_description": "Only run tokens are renewed",
     }
 
 

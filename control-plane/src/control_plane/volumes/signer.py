@@ -1,9 +1,10 @@
-"""The volume signer: signs a run's S3 requests for the files of volumes.
+"""The volume signer: signs the S3 requests of runs and Spark for the files of volumes.
 
-Runs hold no storage credential. A run (or its Spark) asks here, with a run token, for
-the headers of one S3 request, then sends it to RustFS itself: bytes never pass through
-the control plane. The request and answer follow Iceberg's S3 remote signer
-(`POST v1/aws/s3/sign`), as Lakekeeper does for tables.
+Runs and Spark hold no storage credential. A run, or a Spark session, asks here with a
+catalog token (a run's or a query session's) for the headers of one S3 request, then
+sends it to RustFS itself: bytes never pass through the control plane. The request and
+answer follow Iceberg's S3 remote signer (`POST v1/aws/s3/sign`), as Lakekeeper does for
+tables. Spark's volume file system first asks where a volume's files are (`locate`).
 
 What is signed, RustFS enforces: it refuses `x-amz-*` headers that were not signed, a
 query changed after signing, and a body that does not match `x-amz-content-sha256`. So
@@ -34,9 +35,9 @@ from control_plane.catalogs.models import Catalog
 from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import Access
 from control_plane.paths import InvalidPathError
-from control_plane.runs.tokens import verify_run_token
+from control_plane.runs.tokens import verify_catalog_token
 from control_plane.volumes.models import Volume
-from control_plane.volumes.paths import VOLUMES_PREFIX, check_file, check_folder
+from control_plane.volumes.paths import VOLUMES_PREFIX, check_file, check_folder, volume_prefix
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +107,21 @@ class SignRefused(Exception):
 
 class SignInvalid(SignRefused):
     """The request to sign is malformed."""
+
+
+class VolumeUnknown(Exception):
+    """No volume of the token's catalog has the name asked for."""
+
+
+@dataclass(frozen=True)
+class VolumeLocation:
+    """Where a volume's files are, as runs and Spark reach the object storage."""
+
+    bucket: str
+    # `volumes/<id>/`
+    prefix: str
+    endpoint: str
+    region: str
 
 
 @dataclass(frozen=True)
@@ -216,6 +232,7 @@ class VolumeSigner:
         self, endpoint: str, region: str, access_key: str, secret_key: str, issuer: Issuer
     ) -> None:
         self._endpoint = endpoint
+        self._region = region
         self._issuer = issuer
         self._auth = _ClientPayloadHash(Credentials(access_key, secret_key), "s3", region)
 
@@ -223,9 +240,9 @@ class VolumeSigner:
         self, session: AsyncSession, token: str, request: S3Request
     ) -> dict[str, list[str]]:
         """Verifies `token`, checks `request` against its catalog and access, and returns
-        the headers to send `request` with. Raises RunTokenRefused, SignInvalid or
+        the headers to send `request` with. Raises TokenRefused, SignInvalid or
         SignRefused."""
-        verified = await verify_run_token(session, self._issuer, token)
+        verified = await verify_catalog_token(session, self._issuer, token)
         try:
             normalized = S3Request(
                 method=request.method,
@@ -236,11 +253,33 @@ class VolumeSigner:
             reach = _reach_of(normalized, self._endpoint)
             await _check_reach(session, reach, verified.catalog_id, verified.access)
         except SignRefused as exc:
-            logger.info(
-                "run %s: %s %s not signed: %s", verified.run_id, request.method, request.uri, exc
-            )
+            logger.info("%s: %s %s not signed: %s", verified, request.method, request.uri, exc)
             raise
         return self._sign(normalized)
+
+    async def locate(
+        self, session: AsyncSession, token: str, catalog: str, namespace: str, volume: str
+    ) -> VolumeLocation:
+        """Where the files of `catalog.namespace.volume` are, for a token of that catalog.
+        Raises TokenRefused, SignRefused (a token of another catalog) or VolumeUnknown."""
+        verified = await verify_catalog_token(session, self._issuer, token)
+        row = (
+            await session.execute(
+                select(Catalog.slug, Catalog.bucket).where(Catalog.id == verified.catalog_id)
+            )
+        ).one_or_none()
+        if row is None or row.slug != catalog:
+            raise SignRefused(f"The token is not one of catalog '{catalog}'")
+        volume_id = await session.scalar(
+            select(Volume.id).where(
+                Volume.catalog_id == verified.catalog_id,
+                Volume.namespace == namespace,
+                Volume.name == volume,
+            )
+        )
+        if volume_id is None:
+            raise VolumeUnknown(f"Catalog '{catalog}' has no volume {namespace}.{volume}")
+        return VolumeLocation(row.bucket, volume_prefix(volume_id), self._endpoint, self._region)
 
     def _sign(self, request: S3Request) -> dict[str, list[str]]:
         """The headers to send `request` with: the client's, with the signature's."""

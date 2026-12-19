@@ -17,13 +17,14 @@ from botocore.credentials import Credentials
 from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import CATALOG_SERVER_AUDIENCE, Access, catalog_subject
 from control_plane.runs.models import RunStatus
-from control_plane.runs.tokens import issue_run_token
+from control_plane.runs.tokens import issue_query_token, issue_run_token
 from tests.conftest import RUN_ENVIRONMENT, S3_ACCESS_KEY, S3_SECRET_KEY, FakeOrchestrator
 
 pytestmark = pytest.mark.anyio
 
 PROJECT = "/api/v1/projects/sales"
 SIGN = "/volume-signer/v1/aws/s3/sign"
+LOCATE = "/volume-signer/v1/volumes"
 S3 = RUN_ENVIRONMENT.storage_endpoint
 UNSIGNED = {"x-amz-content-sha256": ["UNSIGNED-PAYLOAD"]}
 
@@ -85,6 +86,10 @@ def token(issuer: Issuer, setup: Setup, catalog: Catalog, access: Access) -> str
     return issue_run_token(
         issuer, UUID(setup.run_id), catalog.id, access, timedelta(minutes=5)
     ).value
+
+
+def query_token(issuer: Issuer, catalog: Catalog) -> str:
+    return issue_query_token(issuer, catalog.id, timedelta(minutes=5)).value
 
 
 def url(catalog: Catalog, key: str = "", query: str = "", volume: UUID | None = None) -> str:
@@ -196,6 +201,20 @@ async def test_a_reader_cannot_write(
     response = await sign(client, token(issuer, setup, setup.prod, Access.READER), method, uri)
 
     assert refused(response) == "A reader token signs reads only"
+
+
+async def test_a_query_session_reads_and_lists_but_cannot_write(
+    client: httpx.AsyncClient, issuer: Issuer, setup: Setup
+) -> None:
+    bearer = query_token(issuer, setup.prod)
+    file = url(setup.prod, "2026/orders.csv")
+    prefix = quote(f"volumes/{setup.prod.volume}/2026/", safe="")
+    listing = f"{S3}/{setup.prod.bucket}?delimiter=%2F&list-type=2&prefix={prefix}"
+
+    assert_signed(await sign(client, bearer, "GET", file), "GET", file)
+    assert_signed(await sign(client, bearer, "GET", listing), "GET", listing)
+    write = await sign(client, bearer, "PUT", file)
+    assert refused(write) == "A reader token signs reads only"
 
 
 # What a writer token may have signed.
@@ -603,13 +622,21 @@ async def test_nothing_is_signed_once_the_run_is_cancelled(
     assert refused(response, 401) == f"Run {setup.run_id} was cancelled"
 
 
-async def test_only_run_tokens_are_accepted(
+async def test_only_tokens_of_runs_and_query_sessions_are_accepted(
     client: httpx.AsyncClient, issuer: Issuer, setup: Setup
 ) -> None:
     uri = url(setup.prod, "a.csv")
-    # A query session's token: the catalog's reader, but no run.
-    session = issuer.issue(
+    refusal = "Only tokens of runs and query sessions are accepted"
+    # The catalog's reader, but neither a run's nor a query session's.
+    unclaimed = issuer.issue(
         catalog_subject(setup.prod.id, Access.READER), CATALOG_SERVER_AUDIENCE, timedelta(minutes=5)
+    ).value
+    # A query session only ever reads.
+    writing_session = issuer.issue(
+        catalog_subject(setup.prod.id, Access.WRITER),
+        CATALOG_SERVER_AUDIENCE,
+        timedelta(minutes=5),
+        {"query": True},
     ).value
     control_plane = issuer.issue("ternakdata", CATALOG_SERVER_AUDIENCE, timedelta(minutes=5)).value
     control_plane_with_run = issuer.issue(
@@ -619,10 +646,57 @@ async def test_only_run_tokens_are_accepted(
         catalog_subject(setup.prod.id, Access.READER), "elsewhere", timedelta(minutes=5)
     ).value
 
-    assert refused(await sign(client, session, "GET", uri), 401) == "Only run tokens are accepted"
-    assert (
-        refused(await sign(client, control_plane_with_run, "GET", uri), 401)
-        == "Only run tokens are accepted"
-    )
+    for bearer in (unclaimed, writing_session, control_plane_with_run):
+        assert refused(await sign(client, bearer, "GET", uri), 401) == refusal
     for bearer in (control_plane, other_audience, "not-a-token", None):
         refused(await sign(client, bearer, "GET", uri), 401)
+
+
+# Where a volume's files are.
+
+
+async def test_a_token_of_the_catalog_locates_its_volumes(
+    client: httpx.AsyncClient, issuer: Issuer, setup: Setup
+) -> None:
+    run, session = token(issuer, setup, setup.prod, Access.READER), query_token(issuer, setup.prod)
+    for bearer in (run, session):
+        response = await client.get(
+            f"{LOCATE}/prod/files/landing", headers={"Authorization": f"Bearer {bearer}"}
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json() == {
+            "bucket": setup.prod.bucket,
+            "prefix": f"volumes/{setup.prod.volume}/",
+            "endpoint": S3,
+            "region": RUN_ENVIRONMENT.storage_region,
+        }
+
+
+async def test_a_volume_is_located_only_in_the_tokens_catalog(
+    client: httpx.AsyncClient, issuer: Issuer, setup: Setup
+) -> None:
+    auth = {"Authorization": f"Bearer {query_token(issuer, setup.lab)}"}
+
+    other_catalog = await client.get(f"{LOCATE}/prod/files/landing", headers=auth)
+    unknown = await client.get(f"{LOCATE}/lab/files/nothing", headers=auth)
+    bad_name = await client.get(f"{LOCATE}/lab/files/no-dash", headers=auth)
+
+    assert refused(other_catalog) == "The token is not one of catalog 'prod'"
+    assert refused(unknown, 404) == "Catalog 'lab' has no volume files.nothing"
+    assert bad_name.status_code == 422
+
+
+async def test_a_volume_is_located_only_with_a_live_token(
+    client: httpx.AsyncClient, issuer: Issuer, setup: Setup, orchestrator: FakeOrchestrator
+) -> None:
+    bearer = token(issuer, setup, setup.prod, Access.READER)
+    await orchestrator.finish(setup.run_id, RunStatus.SUCCEEDED)
+
+    ended = await client.get(
+        f"{LOCATE}/prod/files/landing", headers={"Authorization": f"Bearer {bearer}"}
+    )
+    anonymous = await client.get(f"{LOCATE}/prod/files/landing")
+
+    assert refused(ended, 401) == f"Run {setup.run_id} is not running"
+    refused(anonymous, 401)

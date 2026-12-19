@@ -6,6 +6,13 @@
 # runner: what every run's container is made from. It holds both runners, and the same
 # Spark and Java as the spark target: a dbt run starts its own Spark inside its container.
 
+# Spark's file system for volume:// paths (runners/volume-fs), tested as it is built.
+FROM maven:3.9-eclipse-temurin-21 AS volume-fs
+WORKDIR /build
+COPY runners/volume-fs/pom.xml ./
+COPY runners/volume-fs/src ./src
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q verify
+
 FROM apache/spark:4.1.4 AS spark
 
 ARG ICEBERG_VERSION=1.12.0
@@ -16,6 +23,8 @@ ADD --chown=spark:spark --chmod=644 \
     ${MAVEN}/iceberg-spark-runtime-4.1_2.13/${ICEBERG_VERSION}/iceberg-spark-runtime-4.1_2.13-${ICEBERG_VERSION}.jar \
     ${MAVEN}/iceberg-aws-bundle/${ICEBERG_VERSION}/iceberg-aws-bundle-${ICEBERG_VERSION}.jar \
     /opt/spark/jars/
+COPY --from=volume-fs --chown=spark:spark --chmod=644 \
+    /build/target/ternakdata-volume-fs.jar /opt/spark/jars/
 
 FROM python:3.15-slim-trixie AS runners-build
 RUN apt-get update \
