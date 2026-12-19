@@ -64,7 +64,10 @@ def test_a_notebook_is_saved_without_its_outputs() -> None:
 def test_an_empty_notebook_is_a_new_one(content: bytes) -> None:
     saved = json.loads(file_type("n.ipynb").normalize(content))
 
-    assert (saved["nbformat"], saved["cells"]) == (4, [])
+    assert saved["nbformat"] == 4
+    [cell] = saved["cells"]
+    assert (cell["cell_type"], "".join(cell["source"])) == ("code", "")
+    assert cell["id"]
 
 
 def test_a_notebook_without_cell_ids_gets_them() -> None:

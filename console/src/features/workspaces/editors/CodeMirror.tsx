@@ -86,9 +86,12 @@ export function CodeMirror({
   label,
   onChange,
   onRun,
+  onEscape,
+  onBlur,
   onCursorChange,
   fill = false,
   bare = false,
+  autoFocus = false,
   className,
 }: {
   initial: string
@@ -97,6 +100,8 @@ export function CodeMirror({
   label: string
   onChange: (content: string) => void
   onRun?: () => void
+  onEscape?: () => void
+  onBlur?: () => void
   onCursorChange?: (cursor: { line: number; column: number }) => void
   /** Fill the height of its container and scroll inside, rather than grow with the text. */
   fill?: boolean
@@ -105,19 +110,23 @@ export function CodeMirror({
    * own lines; the caret and the active line show where typing goes.
    */
   bare?: boolean
+  autoFocus?: boolean
   className?: string
 }) {
   const host = useRef<HTMLDivElement>(null)
+  const active = useRef(false)
   const changed = useRef(onChange)
   const run = useRef(onRun)
+  const escape = useRef(onEscape)
   const cursorChanged = useRef(onCursorChange)
   useLayoutEffect(() => {
     changed.current = onChange
     run.current = onRun
+    escape.current = onEscape
     cursorChanged.current = onCursorChange
   })
   // What the editor was made with: later values of these are not applied.
-  const [start] = useState({ initial, language, label, fill, bare })
+  const [start] = useState({ initial, language, label, fill, bare, autoFocus })
 
   useEffect(() => {
     const view = new EditorView({
@@ -137,6 +146,16 @@ export function CodeMirror({
                     return false
                   }
                   run.current()
+                  return true
+                },
+              },
+              {
+                key: 'Escape',
+                run: () => {
+                  if (!escape.current) {
+                    return false
+                  }
+                  escape.current()
                   return true
                 },
               },
@@ -162,8 +181,25 @@ export function CodeMirror({
         ],
       }),
     })
-    return () => view.destroy()
+    active.current = true
+    if (start.autoFocus) {
+      view.focus()
+    }
+    return () => {
+      active.current = false
+      view.destroy()
+    }
   }, [start])
 
-  return <div ref={host} className={cn(fill && 'h-full min-h-0', className)} />
+  return (
+    <div
+      ref={host}
+      onBlur={(event) => {
+        if (active.current && !event.currentTarget.contains(event.relatedTarget)) {
+          onBlur?.()
+        }
+      }}
+      className={cn(fill && 'h-full min-h-0', className)}
+    />
+  )
 }

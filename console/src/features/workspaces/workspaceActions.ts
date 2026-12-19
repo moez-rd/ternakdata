@@ -2,12 +2,20 @@ import { createContext, useContext } from 'react'
 import type { ScopedItem, WorkspaceScope } from '@/features/workspaces/workspacePaths'
 
 export type WorkspaceDialog =
-  | { kind: 'new-file' | 'new-folder' | 'upload'; scope: WorkspaceScope; folder: string }
-  | { kind: 'rename' | 'move' | 'delete'; item: ScopedItem; draftOnly: boolean }
+  | { kind: 'upload'; scope: WorkspaceScope; folder: string }
+  | { kind: 'move' | 'delete'; item: ScopedItem; draftOnly: boolean }
+
+export type WorkspaceInlineAction =
+  | { kind: 'new-file'; scope: WorkspaceScope; folder: string; extension: string; initialName: string }
+  | { kind: 'new-folder'; scope: WorkspaceScope; folder: string; initialName: string }
+  | { kind: 'rename'; item: ScopedItem; draftOnly: boolean }
 
 export interface WorkspaceActions {
-  openNew: (kind: 'new-file' | 'new-folder' | 'upload', scope?: WorkspaceScope, folder?: string) => void
-  openItemAction: (kind: 'rename' | 'move' | 'delete', item: ScopedItem, draftOnly?: boolean) => void
+  startNewFile: (extension: string, scope?: WorkspaceScope, folder?: string) => void
+  startNewFolder: (scope?: WorkspaceScope, folder?: string) => void
+  startRename: (item: ScopedItem, draftOnly?: boolean) => void
+  openUpload: (scope?: WorkspaceScope, folder?: string) => void
+  openItemAction: (kind: 'move' | 'delete', item: ScopedItem, draftOnly?: boolean) => void
   setUnsavedFile: (fileId: string | undefined) => void
 }
 

@@ -56,6 +56,7 @@ export function Explorer({
   title,
   actions,
   panel,
+  openSignal = 0,
   children,
 }: {
   /** Which explorer, for the saved width: "catalog". */
@@ -68,6 +69,8 @@ export function Explorer({
   actions?: ReactNode
   /** The panel's content: a filter and a tree. */
   panel: ReactNode
+  /** Increment to expand the panel without moving focus to the hide button. */
+  openSignal?: number
   /** The selected object's view: a detail layout or an `EditorPage`. */
   children: ReactNode
 }) {
@@ -75,9 +78,25 @@ export function Explorer({
   const drag = useRef<{ startX: number; startWidth: number } | null>(null)
   const showButton = useRef<HTMLButtonElement>(null)
   const hideButton = useRef<HTMLButtonElement>(null)
+  const lastOpenSignal = useRef(openSignal)
   // Hiding or showing the panel removes the focused control, so focus moves to the one
   // that undoes it.
   const moveFocus = useRef(false)
+
+  useEffect(() => {
+    if (openSignal === lastOpenSignal.current) {
+      return
+    }
+    lastOpenSignal.current = openSignal
+    setState((prev) => {
+      if (!prev.collapsed) {
+        return prev
+      }
+      const next = { ...prev, collapsed: false }
+      savePanel(name, next)
+      return next
+    })
+  }, [name, openSignal])
 
   useEffect(() => {
     if (moveFocus.current) {

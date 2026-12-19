@@ -1,5 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
+import { meQuery } from '@/api/me'
 import { Icon } from '@/components/Icon'
 import { EditorPage } from '@/components/templates/EditorPage'
 import { Explorer } from '@/components/templates/Explorer'
@@ -13,7 +15,7 @@ import { loadSql, saveSql } from '@/features/query/savedSql'
 import { SaveSqlDialog, type SavedTo } from '@/features/query/SaveSqlDialog'
 import { SchemaTree } from '@/features/query/SchemaTree'
 import { CodeMirror } from '@/features/workspaces/editors/CodeMirror'
-import { workspaceFileLink } from '@/features/workspaces/workspacePaths'
+import { mineLabel, workspaceFileLink } from '@/features/workspaces/workspacePaths'
 
 // The SQL editor: the schema on the left, the SQL and its results on the right. A query reads
 // any active catalog of the project by full name, so there is no catalog to choose.
@@ -30,6 +32,7 @@ const RUN_KEYS = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘Enter' : 'Ctr
 
 function SqlEditor() {
   const { project } = Route.useParams()
+  const { data: me } = useQuery(meQuery())
   const [sql, setSql] = useState(() => loadSql(project))
   // A new key starts the editor over with `sql`, when the schema panel puts a query in it.
   const [editorKey, setEditorKey] = useState(0)
@@ -122,7 +125,7 @@ function SqlEditor() {
                 <Link {...workspaceFileLink(project, 'mine', saved.path)}>
                   {saved.path}
                 </Link>{' '}
-                in Mine.
+                in {mineLabel(me)}.
               </Banner>
             )}
             <div className="min-h-0 flex-1">

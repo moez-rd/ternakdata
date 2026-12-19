@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { meQuery } from '@/api/me'
 import { DialogForm } from '@/components/DialogForm'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Field, FieldDescription, FieldInput, FieldLabel } from '@/components/ui/Field'
 import { useCreateFile, workspacesQuery } from '@/features/workspaces/api'
+import { mineLabel } from '@/features/workspaces/workspacePaths'
 
 /** Where a saved query went: its path in the caller's private workspace (Mine). */
 export interface SavedTo {
@@ -35,6 +37,8 @@ export function SaveSqlDialog({
   onSaved: (saved: SavedTo) => void
 }) {
   const { data: workspaces } = useQuery(workspacesQuery(project))
+  const { data: me } = useQuery(meQuery())
+  const privateLabel = mineLabel(me)
   const mine = workspaces?.find((workspace) => workspace.private)
   const create = useCreateFile({ project, id: mine?.id ?? '' })
   const [name, setName] = useState('')
@@ -52,7 +56,7 @@ export function SaveSqlDialog({
   const path = filePath(folder, name || 'query')
   return (
     <Dialog open={open} onOpenChange={onChange}>
-      <DialogContent title="Save to workspace" description="A copy of this SQL as a file in Mine, your private workspace.">
+      <DialogContent title="Save to workspace" description={`A copy of this SQL as a file in ${privateLabel}, your private workspace.`}>
         <DialogForm
           submit="Save"
           pending="Saving…"
@@ -89,7 +93,7 @@ export function SaveSqlDialog({
               onChange={(event) => setFolder(event.target.value)}
             />
             <FieldDescription>
-              Empty for the top of Mine; a new folder is made. Saved as <code>{path}</code>.
+              Empty for the top of {privateLabel}; a new folder is made. Saved as <code>{path}</code>.
             </FieldDescription>
           </Field>
         </DialogForm>

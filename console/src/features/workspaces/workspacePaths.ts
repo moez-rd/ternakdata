@@ -1,4 +1,5 @@
-import type { FileType } from '@/api/client'
+import type { FileType, Me } from '@/api/client'
+import type { IconName } from '@/components/Icon'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 
 // Paths in a workspace are relative; a folder's ends with "/" and "" is the top.
@@ -19,9 +20,68 @@ const FILE_TYPE_LABELS: Record<string, string> = {
   '.py': 'Python',
   '.ipynb': 'Notebook',
   '.txt': 'Plain text',
+  '.yml': 'YAML',
 }
 
-export const scopeLabel = (scope: WorkspaceScope) => (scope === 'mine' ? 'Mine' : 'Shared')
+const NEW_FILE_LABELS: Record<string, string> = {
+  '.sql': 'SQL file',
+  '.py': 'Python file',
+  '.ipynb': 'Notebook',
+  '.txt': 'Text file',
+  '.yml': 'YAML file',
+}
+
+export const FILE_ICONS: Record<string, IconName> = {
+  '.sql': 'file-sql',
+  '.py': 'file-py',
+  '.txt': 'file-txt',
+  '.ipynb': 'notebook',
+  '.yml': 'file-yml',
+  '.yaml': 'file-yml',
+}
+
+export const fileIcon = (extension: string | null | undefined): IconName =>
+  (extension && FILE_ICONS[extension]) || 'file'
+
+export const newFileLabel = (fileType: FileType): string =>
+  NEW_FILE_LABELS[fileType.extension] ?? `${fileTypeLabel(fileType)} file`
+
+/** Valid nbformat 4.5 JSON with one empty code cell so new notebooks start ready to edit. */
+export function emptyNotebookContent(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(4))
+  const id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return (
+    JSON.stringify(
+      {
+        cells: [
+          {
+            cell_type: 'code',
+            id,
+            metadata: {},
+            source: '',
+            outputs: [],
+            execution_count: null,
+          },
+        ],
+        metadata: {},
+        nbformat: 4,
+        nbformat_minor: 5,
+      },
+      null,
+      1,
+    ) + '\n'
+  )
+}
+
+type NamedUser = Pick<Me, 'email' | 'username'>
+
+export const mineLabel = (me?: NamedUser) => {
+  const identity = me?.email ?? me?.username
+  return identity ? `${identity} (Me)` : 'Mine'
+}
+
+export const scopeLabel = (scope: WorkspaceScope, me?: NamedUser) =>
+  scope === 'mine' ? mineLabel(me) : 'Shared'
 
 export const treeId = (scope: WorkspaceScope, path = '') => `${scope}/${path}`
 
@@ -49,10 +109,11 @@ export function workspaceBreadcrumb(
   project: string,
   scope: WorkspaceScope,
   path: string,
+  me?: NamedUser,
 ): BreadcrumbItem[] {
   const parts = path.split('/').filter(Boolean)
   return [
-    { label: scopeLabel(scope), to: '/p/$project/workspace', params: { project } },
+    { label: scopeLabel(scope, me), to: '/p/$project/workspace', params: { project } },
     ...parts.map((label, index): BreadcrumbItem => {
       if (index === parts.length - 1) {
         return { label }

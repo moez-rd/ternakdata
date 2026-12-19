@@ -1,14 +1,21 @@
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { useState, type Ref } from 'react'
 import type { Workspace } from '@/api/client'
-import { Icon, type IconName } from '@/components/Icon'
+import { meQuery } from '@/api/me'
+import { Icon } from '@/components/Icon'
 import { FilterInput } from '@/components/ui/FilterInput'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
-import { Tree, type TreeItem, type TreeStatus } from '@/components/ui/Tree'
-import { folderQuery } from '@/features/workspaces/api'
-import { useWorkspaceActions } from '@/features/workspaces/workspaceActions'
+import { Tree, type TreeInlineEdit, type TreeItem, type TreeStatus } from '@/components/ui/Tree'
+import { fileTypesQuery, folderQuery } from '@/features/workspaces/api'
 import {
+  useWorkspaceActions,
+  type WorkspaceInlineAction,
+} from '@/features/workspaces/workspaceActions'
+import {
+  baseName,
+  fileIcon,
   foldersOf,
+  newFileLabel,
   parentOf,
   parseTreeId,
   scopeLabel,
@@ -17,19 +24,13 @@ import {
   type WorkspaceScope,
 } from '@/features/workspaces/workspacePaths'
 
-const ROOTS: readonly WorkspaceScope[] = ['mine', 'shared']
-
-const FILE_ICONS: Record<string, IconName> = {
-  '.sql': 'file-sql',
-  '.py': 'file-py',
-  '.txt': 'file-txt',
-  '.ipynb': 'notebook',
-}
+const ROOTS: readonly WorkspaceScope[] = ['shared', 'mine']
+const INLINE_NEW_ID = '__inline_new__'
 
 /**
- * The project's workspaces in one tree (`ui/Tree`) with two roots (`Mine` and `Shared`).
- * Each folder is read when first opened; empty folders created in the console stay here
- * until a file is saved in them.
+ * The project's workspaces in one tree (`ui/Tree`) with two roots (`Shared` and the user's
+ * personal workspace). Each folder is read when first opened; empty folders created in the
+ * console stay here until a file is saved in them.
  */
 export function WorkspaceTree({
   project,
@@ -40,6 +41,12 @@ export function WorkspaceTree({
   expanded,
   onExpandedChange,
   onActivateItem,
+  inlineAction,
+  inlineError,
+  inlineSubmitting,
+  onSubmitInline,
+  onCancelInline,
+  onClearInlineError,
   treeRef,
   onRegisterHelpers,
 }: {
@@ -51,6 +58,12 @@ export function WorkspaceTree({
   expanded: ReadonlySet<string>
   onExpandedChange: (next: Set<string>) => void
   onActivateItem: (item: ScopedItem, id: string) => void
+  inlineAction: WorkspaceInlineAction | null
+  inlineError: { message: string; tick: number } | null
+  inlineSubmitting: boolean
+  onSubmitInline: (value: string) => void
+  onCancelInline: () => void
+  onClearInlineError: () => void
   treeRef?: Ref<HTMLUListElement>
   onRegisterHelpers?: (helpers: {
     checkConflict: (scope: WorkspaceScope, folderPath: string) => string | null
@@ -59,6 +72,8 @@ export function WorkspaceTree({
   }) => void
 }) {
   const actions = useWorkspaceActions()
+  const { data: me } = useQuery(meQuery())
+  const { data: types } = useSuspenseQuery(fileTypesQuery())
   const [filter, setFilter] = useState('')
   const workspaceOf = (scope: WorkspaceScope): Workspace | undefined =>
     scope === 'mine' ? mine : shared
@@ -164,7 +179,11 @@ export function WorkspaceTree({
     markRead: (ids) => {
       const readable = ids.filter((id) => {
         const parsed = parseTreeId(id)
-        return parsed !== null && workspaceOf(parsed.scope) !== undefined && !isDraftOnly(parsed.scope, parsed.path)
+        return (
+          parsed !== null &&
+          workspaceOf(parsed.scope) !== undefined &&
+          !isDraftOnly(parsed.scope, parsed.path)
+        )
       })
       if (readable.some((id) => !readState.read.has(id))) {
         setReadState((before) => ({ ...before, read: new Set([...before.read, ...readable]) }))
@@ -187,6 +206,66 @@ export function WorkspaceTree({
     }
   }
 
+  function inlineEditForRename(item: ScopedItem): TreeInlineEdit | undefined {
+    if (
+      inlineAction?.kind !== 'rename' ||
+      treeId(inlineAction.item.scope, inlineAction.item.path) !== treeId(item.scope, item.path)
+    ) {
+      return undefined
+    }
+    const currentName = baseName(item.path)
+    const dot = item.folder ? -1 : currentName.lastIndexOf('.')
+    const selectEnd = dot > 0 ? dot : currentName.length
+    return {
+      initialValue: currentName,
+      selectEnd,
+      ariaLabel: item.folder ? 'Rename folder' : 'Rename file',
+      error: inlineError?.message ?? null,
+      errorTick: inlineError?.tick,
+      submitting: inlineSubmitting,
+      onSubmit: onSubmitInline,
+      onCancel: onCancelInline,
+      onValueChange: onClearInlineError,
+    }
+  }
+
+  function inlineNewItemFor(
+    scope: WorkspaceScope,
+    folderPath: string,
+  ): { kind: 'new-file' | 'new-folder'; item: TreeItem } | null {
+    if (
+      !inlineAction ||
+      (inlineAction.kind !== 'new-file' && inlineAction.kind !== 'new-folder') ||
+      inlineAction.scope !== scope ||
+      inlineAction.folder !== folderPath
+    ) {
+      return null
+    }
+    const isFolder = inlineAction.kind === 'new-folder'
+    const selectEnd = isFolder
+      ? inlineAction.initialName.length
+      : Math.max(0, inlineAction.initialName.length - inlineAction.extension.length)
+    return {
+      kind: inlineAction.kind,
+      item: {
+        id: INLINE_NEW_ID,
+        label: inlineAction.initialName,
+        icon: isFolder ? 'folder' : fileIcon(inlineAction.extension),
+        inlineEdit: {
+          initialValue: inlineAction.initialName,
+          selectEnd,
+          ariaLabel: isFolder ? 'New folder name' : 'New file name',
+          error: inlineError?.message ?? null,
+          errorTick: inlineError?.tick,
+          submitting: inlineSubmitting,
+          onSubmit: onSubmitInline,
+          onCancel: onCancelInline,
+          onValueChange: onClearInlineError,
+        },
+      },
+    }
+  }
+
   function draftChildrenOf(
     scope: WorkspaceScope,
     folderPath: string,
@@ -196,7 +275,12 @@ export function WorkspaceTree({
     const names: { id: string; path: string; name: string }[] = []
     for (const draftId of draftFolders) {
       const parsed = parseTreeId(draftId)
-      if (!parsed || parsed.scope !== scope || parsed.path === '' || serverFolderPaths.has(parsed.path)) {
+      if (
+        !parsed ||
+        parsed.scope !== scope ||
+        parsed.path === '' ||
+        serverFolderPaths.has(parsed.path)
+      ) {
         continue
       }
       if (parentOf(draftId) === parentId) {
@@ -219,23 +303,30 @@ export function WorkspaceTree({
       icon: 'folder',
       openIcon: 'folder-open',
       branch: true,
+      inlineEdit: inlineEditForRename(item),
       ...state,
       actions: (
         <>
-          <MenuItem onClick={() => actions.openNew('new-file', scope, folderPath)}>
-            <Icon name="file-new" />
-            New file
-          </MenuItem>
-          <MenuItem onClick={() => actions.openNew('new-folder', scope, folderPath)}>
+          {types.map((type) => (
+            <MenuItem
+              key={type.extension}
+              onClick={() => actions.startNewFile(type.extension, scope, folderPath)}
+            >
+              <Icon name={fileIcon(type.extension)} />
+              {newFileLabel(type)}
+            </MenuItem>
+          ))}
+          <MenuSeparator />
+          <MenuItem onClick={() => actions.startNewFolder(scope, folderPath)}>
             <Icon name="folder-new" />
             New folder
           </MenuItem>
-          <MenuItem onClick={() => actions.openNew('upload', scope, folderPath)}>
+          <MenuItem onClick={() => actions.openUpload(scope, folderPath)}>
             <Icon name="upload" />
             Upload
           </MenuItem>
           <MenuSeparator />
-          <MenuItem onClick={() => actions.openItemAction('rename', item, draftOnly)}>
+          <MenuItem onClick={() => actions.startRename(item, draftOnly)}>
             <Icon name="rename" />
             Rename
           </MenuItem>
@@ -260,28 +351,34 @@ export function WorkspaceTree({
     scope: WorkspaceScope,
     folderPath: string,
   ): { status?: TreeStatus; children?: TreeItem[]; emptyLabel?: string } {
-    if (scope === 'mine' && !mine) {
-      return {
-        children: [],
-        emptyLabel: 'Only signed-in project members have a private workspace.',
-      }
-    }
+    const inlineNew = inlineNewItemFor(scope, folderPath)
     if (isDraftOnly(scope, folderPath)) {
+      const drafts = draftChildrenOf(scope, folderPath, new Set())
       return {
-        children: draftChildrenOf(scope, folderPath, new Set()),
+        children: [
+          ...(inlineNew?.kind === 'new-folder' ? [inlineNew.item] : []),
+          ...drafts,
+          ...(inlineNew?.kind === 'new-file' ? [inlineNew.item] : []),
+        ],
         emptyLabel: 'Empty folder. Save a file here to keep it.',
       }
     }
     const id = treeId(scope, folderPath)
     const listing = listingOf.get(id)
     if (!listing) {
-      return {}
+      return inlineNew ? { children: [inlineNew.item] } : {}
     }
     if (listing.isError) {
-      return { status: { error: listing.error, retry: () => void listing.refetch() } }
+      return {
+        status: { error: listing.error, retry: () => void listing.refetch() },
+        ...(inlineNew ? { children: [inlineNew.item] } : {}),
+      }
     }
     if (listing.isPending) {
-      return { status: 'loading' }
+      return {
+        status: 'loading',
+        ...(inlineNew ? { children: [inlineNew.item] } : {}),
+      }
     }
     const serverEntries = listing.data.entries
     const serverFolderPaths = new Set(
@@ -301,10 +398,11 @@ export function WorkspaceTree({
         return {
           id: treeId(scope, entry.path),
           label: entry.name,
-          icon: (entry.file_type && FILE_ICONS[entry.file_type]) || 'file',
+          icon: fileIcon(entry.file_type),
+          inlineEdit: inlineEditForRename(item),
           actions: (
             <>
-              <MenuItem onClick={() => actions.openItemAction('rename', item, false)}>
+              <MenuItem onClick={() => actions.startRename(item, false)}>
                 <Icon name="rename" />
                 Rename
               </MenuItem>
@@ -324,34 +422,48 @@ export function WorkspaceTree({
           ),
         }
       })
-    return { children: [...combinedFolders, ...files], emptyLabel: 'Empty' }
+    return {
+      children: [
+        ...(inlineNew?.kind === 'new-folder' ? [inlineNew.item] : []),
+        ...combinedFolders,
+        ...(inlineNew?.kind === 'new-file' ? [inlineNew.item] : []),
+        ...files,
+      ],
+      emptyLabel: 'Empty',
+    }
   }
 
-  const rootItems: TreeItem[] = ROOTS.map((scope) => {
-    const hasWorkspace = workspaceOf(scope) !== undefined
+  const visibleRoots = ROOTS.filter((scope) => workspaceOf(scope) !== undefined)
+  const rootItems: TreeItem[] = visibleRoots.map((scope) => {
     return {
       id: treeId(scope),
-      label: scopeLabel(scope),
+      label: scopeLabel(scope, me),
       icon: 'folder',
       openIcon: 'folder-open',
       branch: true,
       ...folderStatus(scope, ''),
-      actions: hasWorkspace ? (
+      actions: (
         <>
-          <MenuItem onClick={() => actions.openNew('new-file', scope, '')}>
-            <Icon name="file-new" />
-            New file
-          </MenuItem>
-          <MenuItem onClick={() => actions.openNew('new-folder', scope, '')}>
+          {types.map((type) => (
+            <MenuItem
+              key={type.extension}
+              onClick={() => actions.startNewFile(type.extension, scope, '')}
+            >
+              <Icon name={fileIcon(type.extension)} />
+              {newFileLabel(type)}
+            </MenuItem>
+          ))}
+          <MenuSeparator />
+          <MenuItem onClick={() => actions.startNewFolder(scope, '')}>
             <Icon name="folder-new" />
             New folder
           </MenuItem>
-          <MenuItem onClick={() => actions.openNew('upload', scope, '')}>
+          <MenuItem onClick={() => actions.openUpload(scope, '')}>
             <Icon name="upload" />
             Upload
           </MenuItem>
         </>
-      ) : undefined,
+      ),
     }
   })
 
@@ -379,11 +491,7 @@ export function WorkspaceTree({
           }
           if (event.key === 'F2') {
             event.preventDefault()
-            actions.openItemAction(
-              'rename',
-              item,
-              item.folder && isDraftOnly(item.scope, item.path),
-            )
+            actions.startRename(item, item.folder && isDraftOnly(item.scope, item.path))
           } else if (event.key === 'Delete') {
             event.preventDefault()
             actions.openItemAction(

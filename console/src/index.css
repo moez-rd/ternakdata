@@ -39,7 +39,7 @@
   --neutral: #4a5661;
   --neutral-bg: #edf1f4;
   /* Code in editors and logs: at least 4.5:1 against --code-bg, which editors and logs use. */
-  --code-bg: #eff3f6;
+  --code-bg: #f5f8fa;
   --code-keyword: #8a2c9c;
   --code-string: #1f6b3d;
   --code-number: #9a4a00;

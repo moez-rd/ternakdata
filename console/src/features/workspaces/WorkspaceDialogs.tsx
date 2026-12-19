@@ -1,6 +1,7 @@
-import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
-import { useState, type ComponentProps, type FormEvent } from 'react'
+import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { useState, type ComponentProps } from 'react'
 import type { Workspace } from '@/api/client'
+import { meQuery } from '@/api/me'
 import { DialogForm } from '@/components/DialogForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
@@ -14,13 +15,12 @@ import {
 } from '@/components/ui/AlertDialog'
 import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
-import { Dialog, DialogActions, DialogClose, DialogContent } from '@/components/ui/Dialog'
+import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Field, FieldDescription, FieldInput, FieldLabel } from '@/components/ui/Field'
 import { Select } from '@/components/ui/Select'
 import {
   createWorkspaceFile,
   fileTypesQuery,
-  useCreateFile,
   useDelete,
   useMove,
   useRefreshFolders,
@@ -28,9 +28,8 @@ import {
 } from '@/features/workspaces/api'
 import {
   baseName,
-  checkFolderInput,
-  checkNameInput,
   checkOptionalFolderInput,
+  mineLabel,
   parentOf,
   treeId,
   type ScopedItem,
@@ -53,6 +52,7 @@ function WorkspaceField({
   hasMine: boolean
   onChange: (scope: WorkspaceScope) => void
 }) {
+  const { data: me } = useQuery(meQuery())
   if (!hasMine) {
     return null
   }
@@ -64,173 +64,11 @@ function WorkspaceField({
         value={scope}
         onValueChange={onChange}
         options={[
-          { value: 'mine', label: 'Mine' },
           { value: 'shared', label: 'Shared' },
+          { value: 'mine', label: mineLabel(me) },
         ]}
       />
     </Field>
-  )
-}
-
-export function NewFileDialog({
-  project,
-  mine,
-  shared,
-  initialScope,
-  initialFolder,
-  finalFocus,
-  onClose,
-  onCreated,
-}: {
-  project: string
-  mine: Workspace | undefined
-  shared: Workspace
-  initialScope: WorkspaceScope
-  initialFolder: string
-  finalFocus?: FinalFocus
-  onClose: () => void
-  onCreated: (scope: WorkspaceScope, path: string) => void
-}) {
-  const { data: types } = useSuspenseQuery(fileTypesQuery())
-  const [scope, setScope] = useState<WorkspaceScope>(
-    initialScope === 'mine' && mine ? 'mine' : 'shared',
-  )
-  const [path, setPath] = useState(initialFolder)
-  const target = scope === 'mine' && mine ? mine : shared
-  const create = useCreateFile({ project, id: target.id })
-
-  function onScopeChange(next: WorkspaceScope) {
-    setScope(next)
-    if (path === initialFolder) {
-      setPath('')
-    }
-    create.reset()
-  }
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent title="New file" finalFocus={finalFocus}>
-        <DialogForm
-          submit="Create file"
-          pending="Creating…"
-          isPending={create.isPending}
-          error={create.error}
-          onSubmit={() =>
-            create.mutate(
-              { path },
-              {
-                onSuccess: (file) => {
-                  onClose()
-                  onCreated(scope, file.path)
-                },
-              },
-            )
-          }
-        >
-          <WorkspaceField scope={scope} hasMine={mine !== undefined} onChange={onScopeChange} />
-          <Field>
-            <FieldLabel>Path</FieldLabel>
-            <FieldInput
-              required
-              autoFocus
-              autoComplete="off"
-              spellCheck={false}
-              value={path}
-              onChange={(event) => setPath(event.target.value)}
-            />
-            <FieldDescription>
-              Its extension sets its type: {types.map((type) => type.extension).join(', ')}. A path
-              such as <code>reports/daily.sql</code> makes its folders too.
-            </FieldDescription>
-          </Field>
-        </DialogForm>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-export function NewFolderDialog({
-  hasMine,
-  initialScope,
-  initialFolder,
-  finalFocus,
-  onValidate,
-  onClose,
-  onCreated,
-}: {
-  hasMine: boolean
-  initialScope: WorkspaceScope
-  initialFolder: string
-  finalFocus?: FinalFocus
-  onValidate: (scope: WorkspaceScope, folderPath: string) => string | null
-  onClose: () => void
-  onCreated: (scope: WorkspaceScope, folderPath: string) => void
-}) {
-  const [scope, setScope] = useState<WorkspaceScope>(
-    initialScope === 'mine' && hasMine ? 'mine' : 'shared',
-  )
-  const [path, setPath] = useState(initialFolder)
-  const [error, setError] = useState<string | null>(null)
-
-  function onScopeChange(next: WorkspaceScope) {
-    setScope(next)
-    if (path === initialFolder) {
-      setPath('')
-    }
-    setError(null)
-  }
-
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const checked = checkFolderInput(path)
-    if ('error' in checked) {
-      setError(checked.error)
-      return
-    }
-    const conflict = onValidate(scope, checked.folder)
-    if (conflict) {
-      setError(conflict)
-      return
-    }
-    onClose()
-    onCreated(scope, checked.folder)
-  }
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent title="New folder" finalFocus={finalFocus}>
-        <form className="flex flex-col gap-4 [&>*]:m-0 [&>*]:max-w-none" onSubmit={onSubmit}>
-          <WorkspaceField scope={scope} hasMine={hasMine} onChange={onScopeChange} />
-          <Field>
-            <FieldLabel>Path</FieldLabel>
-            <FieldInput
-              required
-              autoFocus
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="reports"
-              value={path}
-              onChange={(event) => {
-                setPath(event.target.value)
-                setError(null)
-              }}
-            />
-            <FieldDescription>
-              Lives only in the console until a file is saved in it.
-            </FieldDescription>
-          </Field>
-          {error && (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
-          )}
-          <DialogActions>
-            <DialogClose render={<Button type="button" variant="quiet" />}>Cancel</DialogClose>
-            <Button type="submit">Create folder</Button>
-          </DialogActions>
-        </form>
-      </DialogContent>
-    </Dialog>
   )
 }
 
@@ -375,113 +213,6 @@ export function UploadDialog({
           {validationError && (
             <p role="alert" className="text-sm text-danger">
               {validationError}
-            </p>
-          )}
-        </DialogForm>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-export function RenameDialog({
-  workspace,
-  finalFocus,
-  item,
-  draftOnly,
-  unsavedFile,
-  onValidateDraft,
-  onClose,
-  onMoved,
-}: {
-  workspace: WorkspaceRef
-  finalFocus?: FinalFocus
-  item: ScopedItem
-  draftOnly: boolean
-  unsavedFile: string | undefined
-  onValidateDraft: (folderPath: string) => string | null
-  onClose: () => void
-  onMoved: (to: string) => void
-}) {
-  const move = useMove(workspace)
-  const parent = parentOf(item.path)
-  const currentName = baseName(item.path)
-  const [name, setName] = useState(currentName)
-  const [localError, setLocalError] = useState<string | null>(null)
-  const what = item.folder ? 'folder' : 'file'
-  const itemId = treeId(item.scope, item.path)
-  const holdsUnsaved =
-    unsavedFile !== undefined &&
-    (item.folder ? unsavedFile.startsWith(itemId) : unsavedFile === itemId)
-
-  function onSubmit() {
-    const checked = checkNameInput(name)
-    if ('error' in checked) {
-      setLocalError(checked.error)
-      return
-    }
-    const from = item.path.replace(/\/$/, '')
-    const to = `${parent}${checked.name}`
-    if (draftOnly) {
-      const conflict = onValidateDraft(`${to}/`)
-      if (conflict) {
-        setLocalError(conflict)
-        return
-      }
-      onClose()
-      toast.add({ title: `Renamed ${from} to ${to}.` })
-      onMoved(to)
-      return
-    }
-    move.mutate(
-      { path: from, to, folder: item.folder },
-      {
-        onSuccess: () => {
-          onClose()
-          toast.add({ title: `Renamed ${from} to ${to}.` })
-          onMoved(to)
-        },
-      },
-    )
-  }
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent title={`Rename ${what}`} finalFocus={finalFocus}>
-        <DialogForm
-          submit="Rename"
-          pending="Renaming…"
-          isPending={move.isPending}
-          error={localError ? null : move.error}
-          disabled={name.trim() === currentName || holdsUnsaved}
-          onSubmit={onSubmit}
-        >
-          <Field>
-            <FieldLabel>Name</FieldLabel>
-            <FieldInput
-              required
-              autoFocus
-              autoComplete="off"
-              spellCheck={false}
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value)
-                setLocalError(null)
-              }}
-            />
-            <FieldDescription>
-              {item.folder
-                ? 'Every file inside keeps its relative path.'
-                : 'A new extension changes its type, if its content suits the new one.'}
-            </FieldDescription>
-          </Field>
-          {holdsUnsaved && (
-            <Banner tone="warn" className="mb-0">
-              Save <code>{unsavedFile}</code> first: it has changes not saved yet.
-            </Banner>
-          )}
-          {localError && (
-            <p role="alert" className="text-sm text-danger">
-              {localError}
             </p>
           )}
         </DialogForm>

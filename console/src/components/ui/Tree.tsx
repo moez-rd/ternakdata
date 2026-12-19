@@ -8,6 +8,21 @@ import { cn } from '@/lib/cn'
 /** A branch's children while they are read, or why they could not be. */
 export type TreeStatus = 'loading' | { error: unknown; retry: () => void }
 
+/** Inline input shown inside a tree row for creating or renaming an item in place. */
+export interface TreeInlineEdit {
+  initialValue: string
+  /** End index for initial selection (e.g. filename stem before extension); defaults to full length. */
+  selectEnd?: number
+  ariaLabel: string
+  error?: string | null
+  /** Increment on failed submit so the input reclaims focus even when the error text is unchanged. */
+  errorTick?: number
+  submitting?: boolean
+  onSubmit: (value: string) => void
+  onCancel: () => void
+  onValueChange?: () => void
+}
+
 export interface TreeItem {
   /** Unique in the tree; `expanded` and `selected` name items by it. */
   id: string
@@ -27,6 +42,8 @@ export interface TreeItem {
   status?: TreeStatus
   /** What the branch says when open and empty. */
   emptyLabel?: string
+  /** When set, replaces the row's label with an inline input. */
+  inlineEdit?: TreeInlineEdit
 }
 
 const isBranch = (item: TreeItem) =>
@@ -58,7 +75,8 @@ function buildNodes(
 ): Node[] {
   const nodes: Node[] = []
   for (const item of items) {
-    const matches = needle === '' || item.label.toLowerCase().includes(needle)
+    const matches =
+      needle === '' || item.inlineEdit !== undefined || item.label.toLowerCase().includes(needle)
     const node: Node = { item, level, parent, open: false, kids: [] }
     node.kids = buildNodes(item.children ?? [], expanded, matches ? '' : needle, level + 1, node)
     if (!matches && node.kids.length === 0) {
@@ -146,6 +164,11 @@ export function Tree({
   const needle = filter.trim().toLowerCase()
   const nodes = buildNodes(items, expanded, needle)
   const rows = flatten(nodes)
+  const hasInlineEdit = rows.some((row) => row.item.inlineEdit !== undefined)
+  const hasInlineEditRef = useRef(hasInlineEdit)
+  useEffect(() => {
+    hasInlineEditRef.current = hasInlineEdit
+  }, [hasInlineEdit])
   // The one row in the Tab order: the last focused, else the selected, else the first.
   const current =
     rows.find((node) => node.item.id === focused) ??
@@ -268,6 +291,7 @@ export function Tree({
       const branch = isBranch(item)
       const isSelected = item.id === selected
       const labelId = `${treeId}-${encodeURIComponent(item.id)}`
+      const inlineEdit = item.inlineEdit
       return (
         // The row is the treeitem and its children's group sits beside it, so the row's name
         // is its own label and trailing text, not its children's too.
@@ -282,7 +306,14 @@ export function Tree({
             }}
             role="treeitem"
             // The label and the trailing text, such as a count: what the row shows.
-            aria-labelledby={item.trailing !== undefined ? `${labelId} ${labelId}-trailing` : labelId}
+            aria-labelledby={
+              inlineEdit
+                ? undefined
+                : item.trailing !== undefined
+                  ? `${labelId} ${labelId}-trailing`
+                  : labelId
+            }
+            aria-label={inlineEdit ? inlineEdit.ariaLabel : undefined}
             data-id={item.id}
             aria-level={node.level}
             aria-setsize={level.length}
@@ -291,12 +322,13 @@ export function Tree({
             aria-selected={isSelected}
             tabIndex={node === current ? 0 : -1}
             onFocus={(event) => event.target === event.currentTarget && setFocused(item.id)}
-            onClick={() => activate(node)}
+            onClick={inlineEdit ? undefined : () => activate(node)}
             style={indent(node.level)}
             className={cn(
-              'group/row flex h-7 cursor-pointer items-center gap-1.5 rounded-md pr-1 text-sm text-text outline-none select-none',
+              'group/row flex h-7 items-center gap-1.5 rounded-md pr-1 text-sm text-text outline-none',
+              !inlineEdit && 'cursor-pointer select-none',
               'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
-              isSelected ? 'bg-info-bg font-semibold text-info' : 'hover:bg-hover',
+              isSelected && !inlineEdit ? 'bg-info-bg font-semibold text-info' : !inlineEdit && 'hover:bg-hover',
             )}
           >
             <span className="flex w-4 shrink-0 justify-center text-muted">
@@ -305,63 +337,79 @@ export function Tree({
             {item.icon && (
               <Icon
                 name={node.open && item.openIcon ? item.openIcon : item.icon}
-                className={cn('shrink-0', isSelected ? 'text-info' : 'text-muted')}
+                className={cn('shrink-0', isSelected && !inlineEdit ? 'text-info' : 'text-muted')}
               />
             )}
-            <span id={labelId} className="min-w-0 flex-1 truncate">
-              <Highlight text={item.label} needle={needle} />
-            </span>
-            {item.trailing !== undefined && (
-              // The space keeps the label and the trailing text apart in the row's text; a flex
-              // row does not render it.
+            {inlineEdit ? (
+              <InlineTreeInput key={item.id} edit={inlineEdit} />
+            ) : (
               <>
-                {' '}
-                <span id={`${labelId}-trailing`} className="shrink-0 text-xs font-normal text-muted">{item.trailing}</span>
+                <span id={labelId} className="min-w-0 flex-1 truncate">
+                  <Highlight text={item.label} needle={needle} />
+                </span>
+                {item.trailing !== undefined && (
+                  // The space keeps the label and the trailing text apart in the row's text; a flex
+                  // row does not render it.
+                  <>
+                    {' '}
+                    <span id={`${labelId}-trailing`} className="shrink-0 text-xs font-normal text-muted">{item.trailing}</span>
+                  </>
+                )}
+                {item.actions && (
+                  <Menu open={menuFor === item.id} onOpenChange={(open) => setMenuFor(open ? item.id : undefined)}>
+                    <MenuTrigger
+                      tabIndex={-1}
+                      aria-label={`Actions for ${item.label}`}
+                      onClick={(event) => event.stopPropagation()}
+                      render={
+                        <Button
+                          type="button"
+                          variant="quiet"
+                          size="sm"
+                          iconOnly
+                          className={cn(
+                            'size-6 shrink-0 border-transparent text-muted hover:text-text data-[popup-open]:opacity-100',
+                            isSelected
+                              ? 'opacity-100'
+                              : 'opacity-0 group-hover/row:opacity-100 group-focus-visible/row:opacity-100',
+                          )}
+                        />
+                      }
+                    >
+                      <Icon name="more" />
+                    </MenuTrigger>
+                    <MenuContent
+                      align="start"
+                      className="min-w-44"
+                      // Back to the row so arrow keys keep working, unless an inline input just opened.
+                      finalFocus={() =>
+                        hasInlineEditRef.current ? false : (elements.current.get(item.id) ?? true)
+                      }
+                      // A click in the menu reaches the row through the portal, and would open it
+                      // after the item's own action.
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      {item.actions}
+                    </MenuContent>
+                  </Menu>
+                )}
               </>
             )}
-            {item.actions && (
-              <Menu open={menuFor === item.id} onOpenChange={(open) => setMenuFor(open ? item.id : undefined)}>
-                <MenuTrigger
-                  tabIndex={-1}
-                  aria-label={`Actions for ${item.label}`}
-                  onClick={(event) => event.stopPropagation()}
-                  render={
-                    <Button
-                      type="button"
-                      variant="quiet"
-                      size="sm"
-                      iconOnly
-                      className={cn(
-                        'size-6 shrink-0 border-transparent text-muted hover:text-text data-[popup-open]:opacity-100',
-                        isSelected
-                          ? 'opacity-100'
-                          : 'opacity-0 group-hover/row:opacity-100 group-focus-visible/row:opacity-100',
-                      )}
-                    />
-                  }
-                >
-                  <Icon name="more" />
-                </MenuTrigger>
-                <MenuContent
-                  align="start"
-                  className="min-w-44"
-                  // Back to the row, so the arrow keys go on working.
-                  finalFocus={() => elements.current.get(item.id) ?? true}
-                  // A click in the menu reaches the row through the portal, and would open it
-                  // after the item's own action.
-                  onClick={(event) => event.stopPropagation()}
-                >
-                  {item.actions}
-                </MenuContent>
-              </Menu>
-            )}
           </div>
+          {inlineEdit?.error && (
+            <p role="alert" style={indent(node.level)} className="m-0 py-0.5 pr-2 text-xs text-danger">
+              <span className="block pl-5">{inlineEdit.error}</span>
+            </p>
+          )}
           {node.open && (
             <ul role="group" aria-busy={item.status === 'loading' || undefined} className="m-0 list-none p-0">
-              {item.status !== undefined ? (
+              {node.kids.length > 0 ? (
+                <>
+                  {renderNodes(node.kids)}
+                  {item.status !== undefined && <StatusRow status={item.status} level={node.level} />}
+                </>
+              ) : item.status !== undefined ? (
                 <StatusRow status={item.status} level={node.level} />
-              ) : node.kids.length > 0 ? (
-                renderNodes(node.kids)
               ) : (
                 <li role="none" style={indent(node.level + 1)} className="flex h-7 items-center text-sm text-muted">
                   <span style={{ marginLeft: 22 }}>{item.emptyLabel ?? 'Empty'}</span>
@@ -401,6 +449,92 @@ function StatusRow({ status, level }: { status: TreeStatus; level: number }) {
         )}
       </div>
     </Tag>
+  )
+}
+
+/** Inline input shown inside a tree row, guarding against StrictMode synthetic blur. */
+function InlineTreeInput({ edit }: { edit: TreeInlineEdit }) {
+  const [value, setValue] = useState(edit.initialValue)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const mountedRef = useRef(false)
+  const focusedOnceRef = useRef(false)
+  const cancelledRef = useRef(false)
+  const initialSelectionRef = useRef({
+    end: edit.selectEnd ?? edit.initialValue.length,
+  })
+
+  useEffect(() => {
+    mountedRef.current = true
+    const frame = requestAnimationFrame(() => {
+      const input = inputRef.current
+      if (!input || !mountedRef.current) {
+        return
+      }
+      input.focus()
+      input.setSelectionRange(0, initialSelectionRef.current.end)
+    })
+    return () => {
+      mountedRef.current = false
+      cancelAnimationFrame(frame)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!edit.error) {
+      return
+    }
+    const frame = requestAnimationFrame(() => {
+      if (mountedRef.current) {
+        inputRef.current?.focus()
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [edit.error, edit.errorTick])
+
+  return (
+    <input
+      ref={inputRef}
+      type="text"
+      value={value}
+      autoComplete="off"
+      spellCheck={false}
+      aria-label={edit.ariaLabel}
+      aria-invalid={Boolean(edit.error)}
+      disabled={edit.submitting}
+      onClick={(event) => event.stopPropagation()}
+      onFocus={() => {
+        focusedOnceRef.current = true
+      }}
+      onChange={(event) => {
+        setValue(event.target.value)
+        edit.onValueChange?.()
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          event.stopPropagation()
+          if (!edit.submitting) {
+            edit.onSubmit(value)
+          }
+        } else if (event.key === 'Escape') {
+          event.preventDefault()
+          event.stopPropagation()
+          cancelledRef.current = true
+          edit.onCancel()
+        }
+      }}
+      onBlur={() => {
+        if (mountedRef.current && focusedOnceRef.current && !cancelledRef.current && !edit.submitting) {
+          edit.onSubmit(value)
+        }
+      }}
+      className={cn(
+        'h-6 min-w-0 flex-1 rounded-sm border bg-bg px-1.5 text-sm font-normal text-text outline-none',
+        edit.error
+          ? 'border-danger focus:border-danger'
+          : 'border-border-field focus:border-accent',
+      )}
+    />
   )
 }
 

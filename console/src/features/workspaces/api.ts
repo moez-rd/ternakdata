@@ -105,16 +105,26 @@ export function useReloadFile(ref: WorkspaceRef) {
 }
 
 /** Renames or moves a file or a folder (`folder`), with all it holds. */
+export function moveWorkspaceItem(
+  ref: WorkspaceRef,
+  path: string,
+  to: string,
+  folder: boolean,
+) {
+  return unwrap(
+    api.POST(folder ? `${WORKSPACE}/folders/move` : `${WORKSPACE}/files/move`, {
+      params: { path: pathParams(ref) },
+      body: { path, to },
+    }),
+  )
+}
+
+/** Renames or moves a file or a folder (`folder`), with all it holds. */
 export function useMove(ref: WorkspaceRef) {
   const refresh = useRefreshFolders(ref)
   return useMutation({
     mutationFn: ({ path, to, folder }: { path: string; to: string; folder: boolean }) =>
-      unwrap(
-        api.POST(folder ? `${WORKSPACE}/folders/move` : `${WORKSPACE}/files/move`, {
-          params: { path: pathParams(ref) },
-          body: { path, to },
-        }),
-      ),
+      moveWorkspaceItem(ref, path, to, folder),
     onSuccess: refresh,
   })
 }

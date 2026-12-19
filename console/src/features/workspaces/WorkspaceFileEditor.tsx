@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ApiError, type FileType, type WorkspaceFile } from '@/api/client'
+import { meQuery } from '@/api/me'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
 import { EditorPage, type SaveState } from '@/components/templates/EditorPage'
@@ -58,10 +59,11 @@ export function WorkspaceFileEditor({
   actions?: ReactNode
 }) {
   const file = useQuery(fileQuery(workspace, path))
+  const { data: me } = useQuery(meQuery())
 
   if (file.isPending) {
     return (
-      <EditorPage path={workspaceBreadcrumb(project, scope, path)} saveState="saved">
+      <EditorPage path={workspaceBreadcrumb(project, scope, path, me)} saveState="saved">
         <p className="p-6 text-muted">Opening {path}…</p>
       </EditorPage>
     )
@@ -106,6 +108,7 @@ function OpenFile({
   extraActions?: ReactNode
 }) {
   const { data: types } = useSuspenseQuery(fileTypesQuery())
+  const { data: me } = useQuery(meQuery())
   const actions = useWorkspaceActions()
   // The revision edited from: the one opened, then each one saved.
   const [base, setBase] = useState(opened)
@@ -115,6 +118,7 @@ function OpenFile({
   const [generation, setGeneration] = useState(0)
   const [conflict, setConflict] = useState(false)
   const [cursor, setCursor] = useState<CursorPosition>({ line: 1, column: 1 })
+  const startingRename = useRef(false)
   const save = useSaveFile(workspace)
   const reloadFile = useReloadFile(workspace)
   const reload = useMutation({
@@ -198,7 +202,7 @@ function OpenFile({
     <div className="h-full min-h-0" onKeyDown={onKeyDown}>
       <h1 className="sr-only">{base.path}</h1>
       <EditorPage
-        path={workspaceBreadcrumb(project, scope, base.path)}
+        path={workspaceBreadcrumb(project, scope, base.path, me)}
         saveState={saveState}
         actions={
           <>
@@ -230,8 +234,23 @@ function OpenFile({
               >
                 <Icon name="more" />
               </MenuTrigger>
-              <MenuContent align="end" className="min-w-44">
-                <MenuItem onClick={() => actions.openItemAction('rename', item, false)}>
+              <MenuContent
+                align="end"
+                className="min-w-44"
+                finalFocus={() => {
+                  if (startingRename.current) {
+                    startingRename.current = false
+                    return false
+                  }
+                  return true
+                }}
+              >
+                <MenuItem
+                  onClick={() => {
+                    startingRename.current = true
+                    actions.startRename(item, false)
+                  }}
+                >
                   <Icon name="rename" />
                   Rename
                 </MenuItem>

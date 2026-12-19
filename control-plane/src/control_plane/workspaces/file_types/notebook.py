@@ -1,6 +1,6 @@
 """Jupyter notebooks, nbformat 4. Saved without their outputs: those belong to runs.
 
-Empty content is a new notebook without cells, so a file starts empty whatever its type.
+Empty content is a new notebook with one empty code cell, so a file starts ready to edit.
 """
 
 import json
@@ -19,7 +19,7 @@ SHOWN_ERROR = 200
 
 def normalize(content: bytes) -> bytes:
     if not content.strip():
-        return _write(nbformat.v4.new_notebook())
+        return _write(nbformat.v4.new_notebook(cells=[nbformat.v4.new_code_cell()]))
     try:
         data: Any = json.loads(decode(content))
     except ValueError:
