@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from control_plane.auth.authenticator import SESSION_COOKIE, Authenticator
 from control_plane.auth.oidc import OidcClient
 from control_plane.auth.router import LOGIN_COOKIE
-from control_plane.oauth.resource import RESOURCE_METADATA_PATH
+from control_plane.oauth.protocol import RESOURCE_METADATA_PATH
 from tests.fake_idp import ALICE, BOB, CONFIG, ISSUER, FakeIdp
 
 pytestmark = pytest.mark.anyio

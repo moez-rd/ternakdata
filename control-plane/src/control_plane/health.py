@@ -12,7 +12,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.db import SessionDep
 from control_plane.deps import IssuerDep
-from control_plane.issuer.keys import NoSigningKeyError
 from control_plane.issuer.service import Issuer
 
 logger = logging.getLogger(__name__)
@@ -36,11 +35,7 @@ async def check_database(session: AsyncSession) -> str:
 
 
 def check_issuer(issuer: Issuer) -> str:
-    try:
-        issuer.keys.signing_key()
-    except NoSigningKeyError:
-        return "error: no signing key"
-    return "ok"
+    return "ok" if issuer.ready() else "error: no signing key"
 
 
 @router.get("/health")

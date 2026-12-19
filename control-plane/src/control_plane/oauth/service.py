@@ -1,7 +1,6 @@
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import UTC, datetime
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -11,6 +10,7 @@ from control_plane.access import require_platform_admin
 from control_plane.auth.principal import Principal
 from control_plane.errors import NotFoundError
 from control_plane.oauth.models import Authorization, ConnectedApp, McpClient
+from control_plane.oauth.protocol import redirect_back, remembered_app
 from control_plane.oauth.schemas import (
     AuthorizationRead,
     ConnectedAppRead,
@@ -23,22 +23,6 @@ from control_plane.oauth.tokens import SCOPE, issue_code
 EXPIRED = "This sign-in request has expired or was already answered: start it again in the app"
 
 
-def redirect_back(authorization: Authorization, params: Mapping[str, str]) -> str:
-    """The client's redirect URI with `params`, its state and our issuer (RFC 9207)."""
-    extra = dict(params)
-    if authorization.state is not None:
-        extra["state"] = authorization.state
-    extra["iss"] = authorization.issuer
-    return with_query(authorization.redirect_uri, extra)
-
-
-def with_query(url: str, params: Mapping[str, str]) -> str:
-    """`url` with `params` added to its own query."""
-    parts = urlsplit(url)
-    query = urlencode([*parse_qsl(parts.query, keep_blank_values=True), *params.items()])
-    return urlunsplit(parts._replace(query=query))
-
-
 def is_registered(client_id: str) -> bool:
     """Whether `client_id` is that of a client a platform admin registered."""
     try:
@@ -46,16 +30,6 @@ def is_registered(client_id: str) -> bool:
     except ValueError:
         return False
     return True
-
-
-async def remembered_app(
-    db: AsyncSession, user_id: uuid.UUID, client_id: str
-) -> ConnectedApp | None:
-    return await db.scalar(
-        select(ConnectedApp).where(
-            ConnectedApp.user_id == user_id, ConnectedApp.client_id == client_id
-        )
-    )
 
 
 class OAuthService:

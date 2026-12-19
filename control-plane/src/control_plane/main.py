@@ -54,6 +54,7 @@ from control_plane.settings import Settings, get_settings
 from control_plane.sharing import router as sharing
 from control_plane.sharing.protocols.registry import PROTOCOLS
 from control_plane.spark.engine import SparkConnectEngine
+from control_plane.token_endpoint import create_token_router
 from control_plane.transformations import kinds_router as transformation_kinds
 from control_plane.transformations import router as transformations
 from control_plane.users import router as users
@@ -217,8 +218,9 @@ def create_app(
     app.include_router(health.router, prefix="/api/v1")
     # For the orchestrator, which signs in with its own token.
     app.include_router(internal.router)
-    # The issuer's discovery, keys and token endpoint: open, as OAuth has them.
+    # The issuer's discovery and keys, plus the shared token endpoint.
     app.include_router(issuer_endpoints.router)
+    app.include_router(create_token_router(include_mcp_grants=resolved_auth.enabled))
     # For runs, which sign in with run tokens.
     app.include_router(volume_signer.router)
     signed_in = [Depends(get_principal)]

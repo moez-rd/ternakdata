@@ -32,7 +32,7 @@ from control_plane.errors import AppError
 from control_plane.ingestions.models import Ingestion
 from control_plane.ingestions.schemas import IngestionSource, source_of, target_of
 from control_plane.ingestions.service import IngestionService
-from control_plane.oauth.resource import RESOURCE_METADATA_PATH, base_url, mcp_url
+from control_plane.oauth.protocol import RESOURCE_METADATA_PATH, base_url, mcp_url
 from control_plane.oauth.tokens import SCOPE, access_user, is_access_token
 from control_plane.ports import QueryResult
 from control_plane.projects.service import ProjectService

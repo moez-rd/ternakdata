@@ -17,7 +17,9 @@ import httpx
 from joserfc import jwt
 from joserfc.errors import JoseError
 
-from control_plane.issuer.keys import ALGORITHM, KeyRing
+from control_plane.issuer.keys import ALGORITHM, KeyRing, NoSigningKeyError
+
+TOKEN_EXCHANGE = "urn:ietf:params:oauth:grant-type:token-exchange"
 
 
 class InvalidTokenError(Exception):
@@ -51,10 +53,22 @@ class Issuer:
             "issuer": self.url,
             "jwks_uri": f"{self.url}/.well-known/jwks.json",
             "token_endpoint": self.token_endpoint,
-            "grant_types_supported": ["urn:ietf:params:oauth:grant-type:token-exchange"],
+            "grant_types_supported": [TOKEN_EXCHANGE],
             # The subject token is the proof: no client authenticates.
             "token_endpoint_auth_methods_supported": ["none"],
         }
+
+    def jwks(self) -> dict[str, Any]:
+        """The public keys tokens are verified with."""
+        return self.keys.jwks()
+
+    def ready(self) -> bool:
+        """Whether the issuer currently holds a key it can sign tokens with."""
+        try:
+            self.keys.signing_key()
+        except NoSigningKeyError:
+            return False
+        return True
 
     def issue(
         self,

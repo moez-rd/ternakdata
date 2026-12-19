@@ -252,3 +252,16 @@ async def test_json_is_refused(client: httpx.AsyncClient, orchestrator: FakeOrch
 
     assert response.status_code == 400
     assert response.json()["error"] == "invalid_request"
+
+
+@pytest.mark.parametrize("grant_type", ["authorization_code", "refresh_token"])
+async def test_mcp_grants_are_refused_without_an_idp(
+    client: httpx.AsyncClient, grant_type: str
+) -> None:
+    response = await exchange(client, {"grant_type": grant_type})
+
+    assert response.status_code == 400
+    assert response.json() == {
+        "error": "unsupported_grant_type",
+        "error_description": f"Unsupported grant_type: {grant_type}",
+    }
