@@ -1,13 +1,16 @@
 //! Ternakdata's orchestrator: runs the runs the control plane queues, and the runs jobs
 //! ask for: on their schedules, after other runs, and to retry. Each run runs in a
-//! container of its own, made from the runner image (runners/). Headless: the control
-//! plane and the console own jobs, runs and their history.
+//! container of its own, made from the runner image (runners/). It also builds the
+//! environments of published versions. Headless: the control plane and the console own
+//! jobs, runs and their history.
 
+mod builder;
 mod config;
 mod control_plane;
 mod db;
 mod docker;
 mod launcher;
+mod listen;
 mod logs;
 mod outcome;
 mod presence;
@@ -22,6 +25,7 @@ use tokio::sync::watch;
 use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
 
+use crate::builder::Builder;
 use crate::config::Config;
 use crate::control_plane::ControlPlane;
 use crate::docker::DockerLauncher;
@@ -78,6 +82,13 @@ async fn run() -> Result<()> {
         config.max_concurrent_runs,
         stopped.clone(),
     ));
+    let builder = Arc::new(Builder::new(
+        pool.clone(),
+        launcher.clone(),
+        config.worker_id.clone(),
+        config.run_timeout,
+    ));
+    let builder = tokio::spawn(builder.run(stopped.clone()));
     let worker = Arc::new(Worker::new(pool, config, control_plane, launcher));
     let worker = tokio::spawn(worker.run(stopped));
 
@@ -85,6 +96,7 @@ async fn run() -> Result<()> {
     info!("stopping");
     let _ = stop.send(true);
     let _ = worker.await;
+    let _ = builder.await;
     let _ = reaper.await;
     let _ = scheduler.await;
     let _ = presence.await;

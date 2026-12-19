@@ -40,7 +40,7 @@ export function PublishDialog({
     >
       <DialogContent
         title={`Publish ${label}`}
-        description="Runs run the new version from now on. It takes the saved files: save open edits first."
+        description="Runs run the new version from now on, once the packages of its requirements.txt are installed. It takes the saved files: save open edits first."
       >
         <DialogForm
           submit="Publish"
@@ -73,7 +73,8 @@ export function PublishDialog({
 function hasChanges(changes: VersionChanges): boolean {
   return (
     changes.added.length + changes.changed.length + changes.removed.length > 0 ||
-    changes.location_changed
+    changes.location_changed ||
+    changes.environment_failed
   )
 }
 
@@ -96,6 +97,12 @@ function ChangeList({ changes }: { changes: VersionChanges }) {
       </p>
       {changes.location_changed && (
         <p className="text-muted">The folder or main file is not the one of the latest version.</p>
+      )}
+      {changes.environment_failed && (
+        <p className="text-muted">
+          The packages of version {changes.version} could not be installed: publishing installs
+          them again.
+        </p>
       )}
       {GROUPS.map(
         ({ key, label, tone, sign }) =>

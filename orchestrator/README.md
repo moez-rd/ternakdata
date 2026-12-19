@@ -3,7 +3,8 @@
 Runs the runs of Ternakdata. The control plane queues a run (Run now, in the console or
 with MCP); the orchestrator claims it, starts its runner (one of [`runners/`](../runners))
 in a container of its own with the run's spec, and records how it went on the run. It also queues the runs that
-jobs ask for: on their schedules, after other runs, and to retry failed ones. It is
+jobs ask for: on their schedules, after other runs, and to retry failed ones, and installs
+the packages of published versions (environments). It is
 headless: jobs, runs, their history and their logs are the control plane's, in its
 database, and the console shows them.
 
@@ -45,6 +46,26 @@ orchestrator runs no user code, and run containers get no socket.
 
 Up to `MAX_CONCURRENT_RUNS` runs at once, one at a time per target. One more run per
 target may wait: a run asked for while one waits is that one.
+
+## Environments
+
+An environment is the packages of a published version's lockfile
+([Environments](../docs/architecture.md#environments)). The control plane queues one at
+publish and notifies `environments_queued`; the orchestrator claims it as it claims runs
+(a lease of 60 seconds, renewed every 20, and a look every 5 seconds), up to 2 at once:
+
+1. It removes what an earlier build of it left, makes the environment's volume, and starts
+   a build container of the runner image on the builds network with the volume at
+   `/environment`.
+2. It writes the lockfile to the container's stdin; `uv pip sync` installs it. What uv
+   writes to stderr goes to the environment's log.
+3. Exit code 0: `ready`. Otherwise, or past `RUN_TIMEOUT_SECONDS`, `failed` with why, and
+   the volume is removed. An orchestrator that stops queues its builds again.
+
+A run whose spec names an environment gets its volume read-only at `/environment`; it
+fails at once if the volume is gone. Every 30 seconds the orchestrator also queues again
+builds whose lease ran out and ready environments without a volume, and removes the
+volumes of its deployment whose environment is no more.
 
 ## Jobs
 
@@ -95,11 +116,16 @@ In compose, configuration comes from the root `.env` (see [`.env.example`](../.e
 `CONTROL_PLANE_DB_PASSWORD`, `INTERNAL_TOKEN`, `CONTROL_PLANE_URL`, `MAX_CONCURRENT_RUNS`,
 `RUN_TIMEOUT_SECONDS`, `RUN_CPUS`, `RUN_MEMORY` and `ORCHESTRATOR_LOG`
 ([Configuration](../docs/configuration.md)). Compose also sets `RUNNER_IMAGE` from
-`TERNAKDATA_IMAGE_TAG`, and `RUNS_NETWORK` and `RUNS_INTERNET_NETWORK` from its project
-name (`ternakdata_runs`, `ternakdata_runs-internet`, the defaults outside compose).
+`TERNAKDATA_IMAGE_TAG`, and `RUNS_NETWORK`, `RUNS_INTERNET_NETWORK` and `BUILDS_NETWORK`
+from its project name (`ternakdata_runs`, `ternakdata_runs-internet`, `ternakdata-builds`,
+the defaults outside compose). The orchestrator makes the builds network when it is not
+there: compose makes no network that no service is on.
 Run containers are labelled with their run (`ternakdata.run`) and their deployment
-(`ternakdata.scope`, the runs network's name): an orchestrator removes leftovers of its
-own deployment only, so stacks sharing a Docker Engine leave each other's alone.
+(`ternakdata.scope`, the runs network's name); build containers and environment volumes
+with their environment (`ternakdata.environment`) and their deployment. An orchestrator
+removes leftovers of its own deployment only, so stacks sharing a Docker Engine leave each
+other's alone. `docker compose down -v` leaves environment volumes: the next orchestrator
+removes those no environment row names.
 
 On the host (`cargo run`) it reads the nearest `.env`, the root one, without putting it
 into its environment. When `DATABASE_URL` is unset it is built from
@@ -122,4 +148,6 @@ bun run orchestrator:check            # cargo fmt --check and clippy
 
 The isolation tests check what a run container can see and reach: no environment,
 only the control plane, Lakekeeper and RustFS on the network, nothing of another run,
-the memory limit, and that containers are removed.
+the memory limit, and that containers are removed. For builds: a build reaches the
+internet and nothing of the platform, and a run imports an installed package, read-only
+and offline. They need the internet.

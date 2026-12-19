@@ -5,6 +5,8 @@
 # spark: the shared Spark Connect server, for SQL the control plane has checked.
 # runner: what every run's container is made from. It holds both runners, and the same
 # Spark and Java as the spark target: a dbt run starts its own Spark inside its container.
+# Environments are built from it too: uv installs a version's packages into /environment
+# with its Python.
 
 # Spark's file system for volume:// paths (runners/volume-fs), tested as it is built.
 FROM maven:3.9-eclipse-temurin-21 AS volume-fs
@@ -73,6 +75,10 @@ COPY --from=runners-build /opt/ternakdata/runners/dlt/.venv /opt/ternakdata/runn
 COPY --from=runners-build /opt/ternakdata/runners/dbt/.venv /opt/ternakdata/runners/dbt/.venv
 RUN ln -s /opt/ternakdata/runners/dlt/.venv/bin/dlt-runner /usr/local/bin/dlt-runner \
     && ln -s /opt/ternakdata/runners/dbt/.venv/bin/dbt-runner /usr/local/bin/dbt-runner
+
+# A build fills an empty volume mounted here, which takes this folder's owner.
+COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /usr/local/bin/uv
+RUN install -d -o ternakdata -g ternakdata /environment
 
 USER ternakdata
 WORKDIR /home/ternakdata

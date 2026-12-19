@@ -98,6 +98,9 @@ export type CodeSource = components['schemas']['CodeSourceRead']
 export type TransformationVersion = components['schemas']['TransformationVersionRead']
 export type TransformationVersionDetail = components['schemas']['TransformationVersionDetail']
 export type VersionChanges = components['schemas']['VersionChangesRead']
+export type Environment = components['schemas']['EnvironmentRead']
+export type EnvironmentDetail = components['schemas']['EnvironmentDetail']
+export type EnvironmentStatus = components['schemas']['EnvironmentStatus']
 
 // Paths in schema.ts already start with /api/v1, and the console is served from the
 // same origin as the API (the Vite proxy in development), so no base URL is needed.

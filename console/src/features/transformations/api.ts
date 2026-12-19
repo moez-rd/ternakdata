@@ -8,6 +8,7 @@ import {
 import {
   api,
   type CodeSource,
+  type Environment,
   type Transformation,
   type TransformationCreate,
   type TransformationKind,
@@ -52,7 +53,12 @@ export const transformationRunsQuery = (project: string, slug: string) =>
     refetchInterval: (query) => (query.state.data?.some(isActive) ? 2000 : false),
   })
 
-/** Its published versions, the latest first. */
+/** Whether the packages of a version are still being installed. */
+export function installing(environment: Environment | null | undefined): boolean {
+  return environment?.status === 'queued' || environment?.status === 'building'
+}
+
+/** Its published versions, the latest first. Polls while packages are being installed. */
 export const transformationVersionsQuery = (project: string, slug: string) =>
   queryOptions({
     queryKey: ['projects', project, 'transformations', slug, 'versions'],
@@ -62,6 +68,21 @@ export const transformationVersionsQuery = (project: string, slug: string) =>
           params: { path: { project_slug: project, slug } },
         }),
       ),
+    refetchInterval: (query) =>
+      query.state.data?.some((version) => installing(version.environment)) ? 3000 : false,
+  })
+
+/** One version, with its files, its lockfile and its build log. Polls while it builds. */
+export const transformationVersionQuery = (project: string, slug: string, number: number) =>
+  queryOptions({
+    queryKey: ['projects', project, 'transformations', slug, 'versions', number],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/projects/{project_slug}/transformations/{slug}/versions/{number}', {
+          params: { path: { project_slug: project, slug, number } },
+        }),
+      ),
+    refetchInterval: (query) => (installing(query.state.data?.environment) ? 2000 : false),
   })
 
 /** What publishing now would change: paths added, changed and removed since the latest version. */

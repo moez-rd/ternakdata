@@ -4,6 +4,10 @@
 //! Whatever the sandbox, a runner sees only its spec: it goes in on stdin, the result
 //! comes out on stdout, and what the runner writes to stderr is the run's log. It gets
 //! nothing of the orchestrator's environment.
+//!
+//! It also builds environments: a version's packages, installed from its lockfile in a
+//! sandbox that may reach the internet but not the platform, and kept where the runs of
+//! that version find them read-only (ENVIRONMENT_PATH).
 
 use std::future::Future;
 
@@ -23,6 +27,53 @@ pub struct Launch {
     pub internet: Internet,
     /// Written to the runner's stdin: the spec, with secrets.
     pub input: Vec<u8>,
+    /// The hash of the environment the run gets at ENVIRONMENT_PATH, read-only.
+    pub environment: Option<String>,
+}
+
+/// Where a run finds its environment, and where a build installs it.
+pub const ENVIRONMENT_PATH: &str = "/environment";
+
+/// What to start to build one environment.
+pub struct Build {
+    /// The environment's hash, the SHA-256 of its lockfile: it names what the build fills.
+    pub hash: String,
+    /// The program and its arguments, inside the sandbox: BUILD_COMMAND.
+    pub command: Vec<String>,
+    /// Written to the builder's stdin: the lockfile.
+    pub input: Vec<u8>,
+}
+
+/// Installs the lockfile on stdin into ENVIRONMENT_PATH: exactly its packages, wheels
+/// only, each checked against its hash. Installing a wheel runs none of its code.
+pub const BUILD_COMMAND: &[&str] = &[
+    "uv",
+    "pip",
+    "sync",
+    "-",
+    "--target",
+    ENVIRONMENT_PATH,
+    "--python",
+    "python3",
+    "--only-binary",
+    ":all:",
+    "--require-hashes",
+    "--compile-bytecode",
+    "--link-mode",
+    "copy",
+    "--no-config",
+    "--no-cache",
+    "--color",
+    "never",
+];
+
+/// Whether `text` is an environment's hash: 64 lowercase hexadecimal digits. Names of
+/// sandboxes and volumes are made from it.
+pub fn is_hash(text: &str) -> bool {
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 /// How long a run may reach the internet.
@@ -71,6 +122,20 @@ pub trait Launcher: Send + Sync + 'static {
 
     /// Stops a run's sandbox if it still runs, and removes it.
     fn remove(&self, run_id: Uuid) -> impl Future<Output = Result<()>> + Send;
+
+    /// Starts building an environment where runs find it. What the builder writes to
+    /// stderr goes to `logs`, line by line.
+    fn build(
+        &self,
+        build: Build,
+        logs: mpsc::Sender<String>,
+    ) -> impl Future<Output = Result<Self::Sandbox>> + Send;
+
+    /// The hashes of the environments there, built or not.
+    fn environments(&self) -> impl Future<Output = Result<Vec<String>>> + Send;
+
+    /// Removes an environment, and its build's sandbox if one is left.
+    fn remove_environment(&self, hash: &str) -> impl Future<Output = Result<()>> + Send;
 }
 
 /// One run's sandbox, while its runner runs.
@@ -136,6 +201,35 @@ mod tests {
         ] {
             assert!(!is_fetched(other));
         }
+    }
+
+    #[test]
+    fn only_a_sha256_in_hex_is_a_hash() {
+        assert!(is_hash(&"0123456789abcdef".repeat(4)));
+        for bad in [
+            "",
+            &"0".repeat(63),
+            &"0".repeat(65),
+            &"A".repeat(64),
+            &format!("{}/..", "0".repeat(61)),
+        ] {
+            assert!(!is_hash(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_build_installs_wheels_only_and_checks_their_hashes() {
+        assert!(
+            BUILD_COMMAND
+                .windows(2)
+                .any(|pair| pair == ["--only-binary", ":all:"])
+        );
+        assert!(BUILD_COMMAND.contains(&"--require-hashes"));
+        assert!(
+            BUILD_COMMAND
+                .windows(2)
+                .any(|pair| pair == ["--target", ENVIRONMENT_PATH])
+        );
     }
 
     #[test]

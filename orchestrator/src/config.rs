@@ -23,7 +23,8 @@ pub struct Config {
     pub worker_id: String,
 }
 
-/// How run containers are made: one per run, from one image, with the same limits.
+/// How run containers are made: one per run, from one image, with the same limits. Build
+/// containers are made the same way.
 #[derive(Clone, Debug)]
 pub struct Containers {
     /// Holds every runner, as `<name>-runner` on its PATH.
@@ -32,6 +33,9 @@ pub struct Containers {
     pub network: String,
     /// The network of runs that may reach the internet too (ingestions).
     pub internet_network: String,
+    /// The network of builds: the internet, none of the platform. Made by the orchestrator
+    /// when it is not there.
+    pub builds_network: String,
     /// Labels this deployment's run containers: an orchestrator removes leftovers of its
     /// own scope only. The runs network's name, which is unique on a Docker Engine.
     pub scope: String,
@@ -129,6 +133,8 @@ impl Config {
                 network,
                 internet_network: optional("RUNS_INTERNET_NETWORK")
                     .unwrap_or_else(|| "ternakdata_runs-internet".to_owned()),
+                builds_network: optional("BUILDS_NETWORK")
+                    .unwrap_or_else(|| "ternakdata-builds".to_owned()),
                 cpus,
                 memory,
             },
@@ -241,6 +247,7 @@ mod tests {
             config.containers.internet_network,
             "ternakdata_runs-internet"
         );
+        assert_eq!(config.containers.builds_network, "ternakdata-builds");
         assert_eq!(config.containers.cpus, 2.0);
         assert_eq!(config.containers.memory, 4 << 30);
     }

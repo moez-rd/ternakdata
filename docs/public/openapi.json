@@ -4087,7 +4087,7 @@
           "transformations"
         ],
         "summary": "Publish Transformation",
-        "description": "Publishes the code's workspace folder as the next version, for owners: runs run it\nfrom then on. 409 when nothing changed since the latest version.",
+        "description": "Publishes the code's workspace folder as the next version, for owners: runs run it\nfrom then on, once its environment is built. 400 when its requirements.txt cannot be\nresolved with wheels, 409 when nothing changed since the latest version.",
         "operationId": "publish_transformation_api_v1_projects__project_slug__transformations__slug__versions_post",
         "parameters": [
           {
@@ -8275,6 +8275,149 @@
         ],
         "title": "EntryRead"
       },
+      "EnvironmentDetail": {
+        "properties": {
+          "hash": {
+            "type": "string",
+            "title": "Hash",
+            "description": "SHA-256 of its lockfile"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EnvironmentStatus",
+            "description": "Runs may use it once it is ready; queued and building until then. When it failed, its log says why, and publishing again builds it again"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why the build failed"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At",
+            "description": "When its build started"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At",
+            "description": "When its build ended"
+          },
+          "lockfile": {
+            "type": "string",
+            "title": "Lockfile",
+            "description": "What requirements.txt resolved to: every package pinned, with the hashes of its wheels"
+          },
+          "log": {
+            "type": "string",
+            "title": "Log",
+            "description": "What the build wrote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hash",
+          "status",
+          "error",
+          "started_at",
+          "finished_at",
+          "lockfile",
+          "log"
+        ],
+        "title": "EnvironmentDetail"
+      },
+      "EnvironmentRead": {
+        "properties": {
+          "hash": {
+            "type": "string",
+            "title": "Hash",
+            "description": "SHA-256 of its lockfile"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EnvironmentStatus",
+            "description": "Runs may use it once it is ready; queued and building until then. When it failed, its log says why, and publishing again builds it again"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why the build failed"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At",
+            "description": "When its build started"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At",
+            "description": "When its build ended"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hash",
+          "status",
+          "error",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "EnvironmentRead",
+        "description": "The packages of a version's requirements.txt, installed for its runs. Versions with\nthe same lockfile share one."
+      },
+      "EnvironmentStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "building",
+          "ready",
+          "failed"
+        ],
+        "title": "EnvironmentStatus"
+      },
       "FilesCopiedRead": {
         "properties": {
           "name": {
@@ -12275,6 +12418,17 @@
             "format": "date-time",
             "title": "Published At"
           },
+          "environment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnvironmentDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its packages, with the lockfile and the build's log; null when its folder has no requirements.txt naming one"
+          },
           "files": {
             "items": {
               "$ref": "#/components/schemas/VersionFileRead"
@@ -12293,6 +12447,7 @@
           "size",
           "published_by",
           "published_at",
+          "environment",
           "files"
         ],
         "title": "TransformationVersionDetail"
@@ -12338,6 +12493,17 @@
             "type": "string",
             "format": "date-time",
             "title": "Published At"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnvironmentRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its packages; null when its folder has no requirements.txt naming one"
           }
         },
         "type": "object",
@@ -12348,10 +12514,10 @@
           "file_count",
           "size",
           "published_by",
-          "published_at"
+          "published_at",
+          "environment"
         ],
-        "title": "TransformationVersionRead",
-        "description": "Code an owner published from a workspace folder: what runs run."
+        "title": "TransformationVersionRead"
       },
       "TriggerKind": {
         "type": "string",
@@ -12703,6 +12869,11 @@
             "type": "boolean",
             "title": "Location Changed",
             "description": "The code's folder or main file is not the latest version's"
+          },
+          "environment_failed": {
+            "type": "boolean",
+            "title": "Environment Failed",
+            "description": "The latest version's environment failed to build: publishing again builds it again, even with nothing changed"
           }
         },
         "type": "object",
@@ -12711,7 +12882,8 @@
           "added",
           "changed",
           "removed",
-          "location_changed"
+          "location_changed",
+          "environment_failed"
         ],
         "title": "VersionChangesRead",
         "description": "What publishing now would change. Paths are relative to the code's folder."

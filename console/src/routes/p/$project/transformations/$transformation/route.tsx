@@ -17,9 +17,11 @@ import { NoOrchestrator } from '@/features/runs/NoOrchestrator'
 import { runName } from '@/features/runs/runs'
 import {
   codeSourcesQuery,
+  installing,
   transformationKindsQuery,
   transformationQuery,
   transformationRunsQuery,
+  transformationVersionsQuery,
   useCodeSource,
   useDeleteTransformation,
   useStartTransformationRun,
@@ -64,6 +66,12 @@ function TransformationPage() {
   const source = useCodeSource(transformation.code.kind)
   // Code from a workspace runs only once an owner publishes a version of it.
   const unpublished = source.published && transformation.published_version === null
+  const versions = useQuery({ ...transformationVersionsQuery(project, slug), enabled: source.published })
+  // Runs start once the packages of the published version are installed.
+  const packages = versions.data?.find(
+    (version) => version.number === transformation.published_version,
+  )?.environment
+  const unrunnable = unpublished || installing(packages) || packages?.status === 'failed'
   const [publishing, setPublishing] = useState(false)
   const [confirmingRefresh, setConfirmingRefresh] = useState(false)
   const [startedRun, setStartedRun] = useState<Run | null>(null)
@@ -99,8 +107,14 @@ function TransformationPage() {
           )}
           <Button
             type="button"
-            disabled={start.isPending || waiting || unpublished}
-            title={unpublished ? 'Publish a version first: runs run the published code' : undefined}
+            disabled={start.isPending || waiting || unrunnable}
+            title={
+              unpublished
+                ? 'Publish a version first: runs run the published code'
+                : unrunnable
+                  ? 'The packages of the published version are not installed'
+                  : undefined
+            }
             onClick={() => start.mutate(undefined, { onSuccess: (run) => setStartedRun(run) })}
           >
             <Icon name="play" />
@@ -110,7 +124,7 @@ function TransformationPage() {
       }
       menu={
         <MenuItem
-          disabled={start.isPending || waiting || unpublished}
+          disabled={start.isPending || waiting || unrunnable}
           onClick={() => setConfirmingRefresh(true)}
         >
           <Icon name="refresh" />
@@ -195,8 +209,25 @@ function TransformationPage() {
             : 'Ask a project owner to publish the folder.'}
         </Banner>
       )}
+      {installing(packages) && (
+        <Banner tone="info" role="status" className="mb-0">
+          Installing the packages of version {transformation.published_version}: it runs once they
+          are.
+        </Banner>
+      )}
+      {packages?.status === 'failed' && (
+        <Banner tone="fail" role="status" className="mb-0">
+          The packages of version {transformation.published_version} could not be installed, so it
+          cannot run. Its build log in{' '}
+          <Link to="/p/$project/transformations/$transformation/versions" params={params}>
+            Versions
+          </Link>{' '}
+          says why.{' '}
+          {canManage ? 'Publish again to install them again.' : 'Ask a project owner to publish again.'}
+        </Banner>
+      )}
       <ErrorMessage error={start.error} />
-      <NoOrchestrator when={waiting} />
+      <NoOrchestrator when={waiting || installing(packages)} />
       <Outlet />
       <PublishDialog
         project={project}

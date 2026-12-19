@@ -20,6 +20,7 @@ from control_plane.connectors import router as connectors
 from control_plane.console import mount_console
 from control_plane.db import create_engine_and_sessions
 from control_plane.deps import services_opener
+from control_plane.environments import service as environments
 from control_plane.errors import register_error_handlers
 from control_plane.ingestions import router as ingestions
 from control_plane.issuer import router as issuer_endpoints
@@ -56,7 +57,10 @@ from control_plane.spark.engine import SparkConnectEngine
 from control_plane.token_endpoint import create_token_router
 from control_plane.transformations import kinds_router as transformation_kinds
 from control_plane.transformations import router as transformations
-from control_plane.transformations.models import TransformationVersionFile
+from control_plane.transformations.models import (
+    TransformationVersion,
+    TransformationVersionFile,
+)
 from control_plane.users import router as users
 from control_plane.volumes import router as volumes
 from control_plane.volumes import signer_router as volume_signer
@@ -214,6 +218,12 @@ def create_app(
                 # Published versions keep the blobs of their files.
                 background.start_soon(
                     keep_deleting_unused_blobs, session_factory, [TransformationVersionFile.hash]
+                )
+                # Orchestrators remove the built environment once its row is gone.
+                background.start_soon(
+                    environments.keep_deleting_unused,
+                    session_factory,
+                    [TransformationVersion.environment_hash],
                 )
                 yield
                 background.cancel_scope.cancel()

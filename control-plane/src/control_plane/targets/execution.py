@@ -49,6 +49,8 @@ class RunnerSpec:
     internet: Internet
     # Holds secrets: never log it.
     spec: dict[str, Any]
+    # The hash of a built environment, mounted read-only into the run's container.
+    environment: str | None = None
 
 
 @dataclass(frozen=True)

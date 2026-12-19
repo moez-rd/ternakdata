@@ -17,6 +17,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from control_plane.db import Base
+from control_plane.environments.models import Environment
 from control_plane.targets.models import Target, TargetKind
 from control_plane.users.models import User
 
@@ -48,6 +49,11 @@ class TransformationVersion(Base):
     published_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # The packages of its requirements.txt, which its runs get. None without one.
+    environment_hash: Mapped[str | None] = mapped_column(
+        ForeignKey("environments.hash"), index=True
+    )
+    environment: Mapped[Environment | None] = relationship(lazy="joined")
 
 
 class TransformationVersionFile(Base):

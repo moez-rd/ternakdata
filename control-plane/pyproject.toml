@@ -18,11 +18,13 @@ dependencies = [
     "joserfc>=1.8.0",
     "mcp>=2.3.0",
     "nbformat>=5.11.1",
+    "packaging>=26.4",
     "pydantic-settings>=2.16.4",
     "pyspark-client==4.1.4",
     "sqlalchemy[asyncio]>=2.1.10",
     "sqlglot>=30.38.0",
     "ternakdata-connectors[probe]",
+    "uv>=0.13.0,<0.14.0",
     "uvicorn[standard]>=0.55.0",
 ]
 

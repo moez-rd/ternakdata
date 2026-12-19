@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter
 
+from control_plane.environments.models import EnvironmentStatus
 from control_plane.ingestions.schemas import Identifier, Reference
 from control_plane.projects.schemas import DisplayName, Slug
 from control_plane.transformations.code_sources.registry import Code, code_settings
@@ -121,7 +122,31 @@ class Publisher(BaseModel):
     name: str | None = Field(description="A service account's name; unset for a person")
 
 
-class TransformationVersionRead(BaseModel):
+class EnvironmentRead(BaseModel):
+    """The packages of a version's requirements.txt, installed for its runs. Versions with
+    the same lockfile share one."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    hash: str = Field(description="SHA-256 of its lockfile")
+    status: EnvironmentStatus = Field(
+        description="Runs may use it once it is ready; queued and building until then. "
+        "When it failed, its log says why, and publishing again builds it again"
+    )
+    error: str | None = Field(description="Why the build failed")
+    started_at: datetime | None = Field(description="When its build started")
+    finished_at: datetime | None = Field(description="When its build ended")
+
+
+class EnvironmentDetail(EnvironmentRead):
+    lockfile: str = Field(
+        description="What requirements.txt resolved to: every package pinned, with the hashes "
+        "of its wheels"
+    )
+    log: str = Field(description="What the build wrote")
+
+
+class TransformationVersionBase(BaseModel):
     """Code an owner published from a workspace folder: what runs run."""
 
     model_config = ConfigDict(from_attributes=True, validate_by_name=True)
@@ -138,6 +163,12 @@ class TransformationVersionRead(BaseModel):
     published_at: datetime
 
 
+class TransformationVersionRead(TransformationVersionBase):
+    environment: EnvironmentRead | None = Field(
+        description="Its packages; null when its folder has no requirements.txt naming one"
+    )
+
+
 class VersionFileRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -146,7 +177,11 @@ class VersionFileRead(BaseModel):
     size: int
 
 
-class TransformationVersionDetail(TransformationVersionRead):
+class TransformationVersionDetail(TransformationVersionBase):
+    environment: EnvironmentDetail | None = Field(
+        description="Its packages, with the lockfile and the build's log; null when its folder "
+        "has no requirements.txt naming one"
+    )
     files: list[VersionFileRead] = Field(description="By path")
 
 
@@ -161,4 +196,8 @@ class VersionChangesRead(BaseModel):
     removed: list[str]
     location_changed: bool = Field(
         description="The code's folder or main file is not the latest version's"
+    )
+    environment_failed: bool = Field(
+        description="The latest version's environment failed to build: publishing again builds "
+        "it again, even with nothing changed"
     )

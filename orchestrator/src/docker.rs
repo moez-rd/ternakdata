@@ -9,6 +9,11 @@
 //! Every run starts on the runs network with the internet. A run that may reach it only
 //! to fetch its code (Internet::Fetch) is moved to the one without, once its runner says
 //! it is done.
+//!
+//! An environment is a Docker volume, filled by a build container of the runner image (its
+//! Python) on the builds network, which reaches the internet and nothing of the platform,
+//! and mounted read-only into runs. Both are named by the environment's hash and the
+//! deployment's scope.
 
 use std::collections::HashMap;
 use std::pin::Pin;
@@ -19,13 +24,14 @@ use bollard::Docker;
 use bollard::container::LogOutput;
 use bollard::errors::Error as DockerError;
 use bollard::models::{
-    ContainerCreateBody, HostConfig, HostConfigLogConfig, NetworkConnectRequest,
-    NetworkDisconnectRequest,
+    ContainerCreateBody, HostConfig, HostConfigLogConfig, Mount, MountType, MountVolumeOptions,
+    NetworkConnectRequest, NetworkCreateRequest, NetworkDisconnectRequest, VolumeCreateRequest,
 };
 use bollard::query_parameters::{
     AttachContainerOptionsBuilder, CreateContainerOptionsBuilder, InspectContainerOptions,
-    InspectImageOptions, KillContainerOptions, ListContainersOptionsBuilder,
-    RemoveContainerOptionsBuilder, StopContainerOptionsBuilder, WaitContainerOptionsBuilder,
+    InspectImageOptions, InspectNetworkOptions, KillContainerOptions, ListContainersOptionsBuilder,
+    ListVolumesOptionsBuilder, RemoveContainerOptionsBuilder, RemoveVolumeOptionsBuilder,
+    StopContainerOptionsBuilder, WaitContainerOptionsBuilder,
 };
 use futures_util::{Stream, StreamExt};
 use tokio::io::AsyncWriteExt;
@@ -37,13 +43,16 @@ use uuid::Uuid;
 
 use crate::config::Containers;
 use crate::launcher::{
-    Exit, Internet, Launch, Launcher, MAX_LINE, Sandbox, is_fetched, take_lines,
+    Build, ENVIRONMENT_PATH, Exit, Internet, Launch, Launcher, MAX_LINE, Sandbox, is_fetched,
+    is_hash, take_lines,
 };
 
 /// Labels every run container with its run's id.
 const RUN_LABEL: &str = "ternakdata.run";
 /// Labels every run container with its deployment (Containers::scope).
 const SCOPE_LABEL: &str = "ternakdata.scope";
+/// Labels an environment's volume and its build container with its hash.
+const ENVIRONMENT_LABEL: &str = "ternakdata.environment";
 /// Seconds a stopped runner gets to end before it is killed.
 const STOP_GRACE: i32 = 10;
 /// Processes and threads in one container: Spark runs many threads, a fork bomb more.
@@ -80,10 +89,107 @@ impl DockerLauncher {
             .is_ok()
     }
 
+    /// Makes a container, mapping a missing image to how to get it.
+    async fn create(&self, name: &str, body: ContainerCreateBody) -> Result<()> {
+        let options = CreateContainerOptionsBuilder::new().name(name).build();
+        self.docker
+            .create_container(Some(options), body)
+            .await
+            .map(|_| ())
+            .map_err(|error| match error {
+                DockerError::DockerResponseServerError { message, .. }
+                    if message.starts_with("No such image") =>
+                {
+                    anyhow!(
+                        "the runner image {} is not there: pull or build it \
+                        (docker compose pull runner, or docker compose build runner)",
+                        self.containers.image
+                    )
+                }
+                error => engine_error(error),
+            })
+    }
+
+    /// Starts the container made as `name`, removing it if it cannot.
+    async fn start_made(
+        &self,
+        name: &str,
+        input: Vec<u8>,
+        internet: Internet,
+        logs: mpsc::Sender<String>,
+    ) -> Result<DockerSandbox> {
+        match self.attach_and_start(name, input, internet, logs).await {
+            Ok(sandbox) => Ok(sandbox),
+            Err(error) => {
+                if let Err(error) = remove(&self.docker, name).await {
+                    warn!(%error, "cannot remove a container that did not start");
+                }
+                Err(error)
+            }
+        }
+    }
+
+    /// Fails when the environment's volume is not there: Docker would make an empty one.
+    async fn check_environment(&self, hash: &str) -> Result<()> {
+        match self
+            .docker
+            .inspect_volume(&environment_volume(&self.containers, hash))
+            .await
+        {
+            Ok(_) => Ok(()),
+            Err(DockerError::DockerResponseServerError {
+                status_code: 404, ..
+            }) => Err(anyhow!(
+                "the environment of its version is not there: it is built again within a \
+                minute, so run it again once it is ready"
+            )),
+            Err(error) => Err(engine_error(error)),
+        }
+    }
+
+    /// Makes the builds network when it is not there: the internet, and between builds
+    /// nothing.
+    async fn ensure_builds_network(&self) -> Result<()> {
+        let network = &self.containers.builds_network;
+        match self
+            .docker
+            .inspect_network(network, None::<InspectNetworkOptions>)
+            .await
+        {
+            Ok(_) => return Ok(()),
+            Err(DockerError::DockerResponseServerError {
+                status_code: 404, ..
+            }) => {}
+            Err(error) => return Err(engine_error(error)),
+        }
+        let request = NetworkCreateRequest {
+            name: network.clone(),
+            driver: Some("bridge".to_owned()),
+            labels: Some(HashMap::from([(
+                SCOPE_LABEL.to_owned(),
+                self.containers.scope.clone(),
+            )])),
+            options: Some(HashMap::from([(
+                "com.docker.network.bridge.enable_icc".to_owned(),
+                "false".to_owned(),
+            )])),
+            ..Default::default()
+        };
+        match self.docker.create_network(request).await {
+            // 409: another orchestrator made it meanwhile.
+            Ok(_)
+            | Err(DockerError::DockerResponseServerError {
+                status_code: 409, ..
+            }) => Ok(()),
+            Err(error) => Err(engine_error(error)),
+        }
+    }
+
     async fn attach_and_start(
         &self,
         name: &str,
-        launch: Launch,
+        input: Vec<u8>,
+        internet: Internet,
         logs: mpsc::Sender<String>,
     ) -> Result<DockerSandbox> {
         let options = AttachContainerOptionsBuilder::new()
@@ -102,14 +208,13 @@ impl DockerLauncher {
             .await
             .map_err(engine_error)?;
         let mut stdin = attached.input;
-        let input = launch.input;
         let writer = tokio::spawn(async move {
             // A runner that never reads its stdin must not hold the orchestrator up.
             let _ = stdin.write_all(&input).await;
             // The runner sees the end of its input.
             let _ = stdin.shutdown().await;
         });
-        let (fetched, offline) = match launch.internet {
+        let (fetched, offline) = match internet {
             Internet::Run => (None, None),
             Internet::Fetch => {
                 let (fetched, said) = oneshot::channel();
@@ -137,32 +242,14 @@ impl Launcher for DockerLauncher {
     type Sandbox = DockerSandbox;
 
     async fn start(&self, launch: Launch, logs: mpsc::Sender<String>) -> Result<DockerSandbox> {
-        let name = container_name(launch.run_id);
-        let options = CreateContainerOptionsBuilder::new().name(&name).build();
-        self.docker
-            .create_container(Some(options), container(&self.containers, &launch))
-            .await
-            .map_err(|error| match error {
-                DockerError::DockerResponseServerError { message, .. }
-                    if message.starts_with("No such image") =>
-                {
-                    anyhow!(
-                        "the runner image {} is not there: pull or build it \
-                        (docker compose pull runner, or docker compose build runner)",
-                        self.containers.image
-                    )
-                }
-                error => engine_error(error),
-            })?;
-        match self.attach_and_start(&name, launch, logs).await {
-            Ok(sandbox) => Ok(sandbox),
-            Err(error) => {
-                if let Err(error) = remove(&self.docker, &name).await {
-                    warn!(%error, "cannot remove the container of a run that did not start");
-                }
-                Err(error)
-            }
+        if let Some(hash) = &launch.environment {
+            self.check_environment(hash).await?;
         }
+        let name = container_name(launch.run_id);
+        self.create(&name, container(&self.containers, &launch))
+            .await?;
+        self.start_made(&name, launch.input, launch.internet, logs)
+            .await
     }
 
     async fn leftovers(&self) -> Result<Vec<Uuid>> {
@@ -185,6 +272,61 @@ impl Launcher for DockerLauncher {
 
     async fn remove(&self, run_id: Uuid) -> Result<()> {
         remove(&self.docker, &container_name(run_id)).await
+    }
+
+    async fn build(&self, build: Build, logs: mpsc::Sender<String>) -> Result<DockerSandbox> {
+        self.ensure_builds_network().await?;
+        // What an earlier build of it left, a half-filled volume say.
+        self.remove_environment(&build.hash).await?;
+        let volume = VolumeCreateRequest {
+            name: Some(environment_volume(&self.containers, &build.hash)),
+            labels: Some(labels(&self.containers, ENVIRONMENT_LABEL, &build.hash)),
+            ..Default::default()
+        };
+        self.docker
+            .create_volume(volume)
+            .await
+            .map_err(engine_error)?;
+        let name = build_name(&self.containers, &build.hash);
+        self.create(&name, build_container(&self.containers, &build))
+            .await?;
+        // Online the whole build: it downloads the wheels.
+        self.start_made(&name, build.input, Internet::Run, logs)
+            .await
+    }
+
+    async fn environments(&self) -> Result<Vec<String>> {
+        let scope = format!("{SCOPE_LABEL}={}", self.containers.scope);
+        let filters = HashMap::from([("label", vec![ENVIRONMENT_LABEL.to_owned(), scope])]);
+        let options = ListVolumesOptionsBuilder::new().filters(&filters).build();
+        let listed = self
+            .docker
+            .list_volumes(Some(options))
+            .await
+            .map_err(engine_error)?;
+        Ok(listed
+            .volumes
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|volume| volume.labels.get(ENVIRONMENT_LABEL).cloned())
+            .filter(|hash| is_hash(hash))
+            .collect())
+    }
+
+    async fn remove_environment(&self, hash: &str) -> Result<()> {
+        remove(&self.docker, &build_name(&self.containers, hash)).await?;
+        let options = RemoveVolumeOptionsBuilder::new().force(false).build();
+        match self
+            .docker
+            .remove_volume(&environment_volume(&self.containers, hash), Some(options))
+            .await
+        {
+            Ok(())
+            | Err(DockerError::DockerResponseServerError {
+                status_code: 404, ..
+            }) => Ok(()),
+            Err(error) => Err(engine_error(error)),
+        }
     }
 }
 
@@ -259,17 +401,82 @@ fn container_name(run_id: Uuid) -> String {
     format!("ternakdata-run-{run_id}")
 }
 
+fn build_name(containers: &Containers, hash: &str) -> String {
+    format!("{}-build-{hash}", containers.scope)
+}
+
+fn environment_volume(containers: &Containers, hash: &str) -> String {
+    format!("{}-environment-{hash}", containers.scope)
+}
+
+/// A sandbox's labels: what it is for, and its deployment.
+fn labels(containers: &Containers, label: &str, value: &str) -> HashMap<String, String> {
+    HashMap::from([
+        (label.to_owned(), value.to_owned()),
+        (SCOPE_LABEL.to_owned(), containers.scope.clone()),
+    ])
+}
+
+/// The environment's volume at ENVIRONMENT_PATH.
+fn environment_mount(containers: &Containers, hash: &str, read_only: bool) -> Mount {
+    Mount {
+        target: Some(ENVIRONMENT_PATH.to_owned()),
+        source: Some(environment_volume(containers, hash)),
+        typ: Some(MountType::VOLUME),
+        read_only: Some(read_only),
+        // A build's empty volume takes the image's empty folder, so its owner: the runner
+        // image's user, who installs into it.
+        volume_options: Some(MountVolumeOptions {
+            no_copy: Some(read_only),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
 /// The container of one run.
 fn container(containers: &Containers, launch: &Launch) -> ContainerCreateBody {
+    let mut body = sandbox(
+        containers,
+        launch.command.clone(),
+        labels(containers, RUN_LABEL, &launch.run_id.to_string()),
+        // Every run starts online: see take_offline.
+        &containers.internet_network,
+    );
+    if let (Some(host), Some(hash)) = (&mut body.host_config, &launch.environment) {
+        host.mounts = Some(vec![environment_mount(containers, hash, true)]);
+    }
+    body
+}
+
+/// The container of one environment's build.
+fn build_container(containers: &Containers, build: &Build) -> ContainerCreateBody {
+    let mut body = sandbox(
+        containers,
+        build.command.clone(),
+        labels(containers, ENVIRONMENT_LABEL, &build.hash),
+        &containers.builds_network,
+    );
+    if let Some(host) = &mut body.host_config {
+        host.mounts = Some(vec![environment_mount(containers, &build.hash, false)]);
+    }
+    body
+}
+
+/// A container of the runner image that runs `command` on `network`: its input on stdin,
+/// none of the orchestrator's environment, limited and unprivileged.
+fn sandbox(
+    containers: &Containers,
+    command: Vec<String>,
+    labels: HashMap<String, String>,
+    network: &str,
+) -> ContainerCreateBody {
     ContainerCreateBody {
         image: Some(containers.image.clone()),
-        cmd: Some(launch.command.clone()),
+        cmd: Some(command),
         // Nothing of the orchestrator's: only the image's own variables (PATH, JAVA_HOME).
         env: Some(Vec::new()),
-        labels: Some(HashMap::from([
-            (RUN_LABEL.to_owned(), launch.run_id.to_string()),
-            (SCOPE_LABEL.to_owned(), containers.scope.clone()),
-        ])),
+        labels: Some(labels),
         // The spec goes in on stdin, once; stdout and stderr stay apart.
         attach_stdin: Some(true),
         attach_stdout: Some(true),
@@ -278,8 +485,7 @@ fn container(containers: &Containers, launch: &Launch) -> ContainerCreateBody {
         stdin_once: Some(true),
         tty: Some(false),
         host_config: Some(HostConfig {
-            // Every run starts online: see take_offline.
-            network_mode: Some(containers.internet_network.clone()),
+            network_mode: Some(network.to_owned()),
             nano_cpus: Some((containers.cpus * 1e9) as i64),
             memory: Some(containers.memory),
             // The same as memory: no swap.
@@ -423,6 +629,7 @@ mod tests {
             image: "runner:test".to_owned(),
             network: "runs".to_owned(),
             internet_network: "runs-internet".to_owned(),
+            builds_network: "builds".to_owned(),
             scope: "runs".to_owned(),
             cpus: 1.5,
             memory: 2 << 30,
@@ -435,6 +642,17 @@ mod tests {
             command: vec!["dbt-runner".to_owned()],
             internet,
             input: b"{}".to_vec(),
+            environment: None,
+        }
+    }
+
+    const HASH: &str = "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274";
+
+    fn build() -> Build {
+        Build {
+            hash: HASH.to_owned(),
+            command: vec!["uv".to_owned()],
+            input: b"six==1.17.0".to_vec(),
         }
     }
 
@@ -484,6 +702,47 @@ mod tests {
         );
         assert_eq!(host.privileged, None);
         assert_eq!(host.binds, None);
+        assert_eq!(host.mounts, None);
+    }
+
+    #[test]
+    fn a_run_gets_its_environment_read_only() {
+        let launch = Launch {
+            environment: Some(HASH.to_owned()),
+            ..launch(Internet::Fetch)
+        };
+
+        let mounts = container(&containers(), &launch)
+            .host_config
+            .unwrap()
+            .mounts
+            .unwrap();
+
+        assert_eq!(mounts.len(), 1);
+        let mount = &mounts[0];
+        assert_eq!(mount.typ, Some(MountType::VOLUME));
+        assert_eq!(mount.source, Some(format!("runs-environment-{HASH}")));
+        assert_eq!(mount.target.as_deref(), Some(ENVIRONMENT_PATH));
+        assert_eq!(mount.read_only, Some(true));
+    }
+
+    #[test]
+    fn a_build_fills_its_volume_from_the_builds_network() {
+        let body = build_container(&containers(), &build());
+        let host = body.host_config.unwrap();
+
+        assert_eq!(host.network_mode.as_deref(), Some("builds"));
+        let mount = &host.mounts.unwrap()[0];
+        assert_eq!(mount.source, Some(format!("runs-environment-{HASH}")));
+        assert_eq!(mount.read_only, Some(false));
+        assert_eq!(body.env, Some(Vec::new()));
+        assert_eq!(body.labels.unwrap()[ENVIRONMENT_LABEL], HASH);
+        assert_eq!(host.cap_drop, Some(vec!["ALL".to_owned()]));
+        assert_eq!(host.memory, Some(2 << 30));
+        assert_eq!(
+            build_name(&containers(), HASH),
+            format!("runs-build-{HASH}")
+        );
     }
 }
 
@@ -507,6 +766,8 @@ mod isolation {
             network: env::var("RUNS_NETWORK").unwrap_or_else(|_| "ternakdata_runs".to_owned()),
             internet_network: env::var("RUNS_INTERNET_NETWORK")
                 .unwrap_or_else(|_| "ternakdata_runs-internet".to_owned()),
+            builds_network: env::var("BUILDS_NETWORK")
+                .unwrap_or_else(|_| "ternakdata-builds".to_owned()),
             // Not the stack's: its orchestrator leaves these containers alone.
             scope: "ternakdata-isolation-tests".to_owned(),
             cpus: 1.0,
@@ -524,6 +785,7 @@ mod isolation {
             command: command.iter().map(|part| (*part).to_owned()).collect(),
             internet,
             input: input.as_bytes().to_vec(),
+            environment: None,
         }
     }
 
@@ -604,19 +866,21 @@ mod isolation {
         \x20       sys.exit('still online')\n\
         \x20   time.sleep(0.2)\n";
 
+    /// Prints whether each of its arguments (host:port) is open or closed to it.
+    const CHECK: &str = "import socket, sys\n\
+        for target in sys.argv[1:]:\n\
+        \x20   host, port = target.rsplit(':', 1)\n\
+        \x20   try:\n\
+        \x20       socket.create_connection((host, int(port)), timeout=3).close()\n\
+        \x20       print(target, 'open')\n\
+        \x20   except OSError:\n\
+        \x20       print(target, 'closed')\n";
+
     /// Which of `targets` (host:port) the run can open a connection to.
     async fn reachable(launcher: &DockerLauncher, internet: Internet, targets: &[&str]) -> String {
-        let check = "import socket, sys\n\
-            for target in sys.argv[1:]:\n\
-            \x20   host, port = target.rsplit(':', 1)\n\
-            \x20   try:\n\
-            \x20       socket.create_connection((host, int(port)), timeout=3).close()\n\
-            \x20       print(target, 'open')\n\
-            \x20   except OSError:\n\
-            \x20       print(target, 'closed')\n";
         let script = match internet {
-            Internet::Run => check.to_owned(),
-            Internet::Fetch => format!("{FETCH}{check}"),
+            Internet::Run => CHECK.to_owned(),
+            Internet::Fetch => format!("{FETCH}{CHECK}"),
         };
         let mut command = vec!["python3", "-c", &script];
         command.extend(targets);
@@ -756,5 +1020,124 @@ mod isolation {
         assert_ne!(exit.code, 0);
         assert!(!leftovers.contains(&stopped_id));
         assert!(!leftovers.contains(&left_id));
+    }
+
+    /// six 1.17.0, a pure-Python package, as the control plane resolves it.
+    const SIX: &str = "six==1.17.0 \\\n\
+        \x20   --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274 \\\n\
+        \x20   --hash=sha256:ff70335d468e7eb6ec65b95b99d3a2836546063f63acc5171de367e834932a81\n";
+
+    /// An environment's hash no other test uses.
+    fn fresh_hash() -> String {
+        format!(
+            "{:032x}{:032x}",
+            Uuid::now_v7().as_u128(),
+            Uuid::now_v7().as_u128()
+        )
+    }
+
+    /// Builds an environment with `command` to its end: how it exited, its stdout and log.
+    async fn build(
+        launcher: &DockerLauncher,
+        hash: &str,
+        command: &[&str],
+        input: &str,
+    ) -> (Exit, String, String) {
+        let (logs, mut received) = mpsc::channel(64);
+        let build = Build {
+            hash: hash.to_owned(),
+            command: command.iter().map(|part| (*part).to_owned()).collect(),
+            input: input.as_bytes().to_vec(),
+        };
+        let mut sandbox = launcher.build(build, logs).await.unwrap();
+        let exit = sandbox.wait().await.unwrap();
+        let stdout = String::from_utf8(sandbox.finish().await).unwrap();
+        let mut log = String::new();
+        while let Ok(text) = received.try_recv() {
+            log.push_str(&text);
+        }
+        (exit, stdout, log)
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker, the runner image, the compose stack and the internet"]
+    async fn a_run_imports_its_environment_without_the_internet() {
+        let launcher = launcher(containers()).await;
+        let hash = fresh_hash();
+        let (built, _, log) = build(&launcher, &hash, crate::launcher::BUILD_COMMAND, SIX).await;
+        assert_eq!(built.code, 0, "{log}");
+        assert!(log.contains("+ six==1.17.0"), "{log}");
+        let script = format!(
+            "{FETCH}import socket, sys\n\
+            sys.path.insert(0, '{ENVIRONMENT_PATH}')\n\
+            import six\n\
+            print('six', six.__version__)\n\
+            try:\n\
+            \x20   open('{ENVIRONMENT_PATH}/more.py', 'w')\n\
+            except OSError:\n\
+            \x20   print('read-only')\n\
+            try:\n\
+            \x20   socket.create_connection(('1.1.1.1', 443), timeout=3)\n\
+            except OSError:\n\
+            \x20   print('offline')\n"
+        );
+        let launch = Launch {
+            environment: Some(hash.clone()),
+            ..launch(&["python3", "-c", &script], Internet::Fetch, "")
+        };
+
+        let (exit, stdout, log) = run(&launcher, launch).await;
+        let listed = launcher.environments().await.unwrap().contains(&hash);
+        launcher.remove_environment(&hash).await.unwrap();
+
+        assert_eq!(exit.code, 0, "{log}");
+        assert_eq!(
+            stdout.lines().skip(1).collect::<Vec<_>>(),
+            ["six 1.17.0", "read-only", "offline"]
+        );
+        assert!(listed);
+        assert!(!launcher.environments().await.unwrap().contains(&hash));
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker, the runner image, the compose stack and the internet"]
+    async fn a_build_reaches_the_internet_and_nothing_of_the_platform() {
+        let launcher = launcher(containers()).await;
+        let hash = fresh_hash();
+        let mut hidden = vec![
+            "control-plane:8000".to_owned(),
+            "lakekeeper:8181".to_owned(),
+            "rustfs:9000".to_owned(),
+            "postgres:5432".to_owned(),
+        ];
+        for (service, port) in [("control-plane", 8000), ("postgres", 5432)] {
+            hidden.extend(addresses(&launcher.docker, service, port).await);
+        }
+        let mut command = vec!["python3", "-c", CHECK, "1.1.1.1:443"];
+        command.extend(hidden.iter().map(String::as_str));
+
+        let (exit, report, log) = build(&launcher, &hash, &command, "").await;
+        launcher.remove_environment(&hash).await.unwrap();
+
+        assert_eq!(exit.code, 0, "{log}");
+        assert!(report.contains("1.1.1.1:443 open"), "{report}");
+        for target in &hidden {
+            assert!(report.contains(&format!("{target} closed")), "{report}");
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker, the runner image and the compose stack"]
+    async fn a_run_whose_environment_is_gone_does_not_start() {
+        let launcher = launcher(containers()).await;
+        let (logs, _received) = mpsc::channel(8);
+        let launch = Launch {
+            environment: Some(fresh_hash()),
+            ..launch(&["true"], Internet::Run, "")
+        };
+
+        let error = launcher.start(launch, logs).await.err().unwrap();
+
+        assert!(format!("{error:#}").contains("is not there"), "{error:#}");
     }
 }

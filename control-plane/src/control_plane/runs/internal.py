@@ -50,6 +50,8 @@ class RunSpecRead(BaseModel):
     # How long the run's container may reach the internet.
     internet: Internet
     spec: dict[str, Any]
+    # The hash of the environment to mount into the run's container, read-only.
+    environment: str | None
 
 
 @router.post("/runs/{run_id}/spec")
@@ -78,4 +80,9 @@ async def get_run_spec(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     # What the spec recorded on the run, such as the version of its code it runs.
     await session.commit()
-    return RunSpecRead(runner=built.runner, internet=built.internet, spec=built.spec)
+    return RunSpecRead(
+        runner=built.runner,
+        internet=built.internet,
+        spec=built.spec,
+        environment=built.environment,
+    )

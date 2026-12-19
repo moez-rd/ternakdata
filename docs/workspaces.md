@@ -35,6 +35,30 @@ A file's **type** follows its extension. Any other extension is refused.
 Content is stored once however many files hold it, keyed by Git's blob hash (the `hash`
 of a file, as `git hash-object` gives it).
 
+## Packages
+
+A `requirements.txt` in a transformation's folder names the Python packages its runs get.
+When an owner [publishes](./transformations.md#publishing-workspace-code) the folder:
+
+1. The control plane resolves it with `uv pip compile` into a **lockfile**: every package
+   pinned, with the hashes of its wheels, for the runner image's Python (3.15 on Linux).
+   If it cannot be resolved, the publish fails with `400` and the resolver's message.
+2. An orchestrator installs the lockfile into an **environment**, in a build container
+   ([Environments](./architecture.md#environments)).
+3. Runs of the version get the environment read-only at `/environment`, without internet.
+
+| Rule | |
+|---|---|
+| Lines | One requirement per line, as pip reads them: `pandas>=2`, `requests[socks]==2.32.3; python_version >= "3.12"`. Comments and `\` continuations are fine. Options (`-r`, `--index-url`), `${VARIABLES}`, URLs and paths are refused |
+| Wheels only | A package with only a source distribution is refused: installing a wheel runs none of its code |
+| Index | PyPI only |
+| Shared | An environment is keyed by its lockfile's hash: versions with the same lockfile share it, installed once |
+| Until installed | A run of the version is refused: `409` while its packages install, `400` if they could not be. Publishing again installs them again |
+| Removed | When no version uses it any more |
+
+**Versions** on the transformation's page shows each version's packages: click the status
+for the lockfile and the build log.
+
 ## In the console
 
 **Workspace** in a project's sidebar opens `/p/{project}/workspace` with the sidebar

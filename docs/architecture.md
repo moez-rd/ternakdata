@@ -13,7 +13,7 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 |---|---|---|
 | [Control plane](https://github.com/moez-rd/ternakdata/tree/main/control-plane) | Python, FastAPI, SQLAlchemy (async), Alembic | The REST API, the MCP server, OIDC login, the issuer of machine identities, and the built console. The source of truth for projects, access, ingestions, jobs and runs |
 | [Console](https://github.com/moez-rd/ternakdata/tree/main/console) | React 19, TanStack Router and Query, Vite, Bun | The web UI, bundled into the control plane image and served under `/console` |
-| [Orchestrator](https://github.com/moez-rd/ternakdata/tree/main/orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts each in a run container, keeps logs, retries, cancels |
+| [Orchestrator](https://github.com/moez-rd/ternakdata/tree/main/orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts each in a run container, keeps logs, retries, cancels. Builds environments |
 | [dlt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dlt) | dlt | One run of an ingestion: PostgreSQL or MySQL tables, REST API resources or files of a volume, into Iceberg; or S3 files into a volume |
 | [dbt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt) | dbt-spark, over Spark Connect | One run of a dbt transformation: a dbt project from Git, on a Spark it starts in its run container |
 | [Volume file system](https://github.com/moez-rd/ternakdata/tree/main/runners/volume-fs) | Java, Hadoop `FileSystem` | Spark's `volume://` paths, in the Spark image: each S3 request signed by the control plane's volume signer |
@@ -100,13 +100,35 @@ reach what it has no business with.
 | Network | `runs-internet`, then `runs`. Both hold only the control plane, Lakekeeper and RustFS: PostgreSQL, OpenFGA, the shared Spark Connect and the orchestrator are out of reach. `runs` has no internet |
 | Internet | Ingestions: the whole run, as they read outside systems. Transformations: only while the runner fetches the code (Git, dbt packages). It then says so, the orchestrator moves the container to `runs`, and the runner waits for that before any of the code runs |
 | Limits | `RUN_CPUS`, `RUN_MEMORY` (no swap; a run over it is stopped and fails), 4096 processes, `RUN_TIMEOUT_SECONDS` |
-| Privileges | A non-root user, no Linux capabilities, no privilege gain, no Docker socket, no mounts |
+| Privileges | A non-root user, no Linux capabilities, no privilege gain, no Docker socket |
+| Mounts | Only its version's [environment](#environments), read-only at `/environment` |
 | Spark | A dbt run starts a Spark Connect server in its container, listening on `127.0.0.1` only, with half of `RUN_MEMORY`. A run's code (a UDF, a jar) runs there, never on the shared server |
 | Output | Read live by the orchestrator; Docker keeps no copy |
 
 The orchestrator makes them through the Docker Engine's socket (the `docker`
 **launcher**). A container left by an orchestrator that stopped is removed by the next one
 that looks, within 30 seconds.
+
+### Environments
+
+An **environment** holds the Python packages of a published version's `requirements.txt`
+([Packages](/workspaces#packages)). The control plane resolves the file into a lockfile at
+publish and queues the environment, keyed by the lockfile's SHA-256, in `environments`
+(`control_plane/environments/`); versions with the same lockfile share one. An orchestrator
+claims it as it claims runs (`environments_queued`, a lease) and builds it:
+
+| | A build container |
+|---|---|
+| Does | `uv pip sync` of the lockfile, from stdin: wheels only, each checked against its hash, into a Docker volume (`<scope>-environment-<hash>`) at `/environment` |
+| Network | `builds`, made by the orchestrator: the internet, and nothing of the platform nor of other builds |
+| Secrets | None, and none of the orchestrator's environment |
+| Limits and privileges | Those of a run container |
+| Log | Its stderr, on the environment (1 MB at most), shown on the version |
+
+A version whose environment is not `ready` does not run. Every 30 seconds an orchestrator
+queues again the builds of an orchestrator that died and the ready environments whose volume
+is gone, and removes the volumes of environments that are no more. The control plane
+deletes the environments no version uses every 15 minutes.
 
 ## Identity and access
 
@@ -238,7 +260,9 @@ Code from a workspace runs as published (`transformations/versions.py`): a versi
 manifest, `transformation_version_files` mapping its paths to workspace blob hashes, and
 `transformations.published_version` names the latest. A run records the version it ran in
 `runs.code_version` when its spec is built, and the spec carries the version's files, so
-the runner needs nothing but its spec.
+the runner needs nothing but its spec. A version with packages also names its environment
+(`transformation_versions.environment_hash`), which the run's spec passes to the
+orchestrator.
 
 A runner owns its spec. The dbt runner exports the spec's JSON Schema (`dbt-runner
 --print-schema` into `runners/dbt/spec.schema.json`, kept current by its tests), and a
@@ -270,7 +294,8 @@ not enable it. `GET /api/v1/sharing-protocols` lists them for the console. MCP's
   own `127.0.0.1`. The runners open none.
 - **No disk limit per run**: Docker cannot cap a container's own files on overlay2.
 - **The orchestrator holds the Docker socket**, which gives root on the host. It runs no
-  user code, and run containers get no socket.
+  user code, and run and build containers get no socket.
+- **Builds reach the whole internet**, not only PyPI: there is no egress allowlist.
 - **No alerts** when a run fails.
 - **No Iceberg maintenance**: snapshots, small files and orphan files pile up.
 - **Three connectors**: PostgreSQL, MySQL / MariaDB (no binlog CDC: changes come from a cursor column), and REST APIs that answer JSON to GET.

@@ -21,7 +21,9 @@ export const AllStatuses = meta.story({
       {(
         [
           'succeeded',
+          'ready',
           'running',
+          'building',
           'provisioning',
           'warn',
           'failed',

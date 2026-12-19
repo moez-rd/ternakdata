@@ -101,7 +101,12 @@ class TransformationExecutor:
             kind.settings.model_validate(target.settings),
             kind.run_request.model_validate(context.run.parameters),
         )
-        return RunnerSpec(runner=kind.runner, internet=Internet.FETCH, spec=spec)
+        return RunnerSpec(
+            runner=kind.runner,
+            internet=Internet.FETCH,
+            spec=spec,
+            environment=published.environment if published else None,
+        )
 
 
 TRANSFORMATION_EXECUTOR = TransformationExecutor()

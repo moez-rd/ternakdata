@@ -327,6 +327,8 @@ services:
       # As compose names them: another stack on the same Docker Engine has its own.
       RUNS_NETWORK: ${COMPOSE_PROJECT_NAME}_runs
       RUNS_INTERNET_NETWORK: ${COMPOSE_PROJECT_NAME}_runs-internet
+      # Made by the orchestrator: no service is on it.
+      BUILDS_NETWORK: ${COMPOSE_PROJECT_NAME}-builds
       MAX_CONCURRENT_RUNS: ${MAX_CONCURRENT_RUNS:-4}
       RUN_TIMEOUT_SECONDS: ${RUN_TIMEOUT_SECONDS:-3600}
       RUN_CPUS: ${RUN_CPUS:-2}

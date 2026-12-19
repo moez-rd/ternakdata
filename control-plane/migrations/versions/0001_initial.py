@@ -675,6 +675,38 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_transformations")),
     )
     op.create_table(
+        "environments",
+        sa.Column("hash", sa.String(length=64), nullable=False),
+        sa.Column("lockfile", sa.Text(), nullable=False),
+        sa.Column(
+            "status",
+            sa.Enum(
+                "queued",
+                "building",
+                "ready",
+                "failed",
+                name="status",
+                native_enum=False,
+                create_constraint=True,
+                length=20,
+            ),
+            nullable=False,
+        ),
+        sa.Column("log", sa.Text(), server_default="", nullable=False),
+        sa.Column("error", sa.Text(), nullable=True),
+        sa.Column("worker_id", sa.String(length=100), nullable=True),
+        sa.Column("lease_expires_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
+        sa.PrimaryKeyConstraint("hash", name=op.f("pk_environments")),
+    )
+    op.create_table(
         "transformation_versions",
         sa.Column("transformation_id", sa.Uuid(), nullable=False),
         sa.Column("number", sa.Integer(), nullable=False),
@@ -688,6 +720,12 @@ def upgrade() -> None:
             sa.DateTime(timezone=True),
             server_default=sa.text("now()"),
             nullable=False,
+        ),
+        sa.Column("environment_hash", sa.String(length=64), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["environment_hash"],
+            ["environments.hash"],
+            name=op.f("fk_transformation_versions_environment_hash_environments"),
         ),
         sa.ForeignKeyConstraint(
             ["published_by"],
@@ -709,6 +747,12 @@ def upgrade() -> None:
         op.f("ix_transformation_versions_published_by"),
         "transformation_versions",
         ["published_by"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_transformation_versions_environment_hash"),
+        "transformation_versions",
+        ["environment_hash"],
         unique=False,
     )
     op.create_table(
@@ -1106,7 +1150,11 @@ def downgrade() -> None:
     op.drop_index(
         op.f("ix_transformation_versions_published_by"), table_name="transformation_versions"
     )
+    op.drop_index(
+        op.f("ix_transformation_versions_environment_hash"), table_name="transformation_versions"
+    )
     op.drop_table("transformation_versions")
+    op.drop_table("environments")
     op.drop_table("transformations")
     op.drop_index(op.f("ix_ingestions_source_volume_id"), table_name="ingestions")
     op.drop_index(op.f("ix_ingestions_volume_id"), table_name="ingestions")

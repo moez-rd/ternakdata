@@ -6,9 +6,11 @@ from control_plane.deps import TransformationServiceDep
 from control_plane.runs.schemas import RunRead
 from control_plane.transformations.kinds.registry import TransformationRunRequest
 from control_plane.transformations.schemas import (
+    EnvironmentDetail,
     TransformationCreate,
     TransformationRead,
     TransformationUpdate,
+    TransformationVersionBase,
     TransformationVersionDetail,
     TransformationVersionRead,
     VersionChangesRead,
@@ -60,7 +62,8 @@ async def publish_transformation(
     project_slug: str, slug: str, service: TransformationServiceDep
 ) -> TransformationVersionRead:
     """Publishes the code's workspace folder as the next version, for owners: runs run it
-    from then on. 409 when nothing changed since the latest version."""
+    from then on, once its environment is built. 400 when its requirements.txt cannot be
+    resolved with wheels, 409 when nothing changed since the latest version."""
     return TransformationVersionRead.model_validate(await service.publish(project_slug, slug))
 
 
@@ -80,8 +83,10 @@ async def get_transformation_version(
     project_slug: str, slug: str, number: int, service: TransformationServiceDep
 ) -> TransformationVersionDetail:
     version, files = await service.get_version(project_slug, slug, number)
+    environment = version.environment
     return TransformationVersionDetail(
-        **dict(TransformationVersionRead.model_validate(version)),
+        **dict(TransformationVersionBase.model_validate(version)),
+        environment=environment and EnvironmentDetail.model_validate(environment),
         files=[VersionFileRead.model_validate(file) for file in files],
     )
 

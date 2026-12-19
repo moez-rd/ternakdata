@@ -827,7 +827,8 @@ export interface paths {
         /**
          * Publish Transformation
          * @description Publishes the code's workspace folder as the next version, for owners: runs run it
-         *     from then on. 409 when nothing changed since the latest version.
+         *     from then on, once its environment is built. 400 when its requirements.txt cannot be
+         *     resolved with wheels, 409 when nothing changed since the latest version.
          */
         post: operations["publish_transformation_api_v1_projects__project_slug__transformations__slug__versions_post"];
         delete?: never;
@@ -2175,6 +2176,75 @@ export interface components {
              */
             etag: string | null;
         };
+        /** EnvironmentDetail */
+        EnvironmentDetail: {
+            /**
+             * Hash
+             * @description SHA-256 of its lockfile
+             */
+            hash: string;
+            /** @description Runs may use it once it is ready; queued and building until then. When it failed, its log says why, and publishing again builds it again */
+            status: components["schemas"]["EnvironmentStatus"];
+            /**
+             * Error
+             * @description Why the build failed
+             */
+            error: string | null;
+            /**
+             * Started At
+             * @description When its build started
+             */
+            started_at: string | null;
+            /**
+             * Finished At
+             * @description When its build ended
+             */
+            finished_at: string | null;
+            /**
+             * Lockfile
+             * @description What requirements.txt resolved to: every package pinned, with the hashes of its wheels
+             */
+            lockfile: string;
+            /**
+             * Log
+             * @description What the build wrote
+             */
+            log: string;
+        };
+        /**
+         * EnvironmentRead
+         * @description The packages of a version's requirements.txt, installed for its runs. Versions with
+         *     the same lockfile share one.
+         */
+        EnvironmentRead: {
+            /**
+             * Hash
+             * @description SHA-256 of its lockfile
+             */
+            hash: string;
+            /** @description Runs may use it once it is ready; queued and building until then. When it failed, its log says why, and publishing again builds it again */
+            status: components["schemas"]["EnvironmentStatus"];
+            /**
+             * Error
+             * @description Why the build failed
+             */
+            error: string | null;
+            /**
+             * Started At
+             * @description When its build started
+             */
+            started_at: string | null;
+            /**
+             * Finished At
+             * @description When its build ended
+             */
+            finished_at: string | null;
+        };
+        /**
+         * EnvironmentStatus
+         * @enum {string}
+         */
+        EnvironmentStatus: "queued" | "building" | "ready" | "failed";
         /**
          * FilesCopiedRead
          * @description How one item's files went, for an ingestion into a volume.
@@ -3964,16 +4034,15 @@ export interface components {
              * Format: date-time
              */
             published_at: string;
+            /** @description Its packages, with the lockfile and the build's log; null when its folder has no requirements.txt naming one */
+            environment: components["schemas"]["EnvironmentDetail"] | null;
             /**
              * Files
              * @description By path
              */
             files: components["schemas"]["VersionFileRead"][];
         };
-        /**
-         * TransformationVersionRead
-         * @description Code an owner published from a workspace folder: what runs run.
-         */
+        /** TransformationVersionRead */
         TransformationVersionRead: {
             /**
              * Number
@@ -4004,6 +4073,8 @@ export interface components {
              * Format: date-time
              */
             published_at: string;
+            /** @description Its packages; null when its folder has no requirements.txt naming one */
+            environment: components["schemas"]["EnvironmentRead"] | null;
         };
         /**
          * TriggerKind
@@ -4153,6 +4224,11 @@ export interface components {
              * @description The code's folder or main file is not the latest version's
              */
             location_changed: boolean;
+            /**
+             * Environment Failed
+             * @description The latest version's environment failed to build: publishing again builds it again, even with nothing changed
+             */
+            environment_failed: boolean;
         };
         /** VersionFileRead */
         VersionFileRead: {

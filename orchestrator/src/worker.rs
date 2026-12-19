@@ -8,7 +8,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sqlx::PgPool;
-use sqlx::postgres::PgListener;
 use tokio::sync::{Notify, Semaphore, mpsc, watch};
 use tokio::task::JoinSet;
 use tokio::time::{MissedTickBehavior, interval, sleep};
@@ -17,9 +16,11 @@ use uuid::Uuid;
 
 use crate::config::Config;
 use crate::control_plane::{ControlPlane, RunSpec, SpecError};
-use crate::launcher::{Exit, Internet, Launch, Launcher, OFFLINE_AFTER_FETCH, Sandbox};
+use crate::launcher::{Exit, Internet, Launch, Launcher, OFFLINE_AFTER_FETCH, Sandbox, is_hash};
+use crate::listen::listen;
+use crate::logs::Log;
 use crate::outcome::{self, Outcome};
-use crate::{db, logs};
+use crate::{builder, db, logs};
 
 const POLL_EVERY: Duration = Duration::from_secs(5);
 const HEARTBEAT_EVERY: Duration = Duration::from_secs(20);
@@ -34,11 +35,6 @@ pub struct Worker<L> {
     running: Mutex<HashMap<Uuid, Arc<Notify>>>,
     /// Set when a run ends: a slot, and maybe its target, is free again.
     ended: Notify,
-}
-
-enum Event {
-    Queued,
-    Cancel(Uuid),
 }
 
 /// How the runner ended.
@@ -72,7 +68,11 @@ impl<L: Launcher> Worker<L> {
     /// Claims and runs runs until `stop` turns true, then interrupts the runs going on.
     pub async fn run(self: Arc<Self>, mut stop: watch::Receiver<bool>) {
         let (events, mut received) = mpsc::channel(256);
-        let listener = tokio::spawn(listen(self.pool.clone(), events));
+        let listener = tokio::spawn(listen(
+            self.pool.clone(),
+            &[db::QUEUED_CHANNEL, db::CANCEL_CHANNEL],
+            events,
+        ));
         let slots = Arc::new(Semaphore::new(self.config.max_concurrent_runs));
         let mut runs = JoinSet::new();
         let mut poll = interval(POLL_EVERY);
@@ -103,7 +103,9 @@ impl<L: Launcher> Worker<L> {
             }
             tokio::select! {
                 event = received.recv() => {
-                    if let Some(Event::Cancel(run_id)) = event
+                    if let Some((channel, payload)) = event
+                        && channel == db::CANCEL_CHANNEL
+                        && let Ok(run_id) = payload.parse::<Uuid>()
                         && let Some(cancel) = self.running.lock().unwrap().get(&run_id)
                     {
                         cancel.notify_one();
@@ -169,13 +171,21 @@ impl<L: Launcher> Worker<L> {
                 spec.runner
             )));
         };
+        if let Some(hash) = &spec.environment
+            && !is_hash(hash)
+        {
+            return Some(Outcome::failed(format!(
+                "'{hash}' is not an environment's hash"
+            )));
+        }
         let (log, received) = mpsc::channel(64);
-        let writer = tokio::spawn(logs::write(self.pool.clone(), run_id, received));
+        let writer = tokio::spawn(logs::write(self.pool.clone(), Log::Run(run_id), received));
         let launch = Launch {
             run_id,
             command,
             internet: spec.internet,
             input: serde_json::to_vec(&spec.spec).expect("JSON serializes"),
+            environment: spec.environment,
         };
         let mut sandbox = match self.launcher.start(launch, log.clone()).await {
             Ok(sandbox) => sandbox,
@@ -244,8 +254,9 @@ impl<L: Launcher> Worker<L> {
     }
 }
 
-/// Fails the runs whose lease ran out, and removes the sandboxes of runs that are no
-/// longer running, every REAP_EVERY (at once first), until `stop` turns true.
+/// Fails the runs whose lease ran out, removes the sandboxes of runs that are no longer
+/// running, and clears environments (builder.rs), every REAP_EVERY (at once first), until
+/// `stop` turns true.
 pub async fn reap<L: Launcher>(pool: PgPool, launcher: Arc<L>, mut stop: watch::Receiver<bool>) {
     let mut every = interval(REAP_EVERY);
     every.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -263,6 +274,9 @@ pub async fn reap<L: Launcher>(pool: PgPool, launcher: Arc<L>, mut stop: watch::
                 }
                 if let Err(error) = clear_leftovers(&pool, launcher.as_ref()).await {
                     warn!("cannot look for leftover run containers: {error:#}");
+                }
+                if let Err(error) = builder::clear_environments(&pool, launcher.as_ref()).await {
+                    warn!("cannot look after the environments: {error:#}");
                 }
             }
             _ = stop.changed() => return,
@@ -313,49 +327,6 @@ fn no_result(exit: &Exit) -> String {
             "The runner stopped without a result (exit code {})",
             exit.code
         )
-    }
-}
-
-/// Passes the control plane's notifications on, connecting again when it has to.
-async fn listen(pool: PgPool, events: mpsc::Sender<Event>) {
-    loop {
-        let mut listener = match PgListener::connect_with(&pool).await {
-            Ok(listener) => listener,
-            Err(error) => {
-                warn!(%error, "cannot listen for new runs");
-                sleep(POLL_EVERY).await;
-                continue;
-            }
-        };
-        if let Err(error) = listener
-            .listen_all([db::QUEUED_CHANNEL, db::CANCEL_CHANNEL])
-            .await
-        {
-            warn!(%error, "cannot listen for new runs");
-            sleep(POLL_EVERY).await;
-            continue;
-        }
-        loop {
-            let notification = match listener.recv().await {
-                Ok(notification) => notification,
-                Err(error) => {
-                    warn!(%error, "stopped listening for new runs; listening again");
-                    sleep(POLL_EVERY).await;
-                    break;
-                }
-            };
-            let event = if notification.channel() == db::CANCEL_CHANNEL {
-                match notification.payload().parse() {
-                    Ok(run_id) => Event::Cancel(run_id),
-                    Err(_) => continue,
-                }
-            } else {
-                Event::Queued
-            };
-            if events.send(event).await.is_err() {
-                return;
-            }
-        }
     }
 }
 

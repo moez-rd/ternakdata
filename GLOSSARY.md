@@ -34,12 +34,15 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Transformation | Builds tables from tables, with code of a kind (dbt) from a code source |
 | Code source | Where a transformation's code lives: Git, or a folder of the project's shared workspace |
 | Version | A transformation's workspace code as an owner published it: what its runs run, never the live files |
+| Lockfile | What a version's `requirements.txt` resolved to at publish: every package pinned, with its hashes |
+| Environment | The packages of one lockfile, installed once and mounted read-only into the runs of every version with that lockfile |
 | Target | What a job or run runs: an ingestion or a transformation |
 | Job | Runs a target on a schedule or after another target succeeds, with retries |
 | Run | One execution of a target |
 | Runner | The program that does one kind of run, with only its spec: the dlt runner (ingestions), the dbt runner (transformations) |
 | Run container | The container a run runs in, made from the runner image for that run alone and removed when it ends |
-| Launcher | How the orchestrator starts and removes run containers: `docker` now |
+| Build container | The container an environment is installed in: internet, no secret, nothing of the platform |
+| Launcher | How the orchestrator starts and removes run and build containers: `docker` now |
 | Issuer | The control plane as an OIDC issuer: signs the tokens of every machine identity, and Lakekeeper trusts only it. The IdP proves who people are |
 | Run token | A run's short-lived token for one catalog, reader or writer, renewed while the run runs |
 | Storage keys | An ingestion run's temporary object storage keys, limited to its namespace, for dlt's own files |

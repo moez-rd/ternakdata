@@ -35,12 +35,17 @@ starts and records its number (`code_version`); editing the files changes no run
 the next publish. Until a first version, the transformation cannot run: **Run** is off,
 and the API refuses with `400` (`422` to the orchestrator for a run already queued).
 
+A `requirements.txt` in the folder is resolved at publish, and its packages are installed
+for the version's runs ([Packages](./workspaces.md#packages)). The version runs once they
+are: until then **Run** is off, and the API refuses with `409` (`400` if they could not be
+installed).
+
 | Method and path, under `/api/v1/projects/{project}/transformations/{slug}` | Does |
 |---|---|
-| `GET /changes` | The paths `added`, `changed` and `removed` since the latest version, and `location_changed` if the folder or main file moved |
-| `POST /versions` | Publish, for owners. `400` without the main file, `413` past 50 MiB, `409` when nothing changed |
-| `GET /versions` | The versions, the latest first |
-| `GET /versions/{number}` | One version, with its files' paths, hashes and sizes |
+| `GET /changes` | The paths `added`, `changed` and `removed` since the latest version, `location_changed` if the folder or main file moved, and `environment_failed` if its packages could not be installed |
+| `POST /versions` | Publish, for owners. `400` without the main file or when `requirements.txt` cannot be resolved, `413` past 50 MiB, `409` when nothing changed or `requirements.txt` changed while it was resolved |
+| `GET /versions` | The versions, the latest first, each with its `environment`'s status |
+| `GET /versions/{number}` | One version, with its files' paths, hashes and sizes, and its environment's lockfile and build log |
 
 A version keeps its files' content: deleting them from the workspace does not change it.
 In the console, **Publish** is on the transformation's page and in the workspace editor

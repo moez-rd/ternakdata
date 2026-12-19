@@ -60,9 +60,9 @@ initialized. After `--force`, wipe volumes with `docker compose down -v`.
 | `WORKSPACE_MAX_FILE_SIZE` | `1MiB` | Largest file in a [workspace](./workspaces.md) |
 | `WORKSPACE_MAX_SIZE` | `500MiB` | Most all of one workspace's files may hold together |
 | `MAX_CONCURRENT_RUNS` | `4` | Maximum simultaneous runs per orchestrator replica |
-| `RUN_TIMEOUT_SECONDS` | `3600` | Maximum duration (seconds) of a single run before it is stopped. Read by the orchestrator and the control plane: an ingestion run's [storage keys](./jobs-and-runs.md#storage-keys) last this long (15 minutes to 12 hours) |
-| `RUN_CPUS` | `2` | CPUs each [run container](./architecture.md#run-containers) may use |
-| `RUN_MEMORY` | `4g` | Memory each run container may use (`k`, `m`, `g`; at least `512m`), its Spark included, without swap. A dbt run's Spark gets half |
+| `RUN_TIMEOUT_SECONDS` | `3600` | Maximum duration (seconds) of a single run, or of installing an [environment](./architecture.md#environments), before it is stopped. Read by the orchestrator and the control plane: an ingestion run's [storage keys](./jobs-and-runs.md#storage-keys) last this long (15 minutes to 12 hours) |
+| `RUN_CPUS` | `2` | CPUs each [run container](./architecture.md#run-containers) or build container may use |
+| `RUN_MEMORY` | `4g` | Memory each run or build container may use (`k`, `m`, `g`; at least `512m`), its Spark included, without swap. A dbt run's Spark gets half |
 | `ORCHESTRATOR_LOG` | `info` | `tracing` log filter (`RUST_LOG`) for the orchestrator |
 
 ## Authentication (OIDC)

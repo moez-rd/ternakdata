@@ -19,6 +19,8 @@ pub struct RunSpec {
     pub internet: Internet,
     /// Holds secrets.
     pub spec: Value,
+    /// The hash of the environment to mount, read-only.
+    pub environment: Option<String>,
 }
 
 pub enum SpecError {

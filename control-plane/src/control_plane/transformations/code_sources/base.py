@@ -11,6 +11,8 @@ class PublishedCode:
     version: int
     # Text, by path relative to the version's folder.
     files: dict[str, str]
+    # The hash of its built environment, which the run's container mounts; None without one.
+    environment: str | None = None
 
 
 class CodeSourceSettings(BaseModel):

@@ -1,8 +1,11 @@
 """Transformations whose code is in a workspace: publishing versions, and runs running
 them. Who may publish is tested in test_access."""
 
+import hashlib
+import zipfile
 from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -10,8 +13,11 @@ import pytest
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from control_plane.environments import requirements
+from control_plane.environments.models import Environment, EnvironmentStatus
+from control_plane.environments.service import delete_unused as delete_unused_environments
 from control_plane.runs.models import RunStatus
-from control_plane.transformations.models import TransformationVersionFile
+from control_plane.transformations.models import TransformationVersion, TransformationVersionFile
 from control_plane.workspaces.blobs import delete_unused_blobs, git_hash
 from control_plane.workspaces.models import WorkspaceBlob
 from tests.conftest import FakeOrchestrator
@@ -210,6 +216,7 @@ async def test_changes_since_the_latest_version(client: httpx.AsyncClient, team:
         "changed": [],
         "removed": [],
         "location_changed": False,
+        "environment_failed": False,
     }
     assert after == {
         "version": 1,
@@ -217,6 +224,7 @@ async def test_changes_since_the_latest_version(client: httpx.AsyncClient, team:
         "changed": ["models/a.sql"],
         "removed": ["dbt_project.yml"],
         "location_changed": False,
+        "environment_failed": False,
     }
 
 
@@ -384,3 +392,199 @@ async def test_a_transformation_goes_with_its_versions_and_runs(
 
     assert deleted.status_code == 204, deleted.text
     assert (await client.get(f"{PROJECT}/runs/{run['id']}")).status_code == 404
+
+
+# --- Packages ---------------------------------------------------------------------------
+
+
+def wheel(folder: Path, name: str, version: str, *requires: str) -> None:
+    """A pure-Python wheel of package `name`."""
+    info = f"{name}-{version}.dist-info"
+    files = {
+        f"{name}/__init__.py": f"VERSION = '{version}'\n",
+        f"{info}/METADATA": f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n"
+        + "".join(f"Requires-Dist: {requirement}\n" for requirement in requires),
+        f"{info}/WHEEL": "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\n"
+        "Tag: py3-none-any\n",
+    }
+    files[f"{info}/RECORD"] = "".join(f"{path},,\n" for path in [*files, f"{info}/RECORD"])
+    with zipfile.ZipFile(folder / f"{name}-{version}-py3-none-any.whl", "w") as archive:
+        for path, content in files.items():
+            archive.writestr(path, content)
+
+
+@pytest.fixture(autouse=True)
+def index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A folder of packages in place of PyPI: alpha needs beta; gamma has only an sdist."""
+    wheel(tmp_path, "alpha", "1.0", "beta>=2")
+    wheel(tmp_path, "beta", "2.0")
+    wheel(tmp_path, "beta", "2.1")
+    (tmp_path / "gamma-1.0.tar.gz").write_bytes(b"")
+    monkeypatch.setattr(requirements, "INDEX", ["--no-index", "--find-links", str(tmp_path)])
+
+
+async def built(session: AsyncSession, status: EnvironmentStatus, **fields: Any) -> None:
+    """Sets every environment's status, as an orchestrator does once it has built them."""
+    await session.execute(update(Environment).values(status=status, **fields))
+    await session.commit()
+
+
+async def test_requirements_are_resolved_at_publish(client: httpx.AsyncClient, team: str) -> None:
+    await create(client)
+    await write(client, team, "dbt/shop/requirements.txt", "alpha  # needs beta\n")
+
+    version = await publish(client)
+
+    environment = version["environment"]
+    detail = (await client.get(f"{SHOP}/versions/1")).json()["environment"]
+    lockfile = detail["lockfile"]
+    assert (environment["status"], environment["error"]) == ("queued", None)
+    assert environment["hash"] == hashlib.sha256(lockfile.encode()).hexdigest()
+    assert lockfile.startswith(f"# Python {requirements.PYTHON_VERSION} on ")
+    assert "alpha==1.0 \\\n    --hash=sha256:" in lockfile
+    assert "beta==2.1 \\\n    --hash=sha256:" in lockfile
+    assert detail["log"] == ""
+
+
+async def test_a_package_needing_an_sdist_is_refused(client: httpx.AsyncClient, team: str) -> None:
+    await create(client)
+    await write(client, team, "dbt/shop/requirements.txt", "gamma==1.0\n")
+
+    response = await client.post(f"{SHOP}/versions")
+
+    assert response.status_code == 400
+    detail = response.json()["detail"]
+    assert detail.startswith("requirements.txt cannot be resolved with wheels:\n")
+    assert "gamma==1.0 has no usable wheels" in detail
+    assert (await client.get(f"{SHOP}/versions")).json() == []
+
+
+async def test_a_requirement_that_is_not_plain_is_refused(
+    client: httpx.AsyncClient, team: str
+) -> None:
+    await create(client)
+    await write(client, team, "dbt/shop/requirements.txt", "alpha\n-r /proc/self/environ\n")
+
+    response = await client.post(f"{SHOP}/versions")
+
+    assert (response.status_code, response.json()["detail"]) == (
+        400,
+        "requirements.txt, line 2: options such as -r are not allowed: list packages only",
+    )
+
+
+async def test_requirements_without_a_package_need_no_environment(
+    client: httpx.AsyncClient, team: str
+) -> None:
+    await create(client)
+    await write(client, team, "dbt/shop/requirements.txt", "# none yet\n")
+
+    assert (await publish(client))["environment"] is None
+
+
+async def test_the_same_lockfile_is_not_built_again(
+    client: httpx.AsyncClient, team: str, session: AsyncSession
+) -> None:
+    await create(client)
+    await write(client, team, "dbt/shop/requirements.txt", "alpha\n")
+    first = await publish(client)
+    await built(session, EnvironmentStatus.READY)
+    await write(client, team, "dbt/shop/models/a.sql", "select 3 as id")
+
+    second = await publish(client)
+
+    assert second["environment"]["hash"] == first["environment"]["hash"]
+    assert second["environment"]["status"] == "ready"
+    assert await session.scalar(select(func.count()).select_from(Environment)) == 1
+
+
+async def test_a_run_waits_for_its_packages(
+    client: httpx.AsyncClient, team: str, session: AsyncSession
+) -> None:
+    await create(client)
+    await write(client, team, "dbt/shop/requirements.txt", "alpha\n")
+    await publish(client)
+
+    building = await client.post(f"{SHOP}/runs")
+    await built(session, EnvironmentStatus.FAILED, error="beta: 404")
+    failed = await client.post(f"{SHOP}/runs")
+
+    assert (building.status_code, building.json()["detail"]) == (
+        409,
+        "The packages of version 1 are still being installed: run it once they are",
+    )
+    assert (failed.status_code, failed.json()["detail"]) == (
+        400,
+        "The packages of version 1 could not be installed: its build log says why. Publish "
+        "again to install them again",
+    )
+
+
+async def test_a_run_mounts_its_versions_environment(
+    client: httpx.AsyncClient, team: str, session: AsyncSession, orchestrator: FakeOrchestrator
+) -> None:
+    await create(client)
+    await write(client, team, "dbt/shop/requirements.txt", "alpha\n")
+    environment = (await publish(client))["environment"]["hash"]
+    await built(session, EnvironmentStatus.READY)
+
+    run = await queue(client)
+    # Built again meanwhile: its volume was found gone.
+    await built(session, EnvironmentStatus.BUILDING)
+    await orchestrator.claim(run["id"])
+    waiting = await orchestrator.spec(run["id"])
+    await built(session, EnvironmentStatus.READY)
+    ready = await orchestrator.spec(run["id"])
+
+    assert (waiting.status_code, waiting.json()["detail"]) == (
+        422,
+        "The packages of version 1 are still being installed: run it once they are",
+    )
+    assert ready.status_code == 200, ready.text
+    assert ready.json()["environment"] == environment
+
+
+async def test_a_run_without_packages_mounts_nothing(
+    client: httpx.AsyncClient, team: str, orchestrator: FakeOrchestrator
+) -> None:
+    await create(client)
+    await publish(client)
+    run = await queue(client)
+
+    assert (await orchestrator.claimed_spec(run["id"]))["environment"] is None
+
+
+async def test_publishing_again_builds_a_failed_environment_again(
+    client: httpx.AsyncClient, team: str, session: AsyncSession
+) -> None:
+    await create(client)
+    await write(client, team, "dbt/shop/requirements.txt", "alpha\n")
+    await publish(client)
+    await built(session, EnvironmentStatus.FAILED, error="beta: 404", log="Resolved 2 packages\n")
+
+    changes = (await client.get(f"{SHOP}/changes")).json()
+    again = await publish(client)
+
+    assert changes["environment_failed"] is True
+    assert again["number"] == 2
+    assert (again["environment"]["status"], again["environment"]["error"]) == ("queued", None)
+    detail = (await client.get(f"{SHOP}/versions/2")).json()
+    assert detail["environment"]["log"] == ""
+
+
+async def test_unused_environments_are_deleted(
+    client: httpx.AsyncClient, team: str, session: AsyncSession
+) -> None:
+    await create(client)
+    await write(client, team, "dbt/shop/requirements.txt", "alpha\n")
+    await publish(client)
+
+    def open_db() -> nullcontext[AsyncSession]:
+        return nullcontext(session)
+
+    holders = [TransformationVersion.environment_hash]
+    kept = await delete_unused_environments(open_db, holders)
+    await client.delete(SHOP)
+    gone = await delete_unused_environments(open_db, holders)
+
+    assert (kept, gone) == (0, 1)

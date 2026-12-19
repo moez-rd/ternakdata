@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 import control_plane.auth.sessions  # noqa: F401
 import control_plane.catalogs.models  # noqa: F401
 import control_plane.connections.models  # noqa: F401
+import control_plane.environments.models  # noqa: F401
 import control_plane.ingestions.models  # noqa: F401
 import control_plane.issuer.models  # noqa: F401
 import control_plane.jobs.models  # noqa: F401

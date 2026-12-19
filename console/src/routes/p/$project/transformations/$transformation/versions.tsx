@@ -1,8 +1,11 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
+import { useState } from 'react'
 import type { TransformationVersion } from '@/api/client'
 import { ErrorMessage } from '@/components/ErrorMessage'
+import { StatusBadge } from '@/components/StatusBadge'
 import { Badge } from '@/components/ui/Badge'
+import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import {
   Table,
@@ -18,6 +21,7 @@ import {
   transformationVersionsQuery,
   useCodeSource,
 } from '@/features/transformations/api'
+import { PackagesDialog } from '@/features/transformations/PackagesDialog'
 import { formatBytes, formatDateTime } from '@/lib/format'
 
 export const Route = createFileRoute('/p/$project/transformations/$transformation/versions')({
@@ -29,6 +33,7 @@ function TransformationVersions() {
   const { data: transformation } = useSuspenseQuery(transformationQuery(project, slug))
   const source = useCodeSource(transformation.code.kind)
   const versions = useQuery({ ...transformationVersionsQuery(project, slug), enabled: source.published })
+  const [shown, setShown] = useState<number | null>(null)
 
   if (!source.published) {
     return (
@@ -59,6 +64,7 @@ function TransformationVersions() {
                 <TableColumnHeader>From</TableColumnHeader>
                 <TableColumnHeader className="text-right">Files</TableColumnHeader>
                 <TableColumnHeader className="text-right">Size</TableColumnHeader>
+                <TableColumnHeader>Packages</TableColumnHeader>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -83,12 +89,28 @@ function TransformationVersions() {
                   <TableCell className="text-right whitespace-nowrap tabular-nums">
                     {formatBytes(version.size)}
                   </TableCell>
+                  <TableCell>
+                    {version.environment ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="quiet"
+                        aria-label={`Packages of version ${version.number}: ${version.environment.status}`}
+                        onClick={() => setShown(version.number)}
+                      >
+                        <StatusBadge status={version.environment.status} />
+                      </Button>
+                    ) : (
+                      <span className="text-muted">-</span>
+                    )}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         )
       )}
+      <PackagesDialog project={project} slug={slug} number={shown} onClose={() => setShown(null)} />
     </>
   )
 }

@@ -1,8 +1,9 @@
-//! The runs, jobs and orchestrators tables, as the orchestrator works on them. The
-//! control plane owns the schema (its migrations), queues runs and keeps the jobs; the
-//! orchestrator claims runs, holds them with a lease while they run, records how they
-//! ended, and queues the runs that jobs ask for: on their schedules, after other runs,
-//! and to retry. It also keeps itself in the orchestrators table while it runs.
+//! The runs, jobs, environments and orchestrators tables, as the orchestrator works on
+//! them. The control plane owns the schema (its migrations), queues runs and environments,
+//! and keeps the jobs; the orchestrator claims runs, holds them with a lease while they
+//! run, records how they ended, and queues the runs that jobs ask for: on their schedules,
+//! after other runs, and to retry. It builds environments the same way. It also keeps
+//! itself in the orchestrators table while it runs.
 
 use std::time::Duration;
 
@@ -21,6 +22,8 @@ pub const LEASE: Duration = Duration::from_secs(60);
 /// The channels the control plane notifies; the payload is a run's id.
 pub const QUEUED_CHANNEL: &str = "runs_queued";
 pub const CANCEL_CHANNEL: &str = "runs_cancel";
+/// Notified when an environment is queued; the payload is its hash.
+pub const BUILDS_CHANNEL: &str = "environments_queued";
 
 pub async fn connect(url: &str) -> sqlx::Result<PgPool> {
     PgPoolOptions::new().max_connections(10).connect(url).await
@@ -438,6 +441,171 @@ pub async fn withdraw(pool: &PgPool, worker_id: &str) -> sqlx::Result<()> {
     sqlx::query("DELETE FROM orchestrators WHERE worker_id = $1")
         .bind(worker_id)
         .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// An environment to build.
+pub struct ClaimedBuild {
+    pub hash: String,
+    pub lockfile: String,
+}
+
+/// Takes the oldest queued environment, if there is one, with a fresh log.
+pub async fn claim_build(pool: &PgPool, worker_id: &str) -> sqlx::Result<Option<ClaimedBuild>> {
+    let row = sqlx::query(
+        "UPDATE environments
+        SET status = 'building', worker_id = $1, started_at = now(), finished_at = NULL,
+            log = '', error = NULL, lease_expires_at = now() + make_interval(secs => $2)
+        WHERE hash = (
+            SELECT hash FROM environments
+            WHERE status = 'queued'
+            ORDER BY created_at, hash
+            LIMIT 1
+            FOR UPDATE SKIP LOCKED)
+        RETURNING hash, lockfile",
+    )
+    .bind(worker_id)
+    .bind(LEASE.as_secs_f64())
+    .fetch_optional(pool)
+    .await?;
+    row.map(|row| {
+        Ok(ClaimedBuild {
+            hash: row.try_get("hash")?,
+            lockfile: row.try_get("lockfile")?,
+        })
+    })
+    .transpose()
+}
+
+/// Renews a build's lease. False when the environment is no longer this orchestrator's
+/// to build: taken as lost, or deleted.
+pub async fn renew_build(pool: &PgPool, hash: &str, worker_id: &str) -> sqlx::Result<bool> {
+    let renewed = sqlx::query(
+        "UPDATE environments SET lease_expires_at = now() + make_interval(secs => $3)
+        WHERE hash = $1 AND worker_id = $2 AND status = 'building'",
+    )
+    .bind(hash)
+    .bind(worker_id)
+    .bind(LEASE.as_secs_f64())
+    .execute(pool)
+    .await?;
+    Ok(renewed.rows_affected() == 1)
+}
+
+/// Records how a build ended: ready, or failed with why. False when it was no longer this
+/// orchestrator's.
+pub async fn finish_build(
+    pool: &PgPool,
+    hash: &str,
+    worker_id: &str,
+    error: Option<&str>,
+) -> sqlx::Result<bool> {
+    let finished = sqlx::query(
+        "UPDATE environments
+        SET status = CASE WHEN $3::text IS NULL THEN 'ready' ELSE 'failed' END, error = $3,
+            finished_at = now(), lease_expires_at = NULL
+        WHERE hash = $1 AND worker_id = $2 AND status = 'building'",
+    )
+    .bind(hash)
+    .bind(worker_id)
+    .bind(error)
+    .execute(pool)
+    .await?;
+    Ok(finished.rows_affected() == 1)
+}
+
+/// Queues a build this orchestrator could not finish again, and tells the others.
+pub async fn release_build(pool: &PgPool, hash: &str, worker_id: &str) -> sqlx::Result<bool> {
+    let mut tx = pool.begin().await?;
+    let released = sqlx::query(
+        "UPDATE environments
+        SET status = 'queued', worker_id = NULL, lease_expires_at = NULL, started_at = NULL
+        WHERE hash = $1 AND worker_id = $2 AND status = 'building'",
+    )
+    .bind(hash)
+    .bind(worker_id)
+    .execute(&mut *tx)
+    .await?;
+    if released.rows_affected() == 0 {
+        return Ok(false);
+    }
+    notify_builds(&mut tx, hash).await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// Queues again the builds whose lease ran out: the orchestrator building them stopped.
+pub async fn reap_builds(pool: &PgPool) -> sqlx::Result<Vec<String>> {
+    sqlx::query_scalar(
+        "UPDATE environments
+        SET status = 'queued', worker_id = NULL, lease_expires_at = NULL, started_at = NULL
+        WHERE status = 'building' AND lease_expires_at < now()
+        RETURNING hash",
+    )
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn append_build_log(
+    pool: &PgPool,
+    hash: &str,
+    worker_id: &str,
+    text: &str,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "UPDATE environments SET log = log || $3
+        WHERE hash = $1 AND worker_id = $2 AND status = 'building'",
+    )
+    .bind(hash)
+    .bind(worker_id)
+    .bind(text)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// The environments runs may use: their volumes must be there.
+pub async fn ready_environments(pool: &PgPool) -> sqlx::Result<Vec<String>> {
+    sqlx::query_scalar("SELECT hash FROM environments WHERE status = 'ready'")
+        .fetch_all(pool)
+        .await
+}
+
+/// Which of `hashes` are environments still: the volumes of the others can go.
+pub async fn known_environments(pool: &PgPool, hashes: &[String]) -> sqlx::Result<Vec<String>> {
+    sqlx::query_scalar("SELECT hash FROM environments WHERE hash = ANY($1)")
+        .bind(hashes)
+        .fetch_all(pool)
+        .await
+}
+
+/// Queues ready environments to be built again: their volumes are gone.
+pub async fn rebuild(pool: &PgPool, hashes: &[String]) -> sqlx::Result<Vec<String>> {
+    let mut tx = pool.begin().await?;
+    let queued: Vec<String> = sqlx::query_scalar(
+        "UPDATE environments
+        SET status = 'queued', log = '', error = NULL, worker_id = NULL,
+            lease_expires_at = NULL, started_at = NULL, finished_at = NULL
+        WHERE hash = ANY($1) AND status = 'ready'
+        RETURNING hash",
+    )
+    .bind(hashes)
+    .fetch_all(&mut *tx)
+    .await?;
+    for hash in &queued {
+        notify_builds(&mut tx, hash).await?;
+    }
+    tx.commit().await?;
+    Ok(queued)
+}
+
+/// Tells the orchestrators, on commit, that an environment is queued.
+async fn notify_builds(tx: &mut PgConnection, hash: &str) -> sqlx::Result<()> {
+    sqlx::query("SELECT pg_notify($1, $2)")
+        .bind(BUILDS_CHANNEL)
+        .bind(hash)
+        .execute(&mut *tx)
         .await?;
     Ok(())
 }

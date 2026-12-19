@@ -152,9 +152,8 @@ class TransformationService:
         orchestrator starts it once the transformation's previous run has ended; its status
         tells how it goes."""
         transformation = await self.get(project_slug, slug)
-        published = code_settings(transformation.code).published
-        if published and transformation.published_version is None:
-            raise InvalidRequestError(versions.no_version(transformation))
+        if code_settings(transformation.code).published:
+            await versions.check_runnable(self.session, transformation)
         return await start_run(
             self.session, transformation, parameters, started_by_id=self.principal.user_id
         )
@@ -187,6 +186,8 @@ class TransformationService:
         version = await self.session.get(TransformationVersion, (transformation.id, number))
         if version is None:
             raise NotFoundError(f"{transformation.label} has no version {number}")
+        if version.environment is not None:
+            await self.session.refresh(version.environment, ["lockfile", "log"])
         return version, await versions.version_files(self.session, transformation, number)
 
     def _set_secret(self, transformation: Transformation, source: str, secret: str) -> None:
