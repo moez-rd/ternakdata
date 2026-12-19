@@ -1,0 +1,41 @@
+[project]
+name = "python-runner"
+version = "0.1.0"
+description = "Ternakdata transformations: runs a Python file on a Spark of the run's own, one run per process, described by a JSON spec on stdin"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.15"
+dependencies = [
+    # Spark Connect only, no JVM. The same version as the Spark in the runner image. It
+    # brings pandas and pyarrow, which the code may use too.
+    "pyspark-client==4.1.4",
+    "pydantic>=2.14.4",
+    "requests>=2.34.2",
+    "s3fs>=2026.9.0",
+]
+
+[project.scripts]
+python-runner = "python_runner.main:main"
+
+# pandas, and anything else that opens paths with fsspec, opens volume:// paths.
+[project.entry-points."fsspec.specs"]
+volume = "python_runner.volumes:VolumeFileSystem"
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# The runner, and the module the code imports: `from ternakdata import spark, parameters`.
+module-name = ["python_runner", "ternakdata"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+    "ty>=1.2.0",
+]

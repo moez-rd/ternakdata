@@ -3,8 +3,9 @@
 #   docker build -f runners/Dockerfile --target runner .
 #
 # spark: the shared Spark Connect server, for SQL the control plane has checked.
-# runner: what every run's container is made from. It holds both runners, and the same
-# Spark and Java as the spark target: a dbt run starts its own Spark inside its container.
+# runner: what every run's container is made from. It holds every runner, and the same
+# Spark and Java as the spark target: a dbt or Python run starts its own Spark inside its
+# container.
 # Environments are built from it too: uv installs a version's packages into /environment
 # with its Python.
 
@@ -54,6 +55,13 @@ COPY runners/dbt/README.md ./
 COPY runners/dbt/src ./src
 RUN uv sync --frozen --no-dev --no-editable --no-cache
 
+WORKDIR /opt/ternakdata/runners/python
+COPY runners/python/pyproject.toml runners/python/uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project --no-cache
+COPY runners/python/README.md ./
+COPY runners/python/src ./src
+RUN uv sync --frozen --no-dev --no-editable --no-cache
+
 FROM python:3.15-slim-trixie AS runner
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates git tini \
@@ -66,6 +74,8 @@ COPY --from=spark /opt/java/openjdk /opt/java/openjdk
 COPY --from=spark /opt/spark/RELEASE /opt/spark/RELEASE
 COPY --from=spark /opt/spark/bin /opt/spark/bin
 COPY --from=spark /opt/spark/jars /opt/spark/jars
+# PySpark for the Python workers that run a Python run's UDFs.
+COPY --from=spark /opt/spark/python/lib /opt/spark/python/lib
 ENV JAVA_HOME=/opt/java/openjdk \
     SPARK_HOME=/opt/spark \
     PATH=/opt/java/openjdk/bin:$PATH
@@ -73,8 +83,10 @@ ENV JAVA_HOME=/opt/java/openjdk \
 # The orchestrator starts the runner a run names, `<name>-runner`, on the PATH.
 COPY --from=runners-build /opt/ternakdata/runners/dlt/.venv /opt/ternakdata/runners/dlt/.venv
 COPY --from=runners-build /opt/ternakdata/runners/dbt/.venv /opt/ternakdata/runners/dbt/.venv
+COPY --from=runners-build /opt/ternakdata/runners/python/.venv /opt/ternakdata/runners/python/.venv
 RUN ln -s /opt/ternakdata/runners/dlt/.venv/bin/dlt-runner /usr/local/bin/dlt-runner \
-    && ln -s /opt/ternakdata/runners/dbt/.venv/bin/dbt-runner /usr/local/bin/dbt-runner
+    && ln -s /opt/ternakdata/runners/dbt/.venv/bin/dbt-runner /usr/local/bin/dbt-runner \
+    && ln -s /opt/ternakdata/runners/python/.venv/bin/python-runner /usr/local/bin/python-runner
 
 # A build fills an empty volume mounted here, which takes this folder's owner.
 COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /usr/local/bin/uv

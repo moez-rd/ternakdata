@@ -1956,8 +1956,8 @@ export interface components {
             /** Display Name */
             display_name: string;
             /**
-             * Kind
-             * @constant
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
             kind: "dbt";
             settings?: components["schemas"]["DbtSettings"];
@@ -1994,8 +1994,8 @@ export interface components {
             /** Display Name */
             display_name: string;
             /**
-             * Kind
-             * @constant
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
             kind: "dbt";
             settings: components["schemas"]["DbtSettings"];
@@ -2491,7 +2491,7 @@ export interface components {
             target: components["schemas"]["TargetRef"];
             /**
              * Parameters
-             * @description What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest) for a transformation. Unset: what Run now does
+             * @description What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest, PythonRunRequest) for a transformation. Unset: what Run now does
              * @default {}
              */
             parameters: {
@@ -2566,7 +2566,7 @@ export interface components {
             display_name?: string | null;
             /**
              * Parameters
-             * @description What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest) for a transformation. Unset: what Run now does
+             * @description What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest, PythonRunRequest) for a transformation. Unset: what Run now does
              */
             parameters?: {
                 [key: string]: unknown;
@@ -3094,6 +3094,153 @@ export interface components {
              */
             name: string | null;
         };
+        /**
+         * PythonParameter
+         * @description A value each run may set, which the code reads as ternakdata.parameters["name"]. Of
+         *     the types an endpoint's parameters have: a date is YYYY-MM-DD in a run request, and a
+         *     datetime.date in the code.
+         */
+        PythonParameter: {
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @default string
+             */
+            type: components["schemas"]["ParameterType"];
+            /**
+             * Default
+             * @description Its value when a run sets none, written as text: 2026-12-31, 12.5, true. Empty: every run must set one
+             */
+            default?: string | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+        };
+        /**
+         * PythonRunRequest
+         * @description What one run of a Python transformation is given: values of its parameters.
+         */
+        PythonRunRequest: {
+            /**
+             * Parameters
+             * @description A value for each parameter the run sets, as in {"day": "2026-12-31"}; the others take their default
+             * @default {}
+             */
+            parameters: {
+                [key: string]: boolean | number | string;
+            };
+        };
+        /** PythonSettings */
+        PythonSettings: {
+            /**
+             * Main file
+             * @description The .py file a run runs, as a path in the code
+             * @default main.py
+             */
+            main: string;
+            /**
+             * Catalogs it reads
+             * @description Catalogs of the project its code reads, besides its own
+             * @default []
+             */
+            reads: string[];
+            /**
+             * Catalogs it writes
+             * @description Catalogs of the project its code writes, besides its own
+             * @default []
+             */
+            writes: string[];
+            /**
+             * Parameters
+             * @default []
+             */
+            parameters: components["schemas"]["PythonParameter"][];
+        };
+        /** PythonTransformationCreate */
+        PythonTransformationCreate: {
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "python";
+            settings?: components["schemas"]["PythonSettings"];
+            /**
+             * Code
+             * @description Where the code is
+             */
+            code: components["schemas"]["GitSettings"] | components["schemas"]["WorkspaceSettings"];
+            /**
+             * Code Secret
+             * @description The code source's secret, such as a Git access token. Never shown again
+             */
+            code_secret?: string | null;
+            /**
+             * Catalog
+             * @description Slug of a catalog of the project, to write to
+             */
+            catalog: string;
+            /**
+             * Namespace
+             * @description Where tables are written when the code names no namespace of its own
+             */
+            namespace: string;
+        };
+        /** PythonTransformationRead */
+        PythonTransformationRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "python";
+            settings: components["schemas"]["PythonSettings"];
+            /** Code */
+            code: components["schemas"]["GitSettings"] | components["schemas"]["WorkspaceSettings"];
+            /**
+             * Code Location
+             * @description Where the code is, as people write it
+             */
+            code_location: string;
+            /**
+             * Has Code Secret
+             * @description Whether a secret is saved; it is never shown
+             */
+            has_code_secret: boolean;
+            /** Catalog */
+            catalog: string;
+            /** Namespace */
+            namespace: string;
+            /**
+             * Published Version
+             * @description The latest version, which runs run: code from a workspace only. Null until an owner publishes one
+             */
+            published_version: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** QueryResultRead */
         QueryResultRead: {
             /** Columns */
@@ -3343,7 +3490,7 @@ export interface components {
             not_before: string | null;
             /**
              * Parameters
-             * @description What the run was asked to do: an IngestionRunRequest, or the run request of the transformation's kind (DbtRunRequest)
+             * @description What the run was asked to do: an IngestionRunRequest, or the run request of the transformation's kind (DbtRunRequest, PythonRunRequest)
              */
             parameters: {
                 [key: string]: unknown;
@@ -3972,7 +4119,8 @@ export interface components {
             commit: string | null;
             /**
              * Nodes
-             * @description How each dbt node went
+             * @description How each dbt node went; empty for another kind
+             * @default []
              */
             nodes: components["schemas"]["NodeResultRead"][];
         };
@@ -6694,7 +6842,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DbtTransformationRead"][];
+                    "application/json": (components["schemas"]["DbtTransformationRead"] | components["schemas"]["PythonTransformationRead"])[];
                 };
             };
             /** @description Validation Error */
@@ -6719,7 +6867,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DbtTransformationCreate"];
+                "application/json": components["schemas"]["DbtTransformationCreate"] | components["schemas"]["PythonTransformationCreate"];
             };
         };
         responses: {
@@ -6729,7 +6877,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DbtTransformationRead"];
+                    "application/json": components["schemas"]["DbtTransformationRead"] | components["schemas"]["PythonTransformationRead"];
                 };
             };
             /** @description Validation Error */
@@ -6761,7 +6909,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DbtTransformationRead"];
+                    "application/json": components["schemas"]["DbtTransformationRead"] | components["schemas"]["PythonTransformationRead"];
                 };
             };
             /** @description Validation Error */
@@ -6827,7 +6975,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DbtTransformationRead"];
+                    "application/json": components["schemas"]["DbtTransformationRead"] | components["schemas"]["PythonTransformationRead"];
                 };
             };
             /** @description Validation Error */
@@ -7016,7 +7164,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["DbtRunRequest"] | null;
+                "application/json": components["schemas"]["DbtRunRequest"] | components["schemas"]["PythonRunRequest"] | null;
             };
         };
         responses: {

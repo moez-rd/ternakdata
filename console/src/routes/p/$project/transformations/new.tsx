@@ -15,6 +15,7 @@ import {
   transformationKindsQuery,
   useCreateTransformation,
 } from '@/features/transformations/api'
+import { acceptsMain, settingsToSave } from '@/features/transformations/kinds'
 import { CodeFields, KindFields } from '@/features/transformations/TransformationFields'
 import { newCode, newSettings } from '@/features/transformations/transformations'
 import { SLUG_PATTERN, slugify } from '@/lib/slug'
@@ -51,6 +52,12 @@ function NewTransformationPage() {
   return <CreateTransformationForm project={project} breadcrumb={breadcrumb} />
 }
 
+// What each kind of transformation runs.
+const KIND_HINTS: Record<string, string> = {
+  dbt: 'A dbt project: its models, built on a Spark of each run’s own.',
+  python: 'A Python file, run with a Spark of each run’s own on the catalogs it names.',
+}
+
 // What each code source means for runs.
 const SOURCE_HINTS: Record<string, string> = {
   git: 'A branch or tag of a Git repository: each run takes its latest commit.',
@@ -74,10 +81,10 @@ function CreateTransformationForm({
   const createTransformation = useCreateTransformation(project)
   const [displayName, setDisplayName] = useState('')
   const [editedSlug, setEditedSlug] = useState<string | null>(null)
-  // One kind so far: the first, until there is a choice.
   const { data: kinds } = useSuspenseQuery(transformationKindsQuery)
   const { data: sources } = useSuspenseQuery(codeSourcesQuery)
-  const kind = kinds[0]
+  const [kindName, setKindName] = useState(kinds[0].kind)
+  const kind = kinds.find((k) => k.kind === kindName) ?? kinds[0]
   const [sourceKind, setSourceKind] = useState(sources[0].kind)
   const source = sources.find((s) => s.kind === sourceKind) ?? sources[0]
   const [settings, setSettings] = useState(() => newSettings(kind))
@@ -109,7 +116,7 @@ function CreateTransformationForm({
         slug,
         display_name: displayName,
         kind: kind.kind,
-        settings,
+        settings: settingsToSave(kind.kind, settings, code, catalog),
         code,
         code_secret: source.secret ? secret || null : null,
         catalog,
@@ -160,6 +167,26 @@ function CreateTransformationForm({
           </small>
         </label>
       </FormSection>
+      <FormSection title="Kind">
+        <RadioGroup
+          value={kind.kind}
+          onValueChange={(next) => {
+            setKindName(next)
+            setSettings(newSettings(kinds.find((k) => k.kind === next) ?? kinds[0]))
+            // A main file the new kind cannot run is picked again.
+            if (typeof code.main === 'string' && code.main && !acceptsMain(next, code.main)) {
+              setCode({ ...code, main: '' })
+            }
+          }}
+        >
+          {kinds.map((k) => (
+            <RadioItem key={k.kind} value={k.kind}>
+              {k.title}
+              <small className="block font-normal text-muted">{KIND_HINTS[k.kind]}</small>
+            </RadioItem>
+          ))}
+        </RadioGroup>
+      </FormSection>
       <FormSection title="Code">
         <RadioGroup
           value={sourceKind}
@@ -176,6 +203,8 @@ function CreateTransformationForm({
           ))}
         </RadioGroup>
         <CodeFields
+          project={project}
+          kind={kind.kind}
           source={source}
           code={code}
           onChange={setCode}
@@ -185,7 +214,14 @@ function CreateTransformationForm({
         />
       </FormSection>
       <FormSection title={kind.title}>
-        <KindFields kind={kind} settings={settings} onChange={setSettings} />
+        <KindFields
+          project={project}
+          kind={kind}
+          settings={settings}
+          onChange={setSettings}
+          catalog={catalog}
+          workspace={source.kind === 'workspace'}
+        />
       </FormSection>
       <FormSection title="Target">
         <label>
@@ -208,14 +244,21 @@ function CreateTransformationForm({
             value={namespace}
             onChange={(event) => setNamespace(event.target.value)}
           />
-          <small className="text-muted">
-            Models without a schema of their own land as{' '}
-            <code>
-              {catalog}.{namespace || 'namespace'}.model
-            </code>
-            ; a model with <code>schema: shop_mart</code> lands in <code>{catalog}.shop_mart</code>
-            .
-          </small>
+          {kind.kind === 'dbt' ? (
+            <small className="text-muted">
+              Models without a schema of their own land as{' '}
+              <code>
+                {catalog}.{namespace || 'namespace'}.model
+              </code>
+              ; a model with <code>schema: shop_mart</code> lands in{' '}
+              <code>{catalog}.shop_mart</code>.
+            </small>
+          ) : (
+            <small className="text-muted">
+              A table named without a catalog and namespace, as <code>spark.table(&quot;orders&quot;)</code>,
+              is <code>{catalog}.{namespace || 'namespace'}.orders</code>.
+            </small>
+          )}
         </label>
       </FormSection>
     </FormPage>

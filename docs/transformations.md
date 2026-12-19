@@ -2,8 +2,12 @@
 
 A **transformation** gets code from a **code source** and runs it on Spark Connect,
 writing Iceberg tables and views into the catalogs of its Ternakdata project. Its **kind**
-says what the code is. Today the only kind is `dbt` (a [dbt](https://docs.getdbt.com)
-project).
+says what the code is:
+
+| Kind | Code | Catalogs of a run |
+|---|---|---|
+| `dbt` | A [dbt](https://docs.getdbt.com) project | Every active catalog of the project: writes its own, reads the others |
+| `python` | A `.py` file, with the files beside it ([Python](#python)) | Writes its own and those it names to write; reads those it names to read |
 
 | Code source | Runs take |
 |---|---|
@@ -14,15 +18,16 @@ project).
 
 | Field | Description |
 |---|---|
-| `kind` | `dbt` |
-| `settings` | Of the kind. dbt: `project_dir`, the folder that holds `dbt_project.yml` (empty for the root) |
-| `code` | Where the code is, with its own `kind`. `git`: `url`, `ref` (branch or tag, default `main`) and `username` (for a token; default `x-access-token`). `workspace`: `folder` of the shared workspace (empty for its top) and `main`, the file it runs, relative to the folder: for dbt, the project's `dbt_project.yml` (`<project_dir>/dbt_project.yml`) |
+| `kind` | `dbt` or `python` |
+| `settings` | Of the kind. dbt: `project_dir`, the folder that holds `dbt_project.yml` (empty for the root). Python: see [Python](#python) |
+| `code` | Where the code is, with its own `kind`. `git`: `url`, `ref` (branch or tag, default `main`) and `username` (for a token; default `x-access-token`). `workspace`: `folder` of the shared workspace (empty for its top) and `main`, the file it runs, relative to the folder: for dbt, the project's `dbt_project.yml` (`<project_dir>/dbt_project.yml`); for Python, the settings' `main` |
 | `code_secret` | The code source's secret, such as a Git access token for a private repository. Encrypted at rest and write-only. A new `code.url` removes it. `workspace` takes none |
-| `catalog` | Target catalog where dbt writes models (`spark.sql.defaultCatalog`) |
-| `namespace` | Default Iceberg namespace for models that do not set `+schema` |
+| `catalog` | The catalog it writes to, and Spark's default (`spark.sql.defaultCatalog`) |
+| `namespace` | The default Iceberg namespace: of dbt models that do not set `+schema`, and of tables a Python file names without one |
 
-Git URLs are `https://` (or `http://`). A run fetches the repository and dbt packages
+Git URLs are `https://` (or `http://`). A run fetches the repository (and dbt packages)
 online, then runs without the internet ([Run containers](./architecture.md#run-containers)).
+Creating or changing a transformation refuses a catalog that is not active.
 `GET /api/v1/transformation-kinds` and
 `GET /api/v1/code-sources` give the JSON Schemas of each kind's settings and run requests
 and each code source's settings; the console builds its forms from them.
@@ -51,7 +56,7 @@ A version keeps its files' content: deleting them from the workspace does not ch
 In the console, **Publish** is on the transformation's page and in the workspace editor
 of its main file, and lists the changes first; **Versions** lists what was published.
 
-## How a run executes
+## How a dbt run executes
 
 1. Gets the code into an isolated temporary folder: a `git` run clones
    `--depth 1 --branch <ref>` of the repository and records the commit in the run's
@@ -123,9 +128,9 @@ sources:
       - name: orders
 ```
 
-## Run parameters
+## dbt run parameters
 
-Each kind has its own. For dbt, when clicking **Run** (or **Run full refresh** in the **⋯** menu) or configuring a
+When clicking **Run** (or **Run full refresh** in the **⋯** menu) or configuring a
 [job](./jobs-and-runs.md), you can customize:
 
 | Parameter | Default | Description |
@@ -134,3 +139,73 @@ Each kind has its own. For dbt, when clicking **Run** (or **Run full refresh** i
 | `select` | `[]` | dbt node selectors, one per entry (`fct_daily_sales`, `+fct_daily_sales`, `tag:nightly`, `path:models/marts`). Empty runs all nodes |
 | `exclude` | `[]` | dbt node selectors to skip |
 | `full_refresh` | `false` | Rebuilds incremental models from scratch (applies to `build` and `run`) |
+
+## Python
+
+A `python` transformation runs one `.py` file, its **main file**, with the files beside it.
+The [Python runner](https://github.com/moez-rd/ternakdata/tree/main/runners/python) runs
+it. Example: [Python Shop](/examples/python-shop).
+
+| Setting | Description |
+|---|---|
+| `main` | The file it runs, from the code's top (default `main.py`). With workspace code, the same as `code.main` |
+| `reads` | Other catalogs of the project it reads |
+| `writes` | Other catalogs it writes and reads. A catalog is in at most one of the two |
+| `parameters` | Up to 20 `{name, type, default, description}`: what each run may set ([Parameters](#parameters)) |
+
+### What the code gets
+
+```python
+from ternakdata import parameters, spark
+
+day = parameters["day"]  # a datetime.date
+orders = spark.table("raw.shop.orders").where(f"to_date(ordered_at) = '{day}'")
+orders.writeTo("daily_orders").createOrReplace()  # <catalog>.<namespace>.daily_orders
+```
+
+| Name | What |
+|---|---|
+| `ternakdata.spark` | A Spark Connect session of the run's own, started on first use, on the run's catalogs. A table without a catalog is in the transformation's `catalog`; without a namespace, in its `namespace`, which Spark's start creates |
+| `ternakdata.parameters` | The run's parameters, read-only: `str`, `int`, `float`, `bool` or `datetime.date` |
+| `volume://…` paths | Files of the catalogs' volumes, in Spark ([From Spark](./volumes.md#from-spark)) and in pandas or any fsspec library: `pd.read_csv("volume://raw/shop/landing/orders.csv")` |
+
+- **Catalogs**: its own and `writes` with a writer run token, `reads` with a reader one, and
+  no other. Writing a catalog it only reads fails, in Spark and for volumes.
+- **Packages**: pandas, pyarrow and `pyspark-client` always; a workspace version's
+  `requirements.txt` too ([Packages](./workspaces.md#packages)). Spark's Python workers,
+  which run UDFs (`udf`, `pandas_udf`, `mapInPandas`), run in the run container with the
+  same packages and `sys.path`, so a UDF may come from a module beside the main file.
+- **Spark session**: Spark starts when the code first reads `ternakdata.spark`;
+  `SparkSession.builder.getOrCreate()` finds it from then on. A UDF type written as text
+  (`udf(f, "string")`) needs that session, which a worker importing the module lacks: in a
+  module, write it as a type (`StringType()`).
+- **Network**: the control plane, Lakekeeper and RustFS; never the internet
+  ([Run containers](./architecture.md#run-containers)).
+
+### Parameters
+
+| Type | In a run request | In the code |
+|---|---|---|
+| `string` | `"text"` | `str` |
+| `integer` | `7` | `int` |
+| `number` | `0.5` or `2` | `float` |
+| `boolean` | `true` | `bool` |
+| `date` | `"2026-12-31"` | `datetime.date` |
+
+A default is text that fits its type (`"100"`, `"false"`, `"2026-01-01"`); without one, the
+parameter is required. A run request is `{"parameters": {"day": "2026-12-31"}}` (a
+`PythonRunRequest`): unknown names, missing required values and values of the wrong type are
+refused with `400`. In the console, **Run** uses the defaults, and asks for values when a
+parameter has none; **⋯** → **Run with parameters…** always asks. A
+[job](./jobs-and-runs.md#jobs) sets them for each of its runs.
+
+### How a Python run executes
+
+1. Gets the code as a dbt run does, then goes offline.
+2. Runs the main file in a process of its own, in the code's top folder, as
+   `python <main>` would, with the main file's folder first on `sys.path`. That process
+   never gets the code source's secret.
+3. Starts Spark Connect in the run container the first time the code uses `spark`.
+4. Succeeds when the file ends or calls `sys.exit(0)`. Otherwise it fails with the
+   exception's type and first line, or the exit code; the run's log has the traceback and
+   what the code printed.

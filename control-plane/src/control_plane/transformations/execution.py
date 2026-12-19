@@ -1,12 +1,13 @@
 """Execution of a transformation: parameter checks and runner spec assembly."""
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from pydantic import ValidationError
 from sqlalchemy import select
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
+from control_plane.errors import InvalidRequestError
 from control_plane.issuer.subjects import Access
 from control_plane.sealing import SecretBox
 from control_plane.targets.execution import (
@@ -17,7 +18,7 @@ from control_plane.targets.execution import (
     invalid_parameters,
 )
 from control_plane.transformations.code_sources.registry import CODE_SOURCES, code_settings
-from control_plane.transformations.kinds.base import SpecParts
+from control_plane.transformations.kinds.base import Catalogs, SpecParts
 from control_plane.transformations.kinds.registry import kind_of
 from control_plane.transformations.models import Transformation
 from control_plane.transformations.versions import no_version, published_code
@@ -40,6 +41,17 @@ def _code_secret_of(transformation: Transformation, secret_box: SecretBox) -> st
     return secrets["secret"]
 
 
+def _access(asked: Catalogs | None, active: Collection[str]) -> dict[str, Access]:
+    """How a run gets the catalogs its kind asks for, by slug: every active one of the
+    project to read, when it names none. Raises RunCannotStart when one is not active."""
+    if asked is None:
+        return dict.fromkeys(active, Access.READER)
+    missing = sorted((asked.reads | asked.writes) - set(active))
+    if missing:
+        raise RunCannotStart(f"The project has no active catalog {', '.join(missing)}")
+    return dict.fromkeys(asked.reads, Access.READER) | dict.fromkeys(asked.writes, Access.WRITER)
+
+
 class TransformationExecutor:
     """Validates transformation run parameters and builds its kind's runner spec."""
 
@@ -47,10 +59,14 @@ class TransformationExecutor:
         self, target: Transformation, parameters: Mapping[str, Any]
     ) -> dict[str, Any]:
         kind = kind_of(target.transformation_kind)
+        settings = kind.settings.model_validate(target.settings)
         try:
-            return kind.run_request.model_validate(dict(parameters)).model_dump()
+            request = kind.run_request.model_validate(dict(parameters))
+            return kind.check_request(settings, request).model_dump()
         except ValidationError as error:
             raise invalid_parameters(target, error) from None
+        except ValueError as error:
+            raise InvalidRequestError(f"Not valid parameters for {target.label}: {error}") from None
 
     async def build_spec(self, target: Transformation, context: RunContext) -> RunnerSpec:
         """Records on the run the version it runs, for published code: commit after."""
@@ -62,18 +78,26 @@ class TransformationExecutor:
             published = await published_code(context.session, target, context.run)
             if published is None:
                 raise RunCannotStart(no_version(target))
-        # Every active catalog of the project: models may read sources from any of them.
-        catalogs = (
-            await context.session.scalars(
-                select(Catalog)
-                .where(
+        kind = kind_of(target.transformation_kind)
+        settings = kind.settings.model_validate(target.settings)
+        try:
+            request = kind.check_request(
+                settings, kind.run_request.model_validate(context.run.parameters)
+            )
+        except ValueError as error:
+            raise RunCannotStart(f"Not valid parameters: {error}") from None
+        active = {
+            catalog.slug: catalog
+            for catalog in await context.session.scalars(
+                select(Catalog).where(
                     Catalog.project_id == target.project_id,
                     Catalog.status == CatalogStatus.ACTIVE,
                 )
-                .order_by(Catalog.slug)
             )
-        ).all()
-        kind = kind_of(target.transformation_kind)
+        }
+        access = _access(kind.catalogs(settings), active.keys())
+        # Its own catalog, which it always writes.
+        access[target.catalog.slug] = Access.WRITER
         parts = SpecParts(
             name=target.runner_name,
             code=code.runner_spec(secret, published),
@@ -86,21 +110,17 @@ class TransformationExecutor:
                         "warehouse": f"{catalog.project_id}/{catalog.slug}",
                         "auth": context.catalog_auth(
                             catalog,
-                            Access.WRITER if catalog.id == target.catalog_id else Access.READER,
+                            access[catalog.slug],
                         ),
                     }
-                    for catalog in catalogs
+                    for catalog in (active[slug] for slug in sorted(access))
                 ],
                 "volume_signer_uri": context.environment.volume_signer_uri,
                 "default_catalog": target.catalog.slug,
                 "default_namespace": target.namespace,
             },
         )
-        spec = kind.spec(
-            parts,
-            kind.settings.model_validate(target.settings),
-            kind.run_request.model_validate(context.run.parameters),
-        )
+        spec = kind.spec(parts, settings, request)
         return RunnerSpec(
             runner=kind.runner,
             internet=Internet.FETCH,

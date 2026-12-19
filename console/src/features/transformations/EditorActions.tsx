@@ -8,18 +8,22 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/Menu'
 import { useCanManageProject } from '@/features/projects/api'
 import { runName } from '@/features/runs/runs'
 import { transformationsQuery, useStartTransformationRun } from '@/features/transformations/api'
+import { needsValues, parametersOf } from '@/features/transformations/parameters'
 import { PublishDialog } from '@/features/transformations/PublishDialog'
+import { RunParametersDialog } from '@/features/transformations/RunParametersDialog'
 import { toast } from '@/lib/toast'
 
 /**
  * Run and Publish in the workspace editor, for a shared file that is the main file of
- * transformations: Run runs the version published last, never the open file. With more
- * than one such transformation, a menu names each.
+ * transformations: Run runs the version published last, never the open file, and first asks
+ * for the values of parameters without a default. With more than one such transformation, a
+ * menu names each.
  */
 export function TransformationEditorActions({ project, path }: { project: string; path: string }) {
   const { data: transformations } = useQuery(transformationsQuery(project))
   const canManage = useCanManageProject(project)
   const [publishing, setPublishing] = useState<Transformation | null>(null)
+  const [asking, setAsking] = useState<Transformation | null>(null)
   const matches = (transformations ?? []).filter((t) => mainFile(t) === path)
 
   if (matches.length === 0) {
@@ -35,7 +39,7 @@ export function TransformationEditorActions({ project, path }: { project: string
               Publish
             </Button>
           )}
-          <RunButton project={project} transformation={matches[0]} />
+          <RunButton project={project} transformation={matches[0]} onAsk={setAsking} />
         </>
       ) : (
         <Menu>
@@ -45,7 +49,12 @@ export function TransformationEditorActions({ project, path }: { project: string
           </MenuTrigger>
           <MenuContent align="end" className="min-w-56">
             {matches.map((transformation) => (
-              <RunItem key={transformation.slug} project={project} transformation={transformation} />
+              <RunItem
+                key={transformation.slug}
+                project={project}
+                transformation={transformation}
+                onAsk={setAsking}
+              />
             ))}
             {canManage &&
               matches.map((transformation) => (
@@ -56,6 +65,9 @@ export function TransformationEditorActions({ project, path }: { project: string
               ))}
           </MenuContent>
         </Menu>
+      )}
+      {asking && (
+        <RunWithValues project={project} transformation={asking} onClose={() => setAsking(null)} />
       )}
       {publishing && (
         <PublishDialog
@@ -79,7 +91,9 @@ function mainFile(transformation: Transformation): string | null {
   return code.folder ? `${code.folder}/${code.main}` : code.main
 }
 
-function useRun(project: string, transformation: Transformation) {
+type Ask = (transformation: Transformation) => void
+
+function useRun(project: string, transformation: Transformation, onAsk: Ask) {
   const start = useStartTransformationRun(project, transformation.slug)
   const unpublished = transformation.published_version === null
   return {
@@ -88,16 +102,56 @@ function useRun(project: string, transformation: Transformation) {
       ? `${transformation.display_name} has no published version: publish it first`
       : `Run version ${transformation.published_version} of ${transformation.display_name}`,
     run: () =>
-      start.mutate(undefined, {
-        onSuccess: (run) => toast.add({ title: <Started project={project} run={run} transformation={transformation} /> }),
-        onError: (error) =>
-          toast.add({ type: 'error', title: `${transformation.display_name} did not start`, description: error.message }),
-      }),
+      needsValues(parametersOf(transformation))
+        ? onAsk(transformation)
+        : start.mutate(undefined, {
+            onSuccess: (run) => toastStarted(project, run, transformation),
+            onError: (error) =>
+              toast.add({ type: 'error', title: `${transformation.display_name} did not start`, description: error.message }),
+          }),
   }
 }
 
-function RunButton({ project, transformation }: { project: string; transformation: Transformation }) {
-  const { disabled, title, run } = useRun(project, transformation)
+function toastStarted(project: string, run: Run, transformation: Transformation) {
+  toast.add({ title: <Started project={project} run={run} transformation={transformation} /> })
+}
+
+/** Asks for a Python transformation's parameter values, then runs it. */
+function RunWithValues({
+  project,
+  transformation,
+  onClose,
+}: {
+  project: string
+  transformation: Transformation
+  onClose: () => void
+}) {
+  const start = useStartTransformationRun(project, transformation.slug)
+  return (
+    <RunParametersDialog
+      label={transformation.display_name}
+      parameters={parametersOf(transformation)}
+      open
+      onOpenChange={(open) => !open && onClose()}
+      pending={start.isPending}
+      error={start.error}
+      onRun={(values) =>
+        start.mutate(
+          { parameters: values },
+          {
+            onSuccess: (run) => {
+              onClose()
+              toastStarted(project, run, transformation)
+            },
+          },
+        )
+      }
+    />
+  )
+}
+
+function RunButton({ project, transformation, onAsk }: { project: string; transformation: Transformation; onAsk: Ask }) {
+  const { disabled, title, run } = useRun(project, transformation, onAsk)
   return (
     <Button type="button" size="sm" variant="quiet" disabled={disabled} title={title} onClick={run}>
       <Icon name="play" />
@@ -106,8 +160,8 @@ function RunButton({ project, transformation }: { project: string; transformatio
   )
 }
 
-function RunItem({ project, transformation }: { project: string; transformation: Transformation }) {
-  const { disabled, title, run } = useRun(project, transformation)
+function RunItem({ project, transformation, onAsk }: { project: string; transformation: Transformation; onAsk: Ask }) {
+  const { disabled, title, run } = useRun(project, transformation, onAsk)
   return (
     <MenuItem disabled={disabled} title={title} onClick={run}>
       <Icon name="play" />

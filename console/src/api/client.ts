@@ -67,8 +67,10 @@ export type RunLog = components['schemas']['RunLogRead']
 export type TargetKind = components['schemas']['TargetKind']
 export type TargetRef = components['schemas']['TargetRef']
 export type IngestionRunRequest = components['schemas']['IngestionRunRequest']
-// The run request of the dbt kind, the only one so far.
-export type TransformationRunRequest = components['schemas']['DbtRunRequest']
+export type DbtRunRequest = components['schemas']['DbtRunRequest']
+export type PythonRunRequest = components['schemas']['PythonRunRequest']
+// What one run of a transformation is asked to do: the run request of its kind.
+export type TransformationRunRequest = DbtRunRequest | PythonRunRequest
 export type Job = components['schemas']['JobRead']
 export type JobCreate = components['schemas']['JobCreate']
 export type JobUpdate = components['schemas']['JobUpdate']
@@ -89,9 +91,15 @@ export type Protocol = components['schemas']['ProtocolRead']
 export type ProtocolKind = Protocol['kind']
 export type Consumer = components['schemas']['ConsumerRead']
 export type ConsumerAdd = components['schemas']['ConsumerAdd']
-// One model per kind: dbt is the only one so far.
-export type Transformation = components['schemas']['DbtTransformationRead']
-export type TransformationCreate = components['schemas']['DbtTransformationCreate']
+// One model per kind, told apart by `kind`.
+export type Transformation =
+  | components['schemas']['DbtTransformationRead']
+  | components['schemas']['PythonTransformationRead']
+export type TransformationCreate =
+  | components['schemas']['DbtTransformationCreate']
+  | components['schemas']['PythonTransformationCreate']
+export type PythonSettings = components['schemas']['PythonSettings']
+export type PythonParameter = components['schemas']['PythonParameter']
 export type TransformationUpdate = components['schemas']['TransformationUpdate']
 export type TransformationKind = components['schemas']['TransformationKindRead']
 export type CodeSource = components['schemas']['CodeSourceRead']

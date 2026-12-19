@@ -133,7 +133,7 @@ hold, restore, select) and the headers `x-amz-acl`, `x-amz-grant-*` and
 
 Spark reads and writes files of volumes by their logical paths, in the
 [SQL editor](./sql-editor.md) (and endpoints and MCP) and in
-[dbt runs](./transformations.md). Its `volume://` file system
+[transformation runs](./transformations.md). Its `volume://` file system
 ([runners/volume-fs](https://github.com/moez-rd/ternakdata/tree/main/runners/volume-fs))
 asks the [volume signer](#from-runs) where a volume's files are and to sign each request,
 with the session's catalog token. Spark holds no storage key, and sees no volume id or
@@ -143,6 +143,7 @@ bucket: paths, listings, `input_file_name()` and errors are all `volume://…`.
 |---|---|---|
 | SQL editor, endpoints, MCP | The query session's: each catalog's reader | Read |
 | dbt run | The run's: writer of its target catalog, reader of the others | Read; write in the target catalog |
+| Python run | The run's: writer of its catalog and those it writes, reader of those it reads | Read; write in the catalogs it writes. Also from pandas or any fsspec library ([Python](./transformations.md#python)) |
 
 In SQL, name the files with Spark's ``<format>.`path` ``. The format is one of `binaryFile`,
 `csv`, `json`, `orc`, `parquet`, `text` and `xml`, and the catalog one of the project's;

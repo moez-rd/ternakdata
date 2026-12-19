@@ -5,6 +5,8 @@ import { Checkbox } from '@/components/ui/Checkbox'
 import { Select } from '@/components/ui/Select'
 import { BROWSER_TIMEZONE, TIMEZONES } from '@/features/jobs/jobs'
 import type { Command, JobFormState } from '@/features/jobs/useJobForm'
+import { ParameterFields } from '@/features/transformations/ParameterFields'
+import { parametersOf } from '@/features/transformations/parameters'
 import { SLUG_PATTERN } from '@/lib/slug'
 
 /**
@@ -19,6 +21,9 @@ export function JobFormSections({ form }: { form: JobFormState }) {
     target,
     picked,
     allTables,
+    transformation,
+    values,
+    setValues,
     displayName,
     setDisplayName,
     slug,
@@ -118,6 +123,16 @@ export function JobFormSections({ form }: { form: JobFormState }) {
               Full refresh every run: empty the tables and copy every row again
             </Checkbox>
           </>
+        ) : transformation?.kind === 'python' ? (
+          parametersOf(transformation).length > 0 ? (
+            <ParameterFields
+              parameters={parametersOf(transformation)}
+              values={values}
+              onChange={setValues}
+            />
+          ) : (
+            <p className="text-muted">It has no parameters: each run runs it as it is.</p>
+          )
         ) : (
           <>
             <label>

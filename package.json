@@ -30,6 +30,9 @@
     "dbt-runner:test": "uv --directory runners/dbt run pytest",
     "dbt-runner:check": "uv --directory runners/dbt run ruff check && uv --directory runners/dbt run ruff format --check && uv --directory runners/dbt run ty check --config-file ../../ty.toml",
 
+    "python-runner:test": "uv --directory runners/python run pytest",
+    "python-runner:check": "uv --directory runners/python run ruff check && uv --directory runners/python run ruff format --check && uv --directory runners/python run ty check --config-file ../../ty.toml",
+
     "volume-fs:test": "docker build -f runners/Dockerfile --target volume-fs .",
 
     "orchestrator:dev": "cd orchestrator && cargo run",
@@ -49,7 +52,7 @@
     "docs:preview": "bun run --cwd docs preview",
     "docs:openapi": "uv --directory control-plane run python -m control_plane.openapi ../docs/public/openapi.json",
 
-    "check": "bun run scripts:test && bun run control-plane:check && bun run connectors:check && bun run dlt-runner:check && bun run dbt-runner:check && bun run orchestrator:check && bun run console:lint && bun run console:build && bun run console:storybook:build && bun run docs:build"
+    "check": "bun run scripts:test && bun run control-plane:check && bun run connectors:check && bun run dlt-runner:check && bun run dbt-runner:check && bun run python-runner:check && bun run orchestrator:check && bun run console:lint && bun run console:build && bun run console:storybook:build && bun run docs:build"
   },
   "workspaces": [
     "console",

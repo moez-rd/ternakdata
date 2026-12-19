@@ -15,7 +15,7 @@ Retries = Annotated[int, Field(ge=0, le=10)]
 RetryDelay = Annotated[int, Field(ge=0, le=86400)]
 PARAMETERS = (
     "What each run does: an IngestionRunRequest for an ingestion, the run request of its kind "
-    "(DbtRunRequest) for a transformation. Unset: what Run now does"
+    "(DbtRunRequest, PythonRunRequest) for a transformation. Unset: what Run now does"
 )
 
 

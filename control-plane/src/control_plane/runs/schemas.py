@@ -75,7 +75,9 @@ class TransformationResultRead(BaseModel):
     commit: str | None = Field(
         description="The commit it used, once the repository was checked out"
     )
-    nodes: list[NodeResultRead] = Field(description="How each dbt node went")
+    nodes: list[NodeResultRead] = Field(
+        default=[], description="How each dbt node went; empty for another kind"
+    )
 
 
 RunResultRead = IngestionResultRead | FilesResultRead | TransformationResultRead
@@ -130,7 +132,7 @@ class RunRead(BaseModel):
     not_before: datetime | None = Field(description="A retry waits in the queue until then")
     parameters: dict[str, Any] = Field(
         description="What the run was asked to do: an IngestionRunRequest, or the run request "
-        "of the transformation's kind (DbtRunRequest)"
+        "of the transformation's kind (DbtRunRequest, PythonRunRequest)"
     )
     code_version: int | None = Field(
         description="The version of its code the run ran, for a transformation whose code "

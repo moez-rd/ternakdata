@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic import BaseModel
@@ -12,6 +12,25 @@ class SpecParts:
     name: str  # names the transformation in the runner's logs
     code: dict[str, Any]  # the code source's part, with its secret
     spark: dict[str, Any]  # where to run, and the catalogs it may read and write
+
+
+@dataclass(frozen=True)
+class Catalogs:
+    """The catalogs of the project a run gets besides its transformation's own, which it
+    always writes: by slug."""
+
+    reads: frozenset[str] = field(default_factory=frozenset)
+    writes: frozenset[str] = field(default_factory=frozenset)
+
+
+def every_catalog(settings: Any) -> None:
+    """A kind's `catalogs` when its runs read every active catalog of the project."""
+    return None
+
+
+def as_asked[S, R](settings: S, request: R) -> R:
+    """A kind's `check_request` when its run requests need nothing of its settings."""
+    return request
 
 
 @dataclass(frozen=True)
@@ -28,3 +47,9 @@ class TransformationKind[S: BaseModel, R: BaseModel]:
     # Why a code source's main file (a path in the code) cannot be this kind's, with these
     # settings; None when it can.
     check_main: Callable[[S, str], str | None]
+    # The catalogs its runs get besides their own; None: every active catalog of the
+    # project, to read.
+    catalogs: Callable[[S], Catalogs | None] = every_catalog
+    # The run request as the run keeps it, checked against the settings. Raises
+    # ValueError, whose message is safe to show.
+    check_request: Callable[[S, R], R] = as_asked

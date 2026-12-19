@@ -3858,7 +3858,21 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/DbtTransformationRead"
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/DbtTransformationRead"
+                      },
+                      {
+                        "$ref": "#/components/schemas/PythonTransformationRead"
+                      }
+                    ],
+                    "discriminator": {
+                      "propertyName": "kind",
+                      "mapping": {
+                        "dbt": "#/components/schemas/DbtTransformationRead",
+                        "python": "#/components/schemas/PythonTransformationRead"
+                      }
+                    }
                   },
                   "title": "Response List Transformations Api V1 Projects  Project Slug  Transformations Get"
                 }
@@ -3899,7 +3913,22 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DbtTransformationCreate"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DbtTransformationCreate"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PythonTransformationCreate"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "dbt": "#/components/schemas/DbtTransformationCreate",
+                    "python": "#/components/schemas/PythonTransformationCreate"
+                  }
+                },
+                "title": "Data"
               }
             }
           }
@@ -3910,7 +3939,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DbtTransformationRead"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DbtTransformationRead"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PythonTransformationRead"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "kind",
+                    "mapping": {
+                      "dbt": "#/components/schemas/DbtTransformationRead",
+                      "python": "#/components/schemas/PythonTransformationRead"
+                    }
+                  },
+                  "title": "Response Create Transformation Api V1 Projects  Project Slug  Transformations Post"
                 }
               }
             }
@@ -3961,7 +4005,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DbtTransformationRead"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DbtTransformationRead"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PythonTransformationRead"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "kind",
+                    "mapping": {
+                      "dbt": "#/components/schemas/DbtTransformationRead",
+                      "python": "#/components/schemas/PythonTransformationRead"
+                    }
+                  },
+                  "title": "Response Get Transformation Api V1 Projects  Project Slug  Transformations  Slug  Get"
                 }
               }
             }
@@ -4020,7 +4079,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DbtTransformationRead"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DbtTransformationRead"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PythonTransformationRead"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "kind",
+                    "mapping": {
+                      "dbt": "#/components/schemas/DbtTransformationRead",
+                      "python": "#/components/schemas/PythonTransformationRead"
+                    }
+                  },
+                  "title": "Response Update Transformation Api V1 Projects  Project Slug  Transformations  Slug  Patch"
                 }
               }
             }
@@ -4334,6 +4408,9 @@
                 "anyOf": [
                   {
                     "$ref": "#/components/schemas/DbtRunRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PythonRunRequest"
                   },
                   {
                     "type": "null"
@@ -9019,7 +9096,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Parameters",
-            "description": "What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest) for a transformation. Unset: what Run now does",
+            "description": "What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest, PythonRunRequest) for a transformation. Unset: what Run now does",
             "default": {}
           },
           "retries": {
@@ -9171,7 +9248,7 @@
               }
             ],
             "title": "Parameters",
-            "description": "What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest) for a transformation. Unset: what Run now does"
+            "description": "What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest, PythonRunRequest) for a transformation. Unset: what Run now does"
           },
           "retries": {
             "anyOf": [
@@ -10347,6 +10424,306 @@
         "title": "Publisher",
         "description": "Who published a version: a person, or a service account by its name."
       },
+      "PythonParameter": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+            "title": "Name"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ParameterType",
+            "title": "Type",
+            "default": "string"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default",
+            "description": "Its value when a run sets none, written as text: 2026-12-31, 12.5, true. Empty: every run must set one"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Description",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "PythonParameter",
+        "description": "A value each run may set, which the code reads as ternakdata.parameters[\"name\"]. Of\nthe types an endpoint's parameters have: a date is YYYY-MM-DD in a run request, and a\ndatetime.date in the code."
+      },
+      "PythonRunRequest": {
+        "properties": {
+          "parameters": {
+            "patternProperties": {
+              "^[a-z_][a-z0-9_]{0,62}$": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "type": "object",
+            "maxProperties": 20,
+            "title": "Parameters",
+            "description": "A value for each parameter the run sets, as in {\"day\": \"2026-12-31\"}; the others take their default",
+            "default": {}
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PythonRunRequest",
+        "description": "What one run of a Python transformation is given: values of its parameters."
+      },
+      "PythonSettings": {
+        "properties": {
+          "main": {
+            "type": "string",
+            "maxLength": 1024,
+            "title": "Main file",
+            "description": "The .py file a run runs, as a path in the code",
+            "default": "main.py"
+          },
+          "reads": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{1,39}$"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Catalogs it reads",
+            "description": "Catalogs of the project its code reads, besides its own",
+            "default": []
+          },
+          "writes": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{1,39}$"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Catalogs it writes",
+            "description": "Catalogs of the project its code writes, besides its own",
+            "default": []
+          },
+          "parameters": {
+            "items": {
+              "$ref": "#/components/schemas/PythonParameter"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Parameters",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PythonSettings"
+      },
+      "PythonTransformationCreate": {
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
+            "title": "Slug"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Display Name"
+          },
+          "kind": {
+            "type": "string",
+            "const": "python",
+            "title": "Kind"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PythonSettings"
+          },
+          "code": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GitSettings"
+              },
+              {
+                "$ref": "#/components/schemas/WorkspaceSettings"
+              }
+            ],
+            "title": "Code",
+            "description": "Where the code is",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "git": "#/components/schemas/GitSettings",
+                "workspace": "#/components/schemas/WorkspaceSettings"
+              }
+            }
+          },
+          "code_secret": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Secret",
+            "description": "The code source's secret, such as a Git access token. Never shown again"
+          },
+          "catalog": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Catalog",
+            "description": "Slug of a catalog of the project, to write to"
+          },
+          "namespace": {
+            "type": "string",
+            "maxLength": 63,
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Namespace",
+            "description": "Where tables are written when the code names no namespace of its own"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "slug",
+          "display_name",
+          "kind",
+          "code",
+          "catalog",
+          "namespace"
+        ],
+        "title": "PythonTransformationCreate"
+      },
+      "PythonTransformationRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "kind": {
+            "type": "string",
+            "const": "python",
+            "title": "Kind"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PythonSettings"
+          },
+          "code": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GitSettings"
+              },
+              {
+                "$ref": "#/components/schemas/WorkspaceSettings"
+              }
+            ],
+            "title": "Code",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "git": "#/components/schemas/GitSettings",
+                "workspace": "#/components/schemas/WorkspaceSettings"
+              }
+            }
+          },
+          "code_location": {
+            "type": "string",
+            "title": "Code Location",
+            "description": "Where the code is, as people write it"
+          },
+          "has_code_secret": {
+            "type": "boolean",
+            "title": "Has Code Secret",
+            "description": "Whether a secret is saved; it is never shown"
+          },
+          "catalog": {
+            "type": "string",
+            "title": "Catalog"
+          },
+          "namespace": {
+            "type": "string",
+            "title": "Namespace"
+          },
+          "published_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version",
+            "description": "The latest version, which runs run: code from a workspace only. Null until an owner publishes one"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "display_name",
+          "kind",
+          "settings",
+          "code",
+          "code_location",
+          "has_code_secret",
+          "catalog",
+          "namespace",
+          "published_version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PythonTransformationRead"
+      },
       "QueryResultRead": {
         "properties": {
           "columns": {
@@ -10903,7 +11280,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Parameters",
-            "description": "What the run was asked to do: an IngestionRunRequest, or the run request of the transformation's kind (DbtRunRequest)"
+            "description": "What the run was asked to do: an IngestionRunRequest, or the run request of the transformation's kind (DbtRunRequest, PythonRunRequest)"
           },
           "code_version": {
             "anyOf": [
@@ -12265,13 +12642,13 @@
             },
             "type": "array",
             "title": "Nodes",
-            "description": "How each dbt node went"
+            "description": "How each dbt node went; empty for another kind",
+            "default": []
           }
         },
         "type": "object",
         "required": [
-          "commit",
-          "nodes"
+          "commit"
         ],
         "title": "TransformationResultRead",
         "description": "A transformation's run, failed or not."

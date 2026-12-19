@@ -1,0 +1,69 @@
+# Python runner
+
+Runs a Python transformation of Ternakdata: one `.py` file, from a Git repository or a
+published workspace version, with a Spark of the run's own on the catalogs it names.
+
+One process runs one run, in a [run container](../../docs/architecture.md#run-containers)
+of the runner image ([`../Dockerfile`](../Dockerfile)), as the [dbt runner](../dbt) does:
+the spec (JSON) on stdin, one line of result on stdout, the log on stderr.
+
+```sh
+uv --directory runners/python run python-runner < spec.json
+```
+
+## How a run goes
+
+1. The code: `git clone --depth 1 --branch <ref>`, or the version's files.
+2. With `--offline-after-fetch` (as the orchestrator starts it): `{"event": "fetched"}` on
+   stdout, then a wait until the container is off the internet. None of the code runs
+   before.
+3. The main file runs in a process of its own (`src/python_runner/execute.py`), as
+   `python <main file>` would, in the code's top folder. That process never gets the
+   spec, so a Git token never reaches the code: it gets the run's context (catalogs, run
+   tokens, parameters) in a file named by `TERNAKDATA_RUN_CONTEXT`.
+4. The first time the code asks for `spark`, a Spark Connect server starts in the
+   container (`src/python_runner/local_spark.py`), on `127.0.0.1:15002` only, with half
+   the container's memory. Its Python workers, which run UDFs, run the runner's Python.
+5. One line of result on stdout: succeeded, or why not (the code's exception, or its exit
+   code), and the commit for Git code.
+
+## What the code gets
+
+```python
+from ternakdata import parameters, spark
+
+day = parameters["day"]
+orders = spark.table("raw.shop.orders").where(f"order_date = '{day}'")
+orders.writeTo("lab.analytics.daily_orders").createOrReplace()
+```
+
+| Name | What |
+|---|---|
+| `spark` | A Spark Connect session on the catalogs the transformation names. A table without a catalog is in its own catalog; without a namespace, in its default namespace, which Spark's start creates |
+| `parameters` | Every parameter of the run, given or by default: `str`, `int`, `float`, `bool`, or `datetime.date` for a date |
+| `volume://<catalog>/<namespace>/<volume>/<path>` | Files of the catalogs' volumes, in Spark and through fsspec: `pd.read_csv("volume://…")` |
+
+- `sys.path`: the main file's folder, then the version's packages (`requirements.txt`,
+  mounted at `/environment`), then the runner's own: `pyspark-client`, pandas, pyarrow,
+  s3fs, requests. The version's packages come first, so they may replace the runner's;
+  keep `pyspark-client` at the runner's version.
+- Catalogs: the transformation's own, which it writes, and those its settings name to read
+  or write. A run token per catalog, renewed while the run lasts, is what Spark and the
+  volume signer check: writing a catalog named only to read fails.
+- The run reaches the control plane, Lakekeeper and RustFS, never the internet.
+- Spark's Python workers inherit `PYTHONPATH`, so a UDF's module imports there too. A UDF
+  type written as text (`"string"`) needs a session, which a worker importing the module
+  has not: in a module, write it as a type (`StringType()`).
+
+## Run spec
+
+`src/python_runner/spec.py` (`RunSpec`) is the contract. `python-runner --print-schema`
+prints its JSON Schema, committed as `spec.schema.json` (the tests fail when it is stale);
+the control plane's tests check its specs against it.
+
+## Develop
+
+```sh
+bun run python-runner:test    # uv --directory runners/python run pytest
+bun run python-runner:check   # ruff and ty
+```

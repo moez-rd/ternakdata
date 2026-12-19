@@ -96,7 +96,7 @@ function TransformationsPage() {
           }
         >
           {canManage
-            ? 'A transformation runs dbt models from a Git repository on Spark, writing Iceberg tables and views.'
+            ? 'A transformation runs a dbt project or a Python file on Spark, writing Iceberg tables and views.'
             : 'The project owners create them.'}
         </EmptyState>
       }

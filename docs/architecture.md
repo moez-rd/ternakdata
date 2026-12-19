@@ -15,17 +15,18 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 | [Console](https://github.com/moez-rd/ternakdata/tree/main/console) | React 19, TanStack Router and Query, Vite, Bun | The web UI, bundled into the control plane image and served under `/console` |
 | [Orchestrator](https://github.com/moez-rd/ternakdata/tree/main/orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts each in a run container, keeps logs, retries, cancels. Builds environments |
 | [dlt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dlt) | dlt | One run of an ingestion: PostgreSQL or MySQL tables, REST API resources or files of a volume, into Iceberg; or S3 files into a volume |
-| [dbt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt) | dbt-spark, over Spark Connect | One run of a dbt transformation: a dbt project from Git, on a Spark it starts in its run container |
+| [dbt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt) | dbt-spark, over Spark Connect | One run of a dbt transformation: a dbt project, on a Spark it starts in its run container |
+| [Python runner](https://github.com/moez-rd/ternakdata/tree/main/runners/python) | PySpark (Spark Connect client), fsspec | One run of a Python transformation: its main file, in a process of its own, with a Spark it starts in its run container on first use |
 | [Volume file system](https://github.com/moez-rd/ternakdata/tree/main/runners/volume-fs) | Java, Hadoop `FileSystem` | Spark's `volume://` paths, in the Spark image: each S3 request signed by the control plane's volume signer |
 | PostgreSQL 17 | | Three databases: `ternakdata` (control plane and orchestrator), `lakekeeper` and `openfga` |
 | Lakekeeper | | Iceberg REST catalog. Trusts only the control plane's issuer |
 | OpenFGA | | Lakekeeper's authorization: which subject may do what on which catalog |
 | RustFS | | S3-compatible storage for table files, one bucket per catalog |
-| Spark Connect 4.1 | Iceberg extensions | The only engine. The shared server runs the SQL the control plane checks (queries, endpoint calls); each dbt run starts its own |
+| Spark Connect 4.1 | Iceberg extensions | The only engine. The shared server runs the SQL the control plane checks (queries, endpoint calls); each transformation run starts its own |
 
 The whole stack runs from [compose.yaml](https://github.com/moez-rd/ternakdata/blob/main/compose.yaml):
 the backing services, the control plane (with the built console bundled into its image),
-the orchestrator, and the runner image it makes run containers from (both runners, with
+the orchestrator, and the runner image it makes run containers from (every runner, with
 Java and Spark). Published ports bind to `127.0.0.1` by default. The control plane reaches the other parts through
 ports in `control_plane/ports.py` (`CatalogServer`, `ObjectStorage`, `QueryEngine`),
 implemented in `lakekeeper/`, `s3/` and `spark/`, and reaches a connection's system through
@@ -102,7 +103,7 @@ reach what it has no business with.
 | Limits | `RUN_CPUS`, `RUN_MEMORY` (no swap; a run over it is stopped and fails), 4096 processes, `RUN_TIMEOUT_SECONDS` |
 | Privileges | A non-root user, no Linux capabilities, no privilege gain, no Docker socket |
 | Mounts | Only its version's [environment](#environments), read-only at `/environment` |
-| Spark | A dbt run starts a Spark Connect server in its container, listening on `127.0.0.1` only, with half of `RUN_MEMORY`. A run's code (a UDF, a jar) runs there, never on the shared server |
+| Spark | A transformation run starts a Spark Connect server in its container, listening on `127.0.0.1` only, with half of `RUN_MEMORY`. A run's code (a UDF, a jar) runs there, never on the shared server |
 | Output | Read live by the orchestrator; Docker keeps no copy |
 
 The orchestrator makes them through the Docker Engine's socket (the `docker`
@@ -182,9 +183,9 @@ compose.yaml       PostgreSQL, OpenFGA, Lakekeeper, RustFS, Spark Connect, contr
 control-plane/     src/control_plane/<feature>/ (models, schemas, service, router), migrations/, tests/, Dockerfile (bundles the console)
 console/           src/routes/ (pages), src/features/<feature>/ (its queries, components, helpers), src/components/ and src/lib/ (shared)
 orchestrator/      the Rust orchestrator and its Dockerfile
-runners/           dlt/, dbt/, volume-fs/ (Spark's volume:// file system, Java), and the Dockerfile of the runner image and the Spark image
+runners/           dlt/, dbt/, python/, volume-fs/ (Spark's volume:// file system, Java), and the Dockerfile of the runner image and the Spark image
 packages/          connectors/: one folder per kind of connection, shared by the control plane and the dlt runner; _template/ to copy; tests/contract/
-examples/          an IdP (Keycloak), a source for each connector (PostgreSQL, MySQL, REST API, S3), a dbt project
+examples/          an IdP (Keycloak), a source for each connector (PostgreSQL, MySQL, REST API, S3), a dbt project, a Python transformation
 scripts/           install.sh and install.ps1: the installer; setup-env.sh and setup-env.ps1: create .env
 docs/              these pages (Markdown), connectors/ (one page per connector) and the Docusaurus site: docusaurus.config.ts, sidebars.ts, src/ (home page, theme), public/ (logo)
 ```
@@ -249,12 +250,14 @@ A transformation has two axes, each a registry in
 
 | Axis | Registry | Each entry holds | Today |
 |---|---|---|---|
-| **Kind** (what the code is) | `kinds/registry.py` | Settings and run request models, the runner's name (`<name>-runner` in the runner image), and how to build that runner's spec | `dbt.py` |
+| **Kind** (what the code is) | `kinds/registry.py` | Settings and run request models, the runner's name (`<name>-runner` in the runner image), the catalogs a run gets, and how to check a run request and build that runner's spec | `dbt.py`, `python.py` |
 | **Code source** (where the code is) | `code_sources/registry.py` | Settings model, secret label (if any), whether runs run only published versions, and its part of a runner's spec (`code`) | `git.py`, `workspace.py` |
 
 `transformations` stores `kind` and `settings`, `code` (the code source's settings, with its
 own `kind`) and one sealed `code_secret`. Any kind may take code from any code source; a
-kind checks a workspace source's main file (`check_main`).
+kind checks a workspace source's main file (`check_main`). A kind names the catalogs a run
+gets (`catalogs`): dbt every active one, reader but for its own; Python only its own and
+those its settings name, so its run tokens cover nothing else.
 
 Code from a workspace runs as published (`transformations/versions.py`): a version is a
 manifest, `transformation_version_files` mapping its paths to workspace blob hashes, and
@@ -264,9 +267,15 @@ the runner needs nothing but its spec. A version with packages also names its en
 (`transformation_versions.environment_hash`), which the run's spec passes to the
 orchestrator.
 
-A runner owns its spec. The dbt runner exports the spec's JSON Schema (`dbt-runner
---print-schema` into `runners/dbt/spec.schema.json`, kept current by its tests), and a
-control-plane test checks the specs it builds against that file. The console asks
+A runner owns its spec. The dbt and Python runners export their spec's JSON Schema
+(`<kind>-runner --print-schema` into `runners/<kind>/spec.schema.json`, kept current by
+their tests), and a control-plane test checks the specs it builds against that file.
+
+The Python runner runs the main file in a child process that gets only a context file
+(catalogs, run tokens, parameters), never the spec with the Git token. The `ternakdata`
+module reads it: `spark` starts the run's own Spark Connect server on first use, and
+renews the run tokens; `volume://` paths work in pandas through an fsspec file system that
+the volume signer signs. The console asks
 `GET /api/v1/transformation-kinds` and `GET /api/v1/code-sources` for the JSON Schemas and
 renders the forms with `SchemaForm.tsx`. Adding a kind or a code source is a module and a
 line in its registry, plus its runner, installed in the runner image.

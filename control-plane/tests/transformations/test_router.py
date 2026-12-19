@@ -89,9 +89,12 @@ async def test_kinds_and_code_sources_are_listed(client: httpx.AsyncClient) -> N
     kinds = (await client.get("/api/v1/transformation-kinds")).json()
     sources = (await client.get("/api/v1/code-sources")).json()
 
-    assert [(k["kind"], k["title"]) for k in kinds] == [("dbt", "dbt")]
+    assert [(k["kind"], k["title"]) for k in kinds] == [("dbt", "dbt"), ("python", "Python")]
     assert "project_dir" in kinds[0]["settings_schema"]["properties"]
     assert "select" in kinds[0]["run_request_schema"]["properties"]
+    assert {"main", "reads", "writes", "parameters"} <= kinds[1]["settings_schema"][
+        "properties"
+    ].keys()
     assert [(c["kind"], (c["secret"] or {}).get("label"), c["published"]) for c in sources] == [
         ("git", "Access token", False),
         ("workspace", None, True),

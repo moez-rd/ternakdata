@@ -390,3 +390,50 @@ async def test_workspace_code_spec_matches_dbt_runner_contract(
         "version": 1,
         "files": {"dbt_project.yml": "x", "models/a.sql": "x"},
     }
+
+
+async def test_python_spec_matches_python_runner_contract(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, issuer: Issuer
+) -> None:
+    # The JSON Schema the Python runner exports (python-runner --print-schema).
+    schema = json.loads((RUNNERS_DIR / "python" / "spec.schema.json").read_text(encoding="utf-8"))
+    for slug in ("raw", "mart", "other"):
+        await client.post(f"{PROJECT}/catalogs", json={"slug": slug, "display_name": slug})
+    await client.post(
+        f"{PROJECT}/transformations",
+        json={
+            "slug": "daily",
+            "display_name": "Daily",
+            "kind": "python",
+            "settings": {
+                "main": "jobs/daily.py",
+                "reads": ["raw"],
+                "writes": ["mart"],
+                "parameters": [{"name": "day", "type": "date"}],
+            },
+            "code": {"kind": "git", "url": "https://git.example.com/jobs.git"},
+            "catalog": "lab",
+            "namespace": "analytics",
+        },
+    )
+    queued = await client.post(
+        f"{PROJECT}/transformations/daily/runs", json={"parameters": {"day": "2026-12-19"}}
+    )
+
+    body = await orchestrator.claimed_spec(queued.json()["id"])
+    spec = body["spec"]
+
+    jsonschema.validate(spec, schema)
+    assert (body["runner"], body["internet"]) == ("python", "fetch")
+    assert spec["main"] == "jobs/daily.py"
+    assert spec["parameters"] == [{"name": "day", "type": "date", "value": "2026-12-19"}]
+    # Only the catalogs it names, and its own: never "other".
+    subjects = {
+        c["name"]: issuer.verify(c["auth"]["token"], "lakekeeper")["sub"]
+        for c in spec["spark"]["catalogs"]
+    }
+    assert subjects == {
+        "lab": f"catalog:{await catalog_id(client, 'lab')}:writer",
+        "mart": f"catalog:{await catalog_id(client, 'mart')}:writer",
+        "raw": f"catalog:{await catalog_id(client, 'raw')}:reader",
+    }

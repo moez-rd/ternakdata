@@ -18,6 +18,7 @@ import {
   useTransformationKind,
   useUpdateTransformation,
 } from '@/features/transformations/api'
+import { settingsToSave } from '@/features/transformations/kinds'
 import { CodeFields, KindFields } from '@/features/transformations/TransformationFields'
 import type { Values } from '@/lib/jsonSchema'
 
@@ -74,7 +75,7 @@ function SettingsForm({
     update.mutate(
       {
         code: code as Transformation['code'],
-        settings,
+        settings: settingsToSave(kind.kind, settings, code, catalog),
         // Empty removes the saved secret; null keeps it.
         code_secret: removeSecret ? '' : secret || null,
         catalog,
@@ -97,6 +98,8 @@ function SettingsForm({
     <Card as="form" onSubmit={onSubmit}>
       <h2>Settings</h2>
       <CodeFields
+        project={project}
+        kind={kind.kind}
         source={source}
         code={code}
         onChange={setCode}
@@ -115,7 +118,14 @@ function SettingsForm({
             Remove the saved {secretLabel}
           </Checkbox>
         ))}
-      <KindFields kind={kind} settings={settings} onChange={setSettings} />
+      <KindFields
+        project={project}
+        kind={kind}
+        settings={settings}
+        onChange={setSettings}
+        catalog={catalog}
+        workspace={source.kind === 'workspace'}
+      />
       <label>
         Into catalog
         <Select

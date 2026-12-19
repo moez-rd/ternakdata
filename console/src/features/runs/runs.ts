@@ -4,8 +4,9 @@ import type {
   IngestionRunRequest,
   Run,
   RunCause,
+  DbtRunRequest,
+  PythonRunRequest,
   TransformationResultRead,
-  TransformationRunRequest,
 } from '@/api/client'
 import { formatDuration } from '@/lib/format'
 
@@ -41,10 +42,17 @@ export function transformationResult(run: Run): TransformationResultRead | null 
 }
 
 /** What a run, or each run of a job, does, in a few words: "orders, customers · full
- * refresh", "dbt run --select tag:daily". Empty for a plain run of a whole ingestion. */
+ * refresh", "dbt run --select tag:daily", "day=2026-12-31, limit=10". Empty for a plain run
+ * of a whole ingestion, or of a Python transformation without parameters. */
 export function describeParameters(parameters: Record<string, unknown>): string {
+  if ('parameters' in parameters) {
+    const values = (parameters as PythonRunRequest).parameters
+    return Object.entries(values)
+      .map(([name, value]) => `${name}=${String(value)}`)
+      .join(', ')
+  }
   if ('command' in parameters) {
-    const request = parameters as TransformationRunRequest
+    const request = parameters as DbtRunRequest
     const words = [`dbt ${request.command ?? 'build'}`]
     if (request.select?.length) {
       words.push(`--select ${request.select.join(' ')}`)

@@ -1,0 +1,56 @@
+# Python Shop
+
+Sums one day of the `shop_raw` orders loaded by [PostgreSQL Source](/examples/source-postgres)
+by order size, into an Iceberg table of another catalog. Source files live in
+[`examples/python-shop`](https://github.com/moez-rd/ternakdata/tree/main/examples/python-shop).
+
+How Python transformations run, and what the code gets: [Transformations](/transformations#python).
+
+## What it does
+
+| File | Does |
+|---|---|
+| `daily_sales.py` | The main file. Reads `lab.shop_raw.orders` and `order_items`, and overwrites the day's partition of `daily_sales` in the transformation's catalog and namespace |
+| `bands.py` | `size_band`, a UDF that Spark runs on its Python workers, in the run container |
+
+| Parameter | Type | Default | Meaning |
+|---|---|---|---|
+| `day` | `date` | none | The day to sum |
+| `min_items` | `integer` | `1` | Leaves out orders with fewer items |
+| `export` | `boolean` | `false` | Also writes the day as CSV to `volume://mart/shop_daily/exports/`, with pandas |
+
+## Run it
+
+1. Load `shop_raw` into catalog `lab` using [PostgreSQL Source](/examples/source-postgres),
+   and create a second catalog, `mart`.
+2. In **Workspace** › **Shared**, upload `daily_sales.py` and `bands.py` into a folder such
+   as `python/shop`.
+3. In **Transformations** → **Create transformation**:
+
+   | Field | Value |
+   |---|---|
+   | Kind | Python |
+   | Code | Workspace, folder `python/shop`, main file `daily_sales.py` |
+   | Other catalogs | `lab`: Reads |
+   | Parameters | The three above |
+   | Into catalog | `mart` |
+   | Default namespace | `shop_daily` |
+
+4. **Publish**, then **⋯** → **Run with parameters…**, with a day of the shop's orders.
+   Then query:
+
+   ```sql
+   SELECT day, band, orders, items, revenue
+   FROM mart.shop_daily.daily_sales
+   ORDER BY day DESC, band
+   ```
+
+For `export`, first create volume `exports` in `mart.shop_daily`
+([Volumes](/volumes#in-the-console)).
+
+From Git instead, set the code to the repository and the main file to
+`examples/python-shop/daily_sales.py`. A [job](/jobs-and-runs) can run it every day with
+`day` set.
+
+To run the Python runner standalone without the control plane, see
+[`runners/python`](https://github.com/moez-rd/ternakdata/tree/main/runners/python).

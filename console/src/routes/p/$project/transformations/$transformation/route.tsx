@@ -27,7 +27,9 @@ import {
   useStartTransformationRun,
   useTransformationKind,
 } from '@/features/transformations/api'
+import { needsValues, parametersOf } from '@/features/transformations/parameters'
 import { PublishDialog } from '@/features/transformations/PublishDialog'
+import { RunParametersDialog } from '@/features/transformations/RunParametersDialog'
 import { createdSearch } from '@/lib/created'
 
 export const Route = createFileRoute('/p/$project/transformations/$transformation')({
@@ -74,6 +76,9 @@ function TransformationPage() {
   const unrunnable = unpublished || installing(packages) || packages?.status === 'failed'
   const [publishing, setPublishing] = useState(false)
   const [confirmingRefresh, setConfirmingRefresh] = useState(false)
+  // A Python transformation's parameters, asked for before a run that sets them.
+  const parameters = parametersOf(transformation)
+  const [askingValues, setAskingValues] = useState(false)
   const [startedRun, setStartedRun] = useState<Run | null>(null)
   const waiting = runs.data?.some(isQueued) ?? false
   const latestRun = runs.data?.[0]
@@ -115,7 +120,11 @@ function TransformationPage() {
                   ? 'The packages of the published version are not installed'
                   : undefined
             }
-            onClick={() => start.mutate(undefined, { onSuccess: (run) => setStartedRun(run) })}
+            onClick={() =>
+              needsValues(parameters)
+                ? setAskingValues(true)
+                : start.mutate(undefined, { onSuccess: (run) => setStartedRun(run) })
+            }
           >
             <Icon name="play" />
             {waiting ? 'Queued…' : 'Run'}
@@ -123,13 +132,23 @@ function TransformationPage() {
         </>
       }
       menu={
-        <MenuItem
-          disabled={start.isPending || waiting || unrunnable}
-          onClick={() => setConfirmingRefresh(true)}
-        >
-          <Icon name="refresh" />
-          Run full refresh
-        </MenuItem>
+        transformation.kind === 'dbt' ? (
+          <MenuItem
+            disabled={start.isPending || waiting || unrunnable}
+            onClick={() => setConfirmingRefresh(true)}
+          >
+            <Icon name="refresh" />
+            Run full refresh
+          </MenuItem>
+        ) : parameters.length > 0 ? (
+          <MenuItem
+            disabled={start.isPending || waiting || unrunnable}
+            onClick={() => setAskingValues(true)}
+          >
+            <Icon name="play" />
+            Run with parameters…
+          </MenuItem>
+        ) : undefined
       }
       remove={
         canManage
@@ -226,7 +245,7 @@ function TransformationPage() {
           {canManage ? 'Publish again to install them again.' : 'Ask a project owner to publish again.'}
         </Banner>
       )}
-      <ErrorMessage error={start.error} />
+      <ErrorMessage error={askingValues ? null : start.error} />
       <NoOrchestrator when={waiting || installing(packages)} />
       <Outlet />
       <PublishDialog
@@ -235,6 +254,28 @@ function TransformationPage() {
         label={transformation.display_name}
         open={publishing}
         onOpenChange={setPublishing}
+      />
+      <RunParametersDialog
+        label={transformation.display_name}
+        parameters={parameters}
+        open={askingValues}
+        onOpenChange={(open) => {
+          setAskingValues(open)
+          start.reset()
+        }}
+        pending={start.isPending}
+        error={askingValues ? start.error : null}
+        onRun={(values) =>
+          start.mutate(
+            { parameters: values },
+            {
+              onSuccess: (run) => {
+                setAskingValues(false)
+                setStartedRun(run)
+              },
+            },
+          )
+        }
       />
       <FullRefreshNotice
         open={confirmingRefresh}

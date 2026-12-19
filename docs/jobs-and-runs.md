@@ -13,7 +13,7 @@ status, start, duration and who started them; filter and sort them there. Each i
 transformation and job page also has a **Runs** tab listing its latest 20 runs, and each
 run has its own page: its status (refreshed while it goes on), target, who started it (a
 person with **Run**, a job's trigger or retry, or both for **Run** on a job), start, duration
-and mode (the tables or dbt command it was asked for). **Cancel run** stops it while it is
+and mode (the tables, dbt command or Python parameters it was asked for). **Cancel run** stops it while it is
 queued or running. The **Log** tab follows the log while the run goes on; **Download log**
 saves it.
 
@@ -55,12 +55,14 @@ The API names who started a run in `started_by`, unset for a job's trigger or re
 
 A run signs in to the catalog server (Lakekeeper) with **run tokens** from the control
 plane's [issuer](./authentication.md#machine-identities), one per catalog in its spec:
-writer for the catalog it writes, reader for the others. The spec holds no IdP secret.
+writer for the catalogs it writes, reader for the others. An ingestion or dbt run gets every
+active catalog of the project; a Python run only its own and those its settings name
+([Python](./transformations.md#python)). The spec holds no IdP secret.
 
 - A token lasts `RUN_TOKEN_LIFETIME` (default `PT10M`, between `PT1M` and `PT1H`), so a
   leaked one is soon useless.
 - While the run is `running`, the token is renewed at `POST /oauth/token` (RFC 8693 token
-  exchange) before it expires: by the dlt runner, and for dbt by Spark and the dbt runner.
+  exchange) before it expires: by the dlt runner, and for transformations by Spark and the dbt or Python runner.
   A run may last much longer than one token.
 - Once the run has ended or a cancel was asked for, renewal is refused, and its tokens
   stop working within one lifetime.
@@ -89,7 +91,7 @@ A job binds to either one ingestion or one transformation (fixed at creation) an
 | Field | Description |
 |---|---|
 | `target` | Target to execute (`{"kind": "ingestion" \| "transformation", "slug": "…"}`) |
-| `parameters` | Run parameters passed to every run of this job (`tables` / `full_refresh` for ingestions; `command` / `select` / `exclude` / `full_refresh` for transformations) |
+| `parameters` | Run parameters passed to every run of this job (`tables` / `full_refresh` for ingestions; `command` / `select` / `exclude` / `full_refresh` for dbt transformations; `parameters` for Python ones) |
 | `triggers` | Up to 20 `schedule` and/or `after` triggers |
 | `retries` | Number of automatic retry attempts after a `failed` run (`0`–`10`, default `0`). Cancelled runs are never retried |
 | `retry_delay_seconds` | Delay before a retry run may start (`0`–`86400`, default `60`) |

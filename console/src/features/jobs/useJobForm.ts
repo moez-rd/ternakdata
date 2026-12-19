@@ -2,8 +2,10 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import type {
   AfterTrigger,
+  DbtRunRequest,
   IngestionRunRequest,
   Job,
+  PythonRunRequest,
   ScheduleTrigger,
   TransformationRunRequest,
 } from '@/api/client'
@@ -17,13 +19,18 @@ import {
   type TargetKey,
 } from '@/features/jobs/jobs'
 import { transformationsQuery } from '@/features/transformations/api'
+import {
+  initialValues,
+  parametersOf,
+  type ParameterValues,
+} from '@/features/transformations/parameters'
 import { slugify } from '@/lib/slug'
 
 export type TriggerDraft =
   | { kind: 'schedule'; cron: string; timezone: string }
   | { kind: 'after'; target: TargetKey }
 
-export type Command = TransformationRunRequest['command']
+export type Command = DbtRunRequest['command']
 
 export interface TargetOption {
   key: TargetKey
@@ -49,8 +56,14 @@ export function useJobForm(projectSlug: string, job?: Job) {
   ]
   const initialTarget: TargetKey | undefined = job ? targetKeyOf(job.target) : targets[0]?.key
   const parameters = (job?.parameters ?? {}) as Partial<
-    IngestionRunRequest & TransformationRunRequest
+    IngestionRunRequest & DbtRunRequest & PythonRunRequest
   >
+  const transformationOf = (key: TargetKey | undefined) => {
+    const parsed = key ? parseTargetKey(key) : undefined
+    return parsed?.kind === 'transformation'
+      ? transformations.find((t) => t.slug === parsed.slug)
+      : undefined
+  }
 
   const [displayName, setDisplayName] = useState('')
   const [editedSlug, setEditedSlug] = useState<string | null>(null)
@@ -61,6 +74,11 @@ export function useJobForm(projectSlug: string, job?: Job) {
   const [select, setSelect] = useState((parameters.select ?? []).join(' '))
   const [exclude, setExclude] = useState((parameters.exclude ?? []).join(' '))
   const [fullRefresh, setFullRefresh] = useState(parameters.full_refresh ?? false)
+  // A Python transformation's parameter values.
+  const [values, setValues] = useState<ParameterValues>(() => {
+    const transformation = transformationOf(initialTarget)
+    return transformation ? initialValues(parametersOf(transformation), parameters.parameters) : {}
+  })
   const [retries, setRetries] = useState(job?.retries ?? 0)
   const [retryDelay, setRetryDelay] = useState(job?.retry_delay_seconds ?? 60)
   const [enabled, setEnabled] = useState(job?.enabled ?? true)
@@ -89,6 +107,7 @@ export function useJobForm(projectSlug: string, job?: Job) {
   const ingestion =
     picked?.kind === 'ingestion' ? ingestions.find((p) => p.slug === picked.slug) : undefined
   const allTables = ingestion?.tables ?? []
+  const transformation = transformationOf(target)
   const hasTargets = Boolean(target && picked)
   const submitDisabled = tables !== null && tables.length === 0
 
@@ -100,11 +119,16 @@ export function useJobForm(projectSlug: string, job?: Job) {
     setSelect('')
     setExclude('')
     setFullRefresh(false)
+    const next = transformationOf(key)
+    setValues(next ? initialValues(parametersOf(next)) : {})
   }
 
   function runParameters(): IngestionRunRequest | TransformationRunRequest {
     if (picked?.kind === 'ingestion') {
       return { tables, full_refresh: fullRefresh }
+    }
+    if (transformation?.kind === 'python') {
+      return { parameters: values }
     }
     return {
       command,
@@ -144,6 +168,9 @@ export function useJobForm(projectSlug: string, job?: Job) {
     target,
     picked,
     allTables,
+    transformation,
+    values,
+    setValues,
     displayName,
     setDisplayName,
     slug,

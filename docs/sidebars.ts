@@ -43,6 +43,7 @@ const sidebars: SidebarsConfig = {
         doc("examples/source-rest-api", "REST API Source"),
         doc("examples/source-s3", "S3 Source"),
         doc("examples/dbt-shop", "dbt Shop"),
+        doc("examples/python-shop", "Python Shop"),
         doc("examples/idp-keycloak", "Keycloak IdP"),
       ],
     },
