@@ -35,7 +35,7 @@ import { WorkspaceTree } from '@/features/workspaces/WorkspaceTree'
 type FinalFocus = ComponentProps<typeof AlertDialogContent>['finalFocus']
 
 export const Route = createFileRoute('/p/$project/workspace')({
-  staticData: { template: true, editor: true },
+  staticData: { template: true },
   loader: ({ context, params }) =>
     Promise.all([
       context.queryClient.ensureQueryData(workspacesQuery(params.project)),

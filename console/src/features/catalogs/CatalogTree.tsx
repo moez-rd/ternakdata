@@ -152,12 +152,12 @@ export function CatalogTree({ project, selection }: { project: string; selection
     )
     if (catalog.status !== 'active') {
       // Its contents live on the catalog server, which has none of it yet.
-      return { id: catalogId(slug), label: slug, icon: 'catalog', trailing: catalog.status, actions: ownerItems(remove) }
+      return { id: catalogId(slug), label: slug, icon: 'database', trailing: catalog.status, actions: ownerItems(remove) }
     }
     const item: TreeItem = {
       id: catalogId(slug),
       label: slug,
-      icon: 'catalog',
+      icon: 'database',
       branch: true,
       emptyLabel: 'No namespaces',
       actions: ownerItems(

@@ -1,7 +1,7 @@
 import { useQueries } from '@tanstack/react-query'
 import { useState, type Ref } from 'react'
 import type { Workspace } from '@/api/client'
-import { Icon } from '@/components/Icon'
+import { Icon, type IconName } from '@/components/Icon'
 import { FilterInput } from '@/components/ui/FilterInput'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { Tree, type TreeItem, type TreeStatus } from '@/components/ui/Tree'
@@ -18,6 +18,13 @@ import {
 } from '@/features/workspaces/workspacePaths'
 
 const ROOTS: readonly WorkspaceScope[] = ['mine', 'shared']
+
+const FILE_ICONS: Record<string, IconName> = {
+  '.sql': 'file-sql',
+  '.py': 'file-py',
+  '.txt': 'file-txt',
+  '.ipynb': 'notebook',
+}
 
 /**
  * The project's workspaces in one tree (`ui/Tree`) with two roots (`Mine` and `Shared`).
@@ -294,7 +301,7 @@ export function WorkspaceTree({
         return {
           id: treeId(scope, entry.path),
           label: entry.name,
-          icon: 'file',
+          icon: (entry.file_type && FILE_ICONS[entry.file_type]) || 'file',
           actions: (
             <>
               <MenuItem onClick={() => actions.openItemAction('rename', item, false)}>

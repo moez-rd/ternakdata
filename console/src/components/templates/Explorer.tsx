@@ -148,7 +148,7 @@ export function Explorer({
                 className="border-transparent text-muted hover:text-text"
                 onClick={() => setCollapsed(false)}
               >
-                <Icon name="panel-open" />
+                <Icon name="panel-open" strokeWidth={2} />
               </Button>
             </Tooltip>
           </div>
@@ -174,7 +174,7 @@ export function Explorer({
                       ref={hideButton}
                       onClick={() => setCollapsed(true)}
                     >
-                      <Icon name="panel-close" />
+                      <Icon name="panel-close" strokeWidth={2} />
                     </Button>
                   </Tooltip>
                 </div>

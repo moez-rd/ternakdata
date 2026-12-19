@@ -237,7 +237,7 @@ function ConfirmDelete({
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogTrigger render={<Button type="button" variant="quiet" />}>
+      <AlertDialogTrigger render={<Button type="button" variant="quiet" size="sm" />}>
         <Icon name="delete" />
         Delete
       </AlertDialogTrigger>

@@ -64,9 +64,9 @@ export function SchemaTree({ project, onQuery }: { project: string; onQuery: (sq
   function catalogItem(catalog: Catalog): TreeItem {
     const slug = catalog.slug
     if (catalog.status !== 'active') {
-      return { id: catalogId(slug), label: slug, icon: 'catalog', trailing: catalog.status }
+      return { id: catalogId(slug), label: slug, icon: 'database', trailing: catalog.status }
     }
-    const item: TreeItem = { id: catalogId(slug), label: slug, icon: 'catalog', branch: true, emptyLabel: 'No namespaces' }
+    const item: TreeItem = { id: catalogId(slug), label: slug, icon: 'database', branch: true, emptyLabel: 'No namespaces' }
     const index = catalogAt.get(slug)
     if (index === undefined) {
       return item

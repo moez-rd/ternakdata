@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, useMatch, useMatches, useNavigate, useRouterState } from '@tanstack/react-router'
+import { Link, useMatch, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Me, Project } from '@/api/client'
 import { meQuery } from '@/api/me'
@@ -51,8 +51,7 @@ function currentSection(pathname: string): SwitchableSection | null {
 
 /**
  * The console's only navigation; there is no top bar. On wide screens a column that collapses
- * to an icon rail, remembered in this browser; editor pages start collapsed. On small screens a
- * drawer behind a menu button.
+ * to an icon rail, remembered in this browser. On small screens a drawer behind a menu button.
  */
 export function Sidebar() {
   const { data: me } = useQuery(meQuery())
@@ -61,7 +60,6 @@ export function Sidebar() {
   const routeSlug = projectMatch?.status === 'success' ? projectMatch.params.project : null
   const { data: members } = useQuery({ ...membersQuery(routeSlug ?? ''), enabled: routeSlug !== null })
   const pathname = useRouterState({ select: (state) => state.location.pathname })
-  const editor = useMatches({ select: (matches) => matches.some((match) => match.staticData.editor) })
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -74,24 +72,11 @@ export function Sidebar() {
     (routeSlug ? projects?.find((candidate) => candidate.slug === routeSlug) : undefined) ??
     (projects ? pickDefaultProject(projects) : undefined)
 
-  // Editor pages start collapsed and forget a change once left; other pages keep the choice.
-  const [preferred, setPreferred] = useState(loadSidebarCollapsed)
-  const [editorChoice, setEditorChoice] = useState<{ pathname: string; collapsed: boolean } | null>(
-    null,
-  )
-  const collapsed = editor
-    ? editorChoice?.pathname === pathname
-      ? editorChoice.collapsed
-      : true
-    : preferred
+  const [collapsed, setCollapsed] = useState(loadSidebarCollapsed)
 
   function toggleCollapsed() {
-    if (editor) {
-      setEditorChoice({ pathname, collapsed: !collapsed })
-    } else {
-      saveSidebarCollapsed(!preferred)
-      setPreferred(!preferred)
-    }
+    saveSidebarCollapsed(!collapsed)
+    setCollapsed(!collapsed)
   }
 
   // The page the drawer was opened on: going to another page closes it.
@@ -164,6 +149,7 @@ export function SidebarView({
   const context: NavContext = { me, canManage }
   const groups = visibleNav(scope === 'project' && project ? PROJECT_NAV : ACCOUNT_NAV, context)
   const projectSlug = scope === 'project' ? project?.slug : undefined
+  const hasProjectSelector = Boolean(projects && (projects.length > 0 || me?.is_platform_admin))
 
   return (
     <TooltipProvider>
@@ -175,11 +161,30 @@ export function SidebarView({
       >
         <div
           className={cn(
-            'flex items-center gap-2 pt-4 pb-3',
-            collapsed ? 'justify-center' : 'justify-between pr-3 pl-4',
+            'flex items-center gap-2',
+            collapsed ? 'justify-center py-2' : 'justify-between py-3 pr-3 pl-4',
           )}
         >
-          {project ? (
+          {collapsed && onToggleCollapsed ? (
+            <Tooltip label="Expand sidebar" side="right">
+              <button
+                type="button"
+                aria-label="Expand sidebar"
+                className={cn(RAIL_ITEM, 'group relative text-muted hover:text-text')}
+                onClick={onToggleCollapsed}
+              >
+                <Logo
+                  markOnly
+                  className="h-8 transition-opacity group-hover:opacity-0 group-focus-visible:opacity-0"
+                />
+                <Icon
+                  name="panel-open"
+                  strokeWidth={2}
+                  className="pointer-events-none absolute opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                />
+              </button>
+            </Tooltip>
+          ) : project ? (
             <Link
               to="/p/$project"
               params={{ project: project.slug }}
@@ -206,7 +211,7 @@ export function SidebarView({
               className="border-transparent text-muted hover:text-text"
               onClick={onToggleCollapsed}
             >
-              <Icon name="panel-close" />
+              <Icon name="panel-close" strokeWidth={2} />
             </Button>
           )}
           {onClose && (
@@ -224,15 +229,22 @@ export function SidebarView({
           )}
         </div>
 
-        <div className={cn('pb-2', collapsed ? 'flex justify-center' : 'px-3')}>
-          <ProjectSelector
-            projects={projects}
-            project={project}
-            isAdmin={me?.is_platform_admin ?? false}
-            collapsed={collapsed}
-            onSelectProject={onSelectProject}
-          />
-        </div>
+        {hasProjectSelector && (
+          <div
+            className={cn(
+              'flex flex-col gap-1 border-y border-border py-2',
+              collapsed ? 'items-center px-2' : 'px-3',
+            )}
+          >
+            <ProjectSelector
+              projects={projects}
+              project={project}
+              isAdmin={me?.is_platform_admin ?? false}
+              collapsed={collapsed}
+              onSelectProject={onSelectProject}
+            />
+          </div>
+        )}
 
         {/* Search goes here when it is built: it is deferred in the design. */}
 
@@ -260,18 +272,6 @@ export function SidebarView({
             collapsed ? 'items-center px-2' : 'px-3',
           )}
         >
-          {collapsed && onToggleCollapsed && (
-            <Tooltip label="Expand sidebar" side="right">
-              <button
-                type="button"
-                aria-label="Expand sidebar"
-                className={cn(RAIL_ITEM, 'text-muted hover:text-text')}
-                onClick={onToggleCollapsed}
-              >
-                <Icon name="panel-open" />
-              </button>
-            </Tooltip>
-          )}
           {me && <AccountMenu me={me} scope={scope} canManage={canManage} collapsed={collapsed} />}
         </div>
       </div>
@@ -285,6 +285,11 @@ const FOCUS_RING =
 /** A square icon-only control in the rail. */
 const RAIL_ITEM = cn(
   'flex size-10 items-center justify-center rounded-md transition-colors hover:bg-hover',
+  FOCUS_RING,
+)
+
+const SIDEBAR_TRIGGER = cn(
+  'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-hover data-[popup-open]:bg-bg',
   FOCUS_RING,
 )
 
@@ -340,9 +345,9 @@ function NavLink({
       params={(projectSlug ? { project: projectSlug } : {}) as never}
       activeOptions={{ exact: item.exact ?? false }}
       aria-label={collapsed ? item.label : undefined}
-      className={cn(NAV_LINK, collapsed ? 'size-10 justify-center' : 'h-8 gap-2.5 px-2.5 max-md:h-11')}
+      className={cn(NAV_LINK, collapsed ? 'size-8 justify-center' : 'h-8 gap-2.5 px-2.5 max-md:h-11')}
     >
-      <Icon name={item.icon} />
+      <Icon name={item.icon} strokeWidth={2} />
       {!collapsed && item.label}
     </Link>
   )
@@ -397,10 +402,10 @@ function ProjectSelector({
         aria-label={collapsed ? 'Create project' : undefined}
         className={cn(
           NAV_LINK,
-          collapsed ? 'size-10 justify-center' : 'h-8 gap-2.5 border border-border px-2.5',
+          collapsed ? 'size-8 justify-center' : 'h-8 gap-2.5 px-2.5',
         )}
       >
-        <Icon name="plus" />
+        <Icon name="plus" strokeWidth={2} />
         {!collapsed && 'Create project'}
       </Link>
     )
@@ -434,7 +439,7 @@ function ProjectSelector({
           <Initial name={name} className="size-7" />
         ) : (
           <>
-            <Initial name={name} />
+            <Initial name={name} className="size-7" />
             <span className="flex min-w-0 flex-1 flex-col text-left">
               <span className="text-xs text-muted">Project</span>
               <span className="truncate text-sm font-semibold text-text">{name}</span>
@@ -444,11 +449,7 @@ function ProjectSelector({
         )
       }
       triggerLabel={`Project: ${name}`}
-      triggerClassName={
-        collapsed
-          ? RAIL_ITEM
-          : 'flex w-full items-center gap-2.5 rounded-md border border-border px-2 py-1.5 transition-colors hover:bg-hover data-[popup-open]:border-accent'
-      }
+      triggerClassName={collapsed ? RAIL_ITEM : SIDEBAR_TRIGGER}
       filterLabel="Filter projects"
       empty="No matching projects"
       side={collapsed ? 'right' : 'bottom'}
@@ -504,14 +505,7 @@ function AccountMenu({
       <Menu>
         <MenuTrigger
           aria-label={collapsed ? `Account, ${me.display_name}` : undefined}
-          className={
-            collapsed
-              ? RAIL_ITEM
-              : cn(
-                  'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-hover data-[popup-open]:bg-bg',
-                  FOCUS_RING,
-                )
-          }
+          className={collapsed ? RAIL_ITEM : SIDEBAR_TRIGGER}
         >
           <span
             aria-hidden="true"

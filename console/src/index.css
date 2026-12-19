@@ -190,7 +190,7 @@
     text-underline-offset: 2px;
   }
 
-  /* Text is all sans, code and logs too; only code editors use the mono font. */
+  /* Text is sans by default; code editors and run logs opt into font-mono. */
   code,
   kbd,
   samp,

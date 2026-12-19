@@ -18,7 +18,7 @@ import { workspaceFileLink } from '@/features/workspaces/workspacePaths'
 // The SQL editor: the schema on the left, the SQL and its results on the right. A query reads
 // any active catalog of the project by full name, so there is no catalog to choose.
 export const Route = createFileRoute('/p/$project/sql')({
-  staticData: { template: true, editor: true },
+  staticData: { template: true },
   loader: ({ context, params }) => context.queryClient.ensureQueryData(catalogsQuery(params.project)),
   component: SqlEditor,
 })

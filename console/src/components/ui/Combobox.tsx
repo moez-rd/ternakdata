@@ -72,16 +72,16 @@ export function Combobox<T>({
         <BaseCombobox.Positioner side={side} align="start" sideOffset={4} className="z-50 outline-none">
           <BaseCombobox.Popup
             aria-label={filterLabel}
-            className="flex max-h-[min(24rem,var(--available-height))] w-72 max-w-[var(--available-width)] flex-col overflow-hidden rounded-md border border-border bg-surface text-text shadow-lg outline-none"
+            className="flex max-h-[min(18rem,var(--available-height))] w-72 min-w-[var(--anchor-width)] max-w-[var(--available-width)] flex-col overflow-hidden rounded-md border border-border bg-surface text-text shadow-lg outline-none"
           >
             <div className="border-b border-border p-2">
               <BaseCombobox.Input
                 placeholder={filterLabel}
                 aria-label={filterLabel}
-                className="h-8 w-full rounded-md border border-border-field bg-bg px-3 text-sm text-text placeholder:text-muted focus:outline-3 focus:-outline-offset-1 focus:outline-accent"
+                className="h-8 w-full rounded-md border border-border-field bg-bg px-3 text-text placeholder:text-muted focus:outline-3 focus:-outline-offset-1 focus:outline-accent"
               />
             </div>
-            <BaseCombobox.Empty className="px-3 py-2 text-sm text-muted empty:hidden">
+            <BaseCombobox.Empty className="px-3 py-2 text-muted empty:hidden">
               {empty}
             </BaseCombobox.Empty>
             <BaseCombobox.List className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1 empty:hidden">
@@ -89,7 +89,7 @@ export function Combobox<T>({
                 <BaseCombobox.Item
                   key={itemKey(item)}
                   value={item}
-                  className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm text-text outline-none select-none data-[highlighted]:bg-bg data-[selected]:font-semibold"
+                  className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-text outline-none select-none data-[highlighted]:bg-bg data-[selected]:font-semibold"
                 >
                   <span className="min-w-0 flex-1">{renderItem ? renderItem(item) : itemToLabel(item)}</span>
                   <BaseCombobox.ItemIndicator className="flex text-accent">
@@ -110,4 +110,4 @@ export function Combobox<T>({
 
 /** The class of a link in a combobox's footer, styled like a list item. */
 export const COMBOBOX_FOOTER_ITEM =
-  'flex items-center gap-2 px-3 py-1.5 text-sm text-text no-underline outline-none hover:bg-bg hover:no-underline focus-visible:bg-bg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [&_svg]:text-muted'
+  'flex items-center gap-2 px-3 py-1.5 text-text no-underline outline-none hover:bg-bg hover:no-underline focus-visible:bg-bg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [&_svg]:text-muted'

@@ -9,7 +9,7 @@ export function loadSidebarCollapsed(): boolean {
   }
 }
 
-/** Remembers the sidebar's width for the pages that are not editors. */
+/** Remembers the sidebar's width in this browser. */
 export function saveSidebarCollapsed(collapsed: boolean) {
   try {
     if (collapsed) {
