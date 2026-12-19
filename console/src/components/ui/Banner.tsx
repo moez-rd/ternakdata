@@ -35,7 +35,7 @@ export function Banner({
   return (
     <div className={cn('mb-4 flex items-start gap-2.5 rounded-md p-4', box, className)} {...props}>
       <Icon name={icon} className={cn('mt-[3px]', mark)} />
-      <div className="min-w-0 flex-1">
+      <div className="inline-links min-w-0 flex-1">
         {title && <p className="mb-1 font-semibold">{title}</p>}
         {children}
       </div>

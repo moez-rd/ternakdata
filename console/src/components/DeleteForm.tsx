@@ -80,7 +80,10 @@ export function DeleteDialog({
         <form onSubmit={onSubmit}>
           <Field>
             <FieldLabel>
-              Type <code>{slug}</code> to confirm
+              {/* One span: a form label stacks its children. */}
+              <span>
+                Type <code>{slug}</code> to confirm
+              </span>
             </FieldLabel>
             <FieldInput
               autoComplete="off"

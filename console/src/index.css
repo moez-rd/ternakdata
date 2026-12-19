@@ -183,6 +183,13 @@
     text-decoration: underline;
   }
 
+  /* A link inside a sentence is underlined too: color alone does not mark it (WCAG 1.4.1).
+     Links that stand alone, in nav, tables, tabs and breadcrumbs, are marked by their place. */
+  :is(p, dd, .inline-links) a {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
   /* Text is all sans, code and logs too; only code editors use the mono font. */
   code,
   kbd,
