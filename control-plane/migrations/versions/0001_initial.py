@@ -180,6 +180,7 @@ def upgrade() -> None:
         sa.Column("subject", sa.String(length=255), nullable=True),
         sa.Column("username", sa.String(length=255), nullable=True),
         sa.Column("display_name", sa.String(length=255), nullable=True),
+        sa.Column("picture", sa.String(length=2048), nullable=True),
         sa.Column("is_platform_admin", sa.Boolean(), nullable=False),
         sa.Column(
             "created_at",

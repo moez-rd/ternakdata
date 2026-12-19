@@ -21,5 +21,6 @@ class MemberRead(BaseModel):
     email: str | None
     name: str | None = Field(description="A service account's name")
     display_name: str | None
+    picture: str | None
     pending: bool  # registered, but has not logged in yet
     role: ProjectRole

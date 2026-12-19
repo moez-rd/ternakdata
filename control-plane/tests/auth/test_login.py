@@ -106,6 +106,7 @@ async def test_full_login(client: httpx.AsyncClient, idp: FakeIdp) -> None:
         "username": "alice",
         "display_name": "Alice Analyst",
         "email": "alice@example.com",
+        "picture": None,
         "groups": ["analysts"],
         "is_platform_admin": True,
         "auth_enabled": True,
@@ -382,6 +383,54 @@ async def test_removed_user_is_logged_out(
     await alice.delete(f"/api/v1/users/{bob['id']}")
 
     assert (await client.get("/api/v1/me")).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "picture",
+    [
+        "https://cdn.example.com/avatars/alice.png",
+        "http://avatars.internal/alice.jpg",
+    ],
+)
+async def test_picture_is_synced_and_returned(
+    client: httpx.AsyncClient, idp: FakeIdp, picture: str
+) -> None:
+    await log_in(client, idp, picture=picture)
+
+    me = (await client.get("/api/v1/me")).json()
+    assert me["picture"] == picture
+    (user,) = (await client.get("/api/v1/users")).json()
+    assert user["picture"] == picture
+
+    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    await client.post("/api/v1/projects/sales/members", json={"email": "alice@example.com"})
+    (member,) = (await client.get("/api/v1/projects/sales/members")).json()
+    assert member["picture"] == picture
+
+    # Logging in again without a picture clears it to match the IdP.
+    await log_in(client, idp, picture=None)
+    assert (await client.get("/api/v1/me")).json()["picture"] is None
+
+
+@pytest.mark.parametrize(
+    "picture",
+    [
+        "javascript:alert(1)",
+        "data:image/png;base64,AAA",
+        "/relative/avatar.png",
+        "",
+        "   ",
+        "https://cdn.example.com/a b.png",
+        "https://cdn.example.com/" + "a" * 2048,
+        123,
+    ],
+)
+async def test_invalid_picture_is_ignored(
+    client: httpx.AsyncClient, idp: FakeIdp, picture: object
+) -> None:
+    await log_in(client, idp, picture=picture)
+
+    assert (await client.get("/api/v1/me")).json()["picture"] is None
 
 
 # --- MCP server ---------------------------------------------------------------------

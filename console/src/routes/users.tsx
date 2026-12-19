@@ -3,6 +3,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import type { User } from '@/api/client'
 import { meQuery } from '@/api/me'
+import { Avatar } from '@/components/Avatar'
 import { DialogForm } from '@/components/DialogForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
@@ -71,8 +72,14 @@ function UserList({ myId }: { myId: string | null }) {
       width: '28%',
       sortValue: (user) => user.display_name ?? user.email,
       cell: (user) => (
-        <span className="inline-flex flex-wrap items-center gap-1.5">
-          {user.display_name ?? <span className="text-muted">Not logged in yet</span>}
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <Avatar
+            name={user.display_name ?? user.email ?? '?'}
+            picture={user.picture}
+            size="sm"
+            muted={user.pending}
+          />
+          <span>{user.display_name ?? <span className="text-muted">Not logged in yet</span>}</span>
           {user.pending && <Badge tone="warn">invited</Badge>}
         </span>
       ),

@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import type { Member, ProjectRole } from '@/api/client'
 import { meQuery } from '@/api/me'
+import { Avatar } from '@/components/Avatar'
 import { DialogForm } from '@/components/DialogForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
@@ -62,10 +63,26 @@ function MembersPage() {
       sortValue: (member) => member.name ?? member.display_name ?? member.email ?? '',
       cell: (member) =>
         member.name !== null ? (
-          <code>{member.name}</code>
+          <span className="inline-flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="grid size-6 shrink-0 place-items-center rounded-full bg-neutral-bg text-muted"
+            >
+              <Icon name="service-accounts" size={14} />
+            </span>
+            <code>{member.name}</code>
+          </span>
         ) : (
-          <span className="inline-flex flex-wrap items-center gap-1.5">
-            {member.display_name ?? <span className="text-muted">Not logged in yet</span>}
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <Avatar
+              name={member.display_name ?? member.email ?? '?'}
+              picture={member.picture}
+              size="sm"
+              muted={member.pending}
+            />
+            <span>
+              {member.display_name ?? <span className="text-muted">Not logged in yet</span>}
+            </span>
             {member.pending && <Badge tone="warn">invited</Badge>}
           </span>
         ),

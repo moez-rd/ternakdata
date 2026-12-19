@@ -10,6 +10,7 @@ import { pickDefaultProject, saveLastProject } from '@/features/projects/lastPro
 import { ACCOUNT_NAV, PROJECT_NAV, visibleNav, type NavContext, type NavItem } from '@/lib/nav'
 import { loadSidebarCollapsed, saveSidebarCollapsed } from '@/lib/sidebar'
 import { loadTheme, saveTheme, type Theme } from '@/lib/theme'
+import { Avatar } from '@/components/Avatar'
 import { Icon, type IconName } from '@/components/Icon'
 import { Logo } from '@/components/Logo'
 import { StatusBadge } from '@/components/StatusBadge'
@@ -507,12 +508,7 @@ function AccountMenu({
           aria-label={collapsed ? `Account, ${me.display_name}` : undefined}
           className={collapsed ? RAIL_ITEM : SIDEBAR_TRIGGER}
         >
-          <span
-            aria-hidden="true"
-            className="grid size-7 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-accent-text uppercase"
-          >
-            {me.display_name.trim().charAt(0) || '?'}
-          </span>
+          <Avatar name={me.display_name} picture={me.picture} />
           {!collapsed && (
             <>
               <span className="flex min-w-0 flex-1 flex-col">

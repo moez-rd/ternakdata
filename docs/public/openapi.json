@@ -9217,6 +9217,17 @@
             ],
             "title": "Email"
           },
+          "picture": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picture"
+          },
           "groups": {
             "items": {
               "type": "string"
@@ -9239,6 +9250,7 @@
           "username",
           "display_name",
           "email",
+          "picture",
           "groups",
           "is_platform_admin",
           "auth_enabled"
@@ -9322,6 +9334,17 @@
             ],
             "title": "Display Name"
           },
+          "picture": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picture"
+          },
           "pending": {
             "type": "boolean",
             "title": "Pending"
@@ -9336,6 +9359,7 @@
           "email",
           "name",
           "display_name",
+          "picture",
           "pending",
           "role"
         ],
@@ -12547,6 +12571,17 @@
             ],
             "title": "Display Name"
           },
+          "picture": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picture"
+          },
           "is_platform_admin": {
             "type": "boolean",
             "title": "Is Platform Admin"
@@ -12568,6 +12603,7 @@
           "subject",
           "username",
           "display_name",
+          "picture",
           "is_platform_admin",
           "pending",
           "created_at"

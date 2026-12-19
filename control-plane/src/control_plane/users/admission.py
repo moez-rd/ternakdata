@@ -42,6 +42,7 @@ async def admit(
         user.is_platform_admin = True
     user.username = identity.username
     user.display_name = identity.display_name
+    user.picture = identity.picture
     if db.new or db.is_modified(user):
         try:
             await db.commit()
@@ -62,4 +63,5 @@ def principal_of(user: User, groups: tuple[str, ...]) -> Principal:
         email=user.email,
         groups=groups,
         is_platform_admin=user.is_platform_admin,
+        picture=user.picture,
     )

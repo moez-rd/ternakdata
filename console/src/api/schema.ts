@@ -2563,6 +2563,8 @@ export interface components {
             display_name: string;
             /** Email */
             email: string | null;
+            /** Picture */
+            picture: string | null;
             /** Groups */
             groups: string[];
             /** Is Platform Admin */
@@ -2595,6 +2597,8 @@ export interface components {
             name: string | null;
             /** Display Name */
             display_name: string | null;
+            /** Picture */
+            picture: string | null;
             /** Pending */
             pending: boolean;
             role: components["schemas"]["ProjectRole"];
@@ -4098,6 +4102,8 @@ export interface components {
             username: string | null;
             /** Display Name */
             display_name: string | null;
+            /** Picture */
+            picture: string | null;
             /** Is Platform Admin */
             is_platform_admin: boolean;
             /** Pending */

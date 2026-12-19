@@ -25,6 +25,7 @@ const ADMIN: Me = {
   username: 'ayu',
   display_name: 'Ayu Pratama',
   email: 'ayu@example.com',
+  picture: null,
   groups: [],
   is_platform_admin: true,
   auth_enabled: true,

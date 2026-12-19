@@ -102,6 +102,7 @@ def _read(member: ProjectMember, user: User) -> MemberRead:
         email=user.email,
         name=user.name,
         display_name=user.display_name,
+        picture=user.picture,
         pending=user.pending,
         role=member.role,
     )

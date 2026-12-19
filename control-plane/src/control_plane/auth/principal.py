@@ -1,6 +1,9 @@
 import uuid
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
+
+MAX_PICTURE_LENGTH = 2048
 
 
 @dataclass(frozen=True)
@@ -18,6 +21,7 @@ class Identity:
     email: str | None
     email_verified: bool
     groups: tuple[str, ...]
+    picture: str | None = None
 
 
 @dataclass(frozen=True)
@@ -30,6 +34,7 @@ class Principal:
     email: str | None
     groups: tuple[str, ...]
     is_platform_admin: bool
+    picture: str | None = None
 
 
 # Everyone, while authentication is off (no IdP configured). Nothing is protected then,
@@ -59,8 +64,20 @@ def identity_from_claims(claims: dict[str, Any], groups_claim: str) -> Identity:
         # Only a verified address proves that this person owns it.
         email_verified=claims.get("email_verified") is True,
         groups=tuple(g for g in groups if isinstance(g, str)) if isinstance(groups, list) else (),
+        picture=_picture_url(claims.get("picture")),
     )
 
 
 def _text(value: Any) -> str | None:
     return value if isinstance(value, str) and value else None
+
+
+def _picture_url(value: Any) -> str | None:
+    if not isinstance(value, str) or not (0 < len(value) <= MAX_PICTURE_LENGTH):
+        return None
+    if value != value.strip() or any(ch.isspace() for ch in value):
+        return None
+    parsed = urlsplit(value)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        return None
+    return value

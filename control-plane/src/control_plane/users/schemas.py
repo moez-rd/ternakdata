@@ -58,6 +58,7 @@ class UserRead(BaseModel):
     subject: str | None
     username: str | None
     display_name: str | None
+    picture: str | None
     is_platform_admin: bool
     pending: bool  # registered, but has not logged in yet
     created_at: datetime

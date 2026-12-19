@@ -68,6 +68,7 @@ class MeRead(BaseModel):
     username: str
     display_name: str
     email: str | None
+    picture: str | None
     groups: list[str]
     is_platform_admin: bool
     auth_enabled: bool
@@ -80,6 +81,7 @@ async def me(principal: PrincipalDep, authenticator: AuthenticatorDep) -> MeRead
         username=principal.username,
         display_name=principal.display_name,
         email=principal.email,
+        picture=principal.picture,
         groups=list(principal.groups),
         is_platform_admin=principal.is_platform_admin,
         auth_enabled=authenticator.enabled,
