@@ -127,7 +127,7 @@ export function useJobForm(projectSlug: string, job?: Job) {
     if (picked?.kind === 'ingestion') {
       return { tables, full_refresh: fullRefresh }
     }
-    if (transformation?.kind === 'python') {
+    if (transformation && transformation.kind !== 'dbt') {
       return { parameters: values }
     }
     return {

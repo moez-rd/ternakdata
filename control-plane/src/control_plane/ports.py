@@ -316,6 +316,31 @@ class VolumeStorage(Protocol):
         ...
 
 
+class RunOutputNotFoundError(NotFoundError):
+    """The run kept no output: it was not a notebook's, or it ended before keeping one."""
+
+
+class RunOutputStorage(Protocol):
+    """What runs keep as their output, apart from the catalogs: the executed notebook of
+    a notebook's run, by its target and run."""
+
+    async def prepare(self) -> None:
+        """Make the storage ready. Idempotent."""
+        ...
+
+    async def put(self, target_id: UUID, run_id: UUID, body: bytes) -> None:
+        """Keep `body` as the run's output, replacing one kept before."""
+        ...
+
+    async def get(self, target_id: UUID, run_id: UUID) -> bytes:
+        """Raises RunOutputNotFoundError when the run kept none."""
+        ...
+
+    async def delete_target(self, target_id: UUID) -> None:
+        """Delete the outputs of every run of the target. Idempotent."""
+        ...
+
+
 class QueryEngineError(UpstreamError):
     """The query engine is unreachable or failed. The message is safe to show to users."""
 

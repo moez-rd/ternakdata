@@ -8,6 +8,7 @@ says what the code is:
 |---|---|---|
 | `dbt` | A [dbt](https://docs.getdbt.com) project | Every active catalog of the project: writes its own, reads the others |
 | `python` | A `.py` file, with the files beside it ([Python](#python)) | Writes its own and those it names to write; reads those it names to read |
+| `notebook` | A notebook (`.ipynb`), with the files beside it ([Notebooks](#notebooks)) | As `python` |
 
 | Code source | Runs take |
 |---|---|
@@ -18,12 +19,12 @@ says what the code is:
 
 | Field | Description |
 |---|---|
-| `kind` | `dbt` or `python` |
-| `settings` | Of the kind. dbt: `project_dir`, the folder that holds `dbt_project.yml` (empty for the root). Python: see [Python](#python) |
-| `code` | Where the code is, with its own `kind`. `git`: `url`, `ref` (branch or tag, default `main`) and `username` (for a token; default `x-access-token`). `workspace`: `folder` of the shared workspace (empty for its top) and `main`, the file it runs, relative to the folder: for dbt, the project's `dbt_project.yml` (`<project_dir>/dbt_project.yml`); for Python, the settings' `main` |
+| `kind` | `dbt`, `python` or `notebook` |
+| `settings` | Of the kind. dbt: `project_dir`, the folder that holds `dbt_project.yml` (empty for the root). Python and notebook: see [Python](#python) |
+| `code` | Where the code is, with its own `kind`. `git`: `url`, `ref` (branch or tag, default `main`) and `username` (for a token; default `x-access-token`). `workspace`: `folder` of the shared workspace (empty for its top) and `main`, the file it runs, relative to the folder: for dbt, the project's `dbt_project.yml` (`<project_dir>/dbt_project.yml`); for Python and notebooks, the settings' `main` |
 | `code_secret` | The code source's secret, such as a Git access token for a private repository. Encrypted at rest and write-only. A new `code.url` removes it. `workspace` takes none |
 | `catalog` | The catalog it writes to, and Spark's default (`spark.sql.defaultCatalog`) |
-| `namespace` | The default Iceberg namespace: of dbt models that do not set `+schema`, and of tables a Python file names without one |
+| `namespace` | The default Iceberg namespace: of dbt models that do not set `+schema`, and of tables Python code names without one |
 
 Git URLs are `https://` (or `http://`). A run fetches the repository (and dbt packages)
 online, then runs without the internet ([Run containers](./architecture.md#run-containers)).
@@ -209,3 +210,53 @@ parameter has none; **⋯** → **Run with parameters…** always asks. A
 4. Succeeds when the file ends or calls `sys.exit(0)`. Otherwise it fails with the
    exception's type and first line, or the exit code; the run's log has the traceback and
    what the code printed.
+
+## Notebooks
+
+A `notebook` transformation runs a notebook (`.ipynb`, nbformat 4) as its main file: its
+cells, in order, on an IPython kernel of the Python runner. Its settings are those of
+[Python](#python), with `main` a notebook (default `main.ipynb`), and so are its
+catalogs, packages, network and run requests. Example: `daily_report.ipynb` in
+[Python Shop](/examples/python-shop).
+
+| | In a notebook's run |
+|---|---|
+| Parameters | A cell after the one tagged `parameters` (as papermill does; first when no cell is tagged) sets each as a variable: `day = _date(2026, 12, 19)`. `ternakdata.parameters` has them too |
+| SQL cells | A cell the editor marks as SQL runs on `ternakdata.spark`; a query shows its first 1,000 rows |
+| Folder | Cells run in the notebook's folder, which is first on `sys.path`, as in Jupyter |
+| Kernel | The runner's own, whatever kernel the notebook names |
+| Log | What cells print, and which cell runs, as it happens |
+| Output | The executed notebook, with what each cell showed, also when a cell fails: up to that cell |
+
+A run fails at the first cell that raises, with that cell's number and error
+(`Cell [4] of daily.ipynb failed: ZeroDivisionError: division by zero`), and when its
+output cannot be kept.
+
+### Run outputs
+
+A notebook's run keeps the executed notebook as its **output**, at most 20 MB. The
+console shows it on the run's **Output** tab:
+
+- Markdown, text, tracebacks and images show in the page. An image is an `<img>`, so an
+  SVG runs no script.
+- HTML and JavaScript outputs, such as a pandas table, show only in a frame sandboxed to
+  an origin of its own (`sandbox="allow-scripts"`): their scripts run, but reach nothing of
+  the console, its storage or its cookies, and open nothing.
+- `GET /api/v1/projects/{slug}/runs/{id}/output` gives the notebook to members, as a file
+  to save (`Content-Disposition: attachment`, `Content-Security-Policy: sandbox`), or `404`
+  when the run kept none.
+
+The runner sends it to the control plane (`PUT /run-outputs/v1/output`) with the run token
+of the transformation's own catalog, while the run runs. Outputs are kept in RustFS bucket
+`ternakdata-run-outputs`, under `<transformation id>/<run id>/`, apart from the catalogs'
+buckets, so moving a transformation to another catalog keeps them. They are deleted with
+their transformation or its catalog.
+
+### How a notebook's run executes
+
+1. Gets the code as a dbt run does, then goes offline.
+2. Starts a process of its own, as for a `.py` file, which adds the parameters cell and
+   runs the cells with nbclient on a kernel in the run container. Neither gets the code
+   source's secret. Each kernel renews its run tokens from its start.
+3. Starts Spark Connect in the run container the first time a cell uses `spark`.
+4. Keeps the executed notebook, then succeeds, or fails at the cell that raised.

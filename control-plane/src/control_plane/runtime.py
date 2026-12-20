@@ -23,6 +23,7 @@ from control_plane.ports import (
     CatalogServer,
     ObjectStorage,
     QueryEngine,
+    RunOutputStorage,
     VolumeStorage,
 )
 from control_plane.projects.service import ProjectService
@@ -67,6 +68,8 @@ class Runtime:
     # One per connector, by kind.
     probes: Mapping[str, Probe[Any]]
     run_environment: RunEnvironment
+    # What runs keep as their output: executed notebooks.
+    run_outputs: RunOutputStorage
     # MCP clients that sign people in, for the authorization server.
     clients: ClientResolver
     # Secret shared with the orchestrator for internal endpoints.
@@ -79,7 +82,9 @@ class Runtime:
         return ProjectService(session, self.catalog_server, principal)
 
     def catalogs(self, session: AsyncSession, principal: Principal) -> CatalogService:
-        return CatalogService(session, self.catalog_server, self.object_storage, principal)
+        return CatalogService(
+            session, self.catalog_server, self.object_storage, self.run_outputs, principal
+        )
 
     def volumes(self, session: AsyncSession, principal: Principal) -> VolumeService:
         return VolumeService(
@@ -103,13 +108,13 @@ class Runtime:
         return IngestionService(session, principal)
 
     def transformations(self, session: AsyncSession, principal: Principal) -> TransformationService:
-        return TransformationService(session, self.secret_box, principal)
+        return TransformationService(session, self.secret_box, self.run_outputs, principal)
 
     def jobs(self, session: AsyncSession, principal: Principal) -> JobService:
         return JobService(session, principal)
 
     def runs(self, session: AsyncSession, principal: Principal) -> RunService:
-        return RunService(session, principal)
+        return RunService(session, self.run_outputs, principal)
 
     def members(self, session: AsyncSession, principal: Principal) -> MemberService:
         return MemberService(session, principal)

@@ -1066,6 +1066,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_slug}/runs/{run_id}/output": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Run Output
+         * @description What a run of a notebook kept: the executed notebook, up to the cell that failed if
+         *     one did. Its HTML and JavaScript outputs are the code's: show them only in a sandboxed
+         *     frame.
+         */
+        get: operations["get_run_output_api_v1_projects__project_slug__runs__run_id__output_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_slug}/runs/{run_id}/logs": {
         parameters: {
             query?: never;
@@ -2814,6 +2836,117 @@ export interface components {
              * @description The table or view a model wrote, as catalog.namespace.name
              */
             relation: string | null;
+        };
+        /**
+         * NotebookSettings
+         * @description A Python transformation's settings, with a notebook as its main file.
+         */
+        NotebookSettings: {
+            /**
+             * Main file
+             * @description The notebook a run runs, as a path in the code
+             * @default main.ipynb
+             */
+            main: string;
+            /**
+             * Catalogs it reads
+             * @description Catalogs of the project its code reads, besides its own
+             * @default []
+             */
+            reads: string[];
+            /**
+             * Catalogs it writes
+             * @description Catalogs of the project its code writes, besides its own
+             * @default []
+             */
+            writes: string[];
+            /**
+             * Parameters
+             * @default []
+             */
+            parameters: components["schemas"]["PythonParameter"][];
+        };
+        /** NotebookTransformationCreate */
+        NotebookTransformationCreate: {
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "notebook";
+            settings?: components["schemas"]["NotebookSettings"];
+            /**
+             * Code
+             * @description Where the code is
+             */
+            code: components["schemas"]["GitSettings"] | components["schemas"]["WorkspaceSettings"];
+            /**
+             * Code Secret
+             * @description The code source's secret, such as a Git access token. Never shown again
+             */
+            code_secret?: string | null;
+            /**
+             * Catalog
+             * @description Slug of a catalog of the project, to write to
+             */
+            catalog: string;
+            /**
+             * Namespace
+             * @description Where tables are written when the code names no namespace of its own
+             */
+            namespace: string;
+        };
+        /** NotebookTransformationRead */
+        NotebookTransformationRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "notebook";
+            settings: components["schemas"]["NotebookSettings"];
+            /** Code */
+            code: components["schemas"]["GitSettings"] | components["schemas"]["WorkspaceSettings"];
+            /**
+             * Code Location
+             * @description Where the code is, as people write it
+             */
+            code_location: string;
+            /**
+             * Has Code Secret
+             * @description Whether a secret is saved; it is never shown
+             */
+            has_code_secret: boolean;
+            /** Catalog */
+            catalog: string;
+            /** Namespace */
+            namespace: string;
+            /**
+             * Published Version
+             * @description The latest version, which runs run: code from a workspace only. Null until an owner publishes one
+             */
+            published_version: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /**
          * OAuth2ClientCredentials
@@ -6842,7 +6975,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": (components["schemas"]["DbtTransformationRead"] | components["schemas"]["PythonTransformationRead"])[];
+                    "application/json": (components["schemas"]["DbtTransformationRead"] | components["schemas"]["PythonTransformationRead"] | components["schemas"]["NotebookTransformationRead"])[];
                 };
             };
             /** @description Validation Error */
@@ -6867,7 +7000,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DbtTransformationCreate"] | components["schemas"]["PythonTransformationCreate"];
+                "application/json": components["schemas"]["DbtTransformationCreate"] | components["schemas"]["PythonTransformationCreate"] | components["schemas"]["NotebookTransformationCreate"];
             };
         };
         responses: {
@@ -6877,7 +7010,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DbtTransformationRead"] | components["schemas"]["PythonTransformationRead"];
+                    "application/json": components["schemas"]["DbtTransformationRead"] | components["schemas"]["PythonTransformationRead"] | components["schemas"]["NotebookTransformationRead"];
                 };
             };
             /** @description Validation Error */
@@ -6909,7 +7042,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DbtTransformationRead"] | components["schemas"]["PythonTransformationRead"];
+                    "application/json": components["schemas"]["DbtTransformationRead"] | components["schemas"]["PythonTransformationRead"] | components["schemas"]["NotebookTransformationRead"];
                 };
             };
             /** @description Validation Error */
@@ -6975,7 +7108,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DbtTransformationRead"] | components["schemas"]["PythonTransformationRead"];
+                    "application/json": components["schemas"]["DbtTransformationRead"] | components["schemas"]["PythonTransformationRead"] | components["schemas"]["NotebookTransformationRead"];
                 };
             };
             /** @description Validation Error */
@@ -7545,6 +7678,45 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RunRead"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_output_api_v1_projects__project_slug__runs__run_id__output_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The executed notebook (nbformat 4), with its outputs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ipynb+json": Record<string, never>;
+                };
+            };
+            /** @description The run kept no output */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

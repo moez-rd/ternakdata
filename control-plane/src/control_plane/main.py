@@ -42,12 +42,18 @@ from control_plane.oauth.clients import ClientResolver
 from control_plane.orchestrators import router as orchestrators
 from control_plane.projects import router as projects
 from control_plane.queries import router as queries
-from control_plane.runs import internal
+from control_plane.runs import internal, outputs_router
 from control_plane.runs import router as runs
 from control_plane.runs.environment import RunEnvironment
+from control_plane.runs.outputs import RUN_OUTPUTS_BUCKET, prepare_storage
 from control_plane.runs.tokens import issue_query_token
 from control_plane.runtime import Runtime
-from control_plane.s3.client import S3ObjectStorage, create_s3_client, create_sts_client
+from control_plane.s3.client import (
+    S3ObjectStorage,
+    S3RunOutputStorage,
+    create_s3_client,
+    create_sts_client,
+)
 from control_plane.sealing import SecretBox
 from control_plane.service_accounts import router as service_accounts
 from control_plane.settings import Settings, get_settings
@@ -118,6 +124,7 @@ def create_app(
         internal_catalog_uri = lakekeeper_url_internal.rstrip("/") + "/catalog"
         # The volume signer (volumes/signer_router.py), as runs and Spark reach it.
         volume_signer_uri = f"{resolved_settings.issuer_url}/volume-signer"
+        run_outputs = S3RunOutputStorage(s3, RUN_OUTPUTS_BUCKET)
         if not resolved_auth.enabled:
             logger.warning("No IdP configured (OIDC_ISSUER): authentication is off")
 
@@ -197,12 +204,14 @@ def create_app(
                         storage_endpoint=s3_endpoint_internal,
                         storage_region=resolved_settings.s3_region,
                         volume_signer_uri=volume_signer_uri,
+                        run_output_uri=f"{resolved_settings.issuer_url}/run-outputs/v1/output",
                         storage_key_lifetime=timedelta(
                             seconds=resolved_settings.run_timeout_seconds
                         ),
                         run_token_lifetime=resolved_settings.run_token_lifetime,
                         allow_private_sources=resolved_settings.allow_private_sources,
                     ),
+                    run_outputs=run_outputs,
                     clients=clients,
                     internal_token=(
                         resolved_settings.internal_token.get_secret_value()
@@ -212,6 +221,7 @@ def create_app(
                 )
                 background.start_soon(keys.keep_refreshing)
                 background.start_soon(prepare_catalog_server, catalog_server)
+                background.start_soon(prepare_storage, run_outputs)
                 background.start_soon(
                     keep_aborting_expired_uploads, session_factory, app.state.runtime.volume_storage
                 )
@@ -242,6 +252,7 @@ def create_app(
     app.include_router(create_token_router(include_mcp_grants=resolved_auth.enabled))
     # For runs, which sign in with run tokens.
     app.include_router(volume_signer.router)
+    app.include_router(outputs_router.router)
     signed_in = [Depends(get_principal)]
     app.include_router(auth.me_router, prefix="/api/v1")
     app.include_router(projects.router, prefix="/api/v1", dependencies=signed_in)

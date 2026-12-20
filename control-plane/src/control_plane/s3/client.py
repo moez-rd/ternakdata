@@ -3,13 +3,14 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 import boto3
 from anyio import to_thread
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
-from control_plane.ports import ObjectStorageError, StorageKeys
+from control_plane.ports import ObjectStorageError, RunOutputNotFoundError, StorageKeys
 
 if TYPE_CHECKING:
     # Types only, from the types-boto3[s3] dev dependency.
@@ -24,6 +25,7 @@ SHORTEST_KEYS = timedelta(minutes=15)
 LONGEST_KEYS = timedelta(hours=12)
 # RustFS ignores the role, but boto3 requires an ARN of at least 20 characters.
 ROLE_ARN = "arn:aws:iam::000000000000:role/ternakdata-run"
+NOTEBOOK_TYPE = "application/x-ipynb+json"
 
 
 def create_s3_client(endpoint: str, region: str, access_key: str, secret_key: str) -> S3Client:
@@ -149,32 +151,95 @@ class S3ObjectStorage:
                 for entry in [*page.get("Versions", []), *page.get("DeleteMarkers", [])]:
                     batch.append({"Key": entry["Key"], "VersionId": entry["VersionId"]})
                     if len(batch) == DELETE_BATCH:
-                        self._delete_objects(name, batch)
+                        _delete_objects(self._client, name, batch)
                         batch = []
             if batch:
-                self._delete_objects(name, batch)
+                _delete_objects(self._client, name, batch)
             self._client.delete_bucket(Bucket=name)
 
     def _bucket_exists(self, name: str) -> bool:
-        try:
-            self._client.head_bucket(Bucket=name)
-        except ClientError as exc:
-            # HEAD responses have no body, so the error code is the HTTP status.
-            if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchBucket"):
-                return False
-            raise
-        return True
+        return _bucket_exists(self._client, name)
 
-    def _delete_objects(self, bucket: str, objects: list[ObjectIdentifierTypeDef]) -> None:
-        response = self._client.delete_objects(
-            Bucket=bucket, Delete={"Objects": objects, "Quiet": True}
-        )
-        # Failures come back per object in a 200 response, not as an exception.
-        for failure in response.get("Errors", []):
-            raise ObjectStorageError(
-                f"Could not delete '{failure.get('Key')}' from bucket '{bucket}': "
-                f"{failure.get('Message')}"
+
+class S3RunOutputStorage:
+    """RunOutputStorage in one bucket of its own, `bucket`, apart from the catalogs': the
+    output of a run of target T is under T/<run id>/."""
+
+    def __init__(self, client: S3Client, bucket: str) -> None:
+        self._client = client
+        self._bucket = bucket
+
+    async def prepare(self) -> None:
+        await to_thread.run_sync(self._prepare)
+
+    async def put(self, target_id: UUID, run_id: UUID, body: bytes) -> None:
+        await to_thread.run_sync(self._put, _output_key(target_id, run_id), body)
+
+    async def get(self, target_id: UUID, run_id: UUID) -> bytes:
+        return await to_thread.run_sync(self._get, _output_key(target_id, run_id))
+
+    async def delete_target(self, target_id: UUID) -> None:
+        await to_thread.run_sync(self._delete_prefix, f"{target_id}/")
+
+    def _prepare(self) -> None:
+        with _errors():
+            if not _bucket_exists(self._client, self._bucket):
+                self._client.create_bucket(Bucket=self._bucket)
+
+    def _put(self, key: str, body: bytes) -> None:
+        with _errors():
+            self._client.put_object(
+                Bucket=self._bucket, Key=key, Body=body, ContentType=NOTEBOOK_TYPE
             )
+
+    def _get(self, key: str) -> bytes:
+        with _errors():
+            try:
+                return self._client.get_object(Bucket=self._bucket, Key=key)["Body"].read()
+            except ClientError as exc:
+                if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchKey"):
+                    raise RunOutputNotFoundError("The run kept no output") from None
+                raise
+
+    def _delete_prefix(self, prefix: str) -> None:
+        with _errors():
+            batch: list[ObjectIdentifierTypeDef] = []
+            pages = self._client.get_paginator("list_objects_v2").paginate(
+                Bucket=self._bucket, Prefix=prefix
+            )
+            for page in pages:
+                for entry in page.get("Contents", []):
+                    batch.append({"Key": entry["Key"]})
+                    if len(batch) == DELETE_BATCH:
+                        _delete_objects(self._client, self._bucket, batch)
+                        batch = []
+            if batch:
+                _delete_objects(self._client, self._bucket, batch)
+
+
+def _output_key(target_id: UUID, run_id: UUID) -> str:
+    return f"{target_id}/{run_id}/notebook.ipynb"
+
+
+def _bucket_exists(client: S3Client, name: str) -> bool:
+    try:
+        client.head_bucket(Bucket=name)
+    except ClientError as exc:
+        # HEAD responses have no body, so the error code is the HTTP status.
+        if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchBucket"):
+            return False
+        raise
+    return True
+
+
+def _delete_objects(client: S3Client, bucket: str, objects: list[ObjectIdentifierTypeDef]) -> None:
+    response = client.delete_objects(Bucket=bucket, Delete={"Objects": objects, "Quiet": True})
+    # Failures come back per object in a 200 response, not as an exception.
+    for failure in response.get("Errors", []):
+        raise ObjectStorageError(
+            f"Could not delete '{failure.get('Key')}' from bucket '{bucket}': "
+            f"{failure.get('Message')}"
+        )
 
 
 @contextmanager

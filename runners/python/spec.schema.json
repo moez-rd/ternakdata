@@ -270,6 +270,20 @@
       "maxItems": 20,
       "title": "Parameters",
       "type": "array"
+    },
+    "output_uri": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "pattern": "^https?://\\S+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Output Uri"
     }
   },
   "required": [

@@ -17,9 +17,11 @@ from control_plane.ports import (
     Namespace,
     ObjectStorage,
     ObjectStorageError,
+    RunOutputStorage,
     Table,
 )
 from control_plane.projects.models import Project, ProjectStatus
+from control_plane.targets.models import Target
 from control_plane.volumes.models import Volume
 
 
@@ -60,11 +62,13 @@ class CatalogService:
         session: AsyncSession,
         catalog_server: CatalogServer,
         object_storage: ObjectStorage,
+        run_outputs: RunOutputStorage,
         principal: Principal,
     ) -> None:
         self.session = session
         self.catalog_server = catalog_server
         self.object_storage = object_storage
+        self.run_outputs = run_outputs
         self.principal = principal
 
     async def list(self, project_slug: str) -> Sequence[Catalog]:
@@ -132,6 +136,11 @@ class CatalogService:
         # (CatalogNotEmptyError, a 409), so no data is removed in that case.
         await self.catalog_server.delete_catalog(catalog.id)
         await self.object_storage.delete_bucket(catalog.bucket)
+        # Its targets go with it, and the outputs of their runs.
+        for target_id in await self.session.scalars(
+            select(Target.id).where(Target.catalog_id == catalog.id)
+        ):
+            await self.run_outputs.delete_target(target_id)
         await self.session.delete(catalog)
         await self.session.commit()
 

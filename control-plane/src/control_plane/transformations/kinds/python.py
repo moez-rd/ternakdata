@@ -2,6 +2,7 @@
 own, on the catalogs its settings name."""
 
 import re
+from collections.abc import Callable
 from datetime import date
 from typing import Annotated, Any, Self
 
@@ -80,12 +81,18 @@ def parse_default(kind: ParameterType, text: str) -> Value:
     raise ValueError(EXPECTED[kind])
 
 
-def _main(value: str) -> str:
-    if not value or any(part in ("", ".", "..") or "\\" in part for part in value.split("/")):
-        raise ValueError("must be a plain relative file path, without . or .. parts")
-    if not value.endswith(".py"):
-        raise ValueError("must be a .py file")
-    return value
+def main_file(suffix: str, what: str) -> Callable[[str], str]:
+    """Checks a main file setting: a plain relative path ending in `suffix`."""
+
+    def check(value: str) -> str:
+        parts = value.split("/")
+        if not value or any(part in ("", ".", "..") or "\\" in part for part in parts):
+            raise ValueError("must be a plain relative file path, without . or .. parts")
+        if not value.endswith(suffix):
+            raise ValueError(f"must be {what}")
+        return value
+
+    return check
 
 
 def _unique(values: list[str]) -> list[str]:
@@ -127,10 +134,12 @@ class PythonParameter(BaseModel):
 class PythonSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    main: Annotated[str, Field(max_length=1024), AfterValidator(_main)] = Field(
-        default="main.py",
-        title="Main file",
-        description="The .py file a run runs, as a path in the code",
+    main: Annotated[str, Field(max_length=1024), AfterValidator(main_file(".py", "a .py file"))] = (
+        Field(
+            default="main.py",
+            title="Main file",
+            description="The .py file a run runs, as a path in the code",
+        )
     )
     reads: CatalogList = Field(
         default=[],

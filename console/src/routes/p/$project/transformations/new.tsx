@@ -56,6 +56,8 @@ function NewTransformationPage() {
 const KIND_HINTS: Record<string, string> = {
   dbt: 'A dbt project: its models, built on a Spark of each run’s own.',
   python: 'A Python file, run with a Spark of each run’s own on the catalogs it names.',
+  notebook:
+    'A notebook, its cells run in order as a Python file is; each run keeps the executed notebook.',
 }
 
 // What each code source means for runs.

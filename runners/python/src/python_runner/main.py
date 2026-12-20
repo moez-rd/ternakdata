@@ -25,7 +25,14 @@ from typing import TextIO
 from pydantic import ValidationError
 
 from python_runner.context import CONTEXT_VARIABLE
-from python_runner.spec import GitCode, PythonResult, RunContext, RunResult, RunSpec
+from python_runner.spec import (
+    GitCode,
+    PythonResult,
+    RunContext,
+    RunResult,
+    RunSpec,
+    is_notebook,
+)
 
 logger = logging.getLogger("python_runner")
 
@@ -106,7 +113,8 @@ def run(spec: RunSpec, fetched: Callable[[], None] | None = None) -> RunResult:
 
 def execute(spec: RunSpec, workdir: Path, main: Path) -> str | None:
     """Runs the main file in a process of its own (python_runner.execute), in the code's
-    folder, with the run's context but not its spec. Returns why it failed, or None."""
+    folder (a notebook's cells run in the notebook's), with the run's context but not its
+    spec. Returns why it failed, or None."""
     context = workdir / "context.json"
     context.touch(mode=0o600)
     context.write_text(context_json(spec), encoding="utf-8")
@@ -120,6 +128,10 @@ def execute(spec: RunSpec, workdir: Path, main: Path) -> str | None:
         # What it prints reaches the run's log as it prints it.
         "PYTHONUNBUFFERED": "1",
     }
+    if is_notebook(spec.main):
+        from python_runner.notebook import kernel_environment
+
+        env |= kernel_environment(workdir)
     done = subprocess.run(
         [sys.executable, "-m", "python_runner.execute", str(main), str(error_file)],
         cwd=workdir / "code",
@@ -140,7 +152,9 @@ def execute(spec: RunSpec, workdir: Path, main: Path) -> str | None:
 
 def context_json(spec: RunSpec) -> str:
     """The RunContext of the spec, with its tokens: the code needs them."""
-    data = RunContext(spark=spec.spark, parameters=spec.parameters).model_dump(mode="json")
+    data = RunContext(
+        spark=spec.spark, parameters=spec.parameters, output_uri=spec.output_uri
+    ).model_dump(mode="json")
     for catalog, given in zip(data["spark"]["catalogs"], spec.spark.catalogs, strict=True):
         catalog["auth"]["token"] = given.auth.token.get_secret_value()
     return json.dumps(data)

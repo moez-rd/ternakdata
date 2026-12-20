@@ -119,6 +119,7 @@ class TransformationExecutor:
                 "default_catalog": target.catalog.slug,
                 "default_namespace": target.namespace,
             },
+            output_uri=context.environment.run_output_uri,
         )
         spec = kind.spec(parts, settings, request)
         return RunnerSpec(

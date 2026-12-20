@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, notFound, Outlet } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { ApiError } from '@/api/client'
@@ -7,12 +7,14 @@ import { StatusBadge } from '@/components/StatusBadge'
 import { DetailPage } from '@/components/templates/DetailPage'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
+import type { TabLink } from '@/components/ui/Tabs'
 import { isActive, runQuery, useCancelRun } from '@/features/runs/api'
 import { RunStartedBy, RunTarget } from '@/features/runs/RunLinks'
 import { filesSummary, runDuration, runMode, runName } from '@/features/runs/runs'
+import { transformationQuery } from '@/features/transformations/api'
 import { formatDateTime } from '@/lib/format'
 
-// A run: how it goes or went, with its log as the one tab. The Output tab comes with TD-30.
+// A run: how it goes or went, with its log, and for a notebook's run what it kept (Output).
 export const Route = createFileRoute('/p/$project/runs/$run')({
   staticData: { template: true },
   loader: async ({ context, params }) => {
@@ -34,6 +36,14 @@ function RunPage() {
   const { data: run } = useSuspenseQuery(runQuery(project, runId))
   const cancel = useCancelRun(project, runId)
   const stopping = run.cancel_requested_at !== null || cancel.isPending
+  const transformation = useQuery({
+    ...transformationQuery(project, run.target.slug),
+    enabled: run.target.kind === 'transformation',
+  })
+  const tabs: TabLink[] = [{ label: 'Log', to: '/p/$project/runs/$run', params: { project, run: runId } }]
+  if (transformation.data?.kind === 'notebook') {
+    tabs.push({ label: 'Output', to: '/p/$project/runs/$run/output', params: { project, run: runId } })
+  }
 
   return (
     <DetailPage
@@ -68,7 +78,7 @@ function RunPage() {
           </Button>
         )
       }
-      tabs={[{ label: 'Log', to: '/p/$project/runs/$run', params: { project, run: runId } }]}
+      tabs={tabs}
     >
       <Outlet />
     </DetailPage>

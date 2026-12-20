@@ -437,3 +437,30 @@ async def test_python_spec_matches_python_runner_contract(
         "mart": f"catalog:{await catalog_id(client, 'mart')}:writer",
         "raw": f"catalog:{await catalog_id(client, 'raw')}:reader",
     }
+
+
+async def test_notebook_spec_matches_python_runner_contract(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+) -> None:
+    schema = json.loads((RUNNERS_DIR / "python" / "spec.schema.json").read_text(encoding="utf-8"))
+    await client.post(
+        f"{PROJECT}/transformations",
+        json={
+            "slug": "daily",
+            "display_name": "Daily",
+            "kind": "notebook",
+            "settings": {"main": "jobs/daily.ipynb"},
+            "code": {"kind": "git", "url": "https://git.example.com/jobs.git"},
+            "catalog": "lab",
+            "namespace": "analytics",
+        },
+    )
+    queued = await client.post(f"{PROJECT}/transformations/daily/runs", json={})
+
+    body = await orchestrator.claimed_spec(queued.json()["id"])
+    spec = body["spec"]
+
+    jsonschema.validate(spec, schema)
+    assert body["runner"] == "python"
+    assert spec["main"] == "jobs/daily.ipynb"
+    assert spec["output_uri"] == "http://control-plane.test/run-outputs/v1/output"

@@ -1,7 +1,8 @@
 # Python runner
 
-Runs a Python transformation of Ternakdata: one `.py` file, from a Git repository or a
-published workspace version, with a Spark of the run's own on the catalogs it names.
+Runs a Python or notebook transformation of Ternakdata: one `.py` file or notebook
+(`.ipynb`), from a Git repository or a published workspace version, with a Spark of the
+run's own on the catalogs it names.
 
 One process runs one run, in a [run container](../../docs/architecture.md#run-containers)
 of the runner image ([`../Dockerfile`](../Dockerfile)), as the [dbt runner](../dbt) does:
@@ -20,12 +21,26 @@ uv --directory runners/python run python-runner < spec.json
 3. The main file runs in a process of its own (`src/python_runner/execute.py`), as
    `python <main file>` would, in the code's top folder. That process never gets the
    spec, so a Git token never reaches the code: it gets the run's context (catalogs, run
-   tokens, parameters) in a file named by `TERNAKDATA_RUN_CONTEXT`.
+   tokens, parameters) in a file named by `TERNAKDATA_RUN_CONTEXT`. A notebook runs there
+   with nbclient instead ([Notebooks](#notebooks)).
 4. The first time the code asks for `spark`, a Spark Connect server starts in the
    container (`src/python_runner/local_spark.py`), on `127.0.0.1:15002` only, with half
    the container's memory. Its Python workers, which run UDFs, run the runner's Python.
 5. One line of result on stdout: succeeded, or why not (the code's exception, or its exit
    code), and the commit for Git code.
+
+## Notebooks
+
+`src/python_runner/notebook.py` runs a notebook in the process of step 3:
+
+| Step | What |
+|---|---|
+| Parameters | A cell tagged `injected-parameters` after the cell tagged `parameters` (or first), setting each parameter as a variable |
+| Cells | nbclient runs them in order on the runner's `python3` kernel (ipykernel), in the notebook's folder, over sockets in the run's folder. IPython's and Jupyter's folders are in the run's folder too |
+| SQL cells | A code cell with `metadata.language` `sql` is sent as `show_sql(<statement>)`, which runs it on `ternakdata.spark` and shows up to 1,000 rows; the kept notebook has the SQL |
+| Tokens | Each kernel renews its run tokens from its start (`exec_lines` in its IPython profile) |
+| Log | What cells print to stdout and stderr, and `cell n of m` |
+| Output | The executed notebook, PUT to the spec's `output_uri` with the run token of the default catalog, also after a failing cell. Over 20 MB, or refused, it fails the run |
 
 ## What the code gets
 
@@ -45,7 +60,7 @@ orders.writeTo("lab.analytics.daily_orders").createOrReplace()
 
 - `sys.path`: the main file's folder, then the version's packages (`requirements.txt`,
   mounted at `/environment`), then the runner's own: `pyspark-client`, pandas, pyarrow,
-  s3fs, requests. The version's packages come first, so they may replace the runner's;
+  s3fs, requests, ipykernel. The version's packages come first, so they may replace the runner's;
   keep `pyspark-client` at the runner's version.
 - Catalogs: the transformation's own, which it writes, and those its settings name to read
   or write. A run token per catalog, renewed while the run lasts, is what Spark and the

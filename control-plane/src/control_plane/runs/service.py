@@ -7,8 +7,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.errors import NotFoundError
+from control_plane.ports import RunOutputStorage
 from control_plane.runs import queue
 from control_plane.runs.models import Run, RunLog
+from control_plane.runs.outputs import read_output
 from control_plane.targets.models import Target, TargetKind
 
 
@@ -19,8 +21,11 @@ class RunService:
     regardless of which target kind the run belongs to.
     """
 
-    def __init__(self, session: AsyncSession, principal: Principal) -> None:
+    def __init__(
+        self, session: AsyncSession, run_outputs: RunOutputStorage, principal: Principal
+    ) -> None:
         self.session = session
+        self.run_outputs = run_outputs
         self.principal = principal
 
     async def list(
@@ -61,6 +66,13 @@ class RunService:
     async def cancel(self, project_slug: str, run_id: uuid.UUID) -> Run:
         """Cancels a queued run, or asks a running one to stop."""
         return await queue.cancel(self.session, await self.get(project_slug, run_id))
+
+    async def output(self, project_slug: str, run_id: uuid.UUID) -> tuple[Run, Target, bytes]:
+        """The output the run kept, with the run and its target. Raises
+        RunOutputNotFoundError when it kept none."""
+        run = await self.get(project_slug, run_id)
+        target = await self.session.get_one(Target, run.target_id)
+        return run, target, await read_output(self.run_outputs, run, target)
 
     async def logs(
         self, project_slug: str, run_id: uuid.UUID, *, after: int, limit: int

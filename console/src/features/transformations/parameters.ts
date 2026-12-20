@@ -4,9 +4,10 @@ import type { PythonParameter, Transformation } from '@/api/client'
 export type ParameterValue = string | number | boolean
 export type ParameterValues = Record<string, ParameterValue>
 
-/** The parameters a run of the transformation may set: a Python one's; none for dbt. */
+/** The parameters a run of the transformation may set: a Python or notebook one's; none
+ * for dbt. */
 export function parametersOf(transformation: Transformation): PythonParameter[] {
-  return transformation.kind === 'python' ? transformation.settings.parameters : []
+  return transformation.kind === 'dbt' ? [] : transformation.settings.parameters
 }
 
 /** A parameter's default, written as text in the settings, as a run request's value. */

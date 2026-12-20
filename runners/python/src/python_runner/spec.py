@@ -19,6 +19,8 @@ from pydantic import (
     StrictFloat,
     StrictInt,
     StrictStr,
+    ValidationInfo,
+    field_validator,
     model_validator,
 )
 
@@ -37,10 +39,14 @@ def _file_path(value: str) -> str:
     return value
 
 
-def _python_file(value: str) -> str:
-    if not _file_path(value).endswith(".py"):
-        raise ValueError("must be a .py file")
+def _main_file(value: str) -> str:
+    if not _file_path(value).endswith((".py", ".ipynb")):
+        raise ValueError("must be a .py file or a notebook (.ipynb)")
     return value
+
+
+def is_notebook(main: str) -> bool:
+    return main.endswith(".ipynb")
 
 
 class GitCode(Strict):
@@ -177,10 +183,22 @@ class RunSpec(Strict):
     transformation: Identifier
     # Where the code is. Each code source has its own `kind`.
     code: Code
-    # The .py file the run runs, as a path in the code.
-    main: Annotated[str, Field(max_length=1024), AfterValidator(_python_file)]
+    # The .py file or the notebook the run runs, as a path in the code.
+    main: Annotated[str, Field(max_length=1024), AfterValidator(_main_file)]
     spark: Spark
     parameters: Parameters = []
+    # Where a notebook's run keeps the executed notebook: the control plane's run outputs
+    # endpoint, as the run reaches it. A notebook needs one.
+    output_uri: Annotated[str, Field(pattern=r"^https?://\S+$", max_length=500)] | None = Field(
+        default=None, validate_default=True
+    )
+
+    @field_validator("output_uri")
+    @classmethod
+    def _check_output(cls, value: str | None, info: ValidationInfo) -> str | None:
+        if value is None and is_notebook(info.data.get("main", "")):
+            raise ValueError("a notebook needs one")
+        return value
 
 
 class RunContext(Strict):
@@ -189,6 +207,7 @@ class RunContext(Strict):
 
     spark: Spark
     parameters: Parameters = []
+    output_uri: str | None = None
 
 
 class PythonResult(Strict):

@@ -15,6 +15,17 @@ const MAIN_FILES: Record<string, { accepts: (path: string) => boolean; setting: 
     setting: 'main',
     hint: 'The .py file each run runs.',
   },
+  notebook: {
+    accepts: (path) => path.endsWith('.ipynb'),
+    setting: 'main',
+    hint: 'The notebook each run runs.',
+  },
+}
+
+/** Whether the kind takes a Python transformation's settings: catalogs it reads and writes,
+ * and parameters. */
+export function usesPythonSettings(kind: string): boolean {
+  return kind === 'python' || kind === 'notebook'
 }
 
 /** Whether a file (a path below the code's folder) can be the kind's main file. */
@@ -32,8 +43,8 @@ export function mainSetting(kind: string): string | undefined {
 }
 
 /**
- * The settings to save: with workspace code, the main file decides its setting; a Python
- * transformation's own catalog is never among the others it names.
+ * The settings to save: with workspace code, the main file decides its setting; a Python or
+ * notebook transformation's own catalog is never among the others it names.
  */
 export function settingsToSave(kind: string, settings: Values, code: Values, catalog: string): Values {
   const saved = { ...settings }
@@ -41,7 +52,7 @@ export function settingsToSave(kind: string, settings: Values, code: Values, cat
   if (kind === 'dbt' && main !== null) {
     saved.project_dir = main.includes('/') ? main.slice(0, main.lastIndexOf('/')) : ''
   }
-  if (kind === 'python') {
+  if (usesPythonSettings(kind)) {
     if (main !== null) {
       saved.main = main
     }

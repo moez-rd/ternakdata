@@ -15,7 +15,8 @@ run has its own page: its status (refreshed while it goes on), target, who start
 person with **Run**, a job's trigger or retry, or both for **Run** on a job), start, duration
 and mode (the tables, dbt command or Python parameters it was asked for). **Cancel run** stops it while it is
 queued or running. The **Log** tab follows the log while the run goes on; **Download log**
-saves it.
+saves it. A notebook's run also has an **Output** tab: the executed notebook, once the run
+has ended ([Run outputs](./transformations.md#run-outputs)).
 
 The API names who started a run in `started_by`, unset for a job's trigger or retry.
 

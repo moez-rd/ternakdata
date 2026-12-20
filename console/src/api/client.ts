@@ -95,9 +95,11 @@ export type ConsumerAdd = components['schemas']['ConsumerAdd']
 export type Transformation =
   | components['schemas']['DbtTransformationRead']
   | components['schemas']['PythonTransformationRead']
+  | components['schemas']['NotebookTransformationRead']
 export type TransformationCreate =
   | components['schemas']['DbtTransformationCreate']
   | components['schemas']['PythonTransformationCreate']
+  | components['schemas']['NotebookTransformationCreate']
 export type PythonSettings = components['schemas']['PythonSettings']
 export type PythonParameter = components['schemas']['PythonParameter']
 export type TransformationUpdate = components['schemas']['TransformationUpdate']

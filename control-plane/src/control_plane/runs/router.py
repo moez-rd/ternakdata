@@ -1,9 +1,10 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 
 from control_plane.deps import RunServiceDep
+from control_plane.runs.outputs import NOTEBOOK_TYPE
 from control_plane.runs.schemas import RunLogRead, RunRead
 from control_plane.targets.models import TargetKind
 
@@ -33,6 +34,35 @@ async def cancel_run(project_slug: str, run_id: UUID, service: RunServiceDep) ->
     """Cancels a queued run at once. A running one is asked to stop: it ends as cancelled
     once the orchestrator has stopped it."""
     return RunRead.model_validate(await service.cancel(project_slug, run_id))
+
+
+@router.get(
+    "/{run_id}/output",
+    response_class=Response,
+    responses={
+        200: {
+            "description": "The executed notebook (nbformat 4), with its outputs",
+            "content": {NOTEBOOK_TYPE: {"schema": {"type": "object"}}},
+        },
+        404: {"description": "The run kept no output"},
+    },
+)
+async def get_run_output(project_slug: str, run_id: UUID, service: RunServiceDep) -> Response:
+    """What a run of a notebook kept: the executed notebook, up to the cell that failed if
+    one did. Its HTML and JavaScript outputs are the code's: show them only in a sandboxed
+    frame."""
+    run, target, body = await service.output(project_slug, run_id)
+    return Response(
+        body,
+        media_type=NOTEBOOK_TYPE,
+        headers={
+            # Opened on its own, it is a file to save, never a page of the console's origin.
+            "Content-Disposition": f'attachment; filename="{target.slug}-{str(run.id)[-8:]}.ipynb"',
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox",
+            "Cache-Control": "private, no-cache",
+        },
+    )
 
 
 @router.get("/{run_id}/logs")

@@ -34,6 +34,7 @@ from control_plane.ports import (
     QueryCatalog,
     QueryResult,
     ResultColumn,
+    RunOutputNotFoundError,
     Snapshot,
     StorageKeys,
     Table,
@@ -225,6 +226,30 @@ class FakeObjectStorage:
     def _check(self) -> None:
         if self.fail:
             raise ObjectStorageError("Object storage is unreachable")
+
+
+class FakeRunOutputStorage:
+    """In-memory RunOutputStorage: outputs by (target id, run id)."""
+
+    def __init__(self) -> None:
+        self.outputs: dict[tuple[UUID, UUID], bytes] = {}
+        self.prepared = False
+
+    async def prepare(self) -> None:
+        self.prepared = True
+
+    async def put(self, target_id: UUID, run_id: UUID, body: bytes) -> None:
+        self.outputs[target_id, run_id] = body
+
+    async def get(self, target_id: UUID, run_id: UUID) -> bytes:
+        try:
+            return self.outputs[target_id, run_id]
+        except KeyError:
+            raise RunOutputNotFoundError("The run kept no output") from None
+
+    async def delete_target(self, target_id: UUID) -> None:
+        for key in [key for key in self.outputs if key[0] == target_id]:
+            del self.outputs[key]
 
 
 # Small, so that tests upload files of several parts.
@@ -547,6 +572,7 @@ RUN_ENVIRONMENT = RunEnvironment(
     storage_endpoint="http://s3.test:9000",
     storage_region="us-east-1",
     volume_signer_uri="http://control-plane.test/volume-signer",
+    run_output_uri="http://control-plane.test/run-outputs/v1/output",
 )
 S3_ACCESS_KEY = "test-access-key"
 S3_SECRET_KEY = "test-secret-key"
@@ -570,6 +596,11 @@ def object_storage() -> FakeObjectStorage:
 @pytest.fixture
 def volume_storage() -> FakeVolumeStorage:
     return FakeVolumeStorage()
+
+
+@pytest.fixture
+def run_outputs() -> FakeRunOutputStorage:
+    return FakeRunOutputStorage()
 
 
 @pytest.fixture
@@ -689,6 +720,7 @@ def runtime(
     catalog_server: FakeCatalogServer,
     object_storage: FakeObjectStorage,
     volume_storage: FakeVolumeStorage,
+    run_outputs: FakeRunOutputStorage,
     query_engine: FakeQueryEngine,
     postgres_probe: FakePostgresProbe,
     rest_api_probe: FakeRestApiProbe,
@@ -717,6 +749,7 @@ def runtime(
         query_engine=query_engine,
         probes={"postgres": postgres_probe, "rest_api": rest_api_probe},
         run_environment=RUN_ENVIRONMENT,
+        run_outputs=run_outputs,
         clients=ClientResolver(
             httpx.AsyncClient(transport=client_documents.transport), allow_private=True
         ),

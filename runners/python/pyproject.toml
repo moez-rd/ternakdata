@@ -1,7 +1,7 @@
 [project]
 name = "python-runner"
 version = "0.1.0"
-description = "Ternakdata transformations: runs a Python file on a Spark of the run's own, one run per process, described by a JSON spec on stdin"
+description = "Ternakdata transformations: runs a Python file or a notebook on a Spark of the run's own, one run per process, described by a JSON spec on stdin"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.15"
@@ -12,6 +12,10 @@ dependencies = [
     "pydantic>=2.14.4",
     "requests>=2.34.2",
     "s3fs>=2026.9.0",
+    # Notebooks: nbclient runs their cells on an IPython kernel, in the run's container.
+    "ipykernel>=7.4.0",
+    "nbclient>=0.11.0",
+    "nbformat>=5.11.1",
 ]
 
 [project.scripts]

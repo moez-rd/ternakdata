@@ -4,7 +4,7 @@ import { SchemaDetails, SchemaForm } from '@/components/SchemaForm'
 import { SecretField } from '@/components/SecretField'
 import { Select } from '@/components/ui/Select'
 import { catalogsQuery } from '@/features/catalogs/api'
-import { mainSetting } from '@/features/transformations/kinds'
+import { mainSetting, usesPythonSettings } from '@/features/transformations/kinds'
 import { MainFilePicker } from '@/features/transformations/MainFilePicker'
 import type { JsonSchema, Values } from '@/lib/jsonSchema'
 
@@ -90,7 +90,7 @@ export function KindFields({
 }) {
   const schema = kind.settings_schema as JsonSchema
   const derived = workspace ? [mainSetting(kind.kind) ?? ''] : []
-  if (kind.kind !== 'python') {
+  if (!usesPythonSettings(kind.kind)) {
     return <SchemaForm schema={schema} value={settings} onChange={onChange} omit={derived} />
   }
   return (
@@ -114,7 +114,8 @@ export function KindFields({
 
 type Access = 'none' | 'read' | 'write'
 
-/** The project's other active catalogs, each with what a Python transformation does to it. */
+/** The project's other active catalogs, each with what a Python or notebook transformation
+ * does to it. */
 function CatalogAccess({
   project,
   catalog,
@@ -181,7 +182,7 @@ export function TransformationDetails({
   code: Values
   settings: Values
 }) {
-  const parameters = kind.kind === 'python' ? (settings.parameters as PythonParameter[]) : null
+  const parameters = usesPythonSettings(kind.kind) ? (settings.parameters as PythonParameter[]) : null
   return (
     <>
       <SchemaDetails schema={source.settings_schema as JsonSchema} value={code} omit={['kind']} />

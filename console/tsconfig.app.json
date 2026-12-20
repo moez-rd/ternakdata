@@ -25,5 +25,7 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", ".storybook/preview.tsx", ".storybook/router.tsx"]
+  "include": ["src", ".storybook/preview.tsx", ".storybook/router.tsx"],
+  // Tests run with `bun test`, which has its own types (bun:test).
+  "exclude": ["src/**/*.test.ts"]
 }

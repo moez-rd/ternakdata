@@ -13,6 +13,8 @@ class RunEnvironment:
     storage_region: str
     # The volume signer (volumes/signer_router.py), as runs reach the control plane.
     volume_signer_uri: str
+    # Where runs keep their output (runs/outputs_router.py), as they reach it.
+    run_output_uri: str
     # How long a run's storage keys last: as long as a run may (RUN_TIMEOUT_SECONDS).
     storage_key_lifetime: timedelta = timedelta(hours=1)
     # How long a run token lasts before it must be renewed.

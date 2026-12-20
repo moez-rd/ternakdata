@@ -31,16 +31,17 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Connector | The module that serves one kind of connection: its settings, how to check and look inside it, how to read it |
 | Capability | What a connector can do beyond checking its connection: list objects, sample, read incrementally, merge |
 | Ingestion | Copies data from a connection into a catalog namespace, or loads files of a volume into tables |
-| Transformation | Builds tables from tables, with code of a kind (dbt or Python) from a code source |
+| Transformation | Builds tables from tables, with code of a kind (dbt, Python or notebook) from a code source |
 | Code source | Where a transformation's code lives: Git, or a folder of the project's shared workspace |
-| Main file | The file a transformation runs: a dbt project's `dbt_project.yml`, or a Python transformation's `.py` file |
-| Run parameters | What one run is asked to do, by its target: an ingestion's tables, a dbt command, a Python transformation's own typed parameters |
+| Main file | The file a transformation runs: a dbt project's `dbt_project.yml`, a Python transformation's `.py` file, or a notebook's `.ipynb` |
+| Run parameters | What one run is asked to do, by its target: an ingestion's tables, a dbt command, a Python or notebook transformation's own typed parameters |
 | Version | A transformation's workspace code as an owner published it: what its runs run, never the live files |
 | Lockfile | What a version's `requirements.txt` resolved to at publish: every package pinned, with its hashes |
 | Environment | The packages of one lockfile, installed once and mounted read-only into the runs of every version with that lockfile |
 | Target | What a job or run runs: an ingestion or a transformation |
 | Job | Runs a target on a schedule or after another target succeeds, with retries |
 | Run | One execution of a target |
+| Run output | What a run keeps besides its log and result: a notebook's executed notebook |
 | Runner | The program that does one kind of run, with only its spec: the dlt runner (ingestions), the dbt and Python runners (transformations) |
 | Run container | The container a run runs in, made from the runner image for that run alone and removed when it ends |
 | Build container | The container an environment is installed in: internet, no secret, nothing of the platform |

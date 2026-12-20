@@ -12,6 +12,7 @@ class SpecParts:
     name: str  # names the transformation in the runner's logs
     code: dict[str, Any]  # the code source's part, with its secret
     spark: dict[str, Any]  # where to run, and the catalogs it may read and write
+    output_uri: str  # where the run keeps its output, for a kind whose runs keep one
 
 
 @dataclass(frozen=True)
@@ -53,3 +54,5 @@ class TransformationKind[S: BaseModel, R: BaseModel]:
     # The run request as the run keeps it, checked against the settings. Raises
     # ValueError, whose message is safe to show.
     check_request: Callable[[S, R], R] = as_asked
+    # Whether its runs keep an output (runs/outputs.py): a notebook's executed notebook.
+    output: bool = False

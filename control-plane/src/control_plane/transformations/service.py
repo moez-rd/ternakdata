@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.ports import RunOutputStorage
 from control_plane.projects.models import Project
 from control_plane.runs.models import Run
 from control_plane.sealing import SecretBox
@@ -46,10 +47,12 @@ class TransformationService:
         self,
         session: AsyncSession,
         secret_box: SecretBox,
+        run_outputs: RunOutputStorage,
         principal: Principal,
     ) -> None:
         self.session = session
         self.secret_box = secret_box
+        self.run_outputs = run_outputs
         self.principal = principal
 
     async def list(self, project_slug: str) -> Sequence[Transformation]:
@@ -144,6 +147,8 @@ class TransformationService:
         transformation = await self.get(project_slug, slug, owner=True)
         await ensure_no_active_run(self.session, transformation)
         await check_starts_no_job(self.session, transformation)
+        # Storage first: if it fails, the row stays and the delete can be repeated.
+        await self.run_outputs.delete_target(transformation.id)
         await self.session.delete(transformation)
         await self.session.commit()
 

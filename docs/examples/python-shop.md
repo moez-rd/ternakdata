@@ -12,6 +12,7 @@ How Python transformations run, and what the code gets: [Transformations](/trans
 |---|---|
 | `daily_sales.py` | The main file. Reads `lab.shop_raw.orders` and `order_items`, and overwrites the day's partition of `daily_sales` in the transformation's catalog and namespace |
 | `bands.py` | `size_band`, a UDF that Spark runs on its Python workers, in the run container |
+| `daily_report.ipynb` | A notebook transformation: the last week of revenue in a SQL cell, then the day's bands with their share, as a pandas table ([Notebooks](/transformations#notebooks)) |
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
@@ -47,6 +48,22 @@ How Python transformations run, and what the code gets: [Transformations](/trans
 
 For `export`, first create volume `exports` in `mart.shop_daily`
 ([Volumes](/volumes#in-the-console)).
+
+### The report notebook
+
+Upload `daily_report.ipynb` beside the others, then create a second transformation:
+
+| Field | Value |
+|---|---|
+| Kind | Notebook |
+| Code | Workspace, folder `python/shop`, main file `daily_report.ipynb` |
+| Parameters | `day`, `date` |
+| Into catalog | `mart` |
+| Default namespace | `shop_daily` |
+
+Publish, run it for a day `daily_sales.py` has written, and open the run's **Output** tab.
+For a day with no sales, its last cell fails the run; the Output tab shows the notebook up
+to that cell.
 
 From Git instead, set the code to the repository and the main file to
 `examples/python-shop/daily_sales.py`. A [job](/jobs-and-runs) can run it every day with

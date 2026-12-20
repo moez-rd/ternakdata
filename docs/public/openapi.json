@@ -3864,13 +3864,17 @@
                       },
                       {
                         "$ref": "#/components/schemas/PythonTransformationRead"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NotebookTransformationRead"
                       }
                     ],
                     "discriminator": {
                       "propertyName": "kind",
                       "mapping": {
                         "dbt": "#/components/schemas/DbtTransformationRead",
-                        "python": "#/components/schemas/PythonTransformationRead"
+                        "python": "#/components/schemas/PythonTransformationRead",
+                        "notebook": "#/components/schemas/NotebookTransformationRead"
                       }
                     }
                   },
@@ -3919,13 +3923,17 @@
                   },
                   {
                     "$ref": "#/components/schemas/PythonTransformationCreate"
+                  },
+                  {
+                    "$ref": "#/components/schemas/NotebookTransformationCreate"
                   }
                 ],
                 "discriminator": {
                   "propertyName": "kind",
                   "mapping": {
                     "dbt": "#/components/schemas/DbtTransformationCreate",
-                    "python": "#/components/schemas/PythonTransformationCreate"
+                    "python": "#/components/schemas/PythonTransformationCreate",
+                    "notebook": "#/components/schemas/NotebookTransformationCreate"
                   }
                 },
                 "title": "Data"
@@ -3945,13 +3953,17 @@
                     },
                     {
                       "$ref": "#/components/schemas/PythonTransformationRead"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NotebookTransformationRead"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "kind",
                     "mapping": {
                       "dbt": "#/components/schemas/DbtTransformationRead",
-                      "python": "#/components/schemas/PythonTransformationRead"
+                      "python": "#/components/schemas/PythonTransformationRead",
+                      "notebook": "#/components/schemas/NotebookTransformationRead"
                     }
                   },
                   "title": "Response Create Transformation Api V1 Projects  Project Slug  Transformations Post"
@@ -4011,13 +4023,17 @@
                     },
                     {
                       "$ref": "#/components/schemas/PythonTransformationRead"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NotebookTransformationRead"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "kind",
                     "mapping": {
                       "dbt": "#/components/schemas/DbtTransformationRead",
-                      "python": "#/components/schemas/PythonTransformationRead"
+                      "python": "#/components/schemas/PythonTransformationRead",
+                      "notebook": "#/components/schemas/NotebookTransformationRead"
                     }
                   },
                   "title": "Response Get Transformation Api V1 Projects  Project Slug  Transformations  Slug  Get"
@@ -4085,13 +4101,17 @@
                     },
                     {
                       "$ref": "#/components/schemas/PythonTransformationRead"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NotebookTransformationRead"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "kind",
                     "mapping": {
                       "dbt": "#/components/schemas/DbtTransformationRead",
-                      "python": "#/components/schemas/PythonTransformationRead"
+                      "python": "#/components/schemas/PythonTransformationRead",
+                      "notebook": "#/components/schemas/NotebookTransformationRead"
                     }
                   },
                   "title": "Response Update Transformation Api V1 Projects  Project Slug  Transformations  Slug  Patch"
@@ -5113,6 +5133,62 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_slug}/runs/{run_id}/output": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Get Run Output",
+        "description": "What a run of a notebook kept: the executed notebook, up to the cell that failed if\none did. Its HTML and JavaScript outputs are the code's: show them only in a sandboxed\nframe.",
+        "operationId": "get_run_output_api_v1_projects__project_slug__runs__run_id__output_get",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The executed notebook (nbformat 4), with its outputs",
+            "content": {
+              "application/x-ipynb+json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The run kept no output"
           },
           "422": {
             "description": "Validation Error",
@@ -9864,6 +9940,234 @@
         ],
         "title": "NodeResultRead",
         "description": "How one dbt node of a transformation's run went."
+      },
+      "NotebookSettings": {
+        "properties": {
+          "main": {
+            "type": "string",
+            "maxLength": 1024,
+            "title": "Main file",
+            "description": "The notebook a run runs, as a path in the code",
+            "default": "main.ipynb"
+          },
+          "reads": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{1,39}$"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Catalogs it reads",
+            "description": "Catalogs of the project its code reads, besides its own",
+            "default": []
+          },
+          "writes": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{1,39}$"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Catalogs it writes",
+            "description": "Catalogs of the project its code writes, besides its own",
+            "default": []
+          },
+          "parameters": {
+            "items": {
+              "$ref": "#/components/schemas/PythonParameter"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Parameters",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "NotebookSettings",
+        "description": "A Python transformation's settings, with a notebook as its main file."
+      },
+      "NotebookTransformationCreate": {
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
+            "title": "Slug"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Display Name"
+          },
+          "kind": {
+            "type": "string",
+            "const": "notebook",
+            "title": "Kind"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/NotebookSettings"
+          },
+          "code": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GitSettings"
+              },
+              {
+                "$ref": "#/components/schemas/WorkspaceSettings"
+              }
+            ],
+            "title": "Code",
+            "description": "Where the code is",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "git": "#/components/schemas/GitSettings",
+                "workspace": "#/components/schemas/WorkspaceSettings"
+              }
+            }
+          },
+          "code_secret": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Secret",
+            "description": "The code source's secret, such as a Git access token. Never shown again"
+          },
+          "catalog": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Catalog",
+            "description": "Slug of a catalog of the project, to write to"
+          },
+          "namespace": {
+            "type": "string",
+            "maxLength": 63,
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Namespace",
+            "description": "Where tables are written when the code names no namespace of its own"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "slug",
+          "display_name",
+          "kind",
+          "code",
+          "catalog",
+          "namespace"
+        ],
+        "title": "NotebookTransformationCreate"
+      },
+      "NotebookTransformationRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "kind": {
+            "type": "string",
+            "const": "notebook",
+            "title": "Kind"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/NotebookSettings"
+          },
+          "code": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GitSettings"
+              },
+              {
+                "$ref": "#/components/schemas/WorkspaceSettings"
+              }
+            ],
+            "title": "Code",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "git": "#/components/schemas/GitSettings",
+                "workspace": "#/components/schemas/WorkspaceSettings"
+              }
+            }
+          },
+          "code_location": {
+            "type": "string",
+            "title": "Code Location",
+            "description": "Where the code is, as people write it"
+          },
+          "has_code_secret": {
+            "type": "boolean",
+            "title": "Has Code Secret",
+            "description": "Whether a secret is saved; it is never shown"
+          },
+          "catalog": {
+            "type": "string",
+            "title": "Catalog"
+          },
+          "namespace": {
+            "type": "string",
+            "title": "Namespace"
+          },
+          "published_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version",
+            "description": "The latest version, which runs run: code from a workspace only. Null until an owner publishes one"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "display_name",
+          "kind",
+          "settings",
+          "code",
+          "code_location",
+          "has_code_secret",
+          "catalog",
+          "namespace",
+          "published_version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "NotebookTransformationRead"
       },
       "OAuth2ClientCredentials": {
         "properties": {

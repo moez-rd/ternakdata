@@ -1,6 +1,7 @@
-"""Runs the main file as `python <main file>` would, in a process of its own that the
-runner starts (python_runner.main), which never gets the spec: its code may hold a
-secret the code must not see.
+"""Runs the main file as `python <main file>` would, or a notebook with nbclient
+(python_runner.notebook), in a process of its own that the runner starts
+(python_runner.main), which never gets the spec: its code may hold a secret the code
+must not see.
 
     python -m python_runner.execute <main file> <error file>
 
@@ -24,8 +25,13 @@ def main() -> int:
     _log_to_stderr()
     from python_runner.context import current
 
+    run = current()
     # Renewed from the start, so they are valid whenever the code first needs them.
-    current().keep_tokens()
+    run.keep_tokens()
+    if main_file.suffix == ".ipynb":
+        from python_runner.notebook import run_notebook
+
+        return run_notebook(main_file, run, error_file)
     try:
         runpy.run_path(str(main_file), run_name="__main__")
     except SystemExit as stop:

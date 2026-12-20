@@ -123,7 +123,7 @@ export function JobFormSections({ form }: { form: JobFormState }) {
               Full refresh every run: empty the tables and copy every row again
             </Checkbox>
           </>
-        ) : transformation?.kind === 'python' ? (
+        ) : transformation && transformation.kind !== 'dbt' ? (
           parametersOf(transformation).length > 0 ? (
             <ParameterFields
               parameters={parametersOf(transformation)}

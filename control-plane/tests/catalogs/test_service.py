@@ -9,7 +9,12 @@ from control_plane.errors import ConflictError, InvalidRequestError, NotFoundErr
 from control_plane.ports import CatalogNotEmptyError, CatalogServerError
 from control_plane.projects.schemas import ProjectCreate
 from control_plane.projects.service import ProjectService
-from tests.conftest import FakeCatalogServer, FakeObjectStorage, make_table
+from tests.conftest import (
+    FakeCatalogServer,
+    FakeObjectStorage,
+    FakeRunOutputStorage,
+    make_table,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -19,9 +24,10 @@ def service(
     session: AsyncSession,
     catalog_server: FakeCatalogServer,
     object_storage: FakeObjectStorage,
+    run_outputs: FakeRunOutputStorage,
     principal: Principal,
 ) -> CatalogService:
-    return CatalogService(session, catalog_server, object_storage, principal)
+    return CatalogService(session, catalog_server, object_storage, run_outputs, principal)
 
 
 @pytest.fixture

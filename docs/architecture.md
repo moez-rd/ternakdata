@@ -16,7 +16,7 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 | [Orchestrator](https://github.com/moez-rd/ternakdata/tree/main/orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts each in a run container, keeps logs, retries, cancels. Builds environments |
 | [dlt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dlt) | dlt | One run of an ingestion: PostgreSQL or MySQL tables, REST API resources or files of a volume, into Iceberg; or S3 files into a volume |
 | [dbt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt) | dbt-spark, over Spark Connect | One run of a dbt transformation: a dbt project, on a Spark it starts in its run container |
-| [Python runner](https://github.com/moez-rd/ternakdata/tree/main/runners/python) | PySpark (Spark Connect client), fsspec | One run of a Python transformation: its main file, in a process of its own, with a Spark it starts in its run container on first use |
+| [Python runner](https://github.com/moez-rd/ternakdata/tree/main/runners/python) | PySpark (Spark Connect client), fsspec, nbclient | One run of a Python or notebook transformation: its main file, in a process of its own, with a Spark it starts in its run container on first use |
 | [Volume file system](https://github.com/moez-rd/ternakdata/tree/main/runners/volume-fs) | Java, Hadoop `FileSystem` | Spark's `volume://` paths, in the Spark image: each S3 request signed by the control plane's volume signer |
 | PostgreSQL 17 | | Three databases: `ternakdata` (control plane and orchestrator), `lakekeeper` and `openfga` |
 | Lakekeeper | | Iceberg REST catalog. Trusts only the control plane's issuer |
@@ -86,6 +86,11 @@ its [connector](#connectors).
   dlt's own files, limited to its namespace ([Storage keys](/jobs-and-runs#storage-keys));
   one into a volume gets none, and one that reads a volume gets a reader token of the
   volume's catalog too. No run gets RustFS's root key.
+- A notebook's run keeps the executed notebook as its **output**: the runner sends it to
+  the control plane (`runs/outputs_router.py`) with its own catalog's run token, and the
+  control plane keeps it in bucket `ternakdata-run-outputs` under
+  `<target id>/<run id>/`, apart from catalogs, deleted with the target or its catalog
+  ([Run outputs](/transformations#run-outputs)).
 - Runs can be cancelled, and they fail after `RUN_TIMEOUT_SECONDS`. Runs of an
   orchestrator that dies fail once their lease runs out.
 - Details: [orchestrator/README.md](https://github.com/moez-rd/ternakdata/blob/main/orchestrator/README.md).
@@ -172,9 +177,9 @@ To anyone who is not a member, a project does not exist (404).
 | Who | RustFS key | Reaches |
 |---|---|---|
 | RustFS, `rustfs-setup` | Root (`RUSTFS_ACCESS_KEY`) | Everything. `rustfs-setup` (`control_plane/s3/setup.py`) creates the control plane's user at every start |
-| Control plane, Lakekeeper | The control plane's own user (`CONTROL_PLANE_S3_ACCESS_KEY`) | Catalog buckets (`ternakdata-*`) only: create, empty and delete them, read and write their objects. No other bucket, no bucket policy or setting, no user or policy change |
+| Control plane, Lakekeeper | The control plane's own user (`CONTROL_PLANE_S3_ACCESS_KEY`) | Buckets `ternakdata-*` only, catalogs' and `ternakdata-run-outputs`: create, empty and delete them, read and write their objects. No other bucket, no bucket policy or setting, no user or policy change |
 | Ingestion runs | Temporary keys made from that user | Their namespace's prefix ([Storage keys](/jobs-and-runs#storage-keys)) |
-| Runs, Spark | None | Table files through Lakekeeper's remote signing, volume files through the control plane's [volume signer](/volumes#from-runs) |
+| Runs, Spark | None | Table files through Lakekeeper's remote signing, volume files through the control plane's [volume signer](/volumes#from-runs), run outputs through the control plane |
 
 ## Repository
 
@@ -185,7 +190,7 @@ console/           src/routes/ (pages), src/features/<feature>/ (its queries, co
 orchestrator/      the Rust orchestrator and its Dockerfile
 runners/           dlt/, dbt/, python/, volume-fs/ (Spark's volume:// file system, Java), and the Dockerfile of the runner image and the Spark image
 packages/          connectors/: one folder per kind of connection, shared by the control plane and the dlt runner; _template/ to copy; tests/contract/
-examples/          an IdP (Keycloak), a source for each connector (PostgreSQL, MySQL, REST API, S3), a dbt project, a Python transformation
+examples/          an IdP (Keycloak), a source for each connector (PostgreSQL, MySQL, REST API, S3), a dbt project, a Python transformation and a notebook
 scripts/           install.sh and install.ps1: the installer; setup-env.sh and setup-env.ps1: create .env
 docs/              these pages (Markdown), connectors/ (one page per connector) and the Docusaurus site: docusaurus.config.ts, sidebars.ts, src/ (home page, theme), public/ (logo)
 ```
@@ -250,14 +255,15 @@ A transformation has two axes, each a registry in
 
 | Axis | Registry | Each entry holds | Today |
 |---|---|---|---|
-| **Kind** (what the code is) | `kinds/registry.py` | Settings and run request models, the runner's name (`<name>-runner` in the runner image), the catalogs a run gets, and how to check a run request and build that runner's spec | `dbt.py`, `python.py` |
+| **Kind** (what the code is) | `kinds/registry.py` | Settings and run request models, the runner's name (`<name>-runner` in the runner image), the catalogs a run gets, and how to check a run request and build that runner's spec | `dbt.py`, `python.py`, `notebook.py` |
 | **Code source** (where the code is) | `code_sources/registry.py` | Settings model, secret label (if any), whether runs run only published versions, and its part of a runner's spec (`code`) | `git.py`, `workspace.py` |
 
 `transformations` stores `kind` and `settings`, `code` (the code source's settings, with its
 own `kind`) and one sealed `code_secret`. Any kind may take code from any code source; a
 kind checks a workspace source's main file (`check_main`). A kind names the catalogs a run
-gets (`catalogs`): dbt every active one, reader but for its own; Python only its own and
-those its settings name, so its run tokens cover nothing else.
+gets (`catalogs`): dbt every active one, reader but for its own; Python and notebook only
+its own and those its settings name, so its run tokens cover nothing else. A kind whose
+runs keep an output (`output`: the notebook) gets `output_uri` in its spec.
 
 Code from a workspace runs as published (`transformations/versions.py`): a version is a
 manifest, `transformation_version_files` mapping its paths to workspace blob hashes, and
@@ -275,7 +281,8 @@ The Python runner runs the main file in a child process that gets only a context
 (catalogs, run tokens, parameters), never the spec with the Git token. The `ternakdata`
 module reads it: `spark` starts the run's own Spark Connect server on first use, and
 renews the run tokens; `volume://` paths work in pandas through an fsspec file system that
-the volume signer signs. The console asks
+the volume signer signs. A notebook runs in that child process with nbclient, its cells on
+an IPython kernel; the executed notebook is the run's output. The console asks
 `GET /api/v1/transformation-kinds` and `GET /api/v1/code-sources` for the JSON Schemas and
 renders the forms with `SchemaForm.tsx`. Adding a kind or a code source is a module and a
 line in its registry, plus its runner, installed in the runner image.

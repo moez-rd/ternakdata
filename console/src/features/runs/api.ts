@@ -1,5 +1,6 @@
 import { keepPreviousData, type QueryClient, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
-import { api, type Run, type RunLog, unwrap } from '@/api/client'
+import { ApiError, api, type Run, type RunLog, unwrap } from '@/api/client'
+import { asNotebook, type ExecutedNotebook } from '@/features/runs/notebook'
 
 const ACTIVE: Run['status'][] = ['queued', 'running']
 
@@ -74,6 +75,40 @@ export const runLogQuery = (queryClient: QueryClient, project: string, run: Run)
     placeholderData: keepPreviousData,
   })
 }
+
+/** The URL of what a run kept, to save. */
+export function runOutputUrl(project: string, runId: string): string {
+  return `/api/v1/projects/${encodeURIComponent(project)}/runs/${encodeURIComponent(runId)}/output`
+}
+
+/**
+ * What a run of a notebook kept: the executed notebook. Null when it kept none, as while
+ * it runs. Read again once the run has ended.
+ */
+export const runOutputQuery = (project: string, run: Run) =>
+  queryOptions({
+    queryKey: ['projects', project, 'runs', run.id, 'output', { active: isActive(run) }] as const,
+    queryFn: async (): Promise<ExecutedNotebook | null> => {
+      try {
+        const data = await unwrap(
+          api.GET('/api/v1/projects/{project_slug}/runs/{run_id}/output', {
+            params: { path: { project_slug: project, run_id: run.id } },
+            parseAs: 'json',
+          }),
+        )
+        const notebook = asNotebook(data)
+        if (notebook === null) {
+          throw new Error('The run kept something that is not a notebook')
+        }
+        return notebook
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
+          return null
+        }
+        throw error
+      }
+    },
+  })
 
 /** The orchestrators running now; polled, as they come and go. */
 export const orchestratorsQuery = () =>
