@@ -1,12 +1,11 @@
-import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { meQuery } from '@/api/me'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/Menu'
-import { fileTypesQuery, workspacesQuery } from '@/features/workspaces/api'
-import { useWorkspaceActions } from '@/features/workspaces/workspaceActions'
+import { useWorkspaceExplorer } from '@/features/workspaces/workspaceExplorerContext'
 import { fileIcon, mineLabel, newFileLabel } from '@/features/workspaces/workspacePaths'
 
 export const Route = createFileRoute('/p/$project/workspace/')({
@@ -14,12 +13,8 @@ export const Route = createFileRoute('/p/$project/workspace/')({
 })
 
 function WorkspaceIndex() {
-  const { project } = Route.useParams()
-  const actions = useWorkspaceActions()
+  const explorer = useWorkspaceExplorer()
   const { data: me } = useQuery(meQuery())
-  const { data: workspaces } = useSuspenseQuery(workspacesQuery(project))
-  const { data: types } = useSuspenseQuery(fileTypesQuery())
-  const hasMine = workspaces.some((workspace) => workspace.private)
 
   return (
     <>
@@ -36,10 +31,10 @@ function WorkspaceIndex() {
                 <Icon name="chevron-down" />
               </MenuTrigger>
               <MenuContent align="start" className="min-w-44" finalFocus={false}>
-                {types.map((type) => (
+                {explorer.fileTypes.map((type) => (
                   <MenuItem
                     key={type.extension}
-                    onClick={() => actions.startNewFile(type.extension)}
+                    onClick={() => explorer.startNewFile(type.extension)}
                   >
                     <Icon name={fileIcon(type.extension)} />
                     {newFileLabel(type)}
@@ -47,14 +42,14 @@ function WorkspaceIndex() {
                 ))}
               </MenuContent>
             </Menu>
-            <Button type="button" variant="quiet" onClick={() => actions.openUpload()}>
+            <Button type="button" variant="quiet" onClick={() => explorer.openUpload()}>
               <Icon name="upload" />
               Upload
             </Button>
           </div>
         }
       >
-        {hasMine ? (
+        {explorer.hasMine ? (
           <>
             Pick a file from <strong>Shared</strong> or <strong>{mineLabel(me)}</strong>, or create
             one.

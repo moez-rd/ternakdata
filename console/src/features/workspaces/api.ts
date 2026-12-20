@@ -31,14 +31,18 @@ export const workspacesQuery = (project: string) =>
 
 const workspaceKey = (ref: WorkspaceRef) => [...workspacesQuery(ref.project).queryKey, ref.id]
 
+export const workspaceFoldersKey = (ref: WorkspaceRef) =>
+  [...workspaceKey(ref), 'folders'] as const
+
 /** One level of a folder: its folders, then its files. */
 export const folderQuery = (ref: WorkspaceRef, folder: string) =>
   queryOptions({
-    queryKey: [...workspaceKey(ref), 'folders', folder],
-    queryFn: () =>
+    queryKey: [...workspaceFoldersKey(ref), folder],
+    queryFn: ({ signal }) =>
       unwrap(
         api.GET(`${WORKSPACE}/folders`, {
           params: { path: pathParams(ref), query: { path: folder } },
+          signal,
         }),
       ),
   })
@@ -61,7 +65,7 @@ export const fileQuery = (ref: WorkspaceRef, path: string) =>
 /** Refreshes every folder listing of the workspace. */
 function useRefreshFolders(ref: WorkspaceRef) {
   const queryClient = useQueryClient()
-  return () => queryClient.invalidateQueries({ queryKey: [...workspaceKey(ref), 'folders'] })
+  return () => queryClient.invalidateQueries({ queryKey: workspaceFoldersKey(ref) })
 }
 
 export function createWorkspaceFile(ref: WorkspaceRef, path: string, content = ''): Promise<WorkspaceFile> {
@@ -119,32 +123,17 @@ export function moveWorkspaceItem(
   )
 }
 
-/** Renames or moves a file or a folder (`folder`), with all it holds. */
-export function useMove(ref: WorkspaceRef) {
-  const refresh = useRefreshFolders(ref)
-  return useMutation({
-    mutationFn: ({ path, to, folder }: { path: string; to: string; folder: boolean }) =>
-      moveWorkspaceItem(ref, path, to, folder),
-    onSuccess: refresh,
-  })
-}
-
 /** Deletes a file or a folder (`folder`) with every file in it. */
-export function useDelete(ref: WorkspaceRef) {
-  const refresh = useRefreshFolders(ref)
-  return useMutation({
-    mutationFn: ({ path, folder }: { path: string; folder: boolean }) =>
-      folder
-        ? unwrap(
-            api.DELETE(`${WORKSPACE}/folders`, {
-              params: { path: pathParams(ref), query: { path } },
-            }),
-          )
-        : unwrap(
-            api.DELETE(`${WORKSPACE}/files`, {
-              params: { path: pathParams(ref), query: { path } },
-            }),
-          ),
-    onSuccess: refresh,
-  })
+export function deleteWorkspaceItem(ref: WorkspaceRef, path: string, folder: boolean) {
+  return folder
+    ? unwrap(
+        api.DELETE(`${WORKSPACE}/folders`, {
+          params: { path: pathParams(ref), query: { path } },
+        }),
+      )
+    : unwrap(
+        api.DELETE(`${WORKSPACE}/files`, {
+          params: { path: pathParams(ref), query: { path } },
+        }),
+      )
 }

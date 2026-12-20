@@ -1,6 +1,5 @@
-import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useState, type ComponentProps } from 'react'
-import type { Workspace } from '@/api/client'
 import { meQuery } from '@/api/me'
 import { DialogForm } from '@/components/DialogForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
@@ -18,30 +17,32 @@ import { Button } from '@/components/ui/Button'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Field, FieldDescription, FieldInput, FieldLabel } from '@/components/ui/Field'
 import { Select } from '@/components/ui/Select'
+import type { ExplorerDialog } from '@/features/workspaces/workspaceExplorer'
 import {
-  createWorkspaceFile,
-  fileTypesQuery,
-  useDelete,
-  useMove,
-  useRefreshFolders,
-  type WorkspaceRef,
-} from '@/features/workspaces/api'
+  useWorkspaceExplorer,
+  useWorkspaceExplorerState,
+} from '@/features/workspaces/workspaceExplorerContext'
 import {
-  baseName,
   checkOptionalFolderInput,
   mineLabel,
-  parentOf,
-  treeId,
-  type ScopedItem,
   type WorkspaceScope,
 } from '@/features/workspaces/workspacePaths'
-import { formatBytes } from '@/lib/format'
-import { toast } from '@/lib/toast'
 
 type FinalFocus = ComponentProps<typeof AlertDialogContent>['finalFocus']
 
-// Client guard before reading a file into memory; the control plane enforces WORKSPACE_MAX_FILE_SIZE.
-const CLIENT_MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+export function WorkspaceDialogs({ finalFocus }: { finalFocus?: FinalFocus }) {
+  const dialog = useWorkspaceExplorerState((snap) => snap.dialog)
+  if (!dialog) {
+    return null
+  }
+  if (dialog.kind === 'upload') {
+    return <UploadDialog dialog={dialog} finalFocus={finalFocus} />
+  }
+  if (dialog.kind === 'move') {
+    return <MoveDialog dialog={dialog} finalFocus={finalFocus} />
+  }
+  return <DeleteDialog dialog={dialog} finalFocus={finalFocus} />
+}
 
 function WorkspaceField({
   scope,
@@ -72,110 +73,41 @@ function WorkspaceField({
   )
 }
 
-export function UploadDialog({
-  project,
-  mine,
-  shared,
-  initialScope,
-  initialFolder,
+function UploadDialog({
+  dialog,
   finalFocus,
-  onClose,
-  onUploaded,
 }: {
-  project: string
-  mine: Workspace | undefined
-  shared: Workspace
-  initialScope: WorkspaceScope
-  initialFolder: string
+  dialog: Extract<ExplorerDialog, { kind: 'upload' }>
   finalFocus?: FinalFocus
-  onClose: () => void
-  onUploaded: (scope: WorkspaceScope, paths: string[]) => void
 }) {
-  const { data: types } = useSuspenseQuery(fileTypesQuery())
-  const extensions = types.map((type) => type.extension)
+  const explorer = useWorkspaceExplorer()
+  const extensions = explorer.fileTypes.map((type) => type.extension)
   const [scope, setScope] = useState<WorkspaceScope>(
-    initialScope === 'mine' && mine ? 'mine' : 'shared',
+    dialog.initialScope === 'mine' && explorer.hasMine ? 'mine' : 'shared',
   )
-  const [folder, setFolder] = useState(initialFolder.replace(/\/$/, ''))
+  const [folder, setFolder] = useState(dialog.initialFolder)
   const [files, setFiles] = useState<File[]>([])
-  const [validationError, setValidationError] = useState<string | null>(null)
-  const target = scope === 'mine' && mine ? mine : shared
-  const ref: WorkspaceRef = { project, id: target.id }
-  const refresh = useRefreshFolders(ref)
-
-  const upload = useMutation({
-    mutationFn: async () => {
-      const checkedFolder = checkOptionalFolderInput(folder)
-      if ('error' in checkedFolder) {
-        throw new Error(checkedFolder.error)
-      }
-      if (files.length === 0) {
-        throw new Error('Choose at least one file to upload.')
-      }
-      const prepared: { path: string; content: string }[] = []
-      const decoder = new TextDecoder('utf-8', { fatal: true })
-      for (const file of files) {
-        const dot = file.name.lastIndexOf('.')
-        const ext = dot >= 0 ? file.name.slice(dot).toLowerCase() : ''
-        if (!extensions.includes(ext)) {
-          throw new Error(
-            `${file.name}: unsupported file type. Accepted types: ${extensions.join(', ')}.`,
-          )
-        }
-        if (file.size > CLIENT_MAX_UPLOAD_BYTES) {
-          throw new Error(
-            `${file.name} (${formatBytes(file.size)}) is too large to upload as text.`,
-          )
-        }
-        let content: string
-        try {
-          content = decoder.decode(await file.arrayBuffer())
-        } catch {
-          throw new Error(`${file.name} is not valid UTF-8 text.`)
-        }
-        prepared.push({ path: `${checkedFolder.folder}${file.name}`, content })
-      }
-      const created: string[] = []
-      for (const item of prepared) {
-        const saved = await createWorkspaceFile(ref, item.path, item.content)
-        created.push(saved.path)
-      }
-      return created
-    },
-    onSettled: () => refresh(),
-    onSuccess: (created) => {
-      onClose()
-      toast.add({
-        title:
-          created.length === 1 ? `Uploaded ${created[0]}.` : `Uploaded ${created.length} files.`,
-      })
-      onUploaded(scope, created)
-    },
-  })
 
   function onScopeChange(next: WorkspaceScope) {
     setScope(next)
-    if (folder === initialFolder.replace(/\/$/, '')) {
+    if (folder === dialog.initialFolder) {
       setFolder('')
     }
-    upload.reset()
+    explorer.clearError()
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && explorer.closeDialog()}>
       <DialogContent title="Upload files" finalFocus={finalFocus}>
         <DialogForm
           submit={files.length > 1 ? `Upload ${files.length} files` : 'Upload'}
           pending="Uploading…"
-          isPending={upload.isPending}
-          error={upload.error}
+          isPending={dialog.pending}
+          error={dialog.error}
           disabled={files.length === 0}
-          onSubmit={() => {
-            setValidationError(null)
-            upload.mutate()
-          }}
+          onSubmit={() => void explorer.submitUpload({ scope, folder, files })}
         >
-          <WorkspaceField scope={scope} hasMine={mine !== undefined} onChange={onScopeChange} />
+          <WorkspaceField scope={scope} hasMine={explorer.hasMine} onChange={onScopeChange} />
           <Field>
             <FieldLabel>Folder</FieldLabel>
             <FieldInput
@@ -185,8 +117,7 @@ export function UploadDialog({
               value={folder}
               onChange={(event) => {
                 setFolder(event.target.value)
-                setValidationError(null)
-                upload.reset()
+                explorer.clearError()
               }}
             />
             <FieldDescription>
@@ -201,8 +132,7 @@ export function UploadDialog({
               accept={extensions.join(',')}
               onChange={(event) => {
                 setFiles(Array.from(event.target.files ?? []))
-                setValidationError(null)
-                upload.reset()
+                explorer.clearError()
               }}
               className="block w-full rounded-md border border-border-field bg-bg px-3 py-2 text-sm text-text file:mr-3 file:rounded-sm file:border-0 file:bg-hover file:px-2.5 file:py-1 file:text-sm file:font-medium file:text-text hover:file:bg-border focus-visible:outline-3 focus-visible:-outline-offset-1 focus-visible:outline-accent"
             />
@@ -210,95 +140,35 @@ export function UploadDialog({
               Text files only ({extensions.join(', ')}), within the workspace file size limit.
             </FieldDescription>
           </Field>
-          {validationError && (
-            <p role="alert" className="text-sm text-danger">
-              {validationError}
-            </p>
-          )}
         </DialogForm>
       </DialogContent>
     </Dialog>
   )
 }
 
-export function MoveDialog({
-  workspace,
+function MoveDialog({
+  dialog,
   finalFocus,
-  item,
-  draftOnly,
-  unsavedFile,
-  onValidateDraft,
-  onClose,
-  onMoved,
 }: {
-  workspace: WorkspaceRef
+  dialog: Extract<ExplorerDialog, { kind: 'move' }>
   finalFocus?: FinalFocus
-  item: ScopedItem
-  draftOnly: boolean
-  unsavedFile: string | undefined
-  onValidateDraft: (folderPath: string) => string | null
-  onClose: () => void
-  onMoved: (to: string) => void
 }) {
-  const move = useMove(workspace)
-  const from = item.path.replace(/\/$/, '')
-  const currentParent = parentOf(item.path).replace(/\/$/, '')
-  const name = baseName(item.path)
-  const [destination, setDestination] = useState(currentParent)
-  const [localError, setLocalError] = useState<string | null>(null)
-  const what = item.folder ? 'folder' : 'file'
-  const itemId = treeId(item.scope, item.path)
-  const holdsUnsaved =
-    unsavedFile !== undefined &&
-    (item.folder ? unsavedFile.startsWith(itemId) : unsavedFile === itemId)
-
+  const explorer = useWorkspaceExplorer()
+  const [destination, setDestination] = useState(dialog.initialDestination)
+  const what = dialog.item.folder ? 'folder' : 'file'
   const checkedDest = checkOptionalFolderInput(destination)
-  const preview =
-    'error' in checkedDest ? `${from}` : `${checkedDest.folder}${name}`
-
-  function onSubmit() {
-    if ('error' in checkedDest) {
-      setLocalError(checkedDest.error)
-      return
-    }
-    const to = `${checkedDest.folder}${name}`
-    if (item.folder && `${to}/`.startsWith(item.path)) {
-      setLocalError('A folder cannot move into itself.')
-      return
-    }
-    if (draftOnly) {
-      const conflict = onValidateDraft(`${to}/`)
-      if (conflict) {
-        setLocalError(conflict)
-        return
-      }
-      onClose()
-      toast.add({ title: `Moved ${from} to ${to}.` })
-      onMoved(to)
-      return
-    }
-    move.mutate(
-      { path: from, to, folder: item.folder },
-      {
-        onSuccess: () => {
-          onClose()
-          toast.add({ title: `Moved ${from} to ${to}.` })
-          onMoved(to)
-        },
-      },
-    )
-  }
+  const preview = 'error' in checkedDest ? dialog.from : `${checkedDest.folder}${dialog.name}`
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && explorer.closeDialog()}>
       <DialogContent title={`Move ${what}`} finalFocus={finalFocus}>
         <DialogForm
           submit="Move"
           pending="Moving…"
-          isPending={move.isPending}
-          error={localError ? null : move.error}
-          disabled={preview === from || holdsUnsaved}
-          onSubmit={onSubmit}
+          isPending={dialog.pending}
+          error={dialog.error}
+          disabled={preview === dialog.from || dialog.blockedByUnsaved !== null}
+          onSubmit={() => void explorer.submitMove(destination)}
         >
           <Field>
             <FieldLabel>Destination folder</FieldLabel>
@@ -310,22 +180,17 @@ export function MoveDialog({
               value={destination}
               onChange={(event) => {
                 setDestination(event.target.value)
-                setLocalError(null)
+                explorer.clearError()
               }}
             />
             <FieldDescription>
               Leave empty to move to the top. Moves to <code>{preview}</code>.
             </FieldDescription>
           </Field>
-          {holdsUnsaved && (
+          {dialog.blockedByUnsaved && (
             <Banner tone="warn" className="mb-0">
-              Save <code>{unsavedFile}</code> first: it has changes not saved yet.
+              Save <code>{dialog.blockedByUnsaved}</code> first: it has changes not saved yet.
             </Banner>
-          )}
-          {localError && (
-            <p role="alert" className="text-sm text-danger">
-              {localError}
-            </p>
           )}
         </DialogForm>
       </DialogContent>
@@ -333,71 +198,49 @@ export function MoveDialog({
   )
 }
 
-export function DeleteDialog({
-  workspace,
+function DeleteDialog({
+  dialog,
   finalFocus,
-  item,
-  draftOnly,
-  onClose,
-  onDeleted,
 }: {
-  workspace: WorkspaceRef
+  dialog: Extract<ExplorerDialog, { kind: 'delete' }>
   finalFocus?: FinalFocus
-  item: ScopedItem
-  draftOnly: boolean
-  onClose: () => void
-  onDeleted: () => void
 }) {
-  const remove = useDelete(workspace)
-  const what = item.folder ? 'folder' : 'file'
-
-  function onDelete() {
-    if (draftOnly) {
-      onClose()
-      toast.add({ title: `Deleted folder ${item.path}.` })
-      onDeleted()
-      return
-    }
-    remove.mutate(
-      { path: item.path, folder: item.folder },
-      {
-        onSuccess: () => {
-          onClose()
-          toast.add({ title: `Deleted ${what} ${item.path}.` })
-          onDeleted()
-        },
-      },
-    )
-  }
+  const explorer = useWorkspaceExplorer()
+  const what = dialog.item.folder ? 'folder' : 'file'
 
   return (
-    <AlertDialog open onOpenChange={(open) => !open && onClose()}>
+    <AlertDialog open onOpenChange={(open) => !open && explorer.closeDialog()}>
       <AlertDialogContent finalFocus={finalFocus}>
         <AlertDialogTitle>Delete {what}</AlertDialogTitle>
         <AlertDialogDescription>
-          {draftOnly ? (
+          {dialog.impact === 'empty-folder' ? (
             <>
-              This removes empty folder <code>{item.path}</code> from the tree.
+              This removes empty folder <code>{dialog.item.path}</code> from the tree.
             </>
-          ) : item.folder ? (
+          ) : dialog.impact === 'folder-contents' ? (
             <>
-              This deletes <code>{item.path}</code> and every file in it.
+              This deletes <code>{dialog.item.path}</code> and every file in it.
             </>
           ) : (
             <>
-              This deletes <code>{item.path}</code>.
+              This deletes <code>{dialog.item.path}</code>.
             </>
           )}{' '}
           It cannot be undone.
         </AlertDialogDescription>
-        <ErrorMessage error={remove.error} />
+        <ErrorMessage error={dialog.error} />
         <AlertDialogActions>
           <AlertDialogClose render={<Button type="button" variant="quiet" />}>
             Cancel
           </AlertDialogClose>
-          <Button type="button" variant="danger" disabled={remove.isPending} onClick={onDelete}>
+          <Button
+            type="button"
+            variant="danger"
+            disabled={dialog.pending}
+            onClick={() => void explorer.confirmDelete()}
+          >
             <Icon name="delete" />
-            {remove.isPending ? 'Deleting…' : `Delete ${what}`}
+            {dialog.pending ? 'Deleting…' : `Delete ${what}`}
           </Button>
         </AlertDialogActions>
       </AlertDialogContent>

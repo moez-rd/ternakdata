@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ApiError, type FileType, type WorkspaceFile } from '@/api/client'
 import { meQuery } from '@/api/me'
 import { ErrorMessage } from '@/components/ErrorMessage'
@@ -27,7 +27,7 @@ import {
 } from '@/features/workspaces/api'
 import { EditorFor } from '@/features/workspaces/editors/EditorFor'
 import type { CursorPosition } from '@/features/workspaces/editors/types'
-import { useWorkspaceActions } from '@/features/workspaces/workspaceActions'
+import { useWorkspaceExplorer } from '@/features/workspaces/workspaceExplorerContext'
 import {
   fileTypeLabel,
   treeId,
@@ -109,7 +109,7 @@ function OpenFile({
 }) {
   const { data: types } = useSuspenseQuery(fileTypesQuery())
   const { data: me } = useQuery(meQuery())
-  const actions = useWorkspaceActions()
+  const explorer = useWorkspaceExplorer()
   // The revision edited from: the one opened, then each one saved.
   const [base, setBase] = useState(opened)
   // The editor's content once edited; null while it is what `base` holds.
@@ -118,7 +118,6 @@ function OpenFile({
   const [generation, setGeneration] = useState(0)
   const [conflict, setConflict] = useState(false)
   const [cursor, setCursor] = useState<CursorPosition>({ line: 1, column: 1 })
-  const startingRename = useRef(false)
   const save = useSaveFile(workspace)
   const reloadFile = useReloadFile(workspace)
   const reload = useMutation({
@@ -135,10 +134,9 @@ function OpenFile({
   const fileId = treeId(scope, base.path)
 
   useEffect(() => {
-    actions.setUnsavedFile(unsaved ? fileId : undefined)
-  }, [actions, fileId, unsaved])
-
-  useEffect(() => () => actions.setUnsavedFile(undefined), [actions])
+    explorer.reportUnsaved(fileId, unsaved)
+    return () => explorer.reportUnsaved(fileId, false)
+  }, [explorer, fileId, unsaved])
 
   const blocker = useBlocker({
     shouldBlockFn: () => unsaved,
@@ -237,31 +235,20 @@ function OpenFile({
               <MenuContent
                 align="end"
                 className="min-w-44"
-                finalFocus={() => {
-                  if (startingRename.current) {
-                    startingRename.current = false
-                    return false
-                  }
-                  return true
-                }}
+                finalFocus={() => !explorer.isEditingInline()}
               >
-                <MenuItem
-                  onClick={() => {
-                    startingRename.current = true
-                    actions.startRename(item, false)
-                  }}
-                >
+                <MenuItem onClick={() => explorer.startRename(item)}>
                   <Icon name="rename" />
                   Rename
                 </MenuItem>
-                <MenuItem onClick={() => actions.openItemAction('move', item, false)}>
+                <MenuItem onClick={() => explorer.openMove(item)}>
                   <Icon name="folder" />
                   Move
                 </MenuItem>
                 <MenuSeparator />
                 <MenuItem
                   className="text-danger data-[highlighted]:text-danger"
-                  onClick={() => actions.openItemAction('delete', item, false)}
+                  onClick={() => explorer.openDelete(item)}
                 >
                   <Icon name="delete" />
                   Delete
