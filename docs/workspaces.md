@@ -2,7 +2,8 @@
 
 A **workspace** is a tree of code files in a project: SQL, Python, notebooks and dbt
 projects written in the platform. The project stays the top container; a workspace holds
-code, never data. A transformation runs code of the shared workspace once an owner
+code, never data. A transformation or a [Python ingestion](./ingestion.md#python-ingestions)
+runs code of the shared workspace once an owner
 [publishes](./transformations.md#publishing-workspace-code) it.
 
 | Workspace | Who has it | Who sees it |
@@ -37,7 +38,8 @@ of a file, as `git hash-object` gives it).
 
 ## Packages
 
-A `requirements.txt` in a transformation's folder names the Python packages its runs get.
+A `requirements.txt` in the folder of a transformation or a Python ingestion names the Python
+packages its runs get.
 When an owner [publishes](./transformations.md#publishing-workspace-code) the folder:
 
 1. The control plane resolves it with `uv pip compile` into a **lockfile**: every package
@@ -56,7 +58,7 @@ When an owner [publishes](./transformations.md#publishing-workspace-code) the fo
 | Until installed | A run of the version is refused: `409` while its packages install, `400` if they could not be. Publishing again installs them again |
 | Removed | When no version uses it any more |
 
-**Versions** on the transformation's page shows each version's packages: click the status
+**Versions** on its page shows each version's packages: click the status
 for the lockfile and the build log.
 
 ## In the console

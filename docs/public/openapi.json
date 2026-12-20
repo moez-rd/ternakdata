@@ -2942,6 +2942,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/S3ConnectionRead"
+                      },
+                      {
+                        "$ref": "#/components/schemas/CustomConnectionRead"
                       }
                     ],
                     "discriminator": {
@@ -2950,7 +2953,8 @@
                         "postgres": "#/components/schemas/PostgresConnectionRead",
                         "mysql": "#/components/schemas/MysqlConnectionRead",
                         "rest_api": "#/components/schemas/RestApiConnectionRead",
-                        "s3": "#/components/schemas/S3ConnectionRead"
+                        "s3": "#/components/schemas/S3ConnectionRead",
+                        "custom": "#/components/schemas/CustomConnectionRead"
                       }
                     }
                   },
@@ -3005,6 +3009,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/S3ConnectionCreate"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CustomConnectionCreate"
                   }
                 ],
                 "discriminator": {
@@ -3013,7 +3020,8 @@
                     "postgres": "#/components/schemas/PostgresConnectionCreate",
                     "mysql": "#/components/schemas/MysqlConnectionCreate",
                     "rest_api": "#/components/schemas/RestApiConnectionCreate",
-                    "s3": "#/components/schemas/S3ConnectionCreate"
+                    "s3": "#/components/schemas/S3ConnectionCreate",
+                    "custom": "#/components/schemas/CustomConnectionCreate"
                   }
                 },
                 "title": "Data"
@@ -3039,6 +3047,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/S3ConnectionRead"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CustomConnectionRead"
                     }
                   ],
                   "discriminator": {
@@ -3047,7 +3058,8 @@
                       "postgres": "#/components/schemas/PostgresConnectionRead",
                       "mysql": "#/components/schemas/MysqlConnectionRead",
                       "rest_api": "#/components/schemas/RestApiConnectionRead",
-                      "s3": "#/components/schemas/S3ConnectionRead"
+                      "s3": "#/components/schemas/S3ConnectionRead",
+                      "custom": "#/components/schemas/CustomConnectionRead"
                     }
                   },
                   "title": "Response Create Connection Api V1 Projects  Project Slug  Connections Post"
@@ -3113,6 +3125,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/S3ConnectionRead"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CustomConnectionRead"
                     }
                   ],
                   "discriminator": {
@@ -3121,7 +3136,8 @@
                       "postgres": "#/components/schemas/PostgresConnectionRead",
                       "mysql": "#/components/schemas/MysqlConnectionRead",
                       "rest_api": "#/components/schemas/RestApiConnectionRead",
-                      "s3": "#/components/schemas/S3ConnectionRead"
+                      "s3": "#/components/schemas/S3ConnectionRead",
+                      "custom": "#/components/schemas/CustomConnectionRead"
                     }
                   },
                   "title": "Response Get Connection Api V1 Projects  Project Slug  Connections  Slug  Get"
@@ -3195,6 +3211,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/S3ConnectionRead"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CustomConnectionRead"
                     }
                   ],
                   "discriminator": {
@@ -3203,7 +3222,8 @@
                       "postgres": "#/components/schemas/PostgresConnectionRead",
                       "mysql": "#/components/schemas/MysqlConnectionRead",
                       "rest_api": "#/components/schemas/RestApiConnectionRead",
-                      "s3": "#/components/schemas/S3ConnectionRead"
+                      "s3": "#/components/schemas/S3ConnectionRead",
+                      "custom": "#/components/schemas/CustomConnectionRead"
                     }
                   },
                   "title": "Response Update Connection Api V1 Projects  Project Slug  Connections  Slug  Patch"
@@ -3683,6 +3703,224 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_slug}/ingestions/{slug}/versions": {
+      "post": {
+        "tags": [
+          "ingestions"
+        ],
+        "summary": "Publish Ingestion",
+        "description": "Publishes a Python ingestion's workspace folder as the next version, for owners: runs\nrun it from then on, once its environment is built. 400 when its requirements.txt cannot\nbe resolved with wheels, 409 when nothing changed since the latest version.",
+        "operationId": "publish_ingestion_api_v1_projects__project_slug__ingestions__slug__versions_post",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "ingestions"
+        ],
+        "summary": "List Ingestion Versions",
+        "description": "The latest first.",
+        "operationId": "list_ingestion_versions_api_v1_projects__project_slug__ingestions__slug__versions_get",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VersionRead"
+                  },
+                  "title": "Response List Ingestion Versions Api V1 Projects  Project Slug  Ingestions  Slug  Versions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_slug}/ingestions/{slug}/versions/{number}": {
+      "get": {
+        "tags": [
+          "ingestions"
+        ],
+        "summary": "Get Ingestion Version",
+        "operationId": "get_ingestion_version_api_v1_projects__project_slug__ingestions__slug__versions__number__get",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_slug}/ingestions/{slug}/changes": {
+      "get": {
+        "tags": [
+          "ingestions"
+        ],
+        "summary": "Get Ingestion Changes",
+        "description": "What publishing now would change: the paths added, changed and removed since the\nlatest version.",
+        "operationId": "get_ingestion_changes_api_v1_projects__project_slug__ingestions__slug__changes_get",
+        "parameters": [
+          {
+            "name": "project_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Slug"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionChangesRead"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -4209,7 +4447,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TransformationVersionRead"
+                  "$ref": "#/components/schemas/VersionRead"
                 }
               }
             }
@@ -4261,7 +4499,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TransformationVersionRead"
+                    "$ref": "#/components/schemas/VersionRead"
                   },
                   "title": "Response List Transformation Versions Api V1 Projects  Project Slug  Transformations  Slug  Versions Get"
                 }
@@ -4323,7 +4561,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TransformationVersionDetail"
+                  "$ref": "#/components/schemas/VersionDetail"
                 }
               }
             }
@@ -7623,6 +7861,9 @@
                 "$ref": "#/components/schemas/S3Settings"
               },
               {
+                "$ref": "#/components/schemas/CustomSettings"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -7684,6 +7925,11 @@
             "title": "Reads",
             "description": "rows: each item into a table. files: each item's files into a folder of a volume; listing objects lists folders, and a sample lists files"
           },
+          "readable": {
+            "type": "boolean",
+            "title": "Readable",
+            "description": "Whether ingestions read through it. False: only a Python ingestion's code uses its settings and secret (custom)"
+          },
           "secret": {
             "$ref": "#/components/schemas/SecretRead"
           },
@@ -7694,15 +7940,29 @@
             "description": "The JSON Schema of its settings"
           },
           "source_schema": {
-            "additionalProperties": true,
-            "type": "object",
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Source Schema",
-            "description": "The JSON Schema of what an ingestion reads through it"
+            "description": "The JSON Schema of what an ingestion reads through it. Null when only code reads it"
           },
           "source_items": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Source Items",
-            "description": "The source field that lists its items, each copied into the table of its name"
+            "description": "The source field that lists its items, each copied into the table of its name. Null when only code reads it"
           },
           "source_scope": {
             "anyOf": [
@@ -7723,6 +7983,7 @@
           "title",
           "capabilities",
           "reads",
+          "readable",
           "secret",
           "settings_schema",
           "source_schema",
@@ -7853,6 +8114,130 @@
         "type": "object",
         "title": "CursorPaginator",
         "description": "The body holds a token for the next page, to send back as a query parameter."
+      },
+      "CustomConnectionCreate": {
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
+            "title": "Slug"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Display Name"
+          },
+          "kind": {
+            "type": "string",
+            "const": "custom",
+            "title": "Kind"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/CustomSettings"
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000,
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret",
+            "description": "Given to the code as secret: a token, a password, or several as JSON. None without one"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "slug",
+          "display_name",
+          "kind",
+          "settings"
+        ],
+        "title": "CustomConnectionCreate"
+      },
+      "CustomConnectionRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "kind": {
+            "type": "string",
+            "const": "custom",
+            "title": "Kind"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/CustomSettings"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address",
+            "description": "Where the system is: host:port/database, a base URL",
+            "readOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "display_name",
+          "kind",
+          "settings",
+          "created_at",
+          "updated_at",
+          "address"
+        ],
+        "title": "CustomConnectionRead"
+      },
+      "CustomSettings": {
+        "properties": {
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/Value"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Values",
+            "description": "Given to the code as settings, by name",
+            "default": []
+          },
+          "has_secret": {
+            "type": "boolean",
+            "title": "Secret",
+            "description": "Whether the connection keeps a secret",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CustomSettings",
+        "description": "What a Python ingestion's code gets as `settings`: names and values, such as a base\nURL. Not secret: every member of the project sees them."
       },
       "DbtRunRequest": {
         "properties": {
@@ -8784,7 +9169,7 @@
               }
             ],
             "title": "Connection",
-            "description": "Slug of a connection of the project. None for a volume source"
+            "description": "Slug of a connection of the project: of the source's kind, or of any kind for python, whose code gets its settings and secret. None for a volume source"
           },
           "source": {
             "oneOf": [
@@ -8802,15 +9187,19 @@
               },
               {
                 "$ref": "#/components/schemas/VolumeIngestionSource"
+              },
+              {
+                "$ref": "#/components/schemas/PythonIngestionSource"
               }
             ],
             "title": "Source",
-            "description": "What to read: of the connection's kind, or of kind volume",
+            "description": "What to read: of the connection's kind, of kind volume, or of kind python: code that gives a dlt source",
             "discriminator": {
               "propertyName": "kind",
               "mapping": {
                 "mysql": "#/components/schemas/MysqlIngestionSource",
                 "postgres": "#/components/schemas/PostgresIngestionSource",
+                "python": "#/components/schemas/PythonIngestionSource",
                 "rest_api": "#/components/schemas/RestApiIngestionSource",
                 "s3": "#/components/schemas/S3IngestionSource",
                 "volume": "#/components/schemas/VolumeIngestionSource"
@@ -8906,6 +9295,9 @@
               },
               {
                 "$ref": "#/components/schemas/VolumeIngestionSource"
+              },
+              {
+                "$ref": "#/components/schemas/PythonIngestionSource"
               }
             ],
             "title": "Source",
@@ -8914,6 +9306,7 @@
               "mapping": {
                 "mysql": "#/components/schemas/MysqlIngestionSource",
                 "postgres": "#/components/schemas/PostgresIngestionSource",
+                "python": "#/components/schemas/PythonIngestionSource",
                 "rest_api": "#/components/schemas/RestApiIngestionSource",
                 "s3": "#/components/schemas/S3IngestionSource",
                 "volume": "#/components/schemas/VolumeIngestionSource"
@@ -8926,7 +9319,19 @@
             },
             "type": "array",
             "title": "Tables",
-            "description": "What it writes, one per item of its source: tables, or for files the folders below the volume's folder"
+            "description": "What it writes, one per item of its source: tables, or for files the folders below the volume's folder. Empty for python: its code names them"
+          },
+          "published_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version",
+            "description": "For python, the latest version of its code, which runs run. Null until an owner publishes one, and for other sources"
           },
           "catalog": {
             "type": "string",
@@ -8972,6 +9377,7 @@
           "connection",
           "source",
           "tables",
+          "published_version",
           "catalog",
           "namespace",
           "volume",
@@ -9076,6 +9482,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/VolumeIngestionSource"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PythonIngestionSource"
                   }
                 ],
                 "discriminator": {
@@ -9083,6 +9492,7 @@
                   "mapping": {
                     "mysql": "#/components/schemas/MysqlIngestionSource",
                     "postgres": "#/components/schemas/PostgresIngestionSource",
+                    "python": "#/components/schemas/PythonIngestionSource",
                     "rest_api": "#/components/schemas/RestApiIngestionSource",
                     "s3": "#/components/schemas/S3IngestionSource",
                     "volume": "#/components/schemas/VolumeIngestionSource"
@@ -9149,7 +9559,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "IngestionUpdate",
-        "description": "Only what is given changes. A new namespace, catalog, volume or folder starts\nover: the first run there copies everything again. A connection of another kind needs\na new source; so does a volume source, which takes no connection."
+        "description": "Only what is given changes. A new namespace, catalog, volume or folder starts\nover: the first run there copies everything again. A connection of another kind needs\na new source; so does a volume source, which takes no connection. A connection given\nas null leaves a python source without one."
       },
       "JobCreate": {
         "properties": {
@@ -10728,6 +11138,45 @@
         "title": "Publisher",
         "description": "Who published a version: a person, or a service account by its name."
       },
+      "PythonIngestionSource": {
+        "properties": {
+          "folder": {
+            "type": "string",
+            "maxLength": 900,
+            "title": "Folder",
+            "description": "The folder of the project's shared workspace. Empty: its top",
+            "default": ""
+          },
+          "main": {
+            "type": "string",
+            "maxLength": 900,
+            "minLength": 4,
+            "title": "Main",
+            "description": "The .py file, relative to the folder",
+            "default": "main.py"
+          },
+          "function": {
+            "type": "string",
+            "maxLength": 63,
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Function",
+            "description": "The function in it that gives the dlt source",
+            "default": "source"
+          },
+          "kind": {
+            "type": "string",
+            "const": "python",
+            "title": "Kind"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "PythonIngestionSource",
+        "description": "A dlt source the ingestion's own code gives, from a published version of a folder of\nthe project's shared workspace. With a connection of any kind, or none."
+      },
       "PythonParameter": {
         "properties": {
           "name": {
@@ -11596,7 +12045,7 @@
               }
             ],
             "title": "Code Version",
-            "description": "The version of its code the run ran, for a transformation whose code is published from a workspace. Set when the run starts"
+            "description": "The version of its code the run ran, for a target whose code is published from a workspace. Set when the run starts"
           },
           "result": {
             "anyOf": [
@@ -13057,149 +13506,6 @@
         "title": "TransformationUpdate",
         "description": "Only what is given changes. New code settings that may not keep the saved secret\n(another Git server) remove it, unless code_secret gives a new one."
       },
-      "TransformationVersionDetail": {
-        "properties": {
-          "number": {
-            "type": "integer",
-            "title": "Number",
-            "description": "1 for the first, one more for each next"
-          },
-          "folder": {
-            "type": "string",
-            "title": "Folder",
-            "description": "The folder of the shared workspace it was published from"
-          },
-          "main": {
-            "type": "string",
-            "title": "Main",
-            "description": "Its main file, relative to the folder"
-          },
-          "file_count": {
-            "type": "integer",
-            "title": "File Count"
-          },
-          "size": {
-            "type": "integer",
-            "title": "Size",
-            "description": "Its files' sizes added up, in bytes"
-          },
-          "published_by": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Publisher"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null without authentication, and once the user is removed"
-          },
-          "published_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Published At"
-          },
-          "environment": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EnvironmentDetail"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Its packages, with the lockfile and the build's log; null when its folder has no requirements.txt naming one"
-          },
-          "files": {
-            "items": {
-              "$ref": "#/components/schemas/VersionFileRead"
-            },
-            "type": "array",
-            "title": "Files",
-            "description": "By path"
-          }
-        },
-        "type": "object",
-        "required": [
-          "number",
-          "folder",
-          "main",
-          "file_count",
-          "size",
-          "published_by",
-          "published_at",
-          "environment",
-          "files"
-        ],
-        "title": "TransformationVersionDetail"
-      },
-      "TransformationVersionRead": {
-        "properties": {
-          "number": {
-            "type": "integer",
-            "title": "Number",
-            "description": "1 for the first, one more for each next"
-          },
-          "folder": {
-            "type": "string",
-            "title": "Folder",
-            "description": "The folder of the shared workspace it was published from"
-          },
-          "main": {
-            "type": "string",
-            "title": "Main",
-            "description": "Its main file, relative to the folder"
-          },
-          "file_count": {
-            "type": "integer",
-            "title": "File Count"
-          },
-          "size": {
-            "type": "integer",
-            "title": "Size",
-            "description": "Its files' sizes added up, in bytes"
-          },
-          "published_by": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Publisher"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null without authentication, and once the user is removed"
-          },
-          "published_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Published At"
-          },
-          "environment": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EnvironmentRead"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Its packages; null when its folder has no requirements.txt naming one"
-          }
-        },
-        "type": "object",
-        "required": [
-          "number",
-          "folder",
-          "main",
-          "file_count",
-          "size",
-          "published_by",
-          "published_at",
-          "environment"
-        ],
-        "title": "TransformationVersionRead"
-      },
       "TriggerKind": {
         "type": "string",
         "enum": [
@@ -13511,6 +13817,29 @@
         ],
         "title": "ValidationError"
       },
+      "Value": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 63,
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "Value",
+        "description": "One setting the code gets, by name."
+      },
       "VersionChangesRead": {
         "properties": {
           "version": {
@@ -13569,6 +13898,82 @@
         "title": "VersionChangesRead",
         "description": "What publishing now would change. Paths are relative to the code's folder."
       },
+      "VersionDetail": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "1 for the first, one more for each next"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder",
+            "description": "The folder of the shared workspace it was published from"
+          },
+          "main": {
+            "type": "string",
+            "title": "Main",
+            "description": "Its main file, relative to the folder"
+          },
+          "file_count": {
+            "type": "integer",
+            "title": "File Count"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size",
+            "description": "Its files' sizes added up, in bytes"
+          },
+          "published_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Publisher"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null without authentication, and once the user is removed"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Published At"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnvironmentDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its packages, with the lockfile and the build's log; null when its folder has no requirements.txt naming one"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/VersionFileRead"
+            },
+            "type": "array",
+            "title": "Files",
+            "description": "By path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "folder",
+          "main",
+          "file_count",
+          "size",
+          "published_by",
+          "published_at",
+          "environment",
+          "files"
+        ],
+        "title": "VersionDetail"
+      },
       "VersionFileRead": {
         "properties": {
           "path": {
@@ -13593,6 +13998,73 @@
           "size"
         ],
         "title": "VersionFileRead"
+      },
+      "VersionRead": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "1 for the first, one more for each next"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder",
+            "description": "The folder of the shared workspace it was published from"
+          },
+          "main": {
+            "type": "string",
+            "title": "Main",
+            "description": "Its main file, relative to the folder"
+          },
+          "file_count": {
+            "type": "integer",
+            "title": "File Count"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size",
+            "description": "Its files' sizes added up, in bytes"
+          },
+          "published_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Publisher"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null without authentication, and once the user is removed"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Published At"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnvironmentRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its packages; null when its folder has no requirements.txt naming one"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "folder",
+          "main",
+          "file_count",
+          "size",
+          "published_by",
+          "published_at",
+          "environment"
+        ],
+        "title": "VersionRead"
       },
       "VolumeCreate": {
         "properties": {

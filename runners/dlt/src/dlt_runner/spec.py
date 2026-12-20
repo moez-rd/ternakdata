@@ -8,12 +8,20 @@ configuration of its own, and keeps nothing between runs.
 
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    TypeAdapter,
+    model_validator,
+)
 
-from ternakdata_connectors import volume
+from ternakdata_connectors import python, volume
 from ternakdata_connectors.base import Reads, Settings, Source
-from ternakdata_connectors.registry import connector, variants
-from ternakdata_connectors.types import Identifier
+from ternakdata_connectors.registry import READERS, connector, variants
+from ternakdata_connectors.types import CONTROL, Identifier
 
 
 class Strict(BaseModel):
@@ -97,8 +105,8 @@ class RunSpec(Strict):
     # Names the dlt pipeline. Its state (the cursors) is kept in the target under this
     # name, so it must stay the same for every run of one ingestion.
     ingestion: Identifier
-    # The connector, from ternakdata_connectors.registry, or "volume" for files of a volume.
-    # Says what settings and source are.
+    # The connector, from ternakdata_connectors.registry, "volume" for files of a volume, or
+    # "python" for code. Says what settings and source are.
     kind: str
     # The connection's settings and secret. A volume source has neither.
     settings: Settings
@@ -126,6 +134,8 @@ class RunSpec(Strict):
         files = reads(self.kind) == "files"
         if files != isinstance(self.target, VolumeTarget):
             raise ValueError(f"{self.kind} writes {'files to a volume' if files else 'tables'}")
+        if self.select is not None and self.kind == python.KIND:
+            raise ValueError("python loads every resource its code gives: no select")
         if self.select is not None:
             unknown = sorted(set(self.select) - set(self.source.table_names))
             if unknown or not self.select:
@@ -139,8 +149,9 @@ class RunSpec(Strict):
 
 
 def reads(kind: str) -> Reads:
-    """What a source of `kind` reads: a volume source reads rows of its files."""
-    return "rows" if kind == volume.KIND else connector(kind).reads
+    """What a source of `kind` reads: a volume source reads rows of its files, and Python
+    code gives rows."""
+    return "rows" if kind in (volume.KIND, python.KIND) else connector(kind).reads
 
 
 class VolumeRunSpec(RunSpec):
@@ -149,8 +160,46 @@ class VolumeRunSpec(RunSpec):
     source: volume.VolumeSource
 
 
-# A RunSpec of one connector: PostgresRunSpec, RestApiRunSpec, ... told apart by kind; and
-# VolumeRunSpec.
+def _code_path(path: str) -> str:
+    parts = path.split("/")
+    if "\\" in path or CONTROL.search(path) or any(part in ("", ".", "..") for part in parts):
+        raise ValueError("a path of the code is relative, with no '.', '..' or empty part")
+    return path
+
+
+class PythonCode(Strict):
+    """A published version of the code: its folder's files, by path relative to it."""
+
+    version: int
+    files: dict[Annotated[str, Field(max_length=1024), AfterValidator(_code_path)], str]
+
+
+class CodeConnection(Strict):
+    """The connection a Python ingestion's code gets, of any kind: its settings as the code
+    gets them (a custom connection's values by name). Its secret is the spec's."""
+
+    kind: str
+    settings: dict[str, Any]
+
+
+class PythonRunSpec(RunSpec):
+    kind: Literal["python"]
+    settings: NoSettings = NoSettings()
+    source: python.PythonSource
+    code: PythonCode
+    connection: CodeConnection | None = None
+
+    @model_validator(mode="after")
+    def _check_main(self) -> Self:
+        if self.source.main not in self.code.files:
+            raise ValueError("the code has no main file")
+        if not isinstance(self.target, TableTarget):
+            raise ValueError("python writes tables")
+        return self
+
+
+# A RunSpec of one connector that reads: PostgresRunSpec, RestApiRunSpec, ... told apart by
+# kind; VolumeRunSpec and PythonRunSpec.
 _RUN_SPEC: TypeAdapter[Any] = TypeAdapter(
     variants(
         lambda connector: RunSpec,
@@ -159,7 +208,8 @@ _RUN_SPEC: TypeAdapter[Any] = TypeAdapter(
             "settings": (connector.settings, ...),
             "source": (connector.source, ...),
         },
-        extra=[VolumeRunSpec],
+        extra=[VolumeRunSpec, PythonRunSpec],
+        connectors=READERS,
     )
 )
 

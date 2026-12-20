@@ -17,18 +17,19 @@ import { NoOrchestrator } from '@/features/runs/NoOrchestrator'
 import { runName } from '@/features/runs/runs'
 import {
   codeSourcesQuery,
-  installing,
   transformationKindsQuery,
   transformationQuery,
   transformationRunsQuery,
-  transformationVersionsQuery,
   useCodeSource,
   useDeleteTransformation,
   useStartTransformationRun,
   useTransformationKind,
 } from '@/features/transformations/api'
 import { needsValues, parametersOf } from '@/features/transformations/parameters'
-import { PublishDialog } from '@/features/transformations/PublishDialog'
+import { PublishDialog } from '@/features/versions/PublishDialog'
+import { installing } from '@/features/versions/api'
+import { PublishedCodeNotices } from '@/features/versions/PublishedCodeNotices'
+import { usePublishedCode } from '@/features/versions/usePublishedCode'
 import { RunParametersDialog } from '@/features/transformations/RunParametersDialog'
 import { createdSearch } from '@/lib/created'
 
@@ -66,14 +67,13 @@ function TransformationPage() {
   const canManage = useCanManageProject(project)
   const kind = useTransformationKind(transformation.kind)
   const source = useCodeSource(transformation.code.kind)
-  // Code from a workspace runs only once an owner publishes a version of it.
-  const unpublished = source.published && transformation.published_version === null
-  const versions = useQuery({ ...transformationVersionsQuery(project, slug), enabled: source.published })
-  // Runs start once the packages of the published version are installed.
-  const packages = versions.data?.find(
-    (version) => version.number === transformation.published_version,
-  )?.environment
-  const unrunnable = unpublished || installing(packages) || packages?.status === 'failed'
+  // Code from a workspace runs only once an owner publishes a version of it, and its
+  // packages are installed.
+  const code = usePublishedCode(
+    { project, family: 'transformations', slug },
+    source.published,
+    transformation.published_version,
+  )
   const [publishing, setPublishing] = useState(false)
   const [confirmingRefresh, setConfirmingRefresh] = useState(false)
   // A Python transformation's parameters, asked for before a run that sets them.
@@ -112,14 +112,8 @@ function TransformationPage() {
           )}
           <Button
             type="button"
-            disabled={start.isPending || waiting || unrunnable}
-            title={
-              unpublished
-                ? 'Publish a version first: runs run the published code'
-                : unrunnable
-                  ? 'The packages of the published version are not installed'
-                  : undefined
-            }
+            disabled={start.isPending || waiting || code.unrunnable}
+            title={code.why}
             onClick={() =>
               needsValues(parameters)
                 ? setAskingValues(true)
@@ -134,7 +128,7 @@ function TransformationPage() {
       menu={
         transformation.kind === 'dbt' ? (
           <MenuItem
-            disabled={start.isPending || waiting || unrunnable}
+            disabled={start.isPending || waiting || code.unrunnable}
             onClick={() => setConfirmingRefresh(true)}
           >
             <Icon name="refresh" />
@@ -142,7 +136,7 @@ function TransformationPage() {
           </MenuItem>
         ) : parameters.length > 0 ? (
           <MenuItem
-            disabled={start.isPending || waiting || unrunnable}
+            disabled={start.isPending || waiting || code.unrunnable}
             onClick={() => setAskingValues(true)}
           >
             <Icon name="play" />
@@ -220,37 +214,21 @@ function TransformationPage() {
           .
         </Banner>
       )}
-      {unpublished && (
-        <Banner tone="info" className="mb-0">
-          Runs run the version an owner published last, and none is published yet.{' '}
-          {canManage
-            ? 'Publish the folder to run it.'
-            : 'Ask a project owner to publish the folder.'}
-        </Banner>
-      )}
-      {installing(packages) && (
-        <Banner tone="info" role="status" className="mb-0">
-          Installing the packages of version {transformation.published_version}: it runs once they
-          are.
-        </Banner>
-      )}
-      {packages?.status === 'failed' && (
-        <Banner tone="fail" role="status" className="mb-0">
-          The packages of version {transformation.published_version} could not be installed, so it
-          cannot run. Its build log in{' '}
+      <PublishedCodeNotices
+        code={code}
+        current={transformation.published_version}
+        canManage={canManage}
+        versions={
           <Link to="/p/$project/transformations/$transformation/versions" params={params}>
             Versions
-          </Link>{' '}
-          says why.{' '}
-          {canManage ? 'Publish again to install them again.' : 'Ask a project owner to publish again.'}
-        </Banner>
-      )}
+          </Link>
+        }
+      />
       <ErrorMessage error={askingValues ? null : start.error} />
-      <NoOrchestrator when={waiting || installing(packages)} />
+      <NoOrchestrator when={waiting || installing(code.packages)} />
       <Outlet />
       <PublishDialog
-        project={project}
-        slug={slug}
+        owner={{ project, family: 'transformations', slug }}
         label={transformation.display_name}
         open={publishing}
         onOpenChange={setPublishing}

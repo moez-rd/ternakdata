@@ -2,24 +2,27 @@ import { useQueries, useSuspenseQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { WorkspaceEntry } from '@/api/client'
 import { Tree, type TreeItem, type TreeStatus } from '@/components/ui/Tree'
-import { acceptsMain, mainHint } from '@/features/transformations/kinds'
 import { folderQuery, workspacesQuery } from '@/features/workspaces/api'
 import { fileIcon } from '@/features/workspaces/workspacePaths'
 
 /**
- * Picks a workspace transformation's main file: a tree of its folder in the project's shared
- * workspace, offering the files its kind can run. Each folder is read when it opens.
- * `value` is relative to `folder`, as the code's `main` is.
+ * Picks the main file of code from a workspace: a tree of its folder in the project's shared
+ * workspace, offering the files `accepts` takes. Each folder is read when it opens. `value`
+ * is relative to `folder`, as the code's `main` is.
  */
 export function MainFilePicker({
   project,
-  kind,
+  accepts,
+  hint,
   folder,
   value,
   onChange,
 }: {
   project: string
-  kind: string
+  /** Whether a file, by its path below the folder, can be the main file. */
+  accepts: (path: string) => boolean
+  /** Says what the main file is. */
+  hint: string
   folder: string
   value: string
   onChange: (main: string) => void
@@ -39,7 +42,7 @@ export function MainFilePicker({
   function items(path: string): TreeItem[] | undefined {
     const entries = listingOf.get(path)?.data?.entries
     return entries
-      ?.filter((entry) => entry.folder || acceptsMain(kind, entry.path.slice(root.length)))
+      ?.filter((entry) => entry.folder || accepts(entry.path.slice(root.length)))
       .map(item)
   }
 
@@ -101,7 +104,7 @@ export function MainFilePicker({
             Runs <code>{root + value}</code>.{' '}
           </>
         ) : null}
-        {mainHint(kind)}
+        {hint}
       </small>
     </div>
   )

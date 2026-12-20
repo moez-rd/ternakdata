@@ -20,7 +20,7 @@ class CodeSourceSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    # Whether runs run only what an owner published (a TransformationVersion), never the
+    # Whether runs run only what an owner published (a TargetVersion), never the
     # live code.
     published: ClassVar[bool] = False
 

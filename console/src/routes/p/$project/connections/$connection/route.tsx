@@ -8,6 +8,7 @@ import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import {
+  can,
   connectionQuery,
   connectorsQuery,
   useConnector,
@@ -59,11 +60,18 @@ function ConnectionPage() {
       title={connection.display_name}
       summary={
         <>
-          {connector.title} · <code>{connection.address}</code>
+          {connector.title}
+          {connection.address && (
+            <>
+              {' '}
+              · <code>{connection.address}</code>
+            </>
+          )}
         </>
       }
       action={
-        canManage && (
+        canManage &&
+        can(connector, 'check') && (
           <Button type="button" disabled={check.isPending} onClick={() => check.mutate()}>
             <Icon name="check" />
             {check.isPending ? 'Checking…' : 'Check connection'}

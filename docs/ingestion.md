@@ -4,7 +4,8 @@ A **connection** holds the credentials and network settings to reach an external
 source. An **ingestion** uses a connection to copy selected tables or resources into an
 Iceberg namespace of a catalog, or files into a [volume](./volumes.md), powered by
 [dlt](https://dlthub.com/docs). An ingestion with no connection loads
-[files of a volume into tables](#files-of-a-volume-into-tables).
+[files of a volume into tables](#files-of-a-volume-into-tables), and a
+[Python ingestion](#python-ingestions) loads what its own code gives.
 
 Each connection has a **kind**, served by a connector, and one write-only `secret`: a
 database password, an API token or a client secret, as its kind takes it. Secrets are encrypted at rest with
@@ -20,7 +21,7 @@ What the console and the API offer for a connection depends on its connector's
 
 | Capability | Offers |
 |---|---|
-| `check` | **Check connection**: connect and sign in. Every connector has it |
+| `check` | **Check connection**: connect and sign in. Every connector has it but custom |
 | `list_objects` | **Show tables**: the tables it may read, with columns and primary keys; for files, the folders |
 | `sample` | **Try**: the first page of a resource, or the first files of a set, before saving it |
 | `incremental` | A `cursor`, to copy only what changed since the last run |
@@ -29,7 +30,7 @@ What the console and the API offer for a connection depends on its connector's
 `GET /api/v1/connectors` lists each kind with its capabilities and the JSON Schemas of its
 settings and source; the console builds its forms from them.
 
-Connectors: [PostgreSQL](./connectors/postgres.md), [MySQL / MariaDB](./connectors/mysql.md), [REST API](./connectors/rest_api.md) and [S3-compatible storage](./connectors/s3.md).
+Connectors: [PostgreSQL](./connectors/postgres.md), [MySQL / MariaDB](./connectors/mysql.md), [REST API](./connectors/rest_api.md), [S3-compatible storage](./connectors/s3.md) and [Custom](./connectors/custom.md), whose values and secret only a Python ingestion's code reads.
 Each page lists the connector's capabilities, connection fields and ingestion fields. To add
 one, see [Adding a connector](https://github.com/moez-rd/ternakdata/blob/main/CONTRIBUTING.md#adding-a-connector).
 
@@ -97,6 +98,26 @@ Parquet files of a volume of any catalog of the project into tables of its names
 `GET /api/v1/volume-source` gives its JSON Schema. In the console, **Load into table** in the
 **⋯** menu of a volume, in the catalog explorer, opens **Create ingestion** for its folder.
 A volume an ingestion reads cannot be deleted.
+
+### Python ingestions
+
+An ingestion whose `source` has `"kind": "python"` runs a [dlt source](https://dlthub.com/docs/general-usage/source)
+written in Python, from a folder of the project's shared [workspace](./workspaces.md):
+
+```json
+{ "kind": "python", "folder": "ingest/shop", "main": "shop.py", "function": "source" }
+```
+
+| | |
+|---|---|
+| The code | `function` in `main`, a `.py` file of `folder`. It returns a `@dlt.source`, a `@dlt.resource` or a list of resources. Its resources name the tables, and their write modes, incremental cursors and schema evolution work as dlt says, as for connectors |
+| What it gets | `settings` and `secret`, if the function takes them: its `connection`'s settings (a [custom](./connectors/custom.md) one's values by name) and secret. The connection may be of any kind, or none |
+| Versions | It runs the version an owner published last, as a transformation does ([Publishing workspace code](./transformations.md#publishing-workspace-code)): `POST`, `GET /versions`, `GET /versions/{number}` and `GET /changes` under `/api/v1/projects/{project}/ingestions/{slug}`. A `requirements.txt` in the folder gives it packages |
+| Runs | Reach the internet for the whole run, as every ingestion does. stdout and stderr go to the run's log, without the secret. A run takes no `tables`: it loads every resource the code gives; a full refresh starts them all over |
+
+In the console: **Create ingestion**, From **Python code from the workspace**, picks the file
+on a tree. **Publish** and **Versions** are on the ingestion's page. Try it with the
+[Python Ingestion example](/examples/python-ingestion).
 
 ## Running an ingestion
 

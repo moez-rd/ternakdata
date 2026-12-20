@@ -55,6 +55,7 @@ import { Route as PProjectConnectionsConnectionSettingsRouteImport } from './rou
 import { Route as PProjectIngestionsIngestionIndexRouteImport } from './routes/p/$project/ingestions/$ingestion/index'
 import { Route as PProjectIngestionsIngestionRunsRouteImport } from './routes/p/$project/ingestions/$ingestion/runs'
 import { Route as PProjectIngestionsIngestionSettingsRouteImport } from './routes/p/$project/ingestions/$ingestion/settings'
+import { Route as PProjectIngestionsIngestionVersionsRouteImport } from './routes/p/$project/ingestions/$ingestion/versions'
 import { Route as PProjectJobsJobIndexRouteImport } from './routes/p/$project/jobs/$job/index'
 import { Route as PProjectJobsJobRunsRouteImport } from './routes/p/$project/jobs/$job/runs'
 import { Route as PProjectJobsJobSettingsRouteImport } from './routes/p/$project/jobs/$job/settings'
@@ -325,6 +326,12 @@ const PProjectIngestionsIngestionSettingsRoute =
     path: '/settings',
     getParentRoute: () => PProjectIngestionsIngestionRouteRoute,
   } as any)
+const PProjectIngestionsIngestionVersionsRoute =
+  PProjectIngestionsIngestionVersionsRouteImport.update({
+    id: '/versions',
+    path: '/versions',
+    getParentRoute: () => PProjectIngestionsIngestionRouteRoute,
+  } as any)
 const PProjectJobsJobIndexRoute = PProjectJobsJobIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -519,6 +526,7 @@ export interface FileRoutesByFullPath {
   '/p/$project/connections/$connection/settings': typeof PProjectConnectionsConnectionSettingsRoute
   '/p/$project/ingestions/$ingestion/runs': typeof PProjectIngestionsIngestionRunsRoute
   '/p/$project/ingestions/$ingestion/settings': typeof PProjectIngestionsIngestionSettingsRoute
+  '/p/$project/ingestions/$ingestion/versions': typeof PProjectIngestionsIngestionVersionsRoute
   '/p/$project/jobs/$job/runs': typeof PProjectJobsJobRunsRoute
   '/p/$project/jobs/$job/settings': typeof PProjectJobsJobSettingsRoute
   '/p/$project/runs/$run/output': typeof PProjectRunsRunOutputRoute
@@ -582,6 +590,7 @@ export interface FileRoutesByTo {
   '/p/$project/connections/$connection/settings': typeof PProjectConnectionsConnectionSettingsRoute
   '/p/$project/ingestions/$ingestion/runs': typeof PProjectIngestionsIngestionRunsRoute
   '/p/$project/ingestions/$ingestion/settings': typeof PProjectIngestionsIngestionSettingsRoute
+  '/p/$project/ingestions/$ingestion/versions': typeof PProjectIngestionsIngestionVersionsRoute
   '/p/$project/jobs/$job/runs': typeof PProjectJobsJobRunsRoute
   '/p/$project/jobs/$job/settings': typeof PProjectJobsJobSettingsRoute
   '/p/$project/runs/$run/output': typeof PProjectRunsRunOutputRoute
@@ -651,6 +660,7 @@ export interface FileRoutesById {
   '/p/$project/connections/$connection/settings': typeof PProjectConnectionsConnectionSettingsRoute
   '/p/$project/ingestions/$ingestion/runs': typeof PProjectIngestionsIngestionRunsRoute
   '/p/$project/ingestions/$ingestion/settings': typeof PProjectIngestionsIngestionSettingsRoute
+  '/p/$project/ingestions/$ingestion/versions': typeof PProjectIngestionsIngestionVersionsRoute
   '/p/$project/jobs/$job/runs': typeof PProjectJobsJobRunsRoute
   '/p/$project/jobs/$job/settings': typeof PProjectJobsJobSettingsRoute
   '/p/$project/runs/$run/output': typeof PProjectRunsRunOutputRoute
@@ -725,6 +735,7 @@ export interface FileRouteTypes {
     | '/p/$project/connections/$connection/settings'
     | '/p/$project/ingestions/$ingestion/runs'
     | '/p/$project/ingestions/$ingestion/settings'
+    | '/p/$project/ingestions/$ingestion/versions'
     | '/p/$project/jobs/$job/runs'
     | '/p/$project/jobs/$job/settings'
     | '/p/$project/runs/$run/output'
@@ -788,6 +799,7 @@ export interface FileRouteTypes {
     | '/p/$project/connections/$connection/settings'
     | '/p/$project/ingestions/$ingestion/runs'
     | '/p/$project/ingestions/$ingestion/settings'
+    | '/p/$project/ingestions/$ingestion/versions'
     | '/p/$project/jobs/$job/runs'
     | '/p/$project/jobs/$job/settings'
     | '/p/$project/runs/$run/output'
@@ -856,6 +868,7 @@ export interface FileRouteTypes {
     | '/p/$project/connections/$connection/settings'
     | '/p/$project/ingestions/$ingestion/runs'
     | '/p/$project/ingestions/$ingestion/settings'
+    | '/p/$project/ingestions/$ingestion/versions'
     | '/p/$project/jobs/$job/runs'
     | '/p/$project/jobs/$job/settings'
     | '/p/$project/runs/$run/output'
@@ -1226,6 +1239,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PProjectIngestionsIngestionSettingsRouteImport
       parentRoute: typeof PProjectIngestionsIngestionRouteRoute
     }
+    '/p/$project/ingestions/$ingestion/versions': {
+      id: '/p/$project/ingestions/$ingestion/versions'
+      path: '/versions'
+      fullPath: '/p/$project/ingestions/$ingestion/versions'
+      preLoaderRoute: typeof PProjectIngestionsIngestionVersionsRouteImport
+      parentRoute: typeof PProjectIngestionsIngestionRouteRoute
+    }
     '/p/$project/jobs/$job/': {
       id: '/p/$project/jobs/$job/'
       path: '/'
@@ -1517,6 +1537,7 @@ const PProjectConnectionsConnectionRouteRouteWithChildren =
 interface PProjectIngestionsIngestionRouteRouteChildren {
   PProjectIngestionsIngestionRunsRoute: typeof PProjectIngestionsIngestionRunsRoute
   PProjectIngestionsIngestionSettingsRoute: typeof PProjectIngestionsIngestionSettingsRoute
+  PProjectIngestionsIngestionVersionsRoute: typeof PProjectIngestionsIngestionVersionsRoute
   PProjectIngestionsIngestionIndexRoute: typeof PProjectIngestionsIngestionIndexRoute
 }
 
@@ -1525,6 +1546,8 @@ const PProjectIngestionsIngestionRouteRouteChildren: PProjectIngestionsIngestion
     PProjectIngestionsIngestionRunsRoute: PProjectIngestionsIngestionRunsRoute,
     PProjectIngestionsIngestionSettingsRoute:
       PProjectIngestionsIngestionSettingsRoute,
+    PProjectIngestionsIngestionVersionsRoute:
+      PProjectIngestionsIngestionVersionsRoute,
     PProjectIngestionsIngestionIndexRoute:
       PProjectIngestionsIngestionIndexRoute,
   }

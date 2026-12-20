@@ -47,7 +47,7 @@ def copy_files(spec: RunSpec) -> tuple[list[FilesCopied], str | None]:
     target = spec.target
     assert isinstance(target, VolumeTarget)
     secret = spec.secret.get_secret_value() if spec.secret is not None else None
-    source = connector(spec.kind).read(
+    source = connector(spec.kind).read_source(
         spec.settings, secret, spec.source, Options(allow_private=spec.allow_private)
     )
     with renewing(target.auth) as token:

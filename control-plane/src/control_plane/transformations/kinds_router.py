@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from control_plane.transformations.code_sources.registry import CODE_SOURCES
+from control_plane.code_sources.registry import CODE_SOURCES
 from control_plane.transformations.kinds.registry import KINDS
 
 router = APIRouter(tags=["transformations"])

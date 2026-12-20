@@ -6,16 +6,16 @@ from control_plane.deps import TransformationServiceDep
 from control_plane.runs.schemas import RunRead
 from control_plane.transformations.kinds.registry import TransformationRunRequest
 from control_plane.transformations.schemas import (
-    EnvironmentDetail,
     TransformationCreate,
     TransformationRead,
     TransformationUpdate,
-    TransformationVersionBase,
-    TransformationVersionDetail,
-    TransformationVersionRead,
-    VersionChangesRead,
-    VersionFileRead,
     transformation_read,
+)
+from control_plane.versions.schemas import (
+    VersionChangesRead,
+    VersionDetail,
+    VersionRead,
+    version_detail,
 )
 
 router = APIRouter(prefix="/projects/{project_slug}/transformations", tags=["transformations"])
@@ -60,20 +60,20 @@ async def delete_transformation(
 @router.post("/{slug}/versions", status_code=status.HTTP_201_CREATED)
 async def publish_transformation(
     project_slug: str, slug: str, service: TransformationServiceDep
-) -> TransformationVersionRead:
+) -> VersionRead:
     """Publishes the code's workspace folder as the next version, for owners: runs run it
     from then on, once its environment is built. 400 when its requirements.txt cannot be
     resolved with wheels, 409 when nothing changed since the latest version."""
-    return TransformationVersionRead.model_validate(await service.publish(project_slug, slug))
+    return VersionRead.model_validate(await service.publish(project_slug, slug))
 
 
 @router.get("/{slug}/versions")
 async def list_transformation_versions(
     project_slug: str, slug: str, service: TransformationServiceDep
-) -> list[TransformationVersionRead]:
+) -> list[VersionRead]:
     """The latest first."""
     return [
-        TransformationVersionRead.model_validate(version)
+        VersionRead.model_validate(version)
         for version in await service.list_versions(project_slug, slug)
     ]
 
@@ -81,14 +81,8 @@ async def list_transformation_versions(
 @router.get("/{slug}/versions/{number}")
 async def get_transformation_version(
     project_slug: str, slug: str, number: int, service: TransformationServiceDep
-) -> TransformationVersionDetail:
-    version, files = await service.get_version(project_slug, slug, number)
-    environment = version.environment
-    return TransformationVersionDetail(
-        **dict(TransformationVersionBase.model_validate(version)),
-        environment=environment and EnvironmentDetail.model_validate(environment),
-        files=[VersionFileRead.model_validate(file) for file in files],
-    )
+) -> VersionDetail:
+    return version_detail(*await service.get_version(project_slug, slug, number))
 
 
 @router.get("/{slug}/changes")

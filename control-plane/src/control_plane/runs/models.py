@@ -74,10 +74,10 @@ class Run(Base):
         # while one already waits is that one.
         _one_per_target("running"),
         _one_per_target("queued"),
-        # CASCADE: a version goes only with its transformation, and its runs with it.
+        # CASCADE: a version goes only with its target, and its runs with it.
         ForeignKeyConstraint(
             ["target_id", "code_version"],
-            ["transformation_versions.transformation_id", "transformation_versions.number"],
+            ["target_versions.target_id", "target_versions.number"],
             ondelete="CASCADE",
         ),
     )
@@ -128,7 +128,7 @@ class Run(Base):
         ),
         default=RunStatus.QUEUED,
     )
-    # The version of its code the run runs, for a transformation whose code is published
+    # The version of its code the run runs, for a target whose code is published
     # from a workspace: the latest one when the run starts.
     code_version: Mapped[int | None] = mapped_column(Integer)
     # What this run was asked to do, as the target's run request says: an ingestion's

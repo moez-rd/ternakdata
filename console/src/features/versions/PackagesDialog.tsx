@@ -5,7 +5,7 @@ import { StatusBadge } from '@/components/StatusBadge'
 import { Banner } from '@/components/ui/Banner'
 import { Details } from '@/components/ui/Details'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
-import { installing, transformationVersionQuery } from '@/features/transformations/api'
+import { installing, versionQuery, type VersionOwner } from '@/features/versions/api'
 import { formatDateTime } from '@/lib/format'
 
 /**
@@ -13,13 +13,11 @@ import { formatDateTime } from '@/lib/format'
  * the log of their installation, which follows the build while it runs.
  */
 export function PackagesDialog({
-  project,
-  slug,
+  owner,
   number,
   onClose,
 }: {
-  project: string
-  slug: string
+  owner: VersionOwner
   /** The version shown; null when the dialog is closed. */
   number: number | null
   onClose: () => void
@@ -32,15 +30,15 @@ export function PackagesDialog({
           description="Installed from its requirements.txt, wheels only. Its runs get them read-only."
           className="w-[min(56rem,calc(100vw-2rem))]"
         >
-          <Packages project={project} slug={slug} number={number} />
+          <Packages owner={owner} number={number} />
         </DialogContent>
       )}
     </Dialog>
   )
 }
 
-function Packages({ project, slug, number }: { project: string; slug: string; number: number }) {
-  const version = useQuery(transformationVersionQuery(project, slug, number))
+function Packages({ owner, number }: { owner: VersionOwner; number: number }) {
+  const version = useQuery(versionQuery(owner, number))
   if (version.error) {
     return <ErrorMessage error={version.error} />
   }

@@ -9,7 +9,8 @@ from control_plane.projects.schemas import DisplayName, Slug
 from control_plane.volumes.paths import logical_path
 from control_plane.volumes.schemas import VolumeName
 from ternakdata_connectors.base import Source
-from ternakdata_connectors.registry import variants
+from ternakdata_connectors.python import PythonSource
+from ternakdata_connectors.registry import READERS, variants
 from ternakdata_connectors.types import Identifier
 from ternakdata_connectors.volume import VolumeSource
 
@@ -34,16 +35,26 @@ class VolumeIngestionSource(VolumeSource):
     )
 
 
+class PythonIngestionSource(PythonSource):
+    """A dlt source the ingestion's own code gives, from a published version of a folder of
+    the project's shared workspace. With a connection of any kind, or none."""
+
+    kind: Literal["python"]
+
+
 if TYPE_CHECKING:
 
     class IngestionSource(Source):
         kind: str
 
 else:
-    # PostgresIngestionSource, RestApiIngestionSource, ...: the connector's Source, with its
-    # kind; and VolumeIngestionSource.
+    # PostgresIngestionSource, RestApiIngestionSource, ...: the Source of a connector that
+    # reads, with its kind; VolumeIngestionSource and PythonIngestionSource.
     IngestionSource = variants(
-        lambda connector: connector.source, "IngestionSource", extra=[VolumeIngestionSource]
+        lambda connector: connector.source,
+        "IngestionSource",
+        extra=[VolumeIngestionSource, PythonIngestionSource],
+        connectors=READERS,
     )
 
 _INGESTION_SOURCE: TypeAdapter[IngestionSource] = TypeAdapter(IngestionSource)
@@ -78,10 +89,13 @@ class IngestionCreate(BaseModel):
     slug: Slug
     display_name: DisplayName
     connection: Reference | None = Field(
-        default=None, description="Slug of a connection of the project. None for a volume source"
+        default=None,
+        description="Slug of a connection of the project: of the source's kind, or of any "
+        "kind for python, whose code gets its settings and secret. None for a volume source",
     )
     source: IngestionSource = Field(
-        description="What to read: of the connection's kind, or of kind volume"
+        description="What to read: of the connection's kind, of kind volume, or of kind "
+        "python: code that gives a dlt source"
     )
     catalog: Reference = Field(description="Slug of a catalog of the project, to write to")
     namespace: Identifier = Field(
@@ -95,7 +109,8 @@ class IngestionCreate(BaseModel):
 class IngestionUpdate(BaseModel):
     """Only what is given changes. A new namespace, catalog, volume or folder starts
     over: the first run there copies everything again. A connection of another kind needs
-    a new source; so does a volume source, which takes no connection."""
+    a new source; so does a volume source, which takes no connection. A connection given
+    as null leaves a python source without one."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -116,7 +131,11 @@ class IngestionRead(BaseModel):
     source: IngestionSource
     tables: list[str] = Field(
         description="What it writes, one per item of its source: tables, or for files the "
-        "folders below the volume's folder"
+        "folders below the volume's folder. Empty for python: its code names them"
+    )
+    published_version: int | None = Field(
+        description="For python, the latest version of its code, which runs run. Null until "
+        "an owner publishes one, and for other sources"
     )
     catalog: str
     namespace: str
@@ -135,6 +154,9 @@ class IngestionRead(BaseModel):
             connection=ingestion.connection.slug if ingestion.connection is not None else None,
             source=source,
             tables=source.table_names,
+            published_version=ingestion.published_version
+            if ingestion.workspace_code() is not None
+            else None,
             catalog=ingestion.catalog.slug,
             namespace=ingestion.namespace,
             volume=ingestion.volume.name if ingestion.volume is not None else None,

@@ -112,7 +112,7 @@ class SourceObjectRead(BaseModel):
 def _items() -> Any:
     """Any item of a connector that samples, for the API schema."""
     return any_of(
-        [c.source.item_model() for c in CONNECTORS.values() if "sample" in c.capabilities]
+        [c.reader.item_model() for c in CONNECTORS.values() if "sample" in c.capabilities]
     )
 
 

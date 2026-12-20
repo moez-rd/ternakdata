@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
+from control_plane.code_sources.registry import CODE_SOURCES, code_settings
 from control_plane.errors import InvalidRequestError
 from control_plane.issuer.subjects import Access
 from control_plane.sealing import SecretBox
@@ -17,11 +18,10 @@ from control_plane.targets.execution import (
     RunnerSpec,
     invalid_parameters,
 )
-from control_plane.transformations.code_sources.registry import CODE_SOURCES, code_settings
 from control_plane.transformations.kinds.base import Catalogs, SpecParts
 from control_plane.transformations.kinds.registry import kind_of
 from control_plane.transformations.models import Transformation
-from control_plane.transformations.versions import no_version, published_code
+from control_plane.versions.service import no_version, published_code
 
 
 def _code_secret_of(transformation: Transformation, secret_box: SecretBox) -> str | None:

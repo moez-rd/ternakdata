@@ -4,8 +4,8 @@ import { SchemaDetails, SchemaForm } from '@/components/SchemaForm'
 import { SecretField } from '@/components/SecretField'
 import { Select } from '@/components/ui/Select'
 import { catalogsQuery } from '@/features/catalogs/api'
-import { mainSetting, usesPythonSettings } from '@/features/transformations/kinds'
-import { MainFilePicker } from '@/features/transformations/MainFilePicker'
+import { acceptsMain, mainHint, mainSetting, usesPythonSettings } from '@/features/transformations/kinds'
+import { MainFilePicker } from '@/features/workspaces/MainFilePicker'
 import type { JsonSchema, Values } from '@/lib/jsonSchema'
 
 /**
@@ -44,7 +44,8 @@ export function CodeFields({
       {workspace && (
         <MainFilePicker
           project={project}
-          kind={kind}
+          accepts={(path) => acceptsMain(kind, path)}
+          hint={mainHint(kind)}
           folder={typeof code.folder === 'string' ? code.folder : ''}
           value={typeof code.main === 'string' ? code.main : ''}
           onChange={(main) => onChange({ ...code, main })}

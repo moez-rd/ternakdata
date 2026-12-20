@@ -11,14 +11,22 @@ import { catalogsQuery, volumesQuery } from '@/features/catalogs/api'
 import {
   connectionsQuery,
   connectorsQuery,
+  PYTHON_SOURCE,
+  readsSource,
   VOLUME_SOURCE,
   volumeConnector,
   volumeSourceQuery,
 } from '@/features/connections/api'
 import { useCreateIngestion } from '@/features/ingestions/api'
+import { PythonSourceFields } from '@/features/ingestions/PythonSourceFields'
+import {
+  newPythonSource,
+  pythonSourceProblem,
+} from '@/features/ingestions/pythonSource'
 import { SourceFields } from '@/features/ingestions/SourceFields'
 import { newSource, sourceProblem } from '@/features/ingestions/sources'
 import { useCanManageProject } from '@/features/projects/api'
+import { workspacesQuery } from '@/features/workspaces/api'
 import { SLUG_PATTERN, slugify } from '@/lib/slug'
 
 /** From the catalog explorer's Load into table: the volume, as catalog.namespace.volume, and
@@ -34,6 +42,7 @@ export const Route = createFileRoute('/p/$project/ingestions/new')({
   loader: ({ context, params }) =>
     Promise.all([
       context.queryClient.ensureQueryData(connectionsQuery(params.project)),
+      context.queryClient.ensureQueryData(workspacesQuery(params.project)),
       context.queryClient.ensureQueryData(catalogsQuery(params.project)),
       context.queryClient.ensureQueryData(connectorsQuery),
       context.queryClient.ensureQueryData(volumeSourceQuery),
@@ -64,8 +73,9 @@ function NewIngestionPage() {
 
 /** A SQL identifier, as the API accepts for namespaces. */
 const IDENTIFIER_PATTERN = '[A-Za-z_][A-Za-z0-9_]*'
-/** "From" for the volume source: no connection slug starts with a colon. */
+/** "From" for the volume source and for Python code: no connection slug starts with a colon. */
 const FROM_VOLUME = ':volume'
+const FROM_PYTHON = ':python'
 
 function CreateIngestionForm({
   project,
@@ -81,17 +91,26 @@ function CreateIngestionForm({
   const { data: connectors } = useSuspenseQuery(connectorsQuery)
   const { data: volumeSource } = useSuspenseQuery(volumeSourceQuery)
   const activeCatalogs = catalogs.filter((catalog) => catalog.status === 'active')
+  // Connections an ingestion reads through its connector; any connection serves Python code.
+  const readable = connections.filter((c) => {
+    const connector = connectors.find((k) => k.kind === c.kind)
+    return connector !== undefined && readsSource(connector)
+  })
   const createIngestion = useCreateIngestion(project)
   const [displayName, setDisplayName] = useState('')
   const [editedSlug, setEditedSlug] = useState<string | null>(null)
-  // A connection's slug, or FROM_VOLUME to read files of a volume.
+  // A connection's slug, FROM_VOLUME to read files of a volume, or FROM_PYTHON for code.
   const [from, setFrom] = useState(
-    search.volume || connections.length === 0 ? FROM_VOLUME : connections[0].slug,
+    search.volume || readable.length === 0 ? FROM_VOLUME : readable[0].slug,
   )
   const readsVolume = from === FROM_VOLUME
+  const python = from === FROM_PYTHON
   const connector = readsVolume
     ? volumeConnector(volumeSource)
-    : connectorOf(connections, connectors, from)
+    : connectorOf(readable, connectors, from)
+  const [pythonSource, setPythonSource] = useState(newPythonSource)
+  // The connection Python code gets, or empty for none.
+  const [codeConnection, setCodeConnection] = useState('')
   const [source, setSource] = useState(() =>
     search.volume
       ? { tables: [loadedFolder(search.volume, search.path ?? '')] }
@@ -100,10 +119,10 @@ function CreateIngestionForm({
         : {},
   )
   // For a volume source: every volume of the active catalogs, as catalog.namespace.volume.
-  const readable = useQueries({
+  const readableVolumes = useQueries({
     queries: activeCatalogs.map((c) => ({ ...volumesQuery(project, c.slug), enabled: readsVolume })),
   })
-  const readableKeys = readable.flatMap((query) =>
+  const readableKeys = readableVolumes.flatMap((query) =>
     (query.data ?? []).map((v) => `${v.catalog}.${v.namespace}.${v.name}`),
   )
   const [chosenSourceVolume, setChosenSourceVolume] = useState(search.volume ?? '')
@@ -121,7 +140,7 @@ function CreateIngestionForm({
   const volume = volumeKeys.includes(chosenVolume) ? chosenVolume : (volumeKeys[0] ?? '')
   const slug = editedSlug ?? slugify(displayName)
 
-  if (!connector || activeCatalogs.length === 0) {
+  if ((!connector && !python) || activeCatalogs.length === 0) {
     return (
       <div className="flex max-w-[640px] flex-col gap-5 px-8 pt-6 pb-12 max-md:px-4">
         <TemplateHeader breadcrumb={breadcrumb} title="Create ingestion" />
@@ -130,7 +149,7 @@ function CreateIngestionForm({
           <Link to="/p/$project/connections" params={{ project }}>
             connection
           </Link>{' '}
-          or files of a volume, and writes to an active{' '}
+          , files of a volume or Python code, and writes to an active{' '}
           <Link to="/p/$project/catalog" params={{ project }}>
             catalog
           </Link>
@@ -139,16 +158,19 @@ function CreateIngestionForm({
       </div>
     )
   }
-  const problem =
-    readsVolume && !sourceVolume
-      ? readable.some((query) => query.isPending)
+  const problem = python
+    ? pythonSourceProblem(pythonSource)
+    : readsVolume && !sourceVolume
+      ? readableVolumes.some((query) => query.isPending)
         ? 'wait for the volumes to load'
         : 'create a volume to read first'
       : files && !volume
         ? volumes.isPending
           ? 'wait for the volumes to load'
           : `create a volume in catalog ${catalog} first`
-        : sourceProblem(connector, source)
+        : connector
+          ? sourceProblem(connector, source)
+          : null
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -156,10 +178,12 @@ function CreateIngestionForm({
       {
         slug,
         display_name: displayName,
-        connection: readsVolume ? null : from,
-        source: (readsVolume
-          ? { ...source, kind: VOLUME_SOURCE, volume: sourceVolume }
-          : { ...source, kind: connector?.kind }) as IngestionSource,
+        connection: python ? codeConnection || null : readsVolume ? null : from,
+        source: (python
+          ? { ...pythonSource, kind: PYTHON_SOURCE }
+          : readsVolume
+            ? { ...source, kind: VOLUME_SOURCE, volume: sourceVolume }
+            : { ...source, kind: connector?.kind }) as IngestionSource,
         catalog,
         namespace: files ? volume.split('.')[0] : namespace,
         volume: files ? volume.split('.')[1] : null,
@@ -223,15 +247,16 @@ function CreateIngestionForm({
               const nextConnector =
                 next === FROM_VOLUME
                   ? volumeConnector(volumeSource)
-                  : connectorOf(connections, connectors, next)
+                  : connectorOf(readable, connectors, next)
               setSource(nextConnector ? newSource(nextConnector) : {})
             }}
             options={[
-              ...connections.map((c) => ({
+              ...readable.map((c) => ({
                 value: c.slug,
                 label: `${c.display_name} (${c.slug})`,
               })),
               { value: FROM_VOLUME, label: 'Files of a volume' },
+              { value: FROM_PYTHON, label: 'Python code from the workspace' },
             ]}
           />
         </label>
@@ -239,7 +264,7 @@ function CreateIngestionForm({
           <SourceVolumeField
             project={project}
             keys={readableKeys}
-            loading={readable.some((query) => query.isPending)}
+            loading={readableVolumes.some((query) => query.isPending)}
             volume={sourceVolume}
             onChange={setChosenSourceVolume}
           />
@@ -273,7 +298,7 @@ function CreateIngestionForm({
               required
               pattern={IDENTIFIER_PATTERN}
               maxLength={63}
-              placeholder={`${(readsVolume ? sourceVolume.split('.')[2] || 'files' : from).replaceAll('-', '_')}_raw`}
+              placeholder={`${(python ? pythonSource.function : readsVolume ? sourceVolume.split('.')[2] || 'files' : from).replaceAll('-', '_')}_raw`}
               value={namespace}
               onChange={(event) => setNamespace(event.target.value)}
             />
@@ -288,14 +313,25 @@ function CreateIngestionForm({
         )}
       </FormSection>
       <FormSection title="Source">
-        <SourceFields
-          key={from}
-          connector={connector}
-          projectSlug={project}
-          connection={readsVolume ? '' : from}
-          source={source}
-          onChange={setSource}
-        />
+        {python || !connector ? (
+          <PythonSourceFields
+            project={project}
+            source={pythonSource}
+            onChange={setPythonSource}
+            connections={connections}
+            connection={codeConnection}
+            onConnectionChange={setCodeConnection}
+          />
+        ) : (
+          <SourceFields
+            key={from}
+            connector={connector}
+            projectSlug={project}
+            connection={readsVolume ? '' : from}
+            source={source}
+            onChange={setSource}
+          />
+        )}
       </FormSection>
     </FormPage>
   )
@@ -428,8 +464,9 @@ function loadedFolder(volume: string, folder: string) {
   return { name, path, glob: '**', format: 'csv', mode: 'append', primary_key: [] }
 }
 
-/** The connector of the connection `slug`, or undefined when there is none. */
+/** The connector that reads the connection `slug`, or undefined when there is none. */
 function connectorOf(connections: Connection[], connectors: Connector[], slug: string) {
   const kind = connections.find((c) => c.slug === slug)?.kind
-  return connectors.find((c) => c.kind === kind)
+  const connector = connectors.find((c) => c.kind === kind)
+  return connector && readsSource(connector) ? connector : undefined
 }

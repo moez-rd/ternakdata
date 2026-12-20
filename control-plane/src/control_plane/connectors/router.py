@@ -31,13 +31,19 @@ class ConnectorRead(BaseModel):
         description="rows: each item into a table. files: each item's files into a folder of a "
         "volume; listing objects lists folders, and a sample lists files"
     )
+    readable: bool = Field(
+        description="Whether ingestions read through it. False: only a Python ingestion's code "
+        "uses its settings and secret (custom)"
+    )
     secret: SecretRead
     settings_schema: dict[str, Any] = Field(description="The JSON Schema of its settings")
-    source_schema: dict[str, Any] = Field(
-        description="The JSON Schema of what an ingestion reads through it"
+    source_schema: dict[str, Any] | None = Field(
+        description="The JSON Schema of what an ingestion reads through it. Null when only "
+        "code reads it"
     )
-    source_items: str = Field(
-        description="The source field that lists its items, each copied into the table of its name"
+    source_items: str | None = Field(
+        description="The source field that lists its items, each copied into the table of its "
+        "name. Null when only code reads it"
     )
     source_scope: str | None = Field(
         description="The source field that listing objects lists within, such as a schema"
@@ -45,20 +51,22 @@ class ConnectorRead(BaseModel):
 
     @classmethod
     def of(cls, connector: Connector[Any, Any]) -> ConnectorRead:
+        source = connector.source
         return cls(
             kind=connector.kind,
             title=connector.title,
             capabilities=[c for c in CAPABILITIES if c in connector.capabilities],
             reads=connector.reads,
+            readable=connector.readable,
             secret=SecretRead(
                 label=connector.secret.label,
                 description=connector.secret.description,
                 always=connector.secret.always,
             ),
             settings_schema=connector.settings.model_json_schema(),
-            source_schema=connector.source.model_json_schema(),
-            source_items=connector.source.items_field,
-            source_scope=connector.source.scope_field,
+            source_schema=None if source is None else source.model_json_schema(),
+            source_items=None if source is None else source.items_field,
+            source_scope=None if source is None else source.scope_field,
         )
 
 

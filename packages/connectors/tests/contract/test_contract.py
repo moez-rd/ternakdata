@@ -15,7 +15,7 @@ import pytest
 from pydantic import TypeAdapter
 
 from ternakdata_connectors.base import Connector, Options, Probe, SourceError
-from ternakdata_connectors.registry import CONNECTORS, connector
+from ternakdata_connectors.registry import CONNECTORS, READERS, connector
 from ternakdata_connectors.testing import Live
 
 pytestmark = pytest.mark.anyio
@@ -51,7 +51,8 @@ def start(kind: str) -> AbstractContextManager[Live]:
     return module.start()
 
 
-@pytest.fixture(scope="module", params=sorted(CONNECTORS))
+# Connectors only code reads (custom) have no example to read: only their docs page.
+@pytest.fixture(scope="module", params=sorted(READERS))
 def kind(request: pytest.FixtureRequest) -> str:
     return request.param
 
@@ -63,6 +64,19 @@ def live(kind: str) -> Generator[Live]:
 
 
 # --- What a connector ships with --------------------------------------------------------------
+
+
+@pytest.mark.parametrize("any_kind", sorted(CONNECTORS))
+def test_every_connector_has_its_docs_page(any_kind: str) -> None:
+    assert doc(any_kind).is_file(), (
+        f"Connector {any_kind} lacks its page `docs/connectors/{any_kind}.md`"
+    )
+
+
+def test_a_connector_only_code_reads_has_no_reader_capabilities() -> None:
+    for c in CONNECTORS.values():
+        if not c.readable:
+            assert not c.capabilities, f"{c.kind}: nothing to check, list or sample"
 
 
 def test_a_connector_ships_its_example_docs_and_live_source(kind: str) -> None:
@@ -90,20 +104,20 @@ def test_the_probe_has_what_the_capabilities_say(kind: str) -> None:
 
 def test_items_have_what_the_capabilities_say(kind: str) -> None:
     c = connector(kind)
-    item = c.source.item_model().model_json_schema()
+    item = c.reader.item_model().model_json_schema()
     properties = item["properties"]
 
     assert "name" in properties
     # Files are copied as they are: no write mode.
     assert ("mode" in properties) == (c.reads == "rows")
     if c.reads == "rows":
-        modes = TypeAdapter[Any](c.source.item_model().model_fields["mode"].annotation)
+        modes = TypeAdapter[Any](c.reader.item_model().model_fields["mode"].annotation)
         assert modes.json_schema()["enum"].count("merge") == ("merge" in c.capabilities)
     assert ("cursor" in properties) == ("incremental" in c.capabilities)
 
 
 def test_the_scope_is_a_field_of_the_source(kind: str) -> None:
-    source = connector(kind).source
+    source = connector(kind).reader
 
     assert source.items_field in source.model_fields
     if source.scope_field is not None:
@@ -117,10 +131,10 @@ def test_the_scope_is_a_field_of_the_source(kind: str) -> None:
 def test_settings_and_source_round_trip(kind: str, live: Live) -> None:
     c = connector(kind)
     settings = c.settings.model_validate(live.settings)
-    source = c.source.model_validate(live.source)
+    source = c.reader.model_validate(live.source)
 
     assert c.settings.model_validate_json(settings.model_dump_json()) == settings
-    assert c.source.model_validate_json(source.model_dump_json()) == source
+    assert c.reader.model_validate_json(source.model_dump_json()) == source
     assert settings.needs_secret() == (live.secret is not None)
     assert live.item in source.table_names
     assert settings.address()
@@ -147,10 +161,10 @@ async def test_list_objects_finds_the_table(kind: str, live: Live) -> None:
     if "list_objects" not in c.capabilities:
         pytest.skip(f"{kind} does not list objects")
     settings = c.settings.model_validate(live.settings)
-    source = c.source.model_validate(live.source)
+    source = c.reader.model_validate(live.source)
     scope = None
-    if c.source.scope_field is not None:
-        scope = c.source.scope(getattr(source, c.source.scope_field))
+    if c.reader.scope_field is not None:
+        scope = c.reader.scope(getattr(source, c.reader.scope_field))
 
     objects = await c.probe(live.options).list_objects(settings, live.secret, scope)
 
@@ -165,8 +179,8 @@ async def test_sample_reads_the_first_page(kind: str, live: Live) -> None:
     if "sample" not in c.capabilities:
         pytest.skip(f"{kind} does not sample")
     settings = c.settings.model_validate(live.settings)
-    source = c.source.model_validate(live.source)
-    item = getattr(source, c.source.items_field)[0]
+    source = c.reader.model_validate(live.source)
+    item = getattr(source, c.reader.items_field)[0]
 
     sample = await c.probe(live.options).sample(settings, live.secret, item, None)
 
@@ -181,7 +195,7 @@ def test_read_loads_the_table(
 ) -> None:
     c: Connector[Any, Any] = connector(kind)
     settings = c.settings.model_validate(live.settings)
-    source = c.source.model_validate(live.source)
+    source = c.reader.model_validate(live.source)
     monkeypatch.setenv("RUNTIME__DLTHUB_TELEMETRY", "false")
 
     pipeline = dlt.pipeline(
@@ -192,7 +206,7 @@ def test_read_loads_the_table(
     )
 
     info = pipeline.run(
-        c.read(settings, live.secret, source, live.options), loader_file_format="parquet"
+        c.read_source(settings, live.secret, source, live.options), loader_file_format="parquet"
     )
 
     info.raise_on_failed_jobs()
@@ -207,9 +221,9 @@ def test_read_gives_the_files_bytes(kind: str, live: Live) -> None:
     if c.reads != "files":
         pytest.skip(f"{kind} reads rows")
     settings = c.settings.model_validate(live.settings)
-    source = c.source.model_validate(live.source)
+    source = c.reader.model_validate(live.source)
 
-    resource = c.read(settings, live.secret, source, live.options).resources[live.item]
+    resource = c.read_source(settings, live.secret, source, live.options).resources[live.item]
     files = list(resource)
 
     assert files

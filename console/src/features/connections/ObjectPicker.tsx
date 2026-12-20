@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import type { Connector, SourceObject } from '@/api/client'
+import type { SourceConnector, SourceObject } from '@/api/client'
 import { useSourceObjects } from '@/features/connections/api'
 import { can } from '@/features/connections/api'
 import { Button } from '@/components/ui/Button'
@@ -26,7 +26,7 @@ export function ObjectPicker({
 }: {
   projectSlug: string
   connection: string
-  connector: Connector
+  connector: SourceConnector
   source: Values
   onChange: (source: Values) => void
 }) {
@@ -202,7 +202,7 @@ export function ObjectBrowser({
 }: {
   projectSlug: string
   connection: string
-  connector: Connector
+  connector: SourceConnector
 }) {
   // The scope to list: set when asked, so typing does not query each letter.
   const [shown, setShown] = useState<string | null>(connector.source_scope ? null : '')
@@ -285,7 +285,7 @@ function ScopeInput({
   reading,
   onShow,
 }: {
-  connector: Connector
+  connector: SourceConnector
   value: string
   reading: boolean
   onShow: (scope: string) => void
@@ -323,13 +323,13 @@ function ScopeInput({
   )
 }
 
-function scopeSchema(connector: Connector): JsonSchema {
+function scopeSchema(connector: SourceConnector): JsonSchema {
   const source = connector.source_schema as JsonSchema
   const field = source.properties?.[connector.source_scope ?? '']
   return field ? unwrapNullable(field, source).schema : {}
 }
 
-function scopeDefault(connector: Connector): string {
+function scopeDefault(connector: SourceConnector): string {
   const value = scopeSchema(connector).default
   return typeof value === 'string' ? value : ''
 }

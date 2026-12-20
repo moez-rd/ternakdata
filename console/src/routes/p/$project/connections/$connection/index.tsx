@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { Details } from '@/components/ui/Details'
-import { can, connectionQuery, useConnector } from '@/features/connections/api'
+import { can, connectionQuery, readsSource, useConnector } from '@/features/connections/api'
 import { ConnectionDetails } from '@/features/connections/ConnectionFields'
 import { ObjectBrowser } from '@/features/connections/ObjectPicker'
 import { useCanManageProject } from '@/features/projects/api'
@@ -31,6 +31,7 @@ function ConnectionOverview() {
         <dd>{formatDateTime(connection.updated_at)}</dd>
       </Details>
       {canManage ? (
+        readsSource(connector) &&
         can(connector, 'list_objects') && (
           <ObjectBrowser projectSlug={project} connection={slug} connector={connector} />
         )

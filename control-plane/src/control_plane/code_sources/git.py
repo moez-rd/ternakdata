@@ -4,7 +4,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
-from control_plane.transformations.code_sources.base import (
+from control_plane.code_sources.base import (
     CodeSource,
     CodeSourceSettings,
     PublishedCode,

@@ -3,29 +3,27 @@ import type { VersionChanges } from '@/api/client'
 import { DialogForm } from '@/components/DialogForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
-import { transformationChangesQuery, usePublishTransformation } from '@/features/transformations/api'
+import { changesQuery, usePublish, type VersionOwner } from '@/features/versions/api'
 import { toast } from '@/lib/toast'
 
 /**
- * Publishes a transformation's workspace folder as its next version, after showing the
- * paths added, changed and removed since the latest one. For owners.
+ * Publishes a target's workspace folder as its next version, after showing the paths added,
+ * changed and removed since the latest one. For owners.
  */
 export function PublishDialog({
-  project,
-  slug,
+  owner,
   label,
   open,
   onOpenChange,
 }: {
-  project: string
-  slug: string
-  /** The transformation's display name. */
+  owner: VersionOwner
+  /** The target's display name. */
   label: string
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const changes = useQuery({ ...transformationChangesQuery(project, slug), enabled: open })
-  const publish = usePublishTransformation(project, slug)
+  const changes = useQuery({ ...changesQuery(owner), enabled: open })
+  const publish = usePublish(owner)
   const nothing = changes.data !== undefined && !hasChanges(changes.data)
 
   return (

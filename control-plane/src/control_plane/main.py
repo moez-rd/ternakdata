@@ -63,11 +63,8 @@ from control_plane.spark.engine import SparkConnectEngine
 from control_plane.token_endpoint import create_token_router
 from control_plane.transformations import kinds_router as transformation_kinds
 from control_plane.transformations import router as transformations
-from control_plane.transformations.models import (
-    TransformationVersion,
-    TransformationVersionFile,
-)
 from control_plane.users import router as users
+from control_plane.versions.models import TargetVersion, TargetVersionFile
 from control_plane.volumes import router as volumes
 from control_plane.volumes import signer_router as volume_signer
 from control_plane.volumes.signer import VolumeSigner
@@ -227,13 +224,13 @@ def create_app(
                 )
                 # Published versions keep the blobs of their files.
                 background.start_soon(
-                    keep_deleting_unused_blobs, session_factory, [TransformationVersionFile.hash]
+                    keep_deleting_unused_blobs, session_factory, [TargetVersionFile.hash]
                 )
                 # Orchestrators remove the built environment once its row is gone.
                 background.start_soon(
                     environments.keep_deleting_unused,
                     session_factory,
-                    [TransformationVersion.environment_hash],
+                    [TargetVersion.environment_hash],
                 )
                 yield
                 background.cancel_scope.cancel()

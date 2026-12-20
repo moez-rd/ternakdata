@@ -56,6 +56,7 @@ installed).
 A version keeps its files' content: deleting them from the workspace does not change it.
 In the console, **Publish** is on the transformation's page and in the workspace editor
 of its main file, and lists the changes first; **Versions** lists what was published.
+[Python ingestions](./ingestion.md#python-ingestions) publish their code the same way.
 
 ## How a dbt run executes
 

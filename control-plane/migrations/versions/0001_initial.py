@@ -577,6 +577,7 @@ def upgrade() -> None:
         sa.Column("display_name", sa.String(length=100), nullable=False),
         sa.Column("catalog_id", sa.Uuid(), nullable=False),
         sa.Column("namespace", sa.String(length=63), nullable=False),
+        sa.Column("published_version", sa.Integer(), nullable=True),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -615,14 +616,20 @@ def upgrade() -> None:
         "ingestions",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("project_id", sa.Uuid(), nullable=False),
+        sa.Column("source_kind", sa.String(length=40), nullable=False),
         sa.Column("connection_id", sa.Uuid(), nullable=True),
         sa.Column("source_volume_id", sa.Uuid(), nullable=True),
         sa.Column("source", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("volume_id", sa.Uuid(), nullable=True),
         sa.Column("folder", sa.Text(), server_default="", nullable=False),
         sa.CheckConstraint(
-            "(connection_id IS NULL) <> (source_volume_id IS NULL)",
-            name=op.f("ck_ingestions_one_source"),
+            "(source_kind = 'volume') = (source_volume_id IS NOT NULL)",
+            name=op.f("ck_ingestions_volume_source"),
+        ),
+        sa.CheckConstraint(
+            "(source_kind IN ('volume', 'python') OR connection_id IS NOT NULL) "
+            "AND (source_kind <> 'volume' OR connection_id IS NULL)",
+            name=op.f("ck_ingestions_connection_source"),
         ),
         sa.ForeignKeyConstraint(
             ["id", "project_id"],
@@ -665,7 +672,6 @@ def upgrade() -> None:
         sa.Column("settings", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("code", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("sealed_code_secret", sa.LargeBinary(), nullable=True),
-        sa.Column("published_version", sa.Integer(), nullable=True),
         sa.ForeignKeyConstraint(
             ["id", "project_id"],
             ["targets.id", "targets.project_id"],
@@ -707,8 +713,8 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("hash", name=op.f("pk_environments")),
     )
     op.create_table(
-        "transformation_versions",
-        sa.Column("transformation_id", sa.Uuid(), nullable=False),
+        "target_versions",
+        sa.Column("target_id", sa.Uuid(), nullable=False),
         sa.Column("number", sa.Integer(), nullable=False),
         sa.Column("folder", sa.Text(), nullable=False),
         sa.Column("main", sa.Text(), nullable=False),
@@ -725,39 +731,37 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["environment_hash"],
             ["environments.hash"],
-            name=op.f("fk_transformation_versions_environment_hash_environments"),
+            name=op.f("fk_target_versions_environment_hash_environments"),
         ),
         sa.ForeignKeyConstraint(
             ["published_by"],
             ["users.id"],
-            name=op.f("fk_transformation_versions_published_by_users"),
+            name=op.f("fk_target_versions_published_by_users"),
             ondelete="SET NULL",
         ),
         sa.ForeignKeyConstraint(
-            ["transformation_id"],
-            ["transformations.id"],
-            name=op.f("fk_transformation_versions_transformation_id_transformations"),
+            ["target_id"],
+            ["targets.id"],
+            name=op.f("fk_target_versions_target_id_targets"),
             ondelete="CASCADE",
         ),
-        sa.PrimaryKeyConstraint(
-            "transformation_id", "number", name=op.f("pk_transformation_versions")
-        ),
+        sa.PrimaryKeyConstraint("target_id", "number", name=op.f("pk_target_versions")),
     )
     op.create_index(
-        op.f("ix_transformation_versions_published_by"),
-        "transformation_versions",
+        op.f("ix_target_versions_published_by"),
+        "target_versions",
         ["published_by"],
         unique=False,
     )
     op.create_index(
-        op.f("ix_transformation_versions_environment_hash"),
-        "transformation_versions",
+        op.f("ix_target_versions_environment_hash"),
+        "target_versions",
         ["environment_hash"],
         unique=False,
     )
     op.create_table(
-        "transformation_version_files",
-        sa.Column("transformation_id", sa.Uuid(), nullable=False),
+        "target_version_files",
+        sa.Column("target_id", sa.Uuid(), nullable=False),
         sa.Column("number", sa.Integer(), nullable=False),
         sa.Column("path", sa.Text(), nullable=False),
         sa.Column("hash", sa.String(length=64), nullable=False),
@@ -765,21 +769,21 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["hash"],
             ["workspace_blobs.hash"],
-            name=op.f("fk_transformation_version_files_hash_workspace_blobs"),
+            name=op.f("fk_target_version_files_hash_workspace_blobs"),
         ),
         sa.ForeignKeyConstraint(
-            ["transformation_id", "number"],
-            ["transformation_versions.transformation_id", "transformation_versions.number"],
-            name="fk_transformation_version_files_version",
+            ["target_id", "number"],
+            ["target_versions.target_id", "target_versions.number"],
+            name="fk_target_version_files_version",
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint(
-            "transformation_id", "number", "path", name=op.f("pk_transformation_version_files")
+            "target_id", "number", "path", name=op.f("pk_target_version_files")
         ),
     )
     op.create_index(
-        op.f("ix_transformation_version_files_hash"),
-        "transformation_version_files",
+        op.f("ix_target_version_files_hash"),
+        "target_version_files",
         ["hash"],
         unique=False,
     )
@@ -967,8 +971,8 @@ def upgrade() -> None:
         ),
         sa.ForeignKeyConstraint(
             ["target_id", "code_version"],
-            ["transformation_versions.transformation_id", "transformation_versions.number"],
-            name=op.f("fk_runs_target_id_transformation_versions"),
+            ["target_versions.target_id", "target_versions.number"],
+            name=op.f("fk_runs_target_id_target_versions"),
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_runs")),
@@ -1143,17 +1147,11 @@ def downgrade() -> None:
     op.drop_table("job_triggers")
     op.drop_index(op.f("ix_jobs_target_id"), table_name="jobs")
     op.drop_table("jobs")
-    op.drop_index(
-        op.f("ix_transformation_version_files_hash"), table_name="transformation_version_files"
-    )
-    op.drop_table("transformation_version_files")
-    op.drop_index(
-        op.f("ix_transformation_versions_published_by"), table_name="transformation_versions"
-    )
-    op.drop_index(
-        op.f("ix_transformation_versions_environment_hash"), table_name="transformation_versions"
-    )
-    op.drop_table("transformation_versions")
+    op.drop_index(op.f("ix_target_version_files_hash"), table_name="target_version_files")
+    op.drop_table("target_version_files")
+    op.drop_index(op.f("ix_target_versions_published_by"), table_name="target_versions")
+    op.drop_index(op.f("ix_target_versions_environment_hash"), table_name="target_versions")
+    op.drop_table("target_versions")
     op.drop_table("environments")
     op.drop_table("transformations")
     op.drop_index(op.f("ix_ingestions_source_volume_id"), table_name="ingestions")

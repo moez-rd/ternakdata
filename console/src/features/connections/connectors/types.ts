@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import type { Connector } from '@/api/client'
+import type { Connector, SourceConnector } from '@/api/client'
 import type { Values } from '@/lib/jsonSchema'
 
 export interface SettingsFieldsProps {
@@ -14,7 +14,7 @@ export interface SettingsFieldsProps {
 }
 
 export interface SourceFieldsProps {
-  connector: Connector
+  connector: SourceConnector
   projectSlug: string
   connection: string
   // Without its kind, which is its connection's.

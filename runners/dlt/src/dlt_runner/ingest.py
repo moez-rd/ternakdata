@@ -1,5 +1,6 @@
 """Copies a source into Iceberg tables with dlt, through the Iceberg REST catalog. The
-connector of the spec's kind reads the source, or for a volume source, volume_source."""
+connector of the spec's kind reads the source; for a volume source, volume_source; for
+Python, the dlt source the code gives (dlt_runner.code)."""
 
 import tempfile
 from collections.abc import Generator
@@ -12,7 +13,7 @@ from dlt.common.pipeline import LoadInfo
 from dlt.common.schema.utils import normalize_schema_name
 from dlt.sources import DltSource
 
-from dlt_runner.spec import RunSpec, TableResult, TableTarget
+from dlt_runner.spec import PythonRunSpec, RunSpec, TableResult, TableTarget
 from dlt_runner.tokens import RunTokenAuth, renewed, renewing
 from ternakdata_connectors.base import Options
 from ternakdata_connectors.registry import connector
@@ -33,10 +34,17 @@ def ingest(spec: RunSpec) -> list[TableResult]:
 @contextmanager
 def _source(spec: RunSpec) -> Generator[DltSource]:
     """The dlt source that reads the spec's source, while the run lasts."""
+    if isinstance(spec, PythonRunSpec):
+        # Imported here: only Python ingestions run code.
+        from dlt_runner.code import code_source
+
+        with code_source(spec) as source:
+            yield source
+        return
     if spec.source_volume is None:
         secret = spec.secret.get_secret_value() if spec.secret is not None else None
         options = Options(allow_private=spec.allow_private)
-        yield connector(spec.kind).read(spec.settings, secret, spec.source, options)
+        yield connector(spec.kind).read_source(spec.settings, secret, spec.source, options)
         return
     # Imported here: only volume sources need them.
     from dlt_runner.volume import signed_file_system
@@ -71,17 +79,24 @@ def _ingest(spec: RunSpec, source: DltSource) -> list[TableResult]:
             "region_name": storage.region,
         },
     )
+    return load(spec, source, destination, target.namespace, table_format="iceberg")
+
+
+def load(
+    spec: RunSpec, source: DltSource, destination: Any, dataset: str, **options: Any
+) -> list[TableResult]:
+    """Runs the pipeline of the spec's ingestion once, into `destination`."""
     # A fresh working directory every run: dlt restores the pipeline's state (its
-    # cursors) from the target, so nothing needs to survive the process.
+    # cursors) from the destination, so nothing needs to survive the process.
     with tempfile.TemporaryDirectory(prefix="ternakdata-run-") as work_dir:
         pipeline = dlt.pipeline(
             pipeline_name=spec.ingestion,
             destination=destination,
-            dataset_name=target.namespace,
+            dataset_name=dataset,
             pipelines_dir=work_dir,
         )
-        info = pipeline.run(source, table_format="iceberg", **refresh(spec))
-        return _rows(spec.names, pipeline, info)
+        info = pipeline.run(source, **options, **refresh(spec))
+        return _rows(spec, pipeline, info)
 
 
 def _configure_dlt(target: TableTarget) -> None:
@@ -112,8 +127,14 @@ def refresh(spec: RunSpec) -> dict[str, Any]:
     return {"refresh": "drop_data"} if spec.full_refresh else {}
 
 
-def _rows(names: list[str], pipeline: dlt.Pipeline, info: LoadInfo) -> list[TableResult]:
+def _rows(spec: RunSpec, pipeline: dlt.Pipeline, info: LoadInfo) -> list[TableResult]:
     info.raise_on_failed_jobs()
     trace = pipeline.last_trace
     counts = trace.last_normalize_info.row_counts if trace and trace.last_normalize_info else {}
+    # Python code names its tables: those it loaded rows into, without dlt's own.
+    names = (
+        sorted(name for name in counts if not name.startswith("_dlt"))
+        if isinstance(spec, PythonRunSpec)
+        else spec.names
+    )
     return [TableResult(name=name, rows=counts.get(name, 0)) for name in names]

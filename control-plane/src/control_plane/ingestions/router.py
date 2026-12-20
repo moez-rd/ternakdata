@@ -5,6 +5,12 @@ from fastapi import APIRouter, Query, status
 from control_plane.deps import IngestionServiceDep
 from control_plane.ingestions.schemas import IngestionCreate, IngestionRead, IngestionUpdate
 from control_plane.runs.schemas import IngestionRunRequest, RunRead
+from control_plane.versions.schemas import (
+    VersionChangesRead,
+    VersionDetail,
+    VersionRead,
+    version_detail,
+)
 
 router = APIRouter(prefix="/projects/{project_slug}/ingestions", tags=["ingestions"])
 
@@ -39,6 +45,43 @@ async def update_ingestion(
 async def delete_ingestion(project_slug: str, slug: str, service: IngestionServiceDep) -> None:
     """Deletes the ingestion and its runs. The tables it wrote stay."""
     await service.delete(project_slug, slug)
+
+
+@router.post("/{slug}/versions", status_code=status.HTTP_201_CREATED)
+async def publish_ingestion(
+    project_slug: str, slug: str, service: IngestionServiceDep
+) -> VersionRead:
+    """Publishes a Python ingestion's workspace folder as the next version, for owners: runs
+    run it from then on, once its environment is built. 400 when its requirements.txt cannot
+    be resolved with wheels, 409 when nothing changed since the latest version."""
+    return VersionRead.model_validate(await service.publish(project_slug, slug))
+
+
+@router.get("/{slug}/versions")
+async def list_ingestion_versions(
+    project_slug: str, slug: str, service: IngestionServiceDep
+) -> list[VersionRead]:
+    """The latest first."""
+    return [
+        VersionRead.model_validate(version)
+        for version in await service.list_versions(project_slug, slug)
+    ]
+
+
+@router.get("/{slug}/versions/{number}")
+async def get_ingestion_version(
+    project_slug: str, slug: str, number: int, service: IngestionServiceDep
+) -> VersionDetail:
+    return version_detail(*await service.get_version(project_slug, slug, number))
+
+
+@router.get("/{slug}/changes")
+async def get_ingestion_changes(
+    project_slug: str, slug: str, service: IngestionServiceDep
+) -> VersionChangesRead:
+    """What publishing now would change: the paths added, changed and removed since the
+    latest version."""
+    return VersionChangesRead.model_validate(await service.changes(project_slug, slug))
 
 
 @router.post("/{slug}/runs", status_code=status.HTTP_202_ACCEPTED)

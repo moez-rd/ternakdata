@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Connector, Paginator, RestResource, Sample } from '@/api/client'
+import type { SourceConnector, Paginator, RestResource, Sample } from '@/api/client'
 import { useSampleItem } from '@/features/connections/api'
 import { can } from '@/features/connections/api'
 import { newPaginator, newResource, parentOf, resourceProblem } from '@/features/connections/connectors/rest_api/resources'
@@ -85,7 +85,7 @@ function ResourceCard({
   onChange,
   onRemove,
 }: {
-  connector: Connector
+  connector: SourceConnector
   projectSlug: string
   connection: string
   resource: RestResource

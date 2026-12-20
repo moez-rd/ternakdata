@@ -48,6 +48,16 @@ export type SourceObject = components['schemas']['SourceObjectRead']
 export type Sample = components['schemas']['SampleRead']
 export type SampleRequest = components['schemas']['SampleRequest']
 export type Connector = components['schemas']['ConnectorRead']
+/**
+ * A connector ingestions read through, which has a source: every one but custom, whose
+ * settings and secret only a Python ingestion's code uses.
+ */
+export type SourceConnector = Connector & {
+  readable: true
+  source_schema: { [key: string]: unknown }
+  source_items: string
+}
+export type PythonIngestionSource = components['schemas']['PythonIngestionSource']
 export type VolumeSourceRead = components['schemas']['VolumeSourceRead']
 export type Capability = Connector['capabilities'][number]
 export type Ingestion = components['schemas']['IngestionRead']
@@ -105,8 +115,8 @@ export type PythonParameter = components['schemas']['PythonParameter']
 export type TransformationUpdate = components['schemas']['TransformationUpdate']
 export type TransformationKind = components['schemas']['TransformationKindRead']
 export type CodeSource = components['schemas']['CodeSourceRead']
-export type TransformationVersion = components['schemas']['TransformationVersionRead']
-export type TransformationVersionDetail = components['schemas']['TransformationVersionDetail']
+export type Version = components['schemas']['VersionRead']
+export type VersionDetail = components['schemas']['VersionDetail']
 export type VersionChanges = components['schemas']['VersionChangesRead']
 export type Environment = components['schemas']['EnvironmentRead']
 export type EnvironmentDetail = components['schemas']['EnvironmentDetail']

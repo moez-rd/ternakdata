@@ -135,6 +135,7 @@ class ConnectionService:
     async def test(self, project_slug: str, slug: str) -> None:
         """Connects with the connection. Raises UpstreamError when that fails."""
         connection = await self.get(project_slug, slug, owner=True)
+        _capable(connection, "check")
         async with self._probing(connection) as (probe, settings, secret):
             await probe.check(settings, secret)
 
@@ -146,7 +147,7 @@ class ConnectionService:
         connection = await self.get(project_slug, slug, owner=True)
         kind = _capable(connection, "list_objects")
         try:
-            checked = kind.source.scope(scope)
+            checked = kind.reader.scope(scope)
         except ValidationError as exc:
             raise InvalidRequestError(f"Not a scope of {kind.title}: {_reasons(exc)}") from None
         async with self._probing(connection) as (probe, settings, secret):
@@ -155,7 +156,7 @@ class ConnectionService:
     async def sample(self, project_slug: str, slug: str, data: SampleRequest) -> Sample:
         """The first page of an item, as an ingestion would read it. Nothing is saved."""
         connection = await self.get(project_slug, slug, owner=True)
-        item_model = _capable(connection, "sample").source.item_model()
+        item_model = _capable(connection, "sample").reader.item_model()
         try:
             item = item_model.model_validate(data.item)
             parent = None if data.parent is None else item_model.model_validate(data.parent)

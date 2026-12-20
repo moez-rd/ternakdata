@@ -746,6 +746,70 @@ export interface paths {
         patch: operations["update_ingestion_api_v1_projects__project_slug__ingestions__slug__patch"];
         trace?: never;
     };
+    "/api/v1/projects/{project_slug}/ingestions/{slug}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Ingestion Versions
+         * @description The latest first.
+         */
+        get: operations["list_ingestion_versions_api_v1_projects__project_slug__ingestions__slug__versions_get"];
+        put?: never;
+        /**
+         * Publish Ingestion
+         * @description Publishes a Python ingestion's workspace folder as the next version, for owners: runs
+         *     run it from then on, once its environment is built. 400 when its requirements.txt cannot
+         *     be resolved with wheels, 409 when nothing changed since the latest version.
+         */
+        post: operations["publish_ingestion_api_v1_projects__project_slug__ingestions__slug__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/ingestions/{slug}/versions/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ingestion Version */
+        get: operations["get_ingestion_version_api_v1_projects__project_slug__ingestions__slug__versions__number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_slug}/ingestions/{slug}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ingestion Changes
+         * @description What publishing now would change: the paths added, changed and removed since the
+         *     latest version.
+         */
+        get: operations["get_ingestion_changes_api_v1_projects__project_slug__ingestions__slug__changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_slug}/ingestions/{slug}/runs": {
         parameters: {
             query?: never;
@@ -1826,7 +1890,7 @@ export interface components {
              * Settings
              * @description Of the connection's kind
              */
-            settings?: components["schemas"]["PostgresSettings"] | components["schemas"]["MysqlSettings"] | components["schemas"]["RestApiSettings"] | components["schemas"]["S3Settings"] | null;
+            settings?: components["schemas"]["PostgresSettings"] | components["schemas"]["MysqlSettings"] | components["schemas"]["RestApiSettings"] | components["schemas"]["S3Settings"] | components["schemas"]["CustomSettings"] | null;
             /**
              * Secret
              * @description Replaces the saved secret
@@ -1850,6 +1914,11 @@ export interface components {
              * @enum {string}
              */
             reads: "rows" | "files";
+            /**
+             * Readable
+             * @description Whether ingestions read through it. False: only a Python ingestion's code uses its settings and secret (custom)
+             */
+            readable: boolean;
             secret: components["schemas"]["SecretRead"];
             /**
              * Settings Schema
@@ -1860,16 +1929,16 @@ export interface components {
             };
             /**
              * Source Schema
-             * @description The JSON Schema of what an ingestion reads through it
+             * @description The JSON Schema of what an ingestion reads through it. Null when only code reads it
              */
             source_schema: {
                 [key: string]: unknown;
-            };
+            } | null;
             /**
              * Source Items
-             * @description The source field that lists its items, each copied into the table of its name
+             * @description The source field that lists its items, each copied into the table of its name. Null when only code reads it
              */
-            source_items: string;
+            source_items: string | null;
             /**
              * Source Scope
              * @description The source field that listing objects lists within, such as a schema
@@ -1930,6 +1999,76 @@ export interface components {
              * @default cursor
              */
             cursor_param: string;
+        };
+        /** CustomConnectionCreate */
+        CustomConnectionCreate: {
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "custom";
+            settings: components["schemas"]["CustomSettings"];
+            /**
+             * Secret
+             * @description Given to the code as secret: a token, a password, or several as JSON. None without one
+             */
+            secret?: string | null;
+        };
+        /** CustomConnectionRead */
+        CustomConnectionRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "custom";
+            settings: components["schemas"]["CustomSettings"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Address
+             * @description Where the system is: host:port/database, a base URL
+             */
+            readonly address: string;
+        };
+        /**
+         * CustomSettings
+         * @description What a Python ingestion's code gets as `settings`: names and values, such as a base
+         *     URL. Not secret: every member of the project sees them.
+         */
+        CustomSettings: {
+            /**
+             * Values
+             * @description Given to the code as settings, by name
+             * @default []
+             */
+            values: components["schemas"]["Value"][];
+            /**
+             * Secret
+             * @description Whether the connection keeps a secret
+             * @default true
+             */
+            has_secret: boolean;
         };
         /**
          * DbtRunRequest
@@ -2378,14 +2517,14 @@ export interface components {
             display_name: string;
             /**
              * Connection
-             * @description Slug of a connection of the project. None for a volume source
+             * @description Slug of a connection of the project: of the source's kind, or of any kind for python, whose code gets its settings and secret. None for a volume source
              */
             connection?: string | null;
             /**
              * Source
-             * @description What to read: of the connection's kind, or of kind volume
+             * @description What to read: of the connection's kind, of kind volume, or of kind python: code that gives a dlt source
              */
-            source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"] | components["schemas"]["VolumeIngestionSource"];
+            source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"] | components["schemas"]["VolumeIngestionSource"] | components["schemas"]["PythonIngestionSource"];
             /**
              * Catalog
              * @description Slug of a catalog of the project, to write to
@@ -2425,12 +2564,17 @@ export interface components {
              */
             connection: string | null;
             /** Source */
-            source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"] | components["schemas"]["VolumeIngestionSource"];
+            source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"] | components["schemas"]["VolumeIngestionSource"] | components["schemas"]["PythonIngestionSource"];
             /**
              * Tables
-             * @description What it writes, one per item of its source: tables, or for files the folders below the volume's folder
+             * @description What it writes, one per item of its source: tables, or for files the folders below the volume's folder. Empty for python: its code names them
              */
             tables: string[];
+            /**
+             * Published Version
+             * @description For python, the latest version of its code, which runs run. Null until an owner publishes one, and for other sources
+             */
+            published_version: number | null;
             /** Catalog */
             catalog: string;
             /** Namespace */
@@ -2485,7 +2629,8 @@ export interface components {
          * IngestionUpdate
          * @description Only what is given changes. A new namespace, catalog, volume or folder starts
          *     over: the first run there copies everything again. A connection of another kind needs
-         *     a new source; so does a volume source, which takes no connection.
+         *     a new source; so does a volume source, which takes no connection. A connection given
+         *     as null leaves a python source without one.
          */
         IngestionUpdate: {
             /** Display Name */
@@ -2493,7 +2638,7 @@ export interface components {
             /** Connection */
             connection?: string | null;
             /** Source */
-            source?: (components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"] | components["schemas"]["VolumeIngestionSource"]) | null;
+            source?: (components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"] | components["schemas"]["VolumeIngestionSource"] | components["schemas"]["PythonIngestionSource"]) | null;
             /** Catalog */
             catalog?: string | null;
             /** Namespace */
@@ -3228,6 +3373,36 @@ export interface components {
             name: string | null;
         };
         /**
+         * PythonIngestionSource
+         * @description A dlt source the ingestion's own code gives, from a published version of a folder of
+         *     the project's shared workspace. With a connection of any kind, or none.
+         */
+        PythonIngestionSource: {
+            /**
+             * Folder
+             * @description The folder of the project's shared workspace. Empty: its top
+             * @default
+             */
+            folder: string;
+            /**
+             * Main
+             * @description The .py file, relative to the folder
+             * @default main.py
+             */
+            main: string;
+            /**
+             * Function
+             * @description The function in it that gives the dlt source
+             * @default source
+             */
+            function: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "python";
+        };
+        /**
          * PythonParameter
          * @description A value each run may set, which the code reads as ternakdata.parameters["name"]. Of
          *     the types an endpoint's parameters have: a date is YYYY-MM-DD in a run request, and a
@@ -3630,7 +3805,7 @@ export interface components {
             };
             /**
              * Code Version
-             * @description The version of its code the run ran, for a transformation whose code is published from a workspace. Set when the run starts
+             * @description The version of its code the run ran, for a target whose code is published from a workspace. Set when the run starts
              */
             code_version: number | null;
             /**
@@ -4284,79 +4459,6 @@ export interface components {
             /** Namespace */
             namespace?: string | null;
         };
-        /** TransformationVersionDetail */
-        TransformationVersionDetail: {
-            /**
-             * Number
-             * @description 1 for the first, one more for each next
-             */
-            number: number;
-            /**
-             * Folder
-             * @description The folder of the shared workspace it was published from
-             */
-            folder: string;
-            /**
-             * Main
-             * @description Its main file, relative to the folder
-             */
-            main: string;
-            /** File Count */
-            file_count: number;
-            /**
-             * Size
-             * @description Its files' sizes added up, in bytes
-             */
-            size: number;
-            /** @description Null without authentication, and once the user is removed */
-            published_by: components["schemas"]["Publisher"] | null;
-            /**
-             * Published At
-             * Format: date-time
-             */
-            published_at: string;
-            /** @description Its packages, with the lockfile and the build's log; null when its folder has no requirements.txt naming one */
-            environment: components["schemas"]["EnvironmentDetail"] | null;
-            /**
-             * Files
-             * @description By path
-             */
-            files: components["schemas"]["VersionFileRead"][];
-        };
-        /** TransformationVersionRead */
-        TransformationVersionRead: {
-            /**
-             * Number
-             * @description 1 for the first, one more for each next
-             */
-            number: number;
-            /**
-             * Folder
-             * @description The folder of the shared workspace it was published from
-             */
-            folder: string;
-            /**
-             * Main
-             * @description Its main file, relative to the folder
-             */
-            main: string;
-            /** File Count */
-            file_count: number;
-            /**
-             * Size
-             * @description Its files' sizes added up, in bytes
-             */
-            size: number;
-            /** @description Null without authentication, and once the user is removed */
-            published_by: components["schemas"]["Publisher"] | null;
-            /**
-             * Published At
-             * Format: date-time
-             */
-            published_at: string;
-            /** @description Its packages; null when its folder has no requirements.txt naming one */
-            environment: components["schemas"]["EnvironmentRead"] | null;
-        };
         /**
          * TriggerKind
          * @enum {string}
@@ -4485,6 +4587,16 @@ export interface components {
             ctx?: Record<string, never>;
         };
         /**
+         * Value
+         * @description One setting the code gets, by name.
+         */
+        Value: {
+            /** Name */
+            name: string;
+            /** Value */
+            value: string;
+        };
+        /**
          * VersionChangesRead
          * @description What publishing now would change. Paths are relative to the code's folder.
          */
@@ -4511,6 +4623,45 @@ export interface components {
              */
             environment_failed: boolean;
         };
+        /** VersionDetail */
+        VersionDetail: {
+            /**
+             * Number
+             * @description 1 for the first, one more for each next
+             */
+            number: number;
+            /**
+             * Folder
+             * @description The folder of the shared workspace it was published from
+             */
+            folder: string;
+            /**
+             * Main
+             * @description Its main file, relative to the folder
+             */
+            main: string;
+            /** File Count */
+            file_count: number;
+            /**
+             * Size
+             * @description Its files' sizes added up, in bytes
+             */
+            size: number;
+            /** @description Null without authentication, and once the user is removed */
+            published_by: components["schemas"]["Publisher"] | null;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** @description Its packages, with the lockfile and the build's log; null when its folder has no requirements.txt naming one */
+            environment: components["schemas"]["EnvironmentDetail"] | null;
+            /**
+             * Files
+             * @description By path
+             */
+            files: components["schemas"]["VersionFileRead"][];
+        };
         /** VersionFileRead */
         VersionFileRead: {
             /**
@@ -4525,6 +4676,40 @@ export interface components {
             hash: string;
             /** Size */
             size: number;
+        };
+        /** VersionRead */
+        VersionRead: {
+            /**
+             * Number
+             * @description 1 for the first, one more for each next
+             */
+            number: number;
+            /**
+             * Folder
+             * @description The folder of the shared workspace it was published from
+             */
+            folder: string;
+            /**
+             * Main
+             * @description Its main file, relative to the folder
+             */
+            main: string;
+            /** File Count */
+            file_count: number;
+            /**
+             * Size
+             * @description Its files' sizes added up, in bytes
+             */
+            size: number;
+            /** @description Null without authentication, and once the user is removed */
+            published_by: components["schemas"]["Publisher"] | null;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** @description Its packages; null when its folder has no requirements.txt naming one */
+            environment: components["schemas"]["EnvironmentRead"] | null;
         };
         /** VolumeCreate */
         VolumeCreate: {
@@ -6476,7 +6661,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": (components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"] | components["schemas"]["S3ConnectionRead"])[];
+                    "application/json": (components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"] | components["schemas"]["S3ConnectionRead"] | components["schemas"]["CustomConnectionRead"])[];
                 };
             };
             /** @description Validation Error */
@@ -6501,7 +6686,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PostgresConnectionCreate"] | components["schemas"]["MysqlConnectionCreate"] | components["schemas"]["RestApiConnectionCreate"] | components["schemas"]["S3ConnectionCreate"];
+                "application/json": components["schemas"]["PostgresConnectionCreate"] | components["schemas"]["MysqlConnectionCreate"] | components["schemas"]["RestApiConnectionCreate"] | components["schemas"]["S3ConnectionCreate"] | components["schemas"]["CustomConnectionCreate"];
             };
         };
         responses: {
@@ -6511,7 +6696,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"] | components["schemas"]["S3ConnectionRead"];
+                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"] | components["schemas"]["S3ConnectionRead"] | components["schemas"]["CustomConnectionRead"];
                 };
             };
             /** @description Validation Error */
@@ -6543,7 +6728,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"] | components["schemas"]["S3ConnectionRead"];
+                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"] | components["schemas"]["S3ConnectionRead"] | components["schemas"]["CustomConnectionRead"];
                 };
             };
             /** @description Validation Error */
@@ -6609,7 +6794,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"] | components["schemas"]["S3ConnectionRead"];
+                    "application/json": components["schemas"]["PostgresConnectionRead"] | components["schemas"]["MysqlConnectionRead"] | components["schemas"]["RestApiConnectionRead"] | components["schemas"]["S3ConnectionRead"] | components["schemas"]["CustomConnectionRead"];
                 };
             };
             /** @description Validation Error */
@@ -6888,6 +7073,135 @@ export interface operations {
             };
         };
     };
+    list_ingestion_versions_api_v1_projects__project_slug__ingestions__slug__versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_ingestion_api_v1_projects__project_slug__ingestions__slug__versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_ingestion_version_api_v1_projects__project_slug__ingestions__slug__versions__number__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_ingestion_changes_api_v1_projects__project_slug__ingestions__slug__changes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionChangesRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_runs_api_v1_projects__project_slug__ingestions__slug__runs_get: {
         parameters: {
             query?: {
@@ -7140,7 +7454,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TransformationVersionRead"][];
+                    "application/json": components["schemas"]["VersionRead"][];
                 };
             };
             /** @description Validation Error */
@@ -7172,7 +7486,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TransformationVersionRead"];
+                    "application/json": components["schemas"]["VersionRead"];
                 };
             };
             /** @description Validation Error */
@@ -7205,7 +7519,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TransformationVersionDetail"];
+                    "application/json": components["schemas"]["VersionDetail"];
                 };
             };
             /** @description Validation Error */

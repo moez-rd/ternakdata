@@ -112,6 +112,23 @@ Requests are GET and answers JSON. dlt retries 429 and 5xx answers, honouring
 - `merge`: rows are upserted by `primary_key`: those past the cursor, or, for a REST
   resource without one, every row read.
 
+### Python source
+
+`"kind": "python"` runs code: `code` holds the published version's files, by path below the
+folder, and `connection` the kind and settings (a custom connection's values by name) of
+the connection its code gets, if any; `secret` is that connection's. The runner writes the
+files to a temporary folder, puts the main file's folder first on `sys.path` and the
+version's packages (`/environment`) last, and calls `function` in `main` with `settings`
+and `secret`, those it takes. It loads every resource the result gives, a `DltSource`, a
+resource or a list of them, into tables only, and takes no `select`.
+
+```json
+"kind": "python",
+"source": {"folder": "ingest/shop", "main": "shop.py", "function": "source"},
+"code": {"version": 3, "files": {"shop.py": "import dlt\n..."}},
+"connection": {"kind": "custom", "settings": {"base_url": "https://api.example.com"}}
+```
+
 `full_refresh` starts the spec's tables over: dlt empties them, forgets their cursors,
 and copies every row again (its `drop_data` refresh). The tables themselves stay, with
 their schema and their history, and tables `select` leaves out are left as they are.
@@ -120,7 +137,9 @@ there, which `append` and `merge` never carry over.
 
 ## Result
 
-stdout carries exactly one line, the result; logs go to stderr.
+stdout carries exactly one line, the result. Everything else, dlt's logs and what code
+prints, even from a process it starts, goes to stderr, with the spec's secrets and any JWT
+replaced by `***`.
 
 ```json
 {"status": "succeeded", "result": {"tables": [{"name": "orders", "rows": 10}]}, "error": null}

@@ -167,21 +167,46 @@ class Connector[S: Settings, R: Source]:
     kind: str  # stored in connections.kind: never rename it
     title: str
     settings: type[S]
-    source: type[R]
     secret: Secret
     # What it can do. The API and the console offer only these actions and controls.
     capabilities: frozenset[Capability]
     # Builds the probe. Imports the probe module, and its dependencies, only when called.
     probe: Callable[[Options], Probe[S]]
+    # What an ingestion reads through it. None, with no `read`: only code reads the
+    # connection, in a Python ingestion.
+    source: type[R] | None = None
     # Builds the dlt source that reads `source`. Imports dlt only when called. For files,
     # each resource gives dlt's file items, whose bytes are read when asked for, each with
     # an `etag` that changes when the file does.
-    read: Callable[[S, str | None, R, Options], DltSource]
+    read: Callable[[S, str | None, R, Options], DltSource] | None = None
     reads: Reads = "rows"
 
     def __post_init__(self) -> None:
-        if "check" not in self.capabilities:
+        if (self.source is None) != (self.read is None):
+            raise ValueError(f"Connector {self.kind} has a source without a read, or the reverse")
+        if self.readable and "check" not in self.capabilities:
             raise ValueError(f"Connector {self.kind} lacks the check capability")
+
+    @property
+    def readable(self) -> bool:
+        """Whether ingestions read through it, or only code (a Python ingestion)."""
+        return self.read is not None
+
+    @property
+    def reader(self) -> type[R]:
+        """Its source model. Raises UnsupportedError for a connector only code reads."""
+        if self.source is None:
+            raise UnsupportedError(f"{self.title} connections are read only by code")
+        return self.source
+
+    def read_source(
+        self, settings: S, secret: str | None, source: R, options: Options
+    ) -> DltSource:
+        """The dlt source that reads `source`. Raises UnsupportedError for a connector only
+        code reads."""
+        if self.read is None:
+            raise UnsupportedError(f"{self.title} connections are read only by code")
+        return self.read(settings, secret, source, options)
 
     def lacking(self, source: R) -> str | None:
         """What `source` asks of the connector beyond its capabilities, said for people, or

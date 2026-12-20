@@ -4,13 +4,14 @@ Adding a connector is one line in CONNECTORS.
 """
 
 import operator
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from functools import reduce
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, create_model
 
 from ternakdata_connectors.base import Connector, Options, Probe
+from ternakdata_connectors.custom import CUSTOM
 from ternakdata_connectors.mysql import MYSQL
 from ternakdata_connectors.postgres import POSTGRES
 from ternakdata_connectors.rest_api import REST_API
@@ -23,7 +24,13 @@ CONNECTORS: dict[str, Connector[Any, Any]] = {
         MYSQL,
         REST_API,
         S3,
+        CUSTOM,
     ]
+}
+# The connectors ingestions read through. The others only hold settings and a secret for
+# code: a Python ingestion's.
+READERS: dict[str, Connector[Any, Any]] = {
+    kind: connector for kind, connector in CONNECTORS.items() if connector.readable
 }
 
 
@@ -45,17 +52,18 @@ def variants(
     suffix: str,
     fields: Callable[[Connector[Any, Any]], dict[str, Any]] = lambda connector: {},
     extra: Sequence[type[BaseModel]] = (),
+    connectors: Mapping[str, Connector[Any, Any]] = CONNECTORS,
 ) -> Any:
     """A union of models, one per connector, told apart by `kind`.
 
     Each subclasses the model `base` gives for its connector. It is named <connector
     name><suffix>, such as PostgresConnectionRead, has `kind` fixed to its connector's, and
     takes the fields `fields` gives as (type, default) pairs. `extra` models, each with a
-    `kind` of its own, join the union. Use the union as a type at runtime: type checkers see
-    none of it.
+    `kind` of its own, join the union. `connectors` limits it, such as to READERS. Use the
+    union as a type at runtime: type checkers see none of it.
     """
     models: list[type[BaseModel]] = []
-    for connector in CONNECTORS.values():
+    for connector in connectors.values():
         parent = base(connector)
         # Literal[kind], built from a value.
         kind: Any = operator.getitem(Literal, connector.kind)

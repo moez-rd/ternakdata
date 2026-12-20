@@ -3,13 +3,16 @@
     dlt-runner < spec.json
 
 stdout carries only the result, as one JSON line, so the caller can read it whatever
-dlt logs: logs go to stderr. The exit code is 0 when the run succeeded, 1 when it
-failed (the result says why) and 2 when the spec itself is not valid.
+dlt logs or code prints: everything else goes to stderr, the run's log, without the spec's
+secrets. The exit code is 0 when the run succeeded, 1 when it failed (the result says
+why) and 2 when the spec itself is not valid.
 """
 
 import logging
+import os
 import re
 import sys
+from typing import Any, TextIO
 
 from pydantic import ValidationError
 
@@ -21,18 +24,48 @@ logger = logging.getLogger("dlt_runner")
 JWT = re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]+")
 
 
+# The result's stream: stdout as the process got it. Set by main.
+_result: TextIO = sys.stdout
+
+
+class Scrubbed:
+    """A text stream that writes to `stream` without the spec's secrets or any run token."""
+
+    def __init__(self, stream: TextIO, secrets: list[str]) -> None:
+        self.stream = stream
+        self.secrets = secrets
+
+    def write(self, text: str) -> int:
+        for secret in self.secrets:
+            text = text.replace(secret, "***")
+        return self.stream.write(JWT.sub("***", text))
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.stream, name)
+
+
 def main() -> int:
-    logging.basicConfig(
-        stream=sys.stderr,
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s %(message)s",
-    )
+    global _result
+    text = sys.stdin.read()
+    # Only the result goes to stdout: what else writes there, dlt or the code of a Python
+    # ingestion, even a process it starts, goes to stderr.
+    sys.stdout.flush()
+    _result = os.fdopen(os.dup(1), "w", encoding="utf-8")
+    os.dup2(2, 1)
     try:
-        spec = parse_spec(sys.stdin.read())
+        spec = parse_spec(text)
     except ValidationError as exc:
         # Pydantic's message shows the bad values, which may be secrets: only say where.
         fields = ", ".join(".".join(map(str, error["loc"])) for error in exc.errors())
         return _finish(RunResult(status="failed", error=f"Invalid run spec: {fields}"), 2)
+    log: Any = Scrubbed(sys.stderr, _secrets(spec))
+    sys.stdout = sys.stderr = log
+    logging.basicConfig(
+        stream=log,
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+        force=True,
+    )
 
     if isinstance(spec.target, VolumeTarget):
         return _copy(spec)
@@ -65,7 +98,7 @@ def _copy(spec: RunSpec) -> int:
 
 
 def _finish(result: RunResult, code: int) -> int:
-    print(result.model_dump_json(), flush=True)
+    print(result.model_dump_json(), file=_result, flush=True)
     return code
 
 

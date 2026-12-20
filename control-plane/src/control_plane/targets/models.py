@@ -8,6 +8,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     ForeignKeyConstraint,
+    Integer,
     String,
     UniqueConstraint,
     func,
@@ -15,6 +16,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from control_plane.catalogs.models import Catalog
+from control_plane.code_sources.workspace import WorkspaceSettings
 from control_plane.db import Base
 from control_plane.projects.models import SLUG_PATTERN
 
@@ -67,6 +69,9 @@ class Target(Base):
     display_name: Mapped[str] = mapped_column(String(100))
     catalog_id: Mapped[uuid.UUID] = mapped_column(index=True)
     namespace: Mapped[str] = mapped_column(String(63))
+    # The number of its latest TargetVersion, which runs run: None until an owner publishes
+    # its code from a workspace, and for targets whose code is not published.
+    published_version: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -82,6 +87,11 @@ class Target(Base):
     def label(self) -> str:
         """Human-readable label such as "Ingestion 'shop'"."""
         return f"{self.kind.value.capitalize()} '{self.slug}'"
+
+    def workspace_code(self) -> WorkspaceSettings | None:
+        """Where its code is in the shared workspace, for code that an owner publishes and
+        runs run published (versions.service). None for any other."""
+        return None
 
     @property
     def runner_name(self) -> str:

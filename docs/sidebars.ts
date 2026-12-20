@@ -44,6 +44,7 @@ const sidebars: SidebarsConfig = {
         doc("examples/source-s3", "S3 Source"),
         doc("examples/dbt-shop", "dbt Shop"),
         doc("examples/python-shop", "Python Shop"),
+        doc("examples/python-ingestion", "Python Ingestion"),
         doc("examples/idp-keycloak", "Keycloak IdP"),
       ],
     },

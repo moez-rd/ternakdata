@@ -135,7 +135,7 @@ class RunRead(BaseModel):
         "of the transformation's kind (DbtRunRequest, PythonRunRequest)"
     )
     code_version: int | None = Field(
-        description="The version of its code the run ran, for a transformation whose code "
+        description="The version of its code the run ran, for a target whose code "
         "is published from a workspace. Set when the run starts"
     )
     result: RunResultRead | None = Field(

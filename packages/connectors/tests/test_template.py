@@ -15,7 +15,7 @@ def test_the_template_is_not_registered() -> None:
 
 
 def test_the_template_holds_to_its_capabilities() -> None:
-    item = EXAMPLE.source.item_model().model_json_schema()["properties"]
+    item = EXAMPLE.reader.item_model().model_json_schema()["properties"]
 
     assert EXAMPLE.capabilities == {"check"}
     assert {"name", "mode"} <= set(item)
@@ -28,9 +28,9 @@ def test_the_template_models_check_their_input() -> None:
     table: dict[str, Any] = {"name": "orders", "mode": "replace"}
 
     assert settings.address() == "db:1234"
-    assert EXAMPLE.source.model_validate({"tables": [table]}).table_names == ["orders"]
+    assert EXAMPLE.reader.model_validate({"tables": [table]}).table_names == ["orders"]
     with pytest.raises(ValidationError, match="once"):
-        EXAMPLE.source.model_validate({"tables": [table, table]})
+        EXAMPLE.reader.model_validate({"tables": [table, table]})
 
 
 def test_the_template_files_import() -> None:

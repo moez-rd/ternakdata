@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Identity, Principal
 from control_plane.catalogs.schemas import CatalogCreate, CatalogUpdate
 from control_plane.catalogs.service import CatalogService
+from control_plane.code_sources.registry import code_settings
 from control_plane.connections.schemas import ConnectionCreate, ConnectionUpdate
 from control_plane.connections.service import ConnectionService
 from control_plane.errors import ConflictError, ForbiddenError, NotFoundError
@@ -33,7 +34,6 @@ from control_plane.sharing.schemas import ConsumerAdd, ShareCreate, ShareUpdate
 from control_plane.sharing.service import SharingService
 from control_plane.targets.models import TargetKind
 from control_plane.targets.schemas import TargetRef
-from control_plane.transformations.code_sources.registry import code_settings
 from control_plane.transformations.schemas import TransformationCreate, TransformationUpdate
 from control_plane.transformations.service import TransformationService
 from control_plane.users.admission import admit, principal_of

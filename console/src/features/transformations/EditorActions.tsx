@@ -9,7 +9,7 @@ import { useCanManageProject } from '@/features/projects/api'
 import { runName } from '@/features/runs/runs'
 import { transformationsQuery, useStartTransformationRun } from '@/features/transformations/api'
 import { needsValues, parametersOf } from '@/features/transformations/parameters'
-import { PublishDialog } from '@/features/transformations/PublishDialog'
+import { PublishDialog } from '@/features/versions/PublishDialog'
 import { RunParametersDialog } from '@/features/transformations/RunParametersDialog'
 import { toast } from '@/lib/toast'
 
@@ -71,8 +71,7 @@ export function TransformationEditorActions({ project, path }: { project: string
       )}
       {publishing && (
         <PublishDialog
-          project={project}
-          slug={publishing.slug}
+          owner={{ project, family: 'transformations', slug: publishing.slug }}
           label={publishing.display_name}
           open
           onOpenChange={(open) => !open && setPublishing(null)}

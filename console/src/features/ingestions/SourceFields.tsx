@@ -1,4 +1,4 @@
-import type { Connector } from '@/api/client'
+import type { SourceConnector } from '@/api/client'
 import { can } from '@/features/connections/api'
 import { FilesTry } from '@/features/ingestions/FilesTry'
 import { ObjectPicker } from '@/features/connections/ObjectPicker'
@@ -58,7 +58,7 @@ export function SourceFields(props: SourceFieldsProps) {
 }
 
 /** A source's own settings, such as its schema, as `dt` and `dd` pairs of a Details list. */
-export function SourceDetails({ connector, source }: { connector: Connector; source: Values }) {
+export function SourceDetails({ connector, source }: { connector: SourceConnector; source: Values }) {
   return (
     <SchemaDetails
       schema={connector.source_schema as JsonSchema}
@@ -75,7 +75,7 @@ export function ItemsTable({
   source,
   into,
 }: {
-  connector: Connector
+  connector: SourceConnector
   source: Values
   into: string
 }) {

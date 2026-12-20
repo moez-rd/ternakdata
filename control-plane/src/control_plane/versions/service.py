@@ -1,4 +1,5 @@
-"""Published versions of a transformation whose code is in a workspace.
+"""Published versions of a target whose code is in a workspace: a transformation of
+workspace code, or a Python ingestion.
 
 An owner publishes the code's folder of the project's shared workspace: its files' paths
 and blob hashes become the next version, and its requirements.txt is resolved into the
@@ -14,20 +15,16 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from control_plane.code_sources.base import PublishedCode
+from control_plane.code_sources.workspace import WorkspaceSettings
 from control_plane.environments import requirements
 from control_plane.environments.models import EnvironmentStatus
 from control_plane.environments.service import ensure, not_ready
-from control_plane.errors import ConflictError, InvalidRequestError, TooLargeError
+from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError, TooLargeError
 from control_plane.runs.models import Run
 from control_plane.targets.execution import RunCannotStart
-from control_plane.transformations.code_sources.base import PublishedCode
-from control_plane.transformations.code_sources.registry import CODE_SOURCES, code_settings
-from control_plane.transformations.code_sources.workspace import WorkspaceSettings
-from control_plane.transformations.models import (
-    Transformation,
-    TransformationVersion,
-    TransformationVersionFile,
-)
+from control_plane.targets.models import Target
+from control_plane.versions.models import TargetVersion, TargetVersionFile
 from control_plane.workspaces import blobs
 from control_plane.workspaces.models import WorkspaceBlob, WorkspaceFile
 from control_plane.workspaces.service import shared_folder_files
@@ -59,17 +56,17 @@ class Changes:
         return self.any or self.environment_failed
 
 
-def no_version(transformation: Transformation) -> str:
-    return f"{transformation.label} has no published version: an owner publishes its code first"
+def no_version(target: Target) -> str:
+    return f"{target.label} has no published version: an owner publishes its code first"
 
 
-async def check_runnable(session: AsyncSession, transformation: Transformation) -> None:
+async def check_runnable(session: AsyncSession, target: Target) -> None:
     """Refuses a run of published code before it is queued: InvalidRequestError with no
     version or one whose environment failed to build, ConflictError while it builds."""
-    number = transformation.published_version
+    number = target.published_version
     if number is None:
-        raise InvalidRequestError(no_version(transformation))
-    version = await session.get_one(TransformationVersion, (transformation.id, number))
+        raise InvalidRequestError(no_version(target))
+    version = await session.get_one(TargetVersion, (target.id, number))
     if version.environment is None or not (reason := not_ready(version.environment, number)):
         return
     if version.environment.status == EnvironmentStatus.FAILED:
@@ -77,22 +74,21 @@ async def check_runnable(session: AsyncSession, transformation: Transformation) 
     raise ConflictError(reason)
 
 
-def workspace_code(transformation: Transformation) -> WorkspaceSettings:
-    """The transformation's code settings. Raises InvalidRequestError for code that is not
-    published."""
-    code = code_settings(transformation.code)
-    if not isinstance(code, WorkspaceSettings):
-        title = CODE_SOURCES[transformation.code["kind"]].title
+def workspace_code(target: Target) -> WorkspaceSettings:
+    """Where the target's code is in the workspace. Raises InvalidRequestError for a target
+    whose code is not published."""
+    code = target.workspace_code()
+    if code is None:
         raise InvalidRequestError(
-            f"{transformation.label} takes its code from a {title.lower()}: only code from "
-            "a workspace is published"
+            f"{target.label} does not take its code from a workspace: only code from a "
+            "workspace is published"
         )
     return code
 
 
 async def publish(
-    session: AsyncSession, transformation: Transformation, published_by: uuid.UUID | None
-) -> TransformationVersion:
+    session: AsyncSession, target: Target, published_by: uuid.UUID | None
+) -> TargetVersion:
     """Publishes the code's folder as the next version, with its requirements.txt resolved
     and its environment queued to be built, and commits.
 
@@ -100,23 +96,23 @@ async def publish(
     cannot be resolved, TooLargeError when it is too large, and ConflictError when nothing
     changed since the latest version.
     """
-    code = workspace_code(transformation)
+    code = workspace_code(target)
     # Resolving takes a while: before anything is locked, and checked again after.
-    files = await _publishable_files(session, transformation, code)
+    files = await _publishable_files(session, target, code)
     wanted = files.get(requirements.REQUIREMENTS)
     lockfile = await _lockfile(session, wanted)
-    # One publish of a transformation at a time, so numbers do not clash; then the
+    # One publish of a target at a time, so numbers do not clash; then the
     # workspace, so the folder stays as read.
-    await session.refresh(transformation, ["published_version"], with_for_update=True)
-    files = await _publishable_files(session, transformation, code, lock=True)
+    await session.refresh(target, ["published_version"], with_for_update=True)
+    files = await _publishable_files(session, target, code, lock=True)
     found = files.get(requirements.REQUIREMENTS)
     if (found and found.hash) != (wanted and wanted.hash):
         raise ConflictError(
             f"{requirements.REQUIREMENTS} changed while its packages were resolved: publish again"
         )
-    version = TransformationVersion(
-        transformation_id=transformation.id,
-        number=(transformation.published_version or 0) + 1,
+    version = TargetVersion(
+        target_id=target.id,
+        number=(target.published_version or 0) + 1,
         folder=code.folder,
         main=code.main,
         file_count=len(files),
@@ -125,11 +121,11 @@ async def publish(
         environment_hash=await ensure(session, lockfile) if lockfile else None,
     )
     session.add(version)
-    transformation.published_version = version.number
+    target.published_version = version.number
     await session.flush()
     session.add_all(
-        TransformationVersionFile(
-            transformation_id=transformation.id,
+        TargetVersionFile(
+            target_id=target.id,
             number=version.number,
             path=path,
             hash=file.hash,
@@ -142,62 +138,71 @@ async def publish(
     return version
 
 
-async def changes(session: AsyncSession, transformation: Transformation) -> Changes:
-    code = workspace_code(transformation)
-    files = await _folder_files(session, transformation, code)
-    latest = await _latest(session, transformation)
+async def changes(session: AsyncSession, target: Target) -> Changes:
+    code = workspace_code(target)
+    files = await _folder_files(session, target, code)
+    latest = await _latest(session, target)
     if latest is None:
         return Changes(None, sorted(files), [], [], location_changed=False)
     return _compare(code, files, *latest)
 
 
-async def list_versions(
-    session: AsyncSession, transformation: Transformation
-) -> Sequence[TransformationVersion]:
+async def list_versions(session: AsyncSession, target: Target) -> Sequence[TargetVersion]:
     """The latest first."""
     versions = await session.scalars(
-        select(TransformationVersion)
-        .where(TransformationVersion.transformation_id == transformation.id)
-        .order_by(TransformationVersion.number.desc())
+        select(TargetVersion)
+        .where(TargetVersion.target_id == target.id)
+        .order_by(TargetVersion.number.desc())
     )
     return versions.all()
 
 
 async def version_files(
-    session: AsyncSession, transformation: Transformation, number: int
-) -> Sequence[TransformationVersionFile]:
+    session: AsyncSession, target: Target, number: int
+) -> Sequence[TargetVersionFile]:
     files = await session.scalars(
-        select(TransformationVersionFile)
+        select(TargetVersionFile)
         .where(
-            TransformationVersionFile.transformation_id == transformation.id,
-            TransformationVersionFile.number == number,
+            TargetVersionFile.target_id == target.id,
+            TargetVersionFile.number == number,
         )
-        .order_by(TransformationVersionFile.path)
+        .order_by(TargetVersionFile.path)
     )
     return files.all()
 
 
-async def published_code(
-    session: AsyncSession, transformation: Transformation, run: Run
-) -> PublishedCode | None:
+async def get_version(
+    session: AsyncSession, target: Target, number: int
+) -> tuple[TargetVersion, Sequence[TargetVersionFile]]:
+    """A version with its files, and its environment's lockfile and log loaded. Raises
+    NotFoundError when the target has no such version."""
+    version = await session.get(TargetVersion, (target.id, number))
+    if version is None:
+        raise NotFoundError(f"{target.label} has no version {number}")
+    if version.environment is not None:
+        await session.refresh(version.environment, ["lockfile", "log"])
+    return version, await version_files(session, target, number)
+
+
+async def published_code(session: AsyncSession, target: Target, run: Run) -> PublishedCode | None:
     """The files of the version the run runs: the latest when it starts, which the run
     records (the caller commits). None when no version is published.
 
     Raises RunCannotStart when the version's environment is not built.
     """
-    number = run.code_version or transformation.published_version
+    number = run.code_version or target.published_version
     if number is None:
         return None
-    version = await session.get_one(TransformationVersion, (transformation.id, number))
+    version = await session.get_one(TargetVersion, (target.id, number))
     if version.environment is not None and (reason := not_ready(version.environment, number)):
         raise RunCannotStart(reason)
     run.code_version = number
     rows = await session.execute(
-        select(TransformationVersionFile.path, WorkspaceBlob.content)
-        .join(WorkspaceBlob, WorkspaceBlob.hash == TransformationVersionFile.hash)
+        select(TargetVersionFile.path, WorkspaceBlob.content)
+        .join(WorkspaceBlob, WorkspaceBlob.hash == TargetVersionFile.hash)
         .where(
-            TransformationVersionFile.transformation_id == transformation.id,
-            TransformationVersionFile.number == number,
+            TargetVersionFile.target_id == target.id,
+            TargetVersionFile.number == number,
         )
     )
     # Workspace files are UTF-8 text: file types check it on every save.
@@ -210,34 +215,32 @@ async def published_code(
 
 async def _folder_files(
     session: AsyncSession,
-    transformation: Transformation,
+    target: Target,
     code: WorkspaceSettings,
     *,
     lock: bool = False,
 ) -> dict[str, WorkspaceFile]:
     """The folder's files, by path relative to it."""
     prefix = f"{code.folder}/" if code.folder else ""
-    files = await shared_folder_files(session, transformation.project_id, prefix, lock=lock)
+    files = await shared_folder_files(session, target.project_id, prefix, lock=lock)
     return {file.path.removeprefix(prefix): file for file in files}
 
 
 async def _latest(
-    session: AsyncSession, transformation: Transformation
-) -> tuple[TransformationVersion, dict[str, str]] | None:
+    session: AsyncSession, target: Target
+) -> tuple[TargetVersion, dict[str, str]] | None:
     """The latest version, and its files' hashes by path."""
-    if transformation.published_version is None:
+    if target.published_version is None:
         return None
-    version = await session.get_one(
-        TransformationVersion, (transformation.id, transformation.published_version)
-    )
-    files = await version_files(session, transformation, version.number)
+    version = await session.get_one(TargetVersion, (target.id, target.published_version))
+    files = await version_files(session, target, version.number)
     return version, {file.path: file.hash for file in files}
 
 
 def _compare(
     code: WorkspaceSettings,
     files: dict[str, WorkspaceFile],
-    version: TransformationVersion,
+    version: TargetVersion,
     published: dict[str, str],
 ) -> Changes:
     return Changes(
@@ -255,7 +258,7 @@ def _compare(
 
 async def _publishable_files(
     session: AsyncSession,
-    transformation: Transformation,
+    target: Target,
     code: WorkspaceSettings,
     *,
     lock: bool = False,
@@ -263,7 +266,7 @@ async def _publishable_files(
     """The folder's files, by path relative to it. Raises InvalidRequestError without the
     main file, TooLargeError when they are too large, and ConflictError when nothing
     changed since the latest version."""
-    files = await _folder_files(session, transformation, code, lock=lock)
+    files = await _folder_files(session, target, code, lock=lock)
     if code.main not in files:
         where = f"folder {code.folder}" if code.folder else "the top folder"
         raise InvalidRequestError(
@@ -274,7 +277,7 @@ async def _publishable_files(
         raise TooLargeError(
             f"A version holds at most {MAX_VERSION_SIZE} bytes; folder {code.folder} holds {size}"
         )
-    latest = await _latest(session, transformation)
+    latest = await _latest(session, target)
     if latest is not None and not _compare(code, files, *latest).publishable:
         raise ConflictError(f"Nothing changed since version {latest[0].number}")
     return files

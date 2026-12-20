@@ -9,6 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
+from control_plane.code_sources.base import CodeSourceSettings
+from control_plane.code_sources.registry import CODE_SOURCES, code_settings
+from control_plane.code_sources.workspace import WorkspaceSettings
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
 from control_plane.ports import RunOutputStorage
 from control_plane.projects.models import Project
@@ -21,17 +24,11 @@ from control_plane.targets.execution import (
     list_target_runs,
 )
 from control_plane.targets.registry import start_run
-from control_plane.transformations import versions
-from control_plane.transformations.code_sources.base import CodeSourceSettings
-from control_plane.transformations.code_sources.registry import CODE_SOURCES, code_settings
-from control_plane.transformations.code_sources.workspace import WorkspaceSettings
 from control_plane.transformations.kinds.registry import kind_of
-from control_plane.transformations.models import (
-    Transformation,
-    TransformationVersion,
-    TransformationVersionFile,
-)
+from control_plane.transformations.models import Transformation
 from control_plane.transformations.schemas import TransformationCreate, TransformationUpdate
+from control_plane.versions import service as versions
+from control_plane.versions.models import TargetVersion, TargetVersionFile
 
 
 class TransformationService:
@@ -159,7 +156,7 @@ class TransformationService:
         orchestrator starts it once the transformation's previous run has ended; its status
         tells how it goes."""
         transformation = await self.get(project_slug, slug)
-        if code_settings(transformation.code).published:
+        if transformation.workspace_code() is not None:
             await versions.check_runnable(self.session, transformation)
         return await start_run(
             self.session, transformation, parameters, started_by_id=self.principal.user_id
@@ -170,7 +167,7 @@ class TransformationService:
         transformation = await self.get(project_slug, slug)
         return await list_target_runs(self.session, transformation.id, limit)
 
-    async def publish(self, project_slug: str, slug: str) -> TransformationVersion:
+    async def publish(self, project_slug: str, slug: str) -> TargetVersion:
         """Publishes the code's workspace folder as the next version, which runs run from
         then on."""
         transformation = await self.get(project_slug, slug, owner=True)
@@ -181,21 +178,16 @@ class TransformationService:
         transformation = await self.get(project_slug, slug)
         return await versions.changes(self.session, transformation)
 
-    async def list_versions(self, project_slug: str, slug: str) -> Sequence[TransformationVersion]:
+    async def list_versions(self, project_slug: str, slug: str) -> Sequence[TargetVersion]:
         """The latest first."""
         transformation = await self.get(project_slug, slug)
         return await versions.list_versions(self.session, transformation)
 
     async def get_version(
         self, project_slug: str, slug: str, number: int
-    ) -> tuple[TransformationVersion, Sequence[TransformationVersionFile]]:
+    ) -> tuple[TargetVersion, Sequence[TargetVersionFile]]:
         transformation = await self.get(project_slug, slug)
-        version = await self.session.get(TransformationVersion, (transformation.id, number))
-        if version is None:
-            raise NotFoundError(f"{transformation.label} has no version {number}")
-        if version.environment is not None:
-            await self.session.refresh(version.environment, ["lockfile", "log"])
-        return version, await versions.version_files(self.session, transformation, number)
+        return await versions.get_version(self.session, transformation, number)
 
     def _set_secret(self, transformation: Transformation, source: str, secret: str) -> None:
         """Seals the secret for the row; an empty one removes it."""

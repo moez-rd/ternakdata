@@ -2,6 +2,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog
+from control_plane.code_sources.workspace import WorkspaceSettings
 from control_plane.connections.models import Connection
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
 from control_plane.ingestions.execution import missing_tables
@@ -17,6 +19,7 @@ from control_plane.ingestions.schemas import (
     IngestionCreate,
     IngestionSource,
     IngestionUpdate,
+    PythonIngestionSource,
     VolumeIngestionSource,
     source_of,
     stored,
@@ -32,8 +35,11 @@ from control_plane.targets.execution import (
     list_target_runs,
 )
 from control_plane.targets.registry import start_run
+from control_plane.versions import service as versions
+from control_plane.versions.models import TargetVersion, TargetVersionFile
 from control_plane.volumes.models import Volume
 from control_plane.volumes.paths import check_folder
+from ternakdata_connectors import python as python_source
 from ternakdata_connectors import volume as volume_source
 from ternakdata_connectors.registry import connector
 
@@ -41,8 +47,9 @@ from ternakdata_connectors.registry import connector
 class IngestionService:
     """A project's ingestions and starting their runs, as the caller (`principal`) may use them.
 
-    Owners define ingestions. Every member may see them and start runs: a run only
-    refreshes the tables its owner chose, from the connection or volume its owner set.
+    Owners define ingestions and publish the code of Python ones. Every member may see them
+    and start runs: a run only refreshes the tables its owner chose, from the connection or
+    volume its owner set, or runs the latest version of the code an owner published.
     """
 
     def __init__(self, session: AsyncSession, principal: Principal) -> None:
@@ -75,6 +82,7 @@ class IngestionService:
             project_id=project.id,
             slug=data.slug,
             display_name=data.display_name,
+            source_kind=data.source.kind,
             connection=reading.connection,
             source_volume=reading.volume,
             source=stored(data.source),
@@ -98,21 +106,23 @@ class IngestionService:
         project = await self.session.get_one(Project, ingestion.project_id)
         if data.display_name is not None:
             ingestion.display_name = data.display_name
-        if data.connection is not None or data.source is not None:
+        given = data.model_fields_set
+        if "connection" in given or data.source is not None:
             # What it reads is checked whole: a source of another kind may need another
             # connection, or none.
             source = data.source if data.source is not None else source_of(ingestion)
-            connection = data.connection
-            if connection is None and ingestion.connection is not None:
-                connection = ingestion.connection.slug
-            if source.kind == volume_source.KIND and data.connection is None:
+            if "connection" in given:
+                connection = data.connection
+            elif source.kind == volume_source.KIND or ingestion.connection is None:
                 connection = None
+            else:
+                connection = ingestion.connection.slug
             reading = await self._reading(project, connection, source)
+            ingestion.source_kind = source.kind
             ingestion.connection = reading.connection
             ingestion.source_volume = reading.volume
             ingestion.source = stored(source)
             await self._check_job_tables(ingestion)
-        given = data.model_fields_set
         if given & {"connection", "source", "catalog", "namespace", "volume", "folder"}:
             # Where it writes is checked whole: a volume belongs to a namespace, and a
             # source of another kind may write tables instead of files.
@@ -146,6 +156,8 @@ class IngestionService:
         """Queues a run. The orchestrator starts it once the ingestion's previous run has
         ended; its status tells how it goes."""
         ingestion = await self.get(project_slug, slug)
+        if ingestion.workspace_code() is not None:
+            await versions.check_runnable(self.session, ingestion)
         return await start_run(
             self.session, ingestion, parameters, started_by_id=self.principal.user_id
         )
@@ -154,6 +166,28 @@ class IngestionService:
         """The latest runs first."""
         ingestion = await self.get(project_slug, slug)
         return await list_target_runs(self.session, ingestion.id, limit)
+
+    async def publish(self, project_slug: str, slug: str) -> TargetVersion:
+        """Publishes a Python ingestion's workspace folder as the next version, which runs
+        run from then on."""
+        ingestion = await self.get(project_slug, slug, owner=True)
+        return await versions.publish(self.session, ingestion, self.principal.user_id)
+
+    async def changes(self, project_slug: str, slug: str) -> versions.Changes:
+        """What publishing now would change."""
+        ingestion = await self.get(project_slug, slug)
+        return await versions.changes(self.session, ingestion)
+
+    async def list_versions(self, project_slug: str, slug: str) -> Sequence[TargetVersion]:
+        """The latest first."""
+        ingestion = await self.get(project_slug, slug)
+        return await versions.list_versions(self.session, ingestion)
+
+    async def get_version(
+        self, project_slug: str, slug: str, number: int
+    ) -> tuple[TargetVersion, Sequence[TargetVersionFile]]:
+        ingestion = await self.get(project_slug, slug)
+        return await versions.get_version(self.session, ingestion, number)
 
     async def _check_job_tables(self, ingestion: Ingestion) -> None:
         jobs = await self.session.scalars(
@@ -171,7 +205,13 @@ class IngestionService:
         self, project: Project, connection_slug: str | None, source: IngestionSource
     ) -> Reading:
         """What an ingestion of `source` reads: the connection named, or for a volume source
-        the volume it names, and no connection."""
+        the volume it names, and no connection. Python code may read a connection of any
+        kind, or none."""
+        if isinstance(source, PythonIngestionSource):
+            _check_workspace_code(source)
+            if connection_slug is None:
+                return Reading(None, None)
+            return Reading(await self._connection(project, connection_slug), None)
         if isinstance(source, VolumeIngestionSource):
             if connection_slug is not None:
                 raise InvalidRequestError("A volume source reads no connection: leave it out")
@@ -210,6 +250,8 @@ class IngestionService:
         catalog = await find_active_catalog(self.session, project, catalog_slug)
         if source_kind == volume_source.KIND:
             title, reads = volume_source.TITLE, "rows"
+        elif source_kind == python_source.KIND:
+            title, reads = python_source.TITLE, "rows"
         else:
             title, reads = connector(source_kind).title, connector(source_kind).reads
         if reads == "rows":
@@ -266,6 +308,15 @@ class Place:
     volume: Volume | None
     # As check_folder gives it; "" without a volume.
     folder: str
+
+
+def _check_workspace_code(source: PythonIngestionSource) -> None:
+    """The folder and main file must be paths of the workspace."""
+    try:
+        WorkspaceSettings(kind="workspace", folder=source.folder, main=source.main)
+    except ValidationError as error:
+        problems = "; ".join(f"{e['loc'][0]}: {e['msg']}" for e in error.errors())
+        raise InvalidRequestError(f"Not a workspace file: {problems}") from None
 
 
 def _check_kind(connection: Connection, kind: str) -> None:

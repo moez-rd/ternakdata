@@ -14,7 +14,7 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 | [Control plane](https://github.com/moez-rd/ternakdata/tree/main/control-plane) | Python, FastAPI, SQLAlchemy (async), Alembic | The REST API, the MCP server, OIDC login, the issuer of machine identities, and the built console. The source of truth for projects, access, ingestions, jobs and runs |
 | [Console](https://github.com/moez-rd/ternakdata/tree/main/console) | React 19, TanStack Router and Query, Vite, Bun | The web UI, bundled into the control plane image and served under `/console` |
 | [Orchestrator](https://github.com/moez-rd/ternakdata/tree/main/orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts each in a run container, keeps logs, retries, cancels. Builds environments |
-| [dlt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dlt) | dlt | One run of an ingestion: PostgreSQL or MySQL tables, REST API resources or files of a volume, into Iceberg; or S3 files into a volume |
+| [dlt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dlt) | dlt | One run of an ingestion: PostgreSQL or MySQL tables, REST API resources, files of a volume or the dlt source of its Python code, into Iceberg; or S3 files into a volume |
 | [dbt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt) | dbt-spark, over Spark Connect | One run of a dbt transformation: a dbt project, on a Spark it starts in its run container |
 | [Python runner](https://github.com/moez-rd/ternakdata/tree/main/runners/python) | PySpark (Spark Connect client), fsspec, nbclient | One run of a Python or notebook transformation: its main file, in a process of its own, with a Spark it starts in its run container on first use |
 | [Volume file system](https://github.com/moez-rd/ternakdata/tree/main/runners/volume-fs) | Java, Hadoop `FileSystem` | Spark's `volume://` paths, in the Spark image: each S3 request signed by the control plane's volume signer |
@@ -234,6 +234,13 @@ not a connector, since it reads no external system. The dlt runner lists and rea
 through the volume signer (`dlt_runner/volume_source.py`) and loads them like any rows
 ([Files of a volume into tables](/ingestion#files-of-a-volume-into-tables)).
 
+A **Python ingestion** (`ternakdata_connectors/python.py`) runs a published workspace file's
+dlt source instead (`dlt_runner/code.py`), with a connection of any kind or none. The
+`custom` connector has settings and a secret but no `Source`: only code reads it, so it is
+in `CONNECTORS` but not in `READERS`, the connectors ingestions read through, from which the
+`IngestionSource` union and the runner's `RunSpec` are built
+([Python ingestions](/ingestion#python-ingestions)).
+
 The console asks `GET /api/v1/connectors` for each kind's capabilities and the JSON Schemas
 of its `Settings` and `Source`. `SchemaForm.tsx` renders the forms from those schemas, and
 buttons and controls (Show tables, Try, cursors, merge) appear from capabilities, never from
@@ -265,13 +272,13 @@ gets (`catalogs`): dbt every active one, reader but for its own; Python and note
 its own and those its settings name, so its run tokens cover nothing else. A kind whose
 runs keep an output (`output`: the notebook) gets `output_uri` in its spec.
 
-Code from a workspace runs as published (`transformations/versions.py`): a version is a
-manifest, `transformation_version_files` mapping its paths to workspace blob hashes, and
-`transformations.published_version` names the latest. A run records the version it ran in
-`runs.code_version` when its spec is built, and the spec carries the version's files, so
-the runner needs nothing but its spec. A version with packages also names its environment
-(`transformation_versions.environment_hash`), which the run's spec passes to the
-orchestrator.
+Code from a workspace runs as published (`versions/service.py`), for any target whose
+`workspace_code()` names a folder and main file: a transformation's, or a Python
+ingestion's. A version is a manifest, `target_version_files` mapping its paths to workspace
+blob hashes, and `targets.published_version` names the latest. A run records the version it
+ran in `runs.code_version` when its spec is built, and the spec carries the version's files,
+so the runner needs nothing but its spec. A version with packages also names its environment
+(`target_versions.environment_hash`), which the run's spec passes to the orchestrator.
 
 A runner owns its spec. The dbt and Python runners export their spec's JSON Schema
 (`<kind>-runner --print-schema` into `runners/<kind>/spec.schema.json`, kept current by

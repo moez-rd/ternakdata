@@ -5,6 +5,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from control_plane.connections.models import Connection
 from control_plane.connections.service import secret_of
 from control_plane.errors import InvalidRequestError
 from control_plane.ingestions.models import Ingestion
@@ -19,8 +20,12 @@ from control_plane.targets.execution import (
     RunnerSpec,
     invalid_parameters,
 )
+from control_plane.versions.service import no_version, published_code
 from control_plane.volumes.models import Volume
 from control_plane.volumes.paths import logical_path, object_key
+from ternakdata_connectors import python
+from ternakdata_connectors.custom import CUSTOM
+from ternakdata_connectors.custom.models import CustomSettings
 
 
 def missing_tables(ingestion: Ingestion, parameters: Mapping[str, Any]) -> list[str]:
@@ -41,6 +46,10 @@ class IngestionExecutor:
             request = IngestionRunRequest.model_validate(dict(parameters))
         except ValidationError as error:
             raise invalid_parameters(target, error) from None
+        if request.tables is not None and target.source_kind == python.KIND:
+            raise InvalidRequestError(
+                f"{target.label} loads every resource its code gives: it takes no tables"
+            )
         if request.tables is not None:
             unknown = missing_tables(target, {"tables": request.tables})
             if unknown:
@@ -48,6 +57,7 @@ class IngestionExecutor:
         return request.model_dump(exclude_none=True)
 
     async def build_spec(self, target: Ingestion, context: RunContext) -> RunnerSpec:
+        """Records on the run the version it runs, for Python code: commit after."""
         context.require_active(target.catalog)
         connection = target.connection
         secret = secret_of(connection, context.secret_box) if connection is not None else None
@@ -76,6 +86,9 @@ class IngestionExecutor:
             if not select:
                 raise RunCannotStart("None of the tables asked for is in the ingestion any more")
 
+        if target.source_kind == python.KIND:
+            return await _python_spec(target, context, secret, destination, request.full_refresh)
+
         spec = {
             "ingestion": target.runner_name,
             "kind": target.source_kind,
@@ -89,6 +102,45 @@ class IngestionExecutor:
             "select": select,
         }
         return RunnerSpec(runner="dlt", internet=Internet.RUN, spec=spec)
+
+
+async def _python_spec(
+    target: Ingestion,
+    context: RunContext,
+    secret: str | None,
+    destination: dict[str, Any],
+    full_refresh: bool,
+) -> RunnerSpec:
+    """The spec of a Python ingestion: its published code, and its connection's settings
+    and secret, which the code gets."""
+    published = await published_code(context.session, target, context.run)
+    if published is None:
+        raise RunCannotStart(no_version(target))
+    connection = target.connection
+    spec = {
+        "ingestion": target.runner_name,
+        "kind": python.KIND,
+        "source": target.source,
+        "code": {"version": published.version, "files": published.files},
+        "connection": None
+        if connection is None
+        else {"kind": connection.kind, "settings": code_settings(connection)},
+        "secret": secret,
+        "allow_private": context.environment.allow_private_sources,
+        "target": destination,
+        "full_refresh": full_refresh,
+    }
+    return RunnerSpec(
+        runner="dlt", internet=Internet.RUN, spec=spec, environment=published.environment
+    )
+
+
+def code_settings(connection: Connection) -> dict[str, Any]:
+    """A connection's settings as Python code gets them: a custom connection's values by
+    name, any other kind's settings as saved."""
+    if connection.kind == CUSTOM.kind:
+        return CustomSettings.model_validate(connection.settings).as_dict()
+    return dict(connection.settings)
 
 
 def _volume_source(

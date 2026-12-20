@@ -6,7 +6,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import AfterValidator, Field
 
 from control_plane import paths
-from control_plane.transformations.code_sources.base import (
+from control_plane.code_sources.base import (
     CodeSource,
     CodeSourceSettings,
     PublishedCode,

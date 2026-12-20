@@ -13,6 +13,7 @@ import {
   type ConnectionCreate,
   type ConnectionUpdate,
   type Connector,
+  type SourceConnector,
   type SampleRequest,
   unwrap,
   type VolumeSourceRead,
@@ -177,6 +178,10 @@ export const connectorsQuery = queryOptions({
 /** The kind of an ingestion's source that reads files of a volume, with no connection. */
 export const VOLUME_SOURCE = 'volume'
 
+/** The kind of an ingestion's source that its own Python code gives, from a published
+ * workspace file. */
+export const PYTHON_SOURCE = 'python'
+
 /** What an ingestion of the volume source takes as its source. */
 export const volumeSourceQuery = queryOptions({
   queryKey: ['volume-source'],
@@ -188,27 +193,44 @@ export const volumeSourceQuery = queryOptions({
  * The volume source as a connector with no connection, so the forms and tables of sources
  * take it as they take a connector's.
  */
-export function volumeConnector(read: VolumeSourceRead): Connector {
+export function volumeConnector(read: VolumeSourceRead): SourceConnector {
   return {
     ...read,
     reads: 'rows',
+    readable: true,
     secret: { label: '', description: '', always: false },
     settings_schema: {},
     source_scope: null,
   }
 }
 
-/** The connector of `kind`, or the volume source's. Load connectorsQuery and
- * volumeSourceQuery in the route's loader first. */
+/** The connector of `kind`. Load connectorsQuery in the route's loader first. */
 export function useConnector(kind: string): Connector {
+  const { data: connectors } = useSuspenseQuery(connectorsQuery)
+  const connector = connectors.find((c) => c.kind === kind)
+  if (!connector) {
+    throw new Error(`The control plane has no connector of kind ${kind}`)
+  }
+  return connector
+}
+
+/** Whether ingestions read through the connector: it has a source. */
+export function readsSource(connector: Connector): connector is SourceConnector {
+  return connector.readable
+}
+
+/** The connector that reads an ingestion's source of `kind`, or the volume source's. Not for
+ * the python kind, whose code reads it. Load connectorsQuery and volumeSourceQuery in the
+ * route's loader first. */
+export function useSourceConnector(kind: string): SourceConnector {
   const { data: connectors } = useSuspenseQuery(connectorsQuery)
   const { data: volumeSource } = useSuspenseQuery(volumeSourceQuery)
   if (kind === VOLUME_SOURCE) {
     return volumeConnector(volumeSource)
   }
   const connector = connectors.find((c) => c.kind === kind)
-  if (!connector) {
-    throw new Error(`The control plane has no connector of kind ${kind}`)
+  if (!connector || !readsSource(connector)) {
+    throw new Error(`The control plane has no connector of kind ${kind} that ingestions read`)
   }
   return connector
 }

@@ -17,7 +17,7 @@ from control_plane.environments import requirements
 from control_plane.environments.models import Environment, EnvironmentStatus
 from control_plane.environments.service import delete_unused as delete_unused_environments
 from control_plane.runs.models import RunStatus
-from control_plane.transformations.models import TransformationVersion, TransformationVersionFile
+from control_plane.versions.models import TargetVersion, TargetVersionFile
 from control_plane.workspaces.blobs import delete_unused_blobs, git_hash
 from control_plane.workspaces.models import WorkspaceBlob
 from tests.conftest import FakeOrchestrator
@@ -368,7 +368,7 @@ async def test_a_version_keeps_its_blobs(
     def open_db() -> nullcontext[AsyncSession]:
         return nullcontext(session)
 
-    holders = [TransformationVersionFile.hash]
+    holders = [TargetVersionFile.hash]
     model = select(func.count()).where(WorkspaceBlob.hash == git_hash(MODEL.encode()))
 
     kept = await delete_unused_blobs(open_db, holders)
@@ -582,7 +582,7 @@ async def test_unused_environments_are_deleted(
     def open_db() -> nullcontext[AsyncSession]:
         return nullcontext(session)
 
-    holders = [TransformationVersion.environment_hash]
+    holders = [TargetVersion.environment_hash]
     kept = await delete_unused_environments(open_db, holders)
     await client.delete(SHOP)
     gone = await delete_unused_environments(open_db, holders)

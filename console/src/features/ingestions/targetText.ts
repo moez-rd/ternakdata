@@ -21,8 +21,13 @@ export function sourceVolume(
   return { catalog, namespace, volume }
 }
 
-/** What an ingestion reads, as text: its connection, or the logical path of its volume. */
+/** What an ingestion reads, as text: its connection, the logical path of its volume, or for
+ * Python code the workspace path of its main file. */
 export function sourceText(ingestion: Ingestion): string {
+  if (ingestion.source.kind === 'python') {
+    const { folder, main } = ingestion.source
+    return folder ? `${folder}/${main}` : main
+  }
   const volume = sourceVolume(ingestion)
   if (!volume) {
     return ingestion.connection ?? ''
