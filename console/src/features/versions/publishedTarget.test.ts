@@ -1,0 +1,302 @@
+import { describe, expect, test } from 'bun:test'
+import type { Environment, Ingestion, PythonParameter, Transformation } from '@/api/client'
+import {
+  editorRunTitle,
+  evaluatePublishedCode,
+  hasVersionChanges,
+  installing,
+  mainFilePath,
+  targetsForWorkspaceFile,
+} from './publishedTarget'
+
+function makeEnv(status: Environment['status']): Environment {
+  return {
+    hash: 'abc',
+    status,
+    error: status === 'failed' ? 'boom' : null,
+    started_at: null,
+    finished_at: null,
+  }
+}
+
+function makeTransformation(overrides: {
+  slug: string
+  display_name: string
+  kind: 'dbt' | 'python' | 'notebook'
+  code: { kind: 'workspace'; folder: string; main: string } | { kind: 'git'; url: string; ref: string }
+  published_version?: number | null
+  parameters?: PythonParameter[]
+}): Transformation {
+  return {
+    id: overrides.slug,
+    slug: overrides.slug,
+    display_name: overrides.display_name,
+    kind: overrides.kind,
+    settings:
+      overrides.kind === 'dbt'
+        ? { project_dir: '' }
+        : { main: 'run.py', reads: [], writes: [], parameters: overrides.parameters ?? [] },
+    code: overrides.code,
+    code_location: '',
+    has_code_secret: false,
+    catalog: 'main',
+    namespace: 'analytics',
+    published_version: overrides.published_version ?? null,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  } as unknown as Transformation
+}
+
+function makeIngestion(overrides: {
+  slug: string
+  display_name: string
+  source:
+    | { kind: 'python'; folder: string; main: string; function: string }
+    | { kind: 'postgres'; db_schema: string; tables: unknown[] }
+  published_version?: number | null
+}): Ingestion {
+  return {
+    id: overrides.slug,
+    slug: overrides.slug,
+    display_name: overrides.display_name,
+    connection: overrides.source.kind === 'python' ? null : 'pg',
+    source: overrides.source,
+    tables: [],
+    published_version: overrides.published_version ?? null,
+    catalog: 'main',
+    namespace: 'raw',
+    volume: null,
+    folder: '',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  } as unknown as Ingestion
+}
+
+describe('mainFilePath', () => {
+  test('joins folder and main file or returns main file at root', () => {
+    expect(mainFilePath('', 'run.py')).toBe('run.py')
+    expect(mainFilePath('pipelines/sales', 'dbt_project.yml')).toBe(
+      'pipelines/sales/dbt_project.yml',
+    )
+  })
+})
+
+describe('installing', () => {
+  test('returns true only for queued and building environments', () => {
+    expect(installing(makeEnv('queued'))).toBe(true)
+    expect(installing(makeEnv('building'))).toBe(true)
+    expect(installing(makeEnv('ready'))).toBe(false)
+    expect(installing(makeEnv('failed'))).toBe(false)
+    expect(installing(null)).toBe(false)
+    expect(installing(undefined)).toBe(false)
+  })
+})
+
+describe('targetsForWorkspaceFile', () => {
+  test('matches workspace transformations and Python ingestions, ordered transformations first', () => {
+    const param: PythonParameter = { name: 'day', type: 'string', default: null }
+    const transformations = [
+      makeTransformation({
+        slug: 'dbt-sales',
+        display_name: 'DBT Sales',
+        kind: 'dbt',
+        code: { kind: 'workspace', folder: 'sales', main: 'dbt_project.yml' },
+        published_version: 2,
+      }),
+      makeTransformation({
+        slug: 'py-etl',
+        display_name: 'Python ETL',
+        kind: 'python',
+        code: { kind: 'workspace', folder: 'etl', main: 'load.py' },
+        published_version: 3,
+        parameters: [param],
+      }),
+      makeTransformation({
+        slug: 'git-etl',
+        display_name: 'Git ETL',
+        kind: 'python',
+        code: { kind: 'git', url: 'https://example.com/repo.git', ref: 'main' },
+        published_version: null,
+      }),
+    ]
+    const ingestions = [
+      makeIngestion({
+        slug: 'py-ingest',
+        display_name: 'Python Ingest',
+        source: { kind: 'python', folder: 'etl', main: 'load.py', function: 'source' },
+        published_version: 1,
+      }),
+      makeIngestion({
+        slug: 'pg-ingest',
+        display_name: 'PG Ingest',
+        source: { kind: 'postgres', db_schema: 'public', tables: [] },
+      }),
+    ]
+
+    expect(targetsForWorkspaceFile('demo', 'etl/load.py', transformations, ingestions)).toEqual([
+      {
+        owner: { project: 'demo', family: 'transformations', slug: 'py-etl' },
+        displayName: 'Python ETL',
+        mainFile: 'etl/load.py',
+        publishedVersion: 3,
+        parameters: [param],
+      },
+      {
+        owner: { project: 'demo', family: 'ingestions', slug: 'py-ingest' },
+        displayName: 'Python Ingest',
+        mainFile: 'etl/load.py',
+        publishedVersion: 1,
+        parameters: [],
+      },
+    ])
+
+    expect(
+      targetsForWorkspaceFile('demo', 'sales/dbt_project.yml', transformations, ingestions),
+    ).toEqual([
+      {
+        owner: { project: 'demo', family: 'transformations', slug: 'dbt-sales' },
+        displayName: 'DBT Sales',
+        mainFile: 'sales/dbt_project.yml',
+        publishedVersion: 2,
+        parameters: [],
+      },
+    ])
+
+    expect(targetsForWorkspaceFile('demo', 'missing.py', transformations, ingestions)).toEqual([])
+  })
+})
+
+describe('evaluatePublishedCode', () => {
+  test('handles not-published code', () => {
+    expect(evaluatePublishedCode({ published: false, current: null })).toEqual({
+      status: 'not-published',
+      current: null,
+      environment: undefined,
+      unrunnable: false,
+      why: undefined,
+      needsOrchestrator: false,
+    })
+  })
+
+  test('blocks unpublished targets with default and labeled reasons', () => {
+    expect(evaluatePublishedCode({ published: true, current: null })).toEqual({
+      status: 'unpublished',
+      current: null,
+      environment: undefined,
+      unrunnable: true,
+      why: 'Publish a version first: runs run the published code',
+      needsOrchestrator: false,
+    })
+    expect(evaluatePublishedCode({ published: true, current: null, label: 'Orders' }).why).toBe(
+      'Orders has no published version: publish it first',
+    )
+  })
+
+  test('blocks queued and building environments and flags needsOrchestrator', () => {
+    for (const status of ['queued', 'building'] as const) {
+      const state = evaluatePublishedCode({
+        published: true,
+        current: 2,
+        versions: [{ number: 2, environment: makeEnv(status) }],
+      })
+      expect(state.status).toBe('installing')
+      expect(state.unrunnable).toBe(true)
+      expect(state.needsOrchestrator).toBe(true)
+      expect(state.why).toBe('The packages of the published version are not installed')
+
+      const labeled = evaluatePublishedCode({
+        published: true,
+        current: 2,
+        versions: [{ number: 2, environment: makeEnv(status) }],
+        label: 'Orders',
+      })
+      expect(labeled.why).toBe('Installing packages of version 2 of Orders')
+    }
+  })
+
+  test('blocks failed environments without requiring an orchestrator', () => {
+    const state = evaluatePublishedCode({
+      published: true,
+      current: 4,
+      versions: [{ number: 4, environment: makeEnv('failed') }],
+      label: 'Orders',
+    })
+    expect(state.status).toBe('failed')
+    expect(state.unrunnable).toBe(true)
+    expect(state.needsOrchestrator).toBe(false)
+    expect(state.why).toBe('Packages of version 4 of Orders failed to install')
+  })
+
+  test('marks ready when environment is ready, null, or versions are still loading', () => {
+    expect(
+      evaluatePublishedCode({
+        published: true,
+        current: 1,
+        versions: [{ number: 1, environment: makeEnv('ready') }],
+      }).status,
+    ).toBe('ready')
+    expect(
+      evaluatePublishedCode({
+        published: true,
+        current: 1,
+        versions: [{ number: 1, environment: null }],
+      }).status,
+    ).toBe('ready')
+    expect(
+      evaluatePublishedCode({
+        published: true,
+        current: 1,
+        versions: undefined,
+      }).status,
+    ).toBe('ready')
+  })
+})
+
+describe('editorRunTitle', () => {
+  const target = {
+    owner: { project: 'demo', family: 'ingestions' as const, slug: 'py-ingest' },
+    displayName: 'Python Ingest',
+    mainFile: 'load.py',
+    publishedVersion: 3,
+    parameters: [],
+  }
+
+  test('uses disabled reason when unrunnable and version label when ready', () => {
+    const failed = evaluatePublishedCode({
+      published: true,
+      current: 3,
+      versions: [{ number: 3, environment: makeEnv('failed') }],
+      label: target.displayName,
+    })
+    expect(editorRunTitle(target, failed)).toBe(
+      'Packages of version 3 of Python Ingest failed to install',
+    )
+
+    const ready = evaluatePublishedCode({
+      published: true,
+      current: 3,
+      versions: [{ number: 3, environment: makeEnv('ready') }],
+      label: target.displayName,
+    })
+    expect(editorRunTitle(target, ready)).toBe('Run version 3 of Python Ingest')
+  })
+})
+
+describe('hasVersionChanges', () => {
+  const empty = {
+    added: [],
+    changed: [],
+    removed: [],
+    location_changed: false,
+    environment_failed: false,
+  }
+
+  test('detects file changes, location changes, and failed environments', () => {
+    expect(hasVersionChanges(empty)).toBe(false)
+    expect(hasVersionChanges({ ...empty, added: ['a.py'] })).toBe(true)
+    expect(hasVersionChanges({ ...empty, changed: ['a.py'] })).toBe(true)
+    expect(hasVersionChanges({ ...empty, removed: ['a.py'] })).toBe(true)
+    expect(hasVersionChanges({ ...empty, location_changed: true })).toBe(true)
+    expect(hasVersionChanges({ ...empty, environment_failed: true })).toBe(true)
+  })
+})

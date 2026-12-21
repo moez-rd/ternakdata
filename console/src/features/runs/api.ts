@@ -1,6 +1,32 @@
-import { keepPreviousData, type QueryClient, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
-import { ApiError, api, type Run, type RunLog, unwrap } from '@/api/client'
+import {
+  keepPreviousData,
+  type QueryClient,
+  type QueryKey,
+  queryOptions,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query'
+import {
+  ApiError,
+  api,
+  type IngestionRunRequest,
+  type Run,
+  type RunLog,
+  type TransformationRunRequest,
+  unwrap,
+} from '@/api/client'
 import { asNotebook, type ExecutedNotebook } from '@/features/runs/notebook'
+import {
+  projectRunsKey,
+  recordCanceledRun,
+  recordStartedRun,
+  replaceRun,
+  runKey,
+  targetRunsKey,
+} from '@/features/runs/runCache'
+import type { VersionOwner } from '@/features/versions/publishedTarget'
+
+export { replaceRun }
 
 const ACTIVE: Run['status'][] = ['queued', 'running']
 
@@ -13,11 +39,6 @@ export function isActive(run: Run): boolean {
  * until it has started. */
 export function isQueued(run: Run): boolean {
   return run.status === 'queued'
-}
-
-/** `runs` with `run` in place of the run it updates. */
-export function replaceRun(runs: Run[] | undefined, run: Run): Run[] | undefined {
-  return runs?.map((other) => (other.id === run.id ? run : other))
 }
 
 /** Cancels a queued run, or asks a running one to stop. */
@@ -121,7 +142,7 @@ export const orchestratorsQuery = () =>
 /** The project's latest runs, of every target. Polls while one of them goes on. */
 export const projectRunsQuery = (project: string) =>
   queryOptions({
-    queryKey: ['projects', project, 'runs'],
+    queryKey: projectRunsKey(project),
     queryFn: () =>
       unwrap(
         api.GET('/api/v1/projects/{project_slug}/runs', {
@@ -134,7 +155,7 @@ export const projectRunsQuery = (project: string) =>
 /** One run. Polls while it is queued or running. */
 export const runQuery = (project: string, runId: string) =>
   queryOptions({
-    queryKey: ['projects', project, 'runs', runId],
+    queryKey: runKey(project, runId),
     queryFn: () =>
       unwrap(
         api.GET('/api/v1/projects/{project_slug}/runs/{run_id}', {
@@ -150,8 +171,37 @@ export function useCancelRun(project: string, runId: string) {
   return useMutation({
     mutationFn: () => cancelRun(project, runId),
     onSuccess: (run) => {
-      queryClient.setQueryData(runQuery(project, runId).queryKey, run)
-      void queryClient.invalidateQueries({ queryKey: projectRunsQuery(project).queryKey, exact: true })
+      queryClient.setQueryData(runKey(project, runId), run)
+      void queryClient.invalidateQueries({ queryKey: projectRunsKey(project), exact: true })
     },
+  })
+}
+
+/** Cancels a run shown in a target or job runs list and keeps all run caches in sync. */
+export function useCancelListRun(project: string, listKey: QueryKey) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (runId: string) => cancelRun(project, runId),
+    onSuccess: (run) => recordCanceledRun(queryClient, project, listKey, run),
+  })
+}
+
+/** Starts a run of any target (ingestion or transformation) and updates the run caches. */
+export function useStartTargetRun(owner: VersionOwner) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body?: IngestionRunRequest | TransformationRunRequest) =>
+      unwrap(
+        owner.family === 'ingestions'
+          ? api.POST('/api/v1/projects/{project_slug}/ingestions/{slug}/runs', {
+              params: { path: { project_slug: owner.project, slug: owner.slug } },
+              body: body as IngestionRunRequest | undefined,
+            })
+          : api.POST('/api/v1/projects/{project_slug}/transformations/{slug}/runs', {
+              params: { path: { project_slug: owner.project, slug: owner.slug } },
+              body: body as TransformationRunRequest | undefined,
+            }),
+      ),
+    onSuccess: (run) => recordStartedRun(queryClient, owner.project, targetRunsKey(owner), run),
   })
 }

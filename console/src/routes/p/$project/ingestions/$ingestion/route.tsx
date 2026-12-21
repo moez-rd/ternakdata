@@ -1,13 +1,10 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, Outlet, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { ApiError, type Ingestion, type Run } from '@/api/client'
-import { ErrorMessage } from '@/components/ErrorMessage'
+import { ApiError, type Ingestion } from '@/api/client'
 import { Icon } from '@/components/Icon'
 import { StatusBadge } from '@/components/StatusBadge'
 import { DetailPage } from '@/components/templates/DetailPage'
-import { Banner } from '@/components/ui/Banner'
-import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { MenuItem } from '@/components/ui/Menu'
@@ -22,13 +19,8 @@ import {
 import { FullRefreshNotice } from '@/features/ingestions/FullRefreshNotice'
 import { IngestionTarget } from '@/features/ingestions/IngestionTarget'
 import { useCanManageProject } from '@/features/projects/api'
-import { isQueued } from '@/features/runs/api'
-import { NoOrchestrator } from '@/features/runs/NoOrchestrator'
-import { runName } from '@/features/runs/runs'
-import { installing } from '@/features/versions/api'
-import { PublishDialog } from '@/features/versions/PublishDialog'
-import { PublishedCodeNotices } from '@/features/versions/PublishedCodeNotices'
-import { usePublishedCode } from '@/features/versions/usePublishedCode'
+import { TargetRunActions, TargetRunBanners } from '@/features/versions/TargetRunControls'
+import { usePublishedTarget } from '@/features/versions/usePublishedTarget'
 import { createdSearch } from '@/lib/created'
 
 export const Route = createFileRoute('/p/$project/ingestions/$ingestion')({
@@ -64,16 +56,15 @@ function IngestionPage() {
   // Python code runs only once an owner publishes a version of it, and its packages are
   // installed. It names its tables itself: a full refresh starts them all over.
   const python = ingestion.source.kind === 'python'
-  const code = usePublishedCode(
-    { project, family: 'ingestions', slug },
-    python,
-    ingestion.published_version,
-  )
-  const [publishing, setPublishing] = useState(false)
+  const owner = { project, family: 'ingestions' as const, slug }
+  const target = usePublishedTarget({
+    owner,
+    published: python,
+    current: ingestion.published_version,
+    runs: runs.data,
+    isStarting: start.isPending,
+  })
   const [refreshing, setRefreshing] = useState<string[] | null>(null)
-  const [startedRun, setStartedRun] = useState<Run | null>(null)
-  const waiting = runs.data?.some(isQueued) ?? false
-  const latestRun = runs.data?.[0]
   const allNames = ingestion.tables
   const params = { project, ingestion: slug }
 
@@ -87,7 +78,7 @@ function IngestionPage() {
       {
         onSuccess: (run) => {
           setRefreshing(null)
-          setStartedRun(run)
+          target.setStartedRun(run)
         },
       },
     )
@@ -102,7 +93,7 @@ function IngestionPage() {
         { label: ingestion.display_name },
       ]}
       title={ingestion.display_name}
-      badge={latestRun && <StatusBadge status={latestRun.status} />}
+      badge={target.latestRun && <StatusBadge status={target.latestRun.status} />}
       summary={
         <>
           From{' '}
@@ -116,29 +107,18 @@ function IngestionPage() {
         </>
       }
       action={
-        <>
-          {python && canManage && (
-            <Button type="button" variant="quiet" onClick={() => setPublishing(true)}>
-              <Icon name="upload" />
-              Publish
-            </Button>
-          )}
-          <Button
-            type="button"
-            disabled={start.isPending || waiting || code.unrunnable}
-            title={code.why}
-            onClick={() => start.mutate(undefined, { onSuccess: (run) => setStartedRun(run) })}
-          >
-            <Icon name="play" />
-            {waiting ? 'Queued…' : 'Run'}
-          </Button>
-        </>
+        <TargetRunActions
+          published={python}
+          canManage={canManage}
+          waiting={target.waiting}
+          disabled={target.runDisabled}
+          title={target.code.why}
+          onPublish={() => target.setPublishing(true)}
+          onRun={() => start.mutate(undefined, { onSuccess: (run) => target.setStartedRun(run) })}
+        />
       }
       menu={
-        <MenuItem
-          disabled={start.isPending || waiting || code.unrunnable}
-          onClick={() => setRefreshing(allNames)}
-        >
+        <MenuItem disabled={target.runDisabled} onClick={() => setRefreshing(allNames)}>
           <Icon name="refresh" />
           Run full refresh
         </MenuItem>
@@ -189,53 +169,31 @@ function IngestionPage() {
           : []),
       ]}
     >
-      {created && (
-        <Banner
-          tone="ok"
-          role="status"
-          className="mb-0"
-          onDismiss={() => void navigate({ to: '.', search: {}, replace: true })}
-        >
-          Created ingestion <strong>{ingestion.display_name}</strong>. Run it now, or add it to a
-          job.
-        </Banner>
-      )}
-      {startedRun && (
-        <Banner
-          tone="ok"
-          role="status"
-          className="mb-0"
-          onDismiss={() => setStartedRun(null)}
-        >
-          Started run{' '}
-          <Link to="/p/$project/runs/$run" params={{ project, run: startedRun.id }}>
-            {runName(startedRun)}
-          </Link>
-          .
-        </Banner>
-      )}
-      <PublishedCodeNotices
-        code={code}
-        current={ingestion.published_version}
+      <TargetRunBanners
+        project={project}
+        owner={owner}
+        noun="ingestion"
+        label={ingestion.display_name}
+        created={created}
+        onDismissCreated={() => void navigate({ to: '.', search: {}, replace: true })}
+        startedRun={target.startedRun}
+        onDismissStartedRun={() => target.setStartedRun(null)}
+        code={target.code}
         canManage={canManage}
         versions={
           <Link to="/p/$project/ingestions/$ingestion/versions" params={params}>
             Versions
           </Link>
         }
+        error={start.error}
+        needsOrchestrator={target.needsOrchestrator}
+        publishing={target.publishing}
+        onPublishingChange={target.setPublishing}
       />
-      <ErrorMessage error={start.error} />
-      <NoOrchestrator when={waiting || installing(code.packages)} />
       <Outlet />
-      <PublishDialog
-        owner={{ project, family: 'ingestions', slug }}
-        label={ingestion.display_name}
-        open={publishing}
-        onOpenChange={setPublishing}
-      />
       <FullRefreshNotice
         open={refreshing !== null}
-        disabled={start.isPending || waiting || (!python && (refreshing?.length ?? 0) === 0)}
+        disabled={start.isPending || target.waiting || (!python && (refreshing?.length ?? 0) === 0)}
         onStart={() => refreshing && startFullRefresh(refreshing)}
         onCancel={() => setRefreshing(null)}
       >

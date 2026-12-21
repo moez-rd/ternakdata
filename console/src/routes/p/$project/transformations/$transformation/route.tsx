@@ -1,20 +1,14 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, Outlet, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { ApiError, type Run } from '@/api/client'
-import { ErrorMessage } from '@/components/ErrorMessage'
+import { ApiError } from '@/api/client'
 import { Icon } from '@/components/Icon'
 import { StatusBadge } from '@/components/StatusBadge'
 import { DetailPage } from '@/components/templates/DetailPage'
-import { Banner } from '@/components/ui/Banner'
-import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { MenuItem } from '@/components/ui/Menu'
 import { FullRefreshNotice } from '@/features/ingestions/FullRefreshNotice'
 import { useCanManageProject } from '@/features/projects/api'
-import { isQueued } from '@/features/runs/api'
-import { NoOrchestrator } from '@/features/runs/NoOrchestrator'
-import { runName } from '@/features/runs/runs'
 import {
   codeSourcesQuery,
   transformationKindsQuery,
@@ -26,11 +20,9 @@ import {
   useTransformationKind,
 } from '@/features/transformations/api'
 import { needsValues, parametersOf } from '@/features/transformations/parameters'
-import { PublishDialog } from '@/features/versions/PublishDialog'
-import { installing } from '@/features/versions/api'
-import { PublishedCodeNotices } from '@/features/versions/PublishedCodeNotices'
-import { usePublishedCode } from '@/features/versions/usePublishedCode'
 import { RunParametersDialog } from '@/features/transformations/RunParametersDialog'
+import { TargetRunActions, TargetRunBanners } from '@/features/versions/TargetRunControls'
+import { usePublishedTarget } from '@/features/versions/usePublishedTarget'
 import { createdSearch } from '@/lib/created'
 
 export const Route = createFileRoute('/p/$project/transformations/$transformation')({
@@ -69,19 +61,18 @@ function TransformationPage() {
   const source = useCodeSource(transformation.code.kind)
   // Code from a workspace runs only once an owner publishes a version of it, and its
   // packages are installed.
-  const code = usePublishedCode(
-    { project, family: 'transformations', slug },
-    source.published,
-    transformation.published_version,
-  )
-  const [publishing, setPublishing] = useState(false)
+  const owner = { project, family: 'transformations' as const, slug }
+  const target = usePublishedTarget({
+    owner,
+    published: source.published,
+    current: transformation.published_version,
+    runs: runs.data,
+    isStarting: start.isPending,
+  })
   const [confirmingRefresh, setConfirmingRefresh] = useState(false)
   // A Python transformation's parameters, asked for before a run that sets them.
   const parameters = parametersOf(transformation)
   const [askingValues, setAskingValues] = useState(false)
-  const [startedRun, setStartedRun] = useState<Run | null>(null)
-  const waiting = runs.data?.some(isQueued) ?? false
-  const latestRun = runs.data?.[0]
   const params = { project, transformation: slug }
 
   return (
@@ -93,7 +84,7 @@ function TransformationPage() {
         { label: transformation.display_name },
       ]}
       title={transformation.display_name}
-      badge={latestRun && <StatusBadge status={latestRun.status} />}
+      badge={target.latestRun && <StatusBadge status={target.latestRun.status} />}
       summary={
         <>
           {kind.title} from <code>{transformation.code_location}</code> into{' '}
@@ -103,42 +94,28 @@ function TransformationPage() {
         </>
       }
       action={
-        <>
-          {source.published && canManage && (
-            <Button type="button" variant="quiet" onClick={() => setPublishing(true)}>
-              <Icon name="upload" />
-              Publish
-            </Button>
-          )}
-          <Button
-            type="button"
-            disabled={start.isPending || waiting || code.unrunnable}
-            title={code.why}
-            onClick={() =>
-              needsValues(parameters)
-                ? setAskingValues(true)
-                : start.mutate(undefined, { onSuccess: (run) => setStartedRun(run) })
-            }
-          >
-            <Icon name="play" />
-            {waiting ? 'Queued…' : 'Run'}
-          </Button>
-        </>
+        <TargetRunActions
+          published={source.published}
+          canManage={canManage}
+          waiting={target.waiting}
+          disabled={target.runDisabled}
+          title={target.code.why}
+          onPublish={() => target.setPublishing(true)}
+          onRun={() =>
+            needsValues(parameters)
+              ? setAskingValues(true)
+              : start.mutate(undefined, { onSuccess: (run) => target.setStartedRun(run) })
+          }
+        />
       }
       menu={
         transformation.kind === 'dbt' ? (
-          <MenuItem
-            disabled={start.isPending || waiting || code.unrunnable}
-            onClick={() => setConfirmingRefresh(true)}
-          >
+          <MenuItem disabled={target.runDisabled} onClick={() => setConfirmingRefresh(true)}>
             <Icon name="refresh" />
             Run full refresh
           </MenuItem>
         ) : parameters.length > 0 ? (
-          <MenuItem
-            disabled={start.isPending || waiting || code.unrunnable}
-            onClick={() => setAskingValues(true)}
-          >
+          <MenuItem disabled={target.runDisabled} onClick={() => setAskingValues(true)}>
             <Icon name="play" />
             Run with parameters…
           </MenuItem>
@@ -189,50 +166,28 @@ function TransformationPage() {
           : []),
       ]}
     >
-      {created && (
-        <Banner
-          tone="ok"
-          role="status"
-          className="mb-0"
-          onDismiss={() => void navigate({ to: '.', search: {}, replace: true })}
-        >
-          Created transformation <strong>{transformation.display_name}</strong>. Run it now, or add
-          it to a job.
-        </Banner>
-      )}
-      {startedRun && (
-        <Banner
-          tone="ok"
-          role="status"
-          className="mb-0"
-          onDismiss={() => setStartedRun(null)}
-        >
-          Started run{' '}
-          <Link to="/p/$project/runs/$run" params={{ project, run: startedRun.id }}>
-            {runName(startedRun)}
-          </Link>
-          .
-        </Banner>
-      )}
-      <PublishedCodeNotices
-        code={code}
-        current={transformation.published_version}
+      <TargetRunBanners
+        project={project}
+        owner={owner}
+        noun="transformation"
+        label={transformation.display_name}
+        created={created}
+        onDismissCreated={() => void navigate({ to: '.', search: {}, replace: true })}
+        startedRun={target.startedRun}
+        onDismissStartedRun={() => target.setStartedRun(null)}
+        code={target.code}
         canManage={canManage}
         versions={
           <Link to="/p/$project/transformations/$transformation/versions" params={params}>
             Versions
           </Link>
         }
+        error={askingValues ? null : start.error}
+        needsOrchestrator={target.needsOrchestrator}
+        publishing={target.publishing}
+        onPublishingChange={target.setPublishing}
       />
-      <ErrorMessage error={askingValues ? null : start.error} />
-      <NoOrchestrator when={waiting || installing(code.packages)} />
       <Outlet />
-      <PublishDialog
-        owner={{ project, family: 'transformations', slug }}
-        label={transformation.display_name}
-        open={publishing}
-        onOpenChange={setPublishing}
-      />
       <RunParametersDialog
         label={transformation.display_name}
         parameters={parameters}
@@ -249,7 +204,7 @@ function TransformationPage() {
             {
               onSuccess: (run) => {
                 setAskingValues(false)
-                setStartedRun(run)
+                target.setStartedRun(run)
               },
             },
           )
@@ -257,14 +212,14 @@ function TransformationPage() {
       />
       <FullRefreshNotice
         open={confirmingRefresh}
-        disabled={start.isPending || waiting}
+        disabled={start.isPending || target.waiting}
         onStart={() =>
           start.mutate(
             { command: 'build', select: [], exclude: [], full_refresh: true },
             {
               onSuccess: (run) => {
                 setConfirmingRefresh(false)
-                setStartedRun(run)
+                target.setStartedRun(run)
               },
             },
           )

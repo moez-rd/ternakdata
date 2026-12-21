@@ -7,7 +7,8 @@ import {
   type IngestionRunRequest,
   type IngestionUpdate,
 } from '@/api/client'
-import { cancelRun, isActive, projectRunsQuery, replaceRun, runQuery } from '@/features/runs/api'
+import { isActive, useCancelListRun } from '@/features/runs/api'
+import { recordStartedRun, targetRunsKey } from '@/features/runs/runCache'
 
 export const ingestionsQuery = (project: string) =>
   queryOptions({
@@ -34,7 +35,7 @@ export const ingestionQuery = (project: string, slug: string) =>
 /** The latest runs. Polls while one of them is still queued or running. */
 export const runsQuery = (project: string, slug: string) =>
   queryOptions({
-    queryKey: ['projects', project, 'ingestions', slug, 'runs'],
+    queryKey: targetRunsKey({ project, family: 'ingestions', slug }),
     queryFn: () =>
       unwrap(
         api.GET('/api/v1/projects/{project_slug}/ingestions/{slug}/runs', {
@@ -116,6 +117,7 @@ export function useDeleteIngestion(project: string, slug: string) {
 
 export function useStartRun(project: string, slug: string) {
   const queryClient = useQueryClient()
+  const listKey = targetRunsKey({ project, family: 'ingestions', slug })
   return useMutation({
     mutationFn: (body?: IngestionRunRequest) =>
       unwrap(
@@ -124,23 +126,10 @@ export function useStartRun(project: string, slug: string) {
           body,
         }),
       ),
-    onSuccess: (run) => {
-      // Show the new run at once; polling takes over from there.
-      queryClient.setQueryData(runsQuery(project, slug).queryKey, (runs) => [run, ...(runs ?? [])])
-      queryClient.setQueryData(runQuery(project, run.id).queryKey, run)
-      void queryClient.invalidateQueries({ queryKey: projectRunsQuery(project).queryKey, exact: true })
-    },
+    onSuccess: (run) => recordStartedRun(queryClient, project, listKey, run),
   })
 }
 
 export function useCancelRun(project: string, slug: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (runId: string) => cancelRun(project, runId),
-    onSuccess: (run) => {
-      queryClient.setQueryData(runsQuery(project, slug).queryKey, (runs) => replaceRun(runs, run))
-      queryClient.setQueryData(runQuery(project, run.id).queryKey, run)
-      void queryClient.invalidateQueries({ queryKey: projectRunsQuery(project).queryKey, exact: true })
-    },
-  })
+  return useCancelListRun(project, targetRunsKey({ project, family: 'ingestions', slug }))
 }

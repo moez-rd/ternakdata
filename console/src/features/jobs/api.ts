@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, unwrap, type Job, type JobCreate, type JobUpdate } from '@/api/client'
-import { cancelRun, isActive, projectRunsQuery, replaceRun, runQuery } from '@/features/runs/api'
+import { isActive, useCancelListRun } from '@/features/runs/api'
+import { recordStartedRun } from '@/features/runs/runCache'
 
 export const jobsQuery = (project: string) =>
   queryOptions({
@@ -120,6 +121,7 @@ export function useDeleteJob(project: string, slug: string) {
 
 export function useStartJobRun(project: string, slug: string) {
   const queryClient = useQueryClient()
+  const listKey = jobRunsQuery(project, slug).queryKey
   return useMutation({
     mutationFn: () =>
       unwrap(
@@ -127,28 +129,10 @@ export function useStartJobRun(project: string, slug: string) {
           params: { path: { project_slug: project, slug } },
         }),
       ),
-    onSuccess: (run) => {
-      // Show the new run at once; polling takes over from there.
-      queryClient.setQueryData(jobRunsQuery(project, slug).queryKey, (runs) => [
-        run,
-        ...(runs ?? []),
-      ])
-      queryClient.setQueryData(runQuery(project, run.id).queryKey, run)
-      void queryClient.invalidateQueries({ queryKey: projectRunsQuery(project).queryKey, exact: true })
-    },
+    onSuccess: (run) => recordStartedRun(queryClient, project, listKey, run),
   })
 }
 
 export function useCancelJobRun(project: string, slug: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (runId: string) => cancelRun(project, runId),
-    onSuccess: (run) => {
-      queryClient.setQueryData(jobRunsQuery(project, slug).queryKey, (runs) =>
-        replaceRun(runs, run),
-      )
-      queryClient.setQueryData(runQuery(project, run.id).queryKey, run)
-      void queryClient.invalidateQueries({ queryKey: projectRunsQuery(project).queryKey, exact: true })
-    },
-  })
+  return useCancelListRun(project, jobRunsQuery(project, slug).queryKey)
 }

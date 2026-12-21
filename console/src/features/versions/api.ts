@@ -1,20 +1,8 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
-import { api, type Environment, unwrap } from '@/api/client'
+import { api, unwrap } from '@/api/client'
+import { installing, type VersionOwner } from '@/features/versions/publishedTarget'
 
-/**
- * A target whose code is published in versions: a transformation, or a Python ingestion,
- * whose code is in a workspace folder.
- */
-export type VersionOwner = {
-  project: string
-  family: 'transformations' | 'ingestions'
-  slug: string
-}
-
-/** Whether the packages of a version are still being installed. */
-export function installing(environment: Environment | null | undefined): boolean {
-  return environment?.status === 'queued' || environment?.status === 'building'
-}
+export { installing, type VersionOwner }
 
 function key({ project, family, slug }: VersionOwner) {
   return ['projects', project, family, slug] as const

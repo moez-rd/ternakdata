@@ -1,0 +1,195 @@
+import type {
+  Environment,
+  Ingestion,
+  PythonParameter,
+  Transformation,
+  Version,
+  VersionChanges,
+} from '@/api/client'
+
+/**
+ * A target whose code is published in versions: a transformation, or a Python ingestion,
+ * whose code is in a workspace folder.
+ */
+export type VersionOwner = {
+  project: string
+  family: 'transformations' | 'ingestions'
+  slug: string
+}
+
+/** The workspace path of a target's main file, relative to the shared workspace root. */
+export function mainFilePath(folder: string, main: string): string {
+  return folder ? `${folder}/${main}` : main
+}
+
+/** Whether the packages of a version are still being installed. */
+export function installing(environment: Pick<Environment, 'status'> | null | undefined): boolean {
+  return environment?.status === 'queued' || environment?.status === 'building'
+}
+
+export interface PublishedTarget {
+  readonly owner: VersionOwner
+  readonly displayName: string
+  readonly mainFile: string
+  readonly publishedVersion: number | null
+  readonly parameters: readonly PythonParameter[]
+}
+
+/**
+ * Every published target whose workspace main file is `path`: transformations first, then
+ * Python ingestions.
+ */
+export function targetsForWorkspaceFile(
+  project: string,
+  path: string,
+  transformations: readonly Transformation[],
+  ingestions: readonly Ingestion[],
+): PublishedTarget[] {
+  const matchedTransformations: PublishedTarget[] = []
+  for (const transformation of transformations) {
+    if (transformation.code.kind !== 'workspace') {
+      continue
+    }
+    const mainFile = mainFilePath(transformation.code.folder, transformation.code.main)
+    if (mainFile !== path) {
+      continue
+    }
+    matchedTransformations.push({
+      owner: { project, family: 'transformations', slug: transformation.slug },
+      displayName: transformation.display_name,
+      mainFile,
+      publishedVersion: transformation.published_version,
+      parameters: transformation.kind === 'dbt' ? [] : transformation.settings.parameters,
+    })
+  }
+
+  const matchedIngestions: PublishedTarget[] = []
+  for (const ingestion of ingestions) {
+    if (ingestion.source.kind !== 'python') {
+      continue
+    }
+    const mainFile = mainFilePath(ingestion.source.folder, ingestion.source.main)
+    if (mainFile !== path) {
+      continue
+    }
+    matchedIngestions.push({
+      owner: { project, family: 'ingestions', slug: ingestion.slug },
+      displayName: ingestion.display_name,
+      mainFile,
+      publishedVersion: ingestion.published_version,
+      parameters: [],
+    })
+  }
+
+  return [...matchedTransformations, ...matchedIngestions]
+}
+
+export type PublishedCodeStatus =
+  | 'not-published'
+  | 'unpublished'
+  | 'installing'
+  | 'failed'
+  | 'ready'
+
+export interface PublishedCodeState {
+  readonly status: PublishedCodeStatus
+  readonly current: number | null
+  readonly environment: Environment | null | undefined
+  readonly unrunnable: boolean
+  readonly why: string | undefined
+  readonly needsOrchestrator: boolean
+}
+
+/**
+ * Evaluates whether a target with published workspace code can run right now: it must have
+ * a published version whose environment is neither installing nor failed.
+ */
+export function evaluatePublishedCode({
+  published,
+  current,
+  versions,
+  label,
+}: {
+  published: boolean
+  current: number | null
+  versions?: readonly Pick<Version, 'number' | 'environment'>[]
+  label?: string
+}): PublishedCodeState {
+  if (!published) {
+    return {
+      status: 'not-published',
+      current: null,
+      environment: undefined,
+      unrunnable: false,
+      why: undefined,
+      needsOrchestrator: false,
+    }
+  }
+  if (current === null) {
+    return {
+      status: 'unpublished',
+      current: null,
+      environment: undefined,
+      unrunnable: true,
+      why: label
+        ? `${label} has no published version: publish it first`
+        : 'Publish a version first: runs run the published code',
+      needsOrchestrator: false,
+    }
+  }
+  const environment = versions?.find((version) => version.number === current)?.environment
+  if (installing(environment)) {
+    return {
+      status: 'installing',
+      current,
+      environment,
+      unrunnable: true,
+      why: label
+        ? `Installing packages of version ${current} of ${label}`
+        : 'The packages of the published version are not installed',
+      needsOrchestrator: true,
+    }
+  }
+  if (environment?.status === 'failed') {
+    return {
+      status: 'failed',
+      current,
+      environment,
+      unrunnable: true,
+      why: label
+        ? `Packages of version ${current} of ${label} failed to install`
+        : 'The packages of the published version are not installed',
+      needsOrchestrator: false,
+    }
+  }
+  return {
+    status: 'ready',
+    current,
+    environment,
+    unrunnable: false,
+    why: undefined,
+    needsOrchestrator: false,
+  }
+}
+
+/** Tooltip title for the workspace editor's Run control. */
+export function editorRunTitle(target: PublishedTarget, code: PublishedCodeState): string {
+  if (code.unrunnable && code.why) {
+    return code.why
+  }
+  return `Run version ${target.publishedVersion} of ${target.displayName}`
+}
+
+/** Whether publishing now would create a meaningful new version. */
+export function hasVersionChanges(
+  changes: Pick<
+    VersionChanges,
+    'added' | 'changed' | 'removed' | 'location_changed' | 'environment_failed'
+  >,
+): boolean {
+  return (
+    changes.added.length + changes.changed.length + changes.removed.length > 0 ||
+    changes.location_changed ||
+    changes.environment_failed
+  )
+}

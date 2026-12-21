@@ -2,7 +2,7 @@ import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { meQuery } from '@/api/me'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { TransformationEditorActions } from '@/features/transformations/EditorActions'
+import { TargetEditorActions } from '@/features/versions/TargetEditorActions'
 import { workspacesQuery } from '@/features/workspaces/api'
 import { WorkspaceFileEditor } from '@/features/workspaces/WorkspaceFileEditor'
 import { mineLabel, parseTreeId } from '@/features/workspaces/workspacePaths'
@@ -49,7 +49,7 @@ function WorkspaceFilePage() {
       // Runs and versions come from the shared workspace only.
       actions={
         parsed.scope === 'shared' && (
-          <TransformationEditorActions project={project} path={parsed.path} />
+          <TargetEditorActions project={project} path={parsed.path} />
         )
       }
     />

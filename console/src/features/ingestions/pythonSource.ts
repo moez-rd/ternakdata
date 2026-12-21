@@ -1,4 +1,5 @@
 import type { PythonIngestionSource } from '@/api/client'
+import { mainFilePath } from '@/features/versions/publishedTarget'
 
 /** A Python source as the forms edit it: without its kind. */
 export type PythonSource = Omit<PythonIngestionSource, 'kind'>
@@ -13,7 +14,7 @@ export function newPythonSource(): PythonSource {
 
 /** The workspace path of a Python source's main file. */
 export function pythonMainPath(source: PythonSource): string {
-  return source.folder ? `${source.folder}/${source.main}` : source.main
+  return mainFilePath(source.folder, source.main)
 }
 
 /** Why the Python source cannot be saved yet, or null. The API checks this and more. */

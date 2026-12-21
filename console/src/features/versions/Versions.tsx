@@ -16,6 +16,7 @@ import {
   TableRowHeader,
 } from '@/components/ui/Table'
 import { versionsQuery, type VersionOwner } from '@/features/versions/api'
+import { mainFilePath } from '@/features/versions/publishedTarget'
 import { PackagesDialog } from '@/features/versions/PackagesDialog'
 import { formatBytes, formatDateTime } from '@/lib/format'
 
@@ -61,7 +62,7 @@ export function Versions({ owner, current }: { owner: VersionOwner; current: num
                   </TableCell>
                   <TableCell>{publisherName(version)}</TableCell>
                   <TableCell>
-                    <code>{version.folder ? `${version.folder}/${version.main}` : version.main}</code>
+                    <code>{mainFilePath(version.folder, version.main)}</code>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{version.file_count}</TableCell>
                   <TableCell className="text-right whitespace-nowrap tabular-nums">

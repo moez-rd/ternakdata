@@ -1,4 +1,5 @@
 import type { Ingestion } from '@/api/client'
+import { mainFilePath } from '@/features/versions/publishedTarget'
 
 /** Where an ingestion writes, as text: `catalog.namespace` for tables, or for files the
  * folder's logical path, `volume://catalog/namespace/volume/folder/`. */
@@ -25,8 +26,7 @@ export function sourceVolume(
  * Python code the workspace path of its main file. */
 export function sourceText(ingestion: Ingestion): string {
   if (ingestion.source.kind === 'python') {
-    const { folder, main } = ingestion.source
-    return folder ? `${folder}/${main}` : main
+    return mainFilePath(ingestion.source.folder, ingestion.source.main)
   }
   const volume = sourceVolume(ingestion)
   if (!volume) {

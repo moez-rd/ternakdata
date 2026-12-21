@@ -4,6 +4,7 @@ import { DialogForm } from '@/components/DialogForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { changesQuery, usePublish, type VersionOwner } from '@/features/versions/api'
+import { hasVersionChanges } from '@/features/versions/publishedTarget'
 import { toast } from '@/lib/toast'
 
 /**
@@ -24,7 +25,7 @@ export function PublishDialog({
 }) {
   const changes = useQuery({ ...changesQuery(owner), enabled: open })
   const publish = usePublish(owner)
-  const nothing = changes.data !== undefined && !hasChanges(changes.data)
+  const nothing = changes.data !== undefined && !hasVersionChanges(changes.data)
 
   return (
     <Dialog
@@ -68,14 +69,6 @@ export function PublishDialog({
   )
 }
 
-function hasChanges(changes: VersionChanges): boolean {
-  return (
-    changes.added.length + changes.changed.length + changes.removed.length > 0 ||
-    changes.location_changed ||
-    changes.environment_failed
-  )
-}
-
 const GROUPS = [
   { key: 'added', label: 'Added', tone: 'text-ok', sign: '+' },
   { key: 'changed', label: 'Changed', tone: 'text-warn', sign: '~' },
@@ -83,7 +76,7 @@ const GROUPS = [
 ] as const
 
 function ChangeList({ changes }: { changes: VersionChanges }) {
-  if (!hasChanges(changes)) {
+  if (!hasVersionChanges(changes)) {
     return <p>Nothing changed since version {changes.version}.</p>
   }
   return (

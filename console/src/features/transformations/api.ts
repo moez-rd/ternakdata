@@ -15,7 +15,8 @@ import {
   type TransformationUpdate,
   unwrap,
 } from '@/api/client'
-import { cancelRun, isActive, projectRunsQuery, replaceRun, runQuery } from '@/features/runs/api'
+import { isActive, useCancelListRun } from '@/features/runs/api'
+import { recordStartedRun, targetRunsKey } from '@/features/runs/runCache'
 
 export const transformationsQuery = (project: string) =>
   queryOptions({
@@ -42,7 +43,7 @@ export const transformationQuery = (project: string, slug: string) =>
 /** The latest runs. Polls while one of them is still queued or running. */
 export const transformationRunsQuery = (project: string, slug: string) =>
   queryOptions({
-    queryKey: ['projects', project, 'transformations', slug, 'runs'],
+    queryKey: targetRunsKey({ project, family: 'transformations', slug }),
     queryFn: () =>
       unwrap(
         api.GET('/api/v1/projects/{project_slug}/transformations/{slug}/runs', {
@@ -130,6 +131,7 @@ export function useDeleteTransformation(project: string, slug: string) {
 
 export function useStartTransformationRun(project: string, slug: string) {
   const queryClient = useQueryClient()
+  const listKey = targetRunsKey({ project, family: 'transformations', slug })
   return useMutation({
     mutationFn: (body?: TransformationRunRequest) =>
       unwrap(
@@ -138,30 +140,12 @@ export function useStartTransformationRun(project: string, slug: string) {
           body,
         }),
       ),
-    onSuccess: (run) => {
-      // Show the new run at once; polling takes over from there.
-      queryClient.setQueryData(transformationRunsQuery(project, slug).queryKey, (runs) => [
-        run,
-        ...(runs ?? []),
-      ])
-      queryClient.setQueryData(runQuery(project, run.id).queryKey, run)
-      void queryClient.invalidateQueries({ queryKey: projectRunsQuery(project).queryKey, exact: true })
-    },
+    onSuccess: (run) => recordStartedRun(queryClient, project, listKey, run),
   })
 }
 
 export function useCancelTransformationRun(project: string, slug: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (runId: string) => cancelRun(project, runId),
-    onSuccess: (run) => {
-      queryClient.setQueryData(transformationRunsQuery(project, slug).queryKey, (runs) =>
-        replaceRun(runs, run),
-      )
-      queryClient.setQueryData(runQuery(project, run.id).queryKey, run)
-      void queryClient.invalidateQueries({ queryKey: projectRunsQuery(project).queryKey, exact: true })
-    },
-  })
+  return useCancelListRun(project, targetRunsKey({ project, family: 'transformations', slug }))
 }
 
 /** Every kind of transformation, with the JSON Schemas of its settings and run requests. */
