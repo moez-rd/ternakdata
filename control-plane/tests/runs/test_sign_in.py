@@ -34,7 +34,7 @@ INGESTION = {"catalog": "lab", "namespace": "landing", "run_as_id": "@etl"}
 # names catalog other.
 TARGETS: Mapping[str, dict[str, Any]] = {
     "dbt": TRANSFORMATION | {"kind": "dbt"},
-    "python": TRANSFORMATION | {"kind": "python", "settings": {"main": "a.py", "reads": ["raw"]}},
+    "python": TRANSFORMATION | {"kind": "python", "settings": {"main": "a.py"}},
     "notebook": TRANSFORMATION | {"kind": "notebook", "settings": {"main": "a.ipynb"}},
     "tables": INGESTION
     | {

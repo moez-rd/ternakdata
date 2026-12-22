@@ -89,7 +89,6 @@ class TransformationService:
     async def create(self, project_id: str, data: TransformationCreate) -> Transformation:
         project = await self._project(project_id, owner=True)
         _check_code(data.kind, data.settings.model_dump(mode="json"), data.code)
-        await self._check_catalogs(project, data.kind, data.settings.model_dump(mode="json"))
         names = target_names(project.id, TargetKind.TRANSFORMATION)
         await names.check_free(self.session, data.display_name)
         transformation = Transformation(
@@ -130,7 +129,6 @@ class TransformationService:
             except ValidationError as error:
                 raise InvalidRequestError(f"Not valid {kind.title} settings: {error}") from None
             transformation.settings = settings.model_dump(mode="json")
-            await self._check_catalogs(project, kind.kind, transformation.settings)
         if data.code is not None:
             if not data.code.keeps_secret(transformation.code_source()):
                 # The secret was given for other code: never send it there.
@@ -222,15 +220,6 @@ class TransformationService:
         if not isinstance(code, WorkspaceSettings):
             return None
         return await find_code_workspace(self.session, project, code.workspace_id)
-
-    async def _check_catalogs(
-        self, project: Project, kind_name: str, settings: dict[str, Any]
-    ) -> None:
-        """Refuses settings that name a catalog the project has not, or not active."""
-        kind = kind_of(kind_name)
-        asked = kind.catalogs(kind.settings.model_validate(settings))
-        for transformation_id in sorted(asked.reads | asked.writes) if asked is not None else []:
-            await find_active_catalog(self.session, project, transformation_id)
 
     async def _project(self, project_id: str, *, owner: bool = False) -> Project:
         return await find_project(self.session, self.principal, project_id, owner=owner)

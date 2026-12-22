@@ -42,7 +42,7 @@ function makeTransformation(overrides: {
     settings:
       overrides.kind === 'dbt'
         ? { project_dir: '' }
-        : { main: 'run.py', reads: [], writes: [], parameters: overrides.parameters ?? [] },
+        : { main: 'run.py', parameters: overrides.parameters ?? [] },
     code: overrides.code,
     code_location: '',
     has_code_secret: false,

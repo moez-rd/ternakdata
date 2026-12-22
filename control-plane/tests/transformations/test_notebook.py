@@ -22,7 +22,6 @@ DAILY: dict[str, Any] = {
     "kind": "notebook",
     "settings": {
         "main": "jobs/daily.ipynb",
-        "reads": ["raw"],
         "parameters": [{"name": "day", "type": "date", "default": "2026-12-19"}],
     },
     "code": {"kind": "git", "url": "https://git.example.com/jobs.git"},

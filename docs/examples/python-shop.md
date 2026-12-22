@@ -35,7 +35,6 @@ How Python transformations run, and what the code gets: [Transformations](/trans
    | Parameters | The three above |
    | Catalog / Default namespace | `mart` / `shop_daily` |
    | Run as | a service account; **New service account** creates one |
-   | Other catalogs | `lab`: Reads |
 
 4. **Publish**, then **⋯** → **Run with parameters…**, with a day of the shop's orders.
    Then query:

@@ -22,8 +22,6 @@ pytestmark = pytest.mark.anyio
 
 CATALOG = uuid.UUID("01a269b3-94d8-7598-a7c6-ce5bc05f2df4")
 PROJECT = uuid.UUID("01a269b3-94d8-7598-a7c6-ce5bc05f2d00")
-READER = f"oidc~catalog:{CATALOG}:reader"
-WRITER = f"oidc~catalog:{CATALOG}:writer"
 STORAGE = S3Storage("http://rustfs:9000", "us-east-1", "key", "secret")
 
 
@@ -78,52 +76,6 @@ def warehouse(lakekeeper: FakeAssignments) -> set[tuple[str, str]]:
     return lakekeeper.tuples[f"/management/v1/permissions/warehouse/{CATALOG}/assignments"]
 
 
-async def test_reader_reads_and_writer_also_creates_and_changes(
-    client: LakekeeperClient, lakekeeper: FakeAssignments
-) -> None:
-    await client.grant_catalog(CATALOG, f"catalog:{CATALOG}:reader", f"catalog:{CATALOG}:writer")
-
-    assert warehouse(lakekeeper) == {
-        ("select", READER),
-        ("select", WRITER),
-        ("write", WRITER),
-        ("create", WRITER),
-        ("modify", WRITER),
-    }
-    # Registered before their first request, so parallel first requests do not race.
-    assert lakekeeper.users == {READER: "application", WRITER: "application"}
-
-
-async def test_granting_again_writes_nothing(
-    client: LakekeeperClient, lakekeeper: FakeAssignments
-) -> None:
-    for _ in range(2):
-        await client.grant_catalog(
-            CATALOG, f"catalog:{CATALOG}:reader", f"catalog:{CATALOG}:writer"
-        )
-
-    # One for the reader and one for the writer.
-    assert lakekeeper.posts == 2
-
-
-async def test_granting_repairs_and_keeps_other_users(
-    client: LakekeeperClient, lakekeeper: FakeAssignments
-) -> None:
-    # Half done before, a grant from an older list, and an admin's own grant.
-    lakekeeper.tuples[f"/management/v1/permissions/warehouse/{CATALOG}/assignments"] = {
-        ("select", READER),
-        ("ownership", READER),
-        ("select", "oidc~user:ada"),
-    }
-
-    await client.grant_catalog(CATALOG, f"catalog:{CATALOG}:reader", f"catalog:{CATALOG}:writer")
-
-    tuples = warehouse(lakekeeper)
-    assert ("ownership", READER) not in tuples
-    assert ("select", "oidc~user:ada") in tuples
-    assert {("select", READER), ("modify", WRITER)} <= tuples
-
-
 def subject(kind: str, access: Access = Access.READ) -> ProjectSubject:
     return ProjectSubject(PROJECT, uuid.uuid7(), access, is_service_account=kind == "sa")
 
@@ -150,8 +102,28 @@ async def test_a_subject_gets_what_its_access_says(
         await client.grant_subject(CATALOG, who)
 
     assert warehouse(lakekeeper) == {(name, f"oidc~{who}") for name in assignments}
+    # Registered before their first request, so parallel first requests do not race.
     assert lakekeeper.users == {f"oidc~{who}": user_type}
     assert lakekeeper.posts == 1
+
+
+async def test_granting_repairs_and_keeps_other_users(
+    client: LakekeeperClient, lakekeeper: FakeAssignments
+) -> None:
+    who = subject("sa", Access.WRITE)
+    # Half done before, a grant from an older list, and an admin's own grant.
+    lakekeeper.tuples[f"/management/v1/permissions/warehouse/{CATALOG}/assignments"] = {
+        ("select", f"oidc~{who}"),
+        ("ownership", f"oidc~{who}"),
+        ("select", "oidc~user:ada"),
+    }
+
+    await client.grant_subject(CATALOG, who)
+
+    assert warehouse(lakekeeper) == {
+        ("select", "oidc~user:ada"),
+        *((name, f"oidc~{who}") for name in ("select", "write", "create", "modify")),
+    }
 
 
 @pytest.mark.parametrize("refusal", [409, 503])
@@ -235,28 +207,26 @@ async def test_lakekeeper_refusing_is_an_error(lakekeeper: FakeAssignments) -> N
         await LakekeeperClient(http, STORAGE).set_operator("user:ada", True)
 
 
-async def test_reapply_grants_active_catalogs_and_syncs_admins(
+async def test_reapply_syncs_platform_admins_only(
     session: AsyncSession, catalog_server: FakeCatalogServer
 ) -> None:
     project = Project(display_name="Sales")
     session.add(project)
     await session.flush()
-    active = Catalog(project_id=project.id, sql_name="prod", display_name="P", bucket="b1")
-    active.status = CatalogStatus.ACTIVE
-    failed = Catalog(project_id=project.id, sql_name="lab", display_name="L", bucket="b2")
-    failed.status = CatalogStatus.FAILED
+    catalog = Catalog(project_id=project.id, sql_name="prod", display_name="P", bucket="b1")
+    catalog.status = CatalogStatus.ACTIVE
     admin = User(email="ada@example.com", is_platform_admin=True)
     member = User(email="max@example.com")
-    session.add_all([active, failed, admin, member])
+    session.add_all([catalog, admin, member])
     await session.commit()
-    catalog_server.catalogs = {active.id: "b1"}
+    catalog_server.catalogs = {catalog.id: "b1"}
     # A former admin, and the control plane, which is no admin of Ternakdata.
     catalog_server.operator_subjects = {"ternakdata", f"user:{member.id}"}
 
     await reapply(lambda: _session_context(session), catalog_server)
 
-    assert set(catalog_server.grants) == {active.id}
     assert catalog_server.operator_subjects == {"ternakdata", f"user:{admin.id}"}
+    assert catalog_server.subject_grants == []
 
 
 class _session_context:

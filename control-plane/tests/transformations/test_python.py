@@ -14,7 +14,6 @@ DAILY: dict[str, Any] = {
     "kind": "python",
     "settings": {
         "main": "jobs/daily.py",
-        "reads": ["raw"],
         "parameters": [
             {"name": "day", "type": "date"},
             {"name": "limit", "type": "integer", "default": "100"},
@@ -61,7 +60,7 @@ async def test_a_python_transformation_runs_main_py_unless_told(
 ) -> None:
     created = await create(client, settings={})
 
-    assert created["settings"] == {"main": "main.py", "reads": [], "writes": [], "parameters": []}
+    assert created["settings"] == {"main": "main.py", "parameters": []}
 
 
 @pytest.mark.parametrize(
@@ -70,9 +69,7 @@ async def test_a_python_transformation_runs_main_py_unless_told(
         settings(main="jobs/daily.sql"),
         settings(main="../daily.py"),
         settings(main="jobs\\daily.py"),
-        settings(reads=["Raw"]),
-        settings(reads=["raw", "raw"]),
-        settings(reads=["raw"], writes=["raw"]),
+        settings(reads=["raw"]),
         settings(parameters=[{"name": "Day", "type": "date"}]),
         settings(parameters=[{"name": "day"}, {"name": "day"}]),
         settings(parameters=[{"name": "day", "type": "date", "default": "31-12-2026"}]),
@@ -84,22 +81,17 @@ async def test_settings_are_checked(client: httpx.AsyncClient, change: dict[str,
     assert (await client.post(TRANSFORMATIONS, json=DAILY | change)).status_code == 422
 
 
-@pytest.mark.parametrize(
-    ("change", "message"),
-    [
-        (settings(reads=["prod"]), "Project 'sales' has no catalog 'prod'"),
-        (settings(writes=["broken"]), "Catalog 'broken' is not active"),
-    ],
-)
-async def test_the_catalogs_it_names_are_active_ones_of_the_project(
-    client: httpx.AsyncClient, change: dict[str, Any], message: str
+async def test_a_run_has_every_active_catalog_of_the_project(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:
-    response = await client.post(TRANSFORMATIONS, json=DAILY | change)
-
-    assert (response.status_code, response.json()["detail"]) == (400, message)
     await create(client)
-    response = await client.patch(f"{TRANSFORMATIONS}/@daily", json=change)
-    assert (response.status_code, response.json()["detail"]) == (400, message)
+    queued = await client.post(
+        f"{TRANSFORMATIONS}/@daily/runs", json={"parameters": {"day": "2026-12-19"}}
+    )
+
+    spark = (await orchestrator.claimed_spec(queued.json()["id"]))["spec"]["spark"]
+
+    assert [catalog["name"] for catalog in spark["catalogs"]] == ["lab", "mart", "raw"]
 
 
 async def test_a_workspace_main_file_is_the_one_its_settings_name(

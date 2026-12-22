@@ -3219,18 +3219,6 @@ export interface components {
              */
             main: string;
             /**
-             * Catalogs it reads
-             * @description Catalogs of the project its code reads, besides its own
-             * @default []
-             */
-            reads: string[];
-            /**
-             * Catalogs it writes
-             * @description Catalogs of the project its code writes, besides its own
-             * @default []
-             */
-            writes: string[];
-            /**
              * Parameters
              * @default []
              */
@@ -3676,18 +3664,6 @@ export interface components {
              * @default main.py
              */
             main: string;
-            /**
-             * Catalogs it reads
-             * @description Catalogs of the project its code reads, besides its own
-             * @default []
-             */
-            reads: string[];
-            /**
-             * Catalogs it writes
-             * @description Catalogs of the project its code writes, besides its own
-             * @default []
-             */
-            writes: string[];
             /**
              * Parameters
              * @default []

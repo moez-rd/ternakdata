@@ -1,5 +1,4 @@
-"""Python: a .py file, run by the Python runner (runners/python) with a Spark of the run's
-own, on the catalogs its settings name."""
+"""Python: a .py file, run by the Python runner (runners/python) with a Spark of its own."""
 
 import re
 from collections.abc import Callable
@@ -19,11 +18,9 @@ from pydantic import (
     model_validator,
 )
 
-from control_plane.catalogs.models import SQL_NAME_PATTERN
 from control_plane.sharing.objects.query_endpoint import ParameterType
-from control_plane.transformations.kinds.base import Catalogs, SpecParts, TransformationKind
+from control_plane.transformations.kinds.base import SpecParts, TransformationKind
 
-CatalogName = Annotated[str, StringConstraints(pattern=SQL_NAME_PATTERN)]
 ParameterName = Annotated[str, StringConstraints(pattern=r"^[a-z_][a-z0-9_]{0,62}$")]
 # A parameter's value in a run request, as JSON has it.
 Value = StrictBool | StrictInt | StrictFloat | StrictStr
@@ -95,15 +92,6 @@ def main_file(suffix: str, what: str) -> Callable[[str], str]:
     return check
 
 
-def _unique(values: list[str]) -> list[str]:
-    if len(values) != len(set(values)):
-        raise ValueError("lists a catalog twice")
-    return values
-
-
-CatalogList = Annotated[list[CatalogName], Field(max_length=50), AfterValidator(_unique)]
-
-
 class PythonParameter(BaseModel):
     """A value each run may set, which the code reads as ternakdata.parameters["name"]. Of
     the types an endpoint's parameters have: a date is YYYY-MM-DD in a run request, and a
@@ -141,16 +129,6 @@ class PythonSettings(BaseModel):
             description="The .py file a run runs, as a path in the code",
         )
     )
-    reads: CatalogList = Field(
-        default=[],
-        title="Catalogs it reads",
-        description="Catalogs of the project its code reads, besides its own",
-    )
-    writes: CatalogList = Field(
-        default=[],
-        title="Catalogs it writes",
-        description="Catalogs of the project its code writes, besides its own",
-    )
     parameters: list[PythonParameter] = Field(default=[], max_length=20, title="Parameters")
 
     @model_validator(mode="after")
@@ -158,9 +136,6 @@ class PythonSettings(BaseModel):
         names = [parameter.name for parameter in self.parameters]
         if len(names) != len(set(names)):
             raise ValueError("Two parameters have the same name")
-        both = sorted(set(self.reads) & set(self.writes))
-        if both:
-            raise ValueError(f"{', '.join(both)}: a catalog it writes, it reads too")
         return self
 
 
@@ -220,10 +195,6 @@ def check_main(settings: PythonSettings, main: str) -> str | None:
     return None
 
 
-def catalogs(settings: PythonSettings) -> Catalogs:
-    return Catalogs(reads=frozenset(settings.reads), writes=frozenset(settings.writes))
-
-
 PYTHON = TransformationKind(
     kind="python",
     title="Python",
@@ -232,6 +203,5 @@ PYTHON = TransformationKind(
     run_request=PythonRunRequest,
     spec=spec,
     check_main=check_main,
-    catalogs=catalogs,
     check_request=check_request,
 )

@@ -116,8 +116,6 @@ Lakekeeper checks every request against grants kept in OpenFGA
 | `project:<project id>:user:local:read` | The same | Everyone's queries while there is no login |
 | `project:<project id>:sa:<user id>:read` | The same | A service account's queries, and calls of the query endpoints that run as it |
 | `project:<project id>:sa:<user id>:write` | `select`, `write`, `create`, `modify` on the same warehouses | Runs that run as the service account: read, create namespaces and tables, commit, drop and rename |
-| `catalog:<id>:reader` | `select` on the catalog's warehouse | Nothing |
-| `catalog:<id>:writer` | `select`, `write`, `create`, `modify` on the catalog's warehouse | Nothing |
 | `user:<id>` | `operator` on the server | A platform admin, while the role lasts |
 | `ternakdata` | `operator` on the server | The control plane: warehouses, grants, browsing catalogs |
 
@@ -129,14 +127,11 @@ Lakekeeper checks every request against grants kept in OpenFGA
   granted; after a restart, the first query or run checks again. While Lakekeeper refuses
   or is unreachable, no token is issued: the query or run fails.
 - Someone removed from a project gets no new token for it.
-- Creating a catalog writes the grants of its reader and writer in the same request; if
-  Lakekeeper refuses, the catalog is `failed` and can be retried. Deleting the warehouse
-  deletes all its grants.
+- Deleting a catalog deletes its warehouse, and all grants on it.
 - Making someone a platform admin, or taking the role away, changes their grant in the
   same request, which fails if Lakekeeper does. `PLATFORM_ADMINS` promotions at login
   get the grant at the next start or with their first debugging token.
-- At every start the control plane reapplies the grants of catalogs' readers and writers and
-  of platform admins, idempotently.
+- At every start the control plane reapplies the grants of platform admins, idempotently.
 
 ## Debugging Lakekeeper
 

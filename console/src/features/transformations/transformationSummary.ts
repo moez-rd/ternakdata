@@ -16,7 +16,7 @@ export function summaryOf(form: TransformationForm): SummaryPart[] {
   const catalog = form.catalogs.find((c) => c.sql_name === values.catalog)
   const schema = kind.settings_schema as JsonSchema
   const set = [
-    ...schemaPairs(schema, settings, ['reads', 'writes', 'parameters', ...derivedSettings(kind.kind, code)]),
+    ...schemaPairs(schema, settings, ['parameters', ...derivedSettings(kind.kind, code)]),
     ...(parameters.length > 0
       ? [{ label: 'Parameters', text: parameters.map(parameterText).join(', ') }]
       : []),
@@ -43,7 +43,6 @@ export function summaryOf(form: TransformationForm): SummaryPart[] {
         { label: 'Catalog', text: catalog?.display_name ?? values.catalog },
         { label: 'Default namespace', text: values.namespace },
         { label: 'Runs as', text: form.runAs ? runAsText(form.runAs) : '' },
-        ...schemaPairs(schema, { reads: settings.reads, writes: settings.writes }),
       ],
     },
   ]

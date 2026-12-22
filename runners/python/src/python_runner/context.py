@@ -56,8 +56,8 @@ class Run:
         have that catalog."""
         if catalog not in {given.name for given in self.context.spark.catalogs}:
             raise PermissionError(
-                f"The run has no catalog {catalog}: name it in the transformation's "
-                "catalogs it reads or writes"
+                f"The run has no catalog {catalog}: it has those of its project that were "
+                "active when it started"
             )
         return self.keep_token()
 

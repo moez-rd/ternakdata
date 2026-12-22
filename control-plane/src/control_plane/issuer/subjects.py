@@ -20,23 +20,6 @@ class Access(StrEnum):
     WRITE = "write"
 
 
-# How a CatalogSubject spells its access.
-_ROLES = {Access.READ: "reader", Access.WRITE: "writer"}
-_ROLE_ACCESS = {role: access for access, role in _ROLES.items()}
-
-
-@dataclass(frozen=True)
-class CatalogSubject:
-    """Who may read, or write, one catalog. Has its grants (catalogs/service.py), but nothing
-    signs in as it."""
-
-    catalog_id: UUID
-    access: Access
-
-    def __str__(self) -> str:
-        return f"catalog:{self.catalog_id}:{_ROLES[self.access]}"
-
-
 # In place of a user id: everyone, while authentication is off.
 LOCAL_USER = "local"
 
@@ -57,11 +40,9 @@ class ProjectSubject:
         return f"project:{self.project_id}:{kind}:{self.user_id or LOCAL_USER}:{self.access}"
 
 
-def parse_subject(subject: str) -> CatalogSubject | ProjectSubject:
-    """The subject written as `subject`. ValueError for one that is neither of the two."""
+def parse_subject(subject: str) -> ProjectSubject:
+    """The subject of a project written as `subject`. ValueError for any other."""
     match subject.split(":"):
-        case ["catalog", catalog_id, role] if role in _ROLE_ACCESS:
-            return CatalogSubject(UUID(catalog_id), _ROLE_ACCESS[role])
         case ["project", project_id, "user", user_id, access]:
             person = None if user_id == LOCAL_USER else UUID(user_id)
             return ProjectSubject(UUID(project_id), person, Access(access))
@@ -69,7 +50,7 @@ def parse_subject(subject: str) -> CatalogSubject | ProjectSubject:
             return ProjectSubject(
                 UUID(project_id), UUID(account_id), Access(access), is_service_account=True
             )
-    raise ValueError(f"Not a subject of a catalog or a project: {subject}")
+    raise ValueError(f"Not a subject of a project: {subject}")
 
 
 # Platform admins, who may do everything on the catalog server while they are admins.

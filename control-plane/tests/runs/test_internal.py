@@ -365,7 +365,7 @@ async def test_python_spec_matches_python_runner_contract(
 ) -> None:
     # The JSON Schema the Python runner exports (python-runner --print-schema).
     schema = json.loads((RUNNERS_DIR / "python" / "spec.schema.json").read_text(encoding="utf-8"))
-    for name in ("raw", "mart", "other"):
+    for name in ("raw", "mart"):
         await client.post(f"{PROJECT}/catalogs", json={"display_name": name, "sql_name": name})
     await client.post(
         f"{PROJECT}/transformations",
@@ -374,8 +374,6 @@ async def test_python_spec_matches_python_runner_contract(
             "kind": "python",
             "settings": {
                 "main": "jobs/daily.py",
-                "reads": ["raw"],
-                "writes": ["mart"],
                 "parameters": [{"name": "day", "type": "date"}],
             },
             "code": {"kind": "git", "url": "https://git.example.com/jobs.git"},
@@ -395,7 +393,7 @@ async def test_python_spec_matches_python_runner_contract(
     assert (body["runner"], body["internet"]) == ("python", "fetch")
     assert spec["main"] == "jobs/daily.py"
     assert spec["parameters"] == [{"name": "day", "type": "date", "value": "2026-12-19"}]
-    # Only the catalogs it names, and its own: never "other".
+    # Every active catalog of the project, as a dbt run has.
     assert [c["name"] for c in spec["spark"]["catalogs"]] == ["lab", "mart", "raw"]
 
 

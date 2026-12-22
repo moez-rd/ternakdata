@@ -5,8 +5,8 @@
     day = parameters["day"]               # a datetime.date, for a date parameter
     orders = spark.table("raw.shop.orders")
 
-`spark` is a Spark Connect session on the catalogs the transformation reads and writes,
-on a Spark of the run's own, which starts in the run's container when the code first
+`spark` is a Spark Connect session on every active catalog of the project, on a Spark of
+the run's own, which starts in the run's container when the code first
 asks for `spark`. `parameters` holds every parameter of the run, given or by default, as
 str, int, float, bool or datetime.date.
 

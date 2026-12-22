@@ -54,14 +54,14 @@ export function valuesOf(transformation: Transformation): TransformationValues {
 /** The request that changes a transformation to `values`; with their kind, the one that
  * creates it. */
 export function requestOf(values: TransformationValues & { displayName: string }): TransformationUpdate {
-  const { kind, code, catalog } = values
+  const { kind, code } = values
   return {
     display_name: values.displayName,
     code: code as TransformationUpdate['code'],
     // Empty removes the saved secret; null keeps it.
     code_secret: values.secret || (values.removeSecret ? '' : null),
-    settings: settingsToSave(kind, values.settings, code, catalog),
-    catalog,
+    settings: settingsToSave(kind, values.settings, code),
+    catalog: values.catalog,
     namespace: values.namespace,
     run_as_id: values.runAs,
   }
@@ -95,7 +95,7 @@ export function titleOf({
   settings,
 }: Pick<TransformationValues, 'kind' | 'code' | 'settings'>): string {
   const place = code.kind === 'git' ? String(code.url ?? '').replace(/\.git$/, '') : code.folder
-  const { project_dir: folder, main } = settingsToSave(kind, settings, code, '')
+  const { project_dir: folder, main } = settingsToSave(kind, settings, code)
   const parts = `${place ?? ''}/${(kind === 'dbt' ? folder : main) ?? ''}`.split('/').filter(Boolean)
   const last = (parts.pop() ?? '').replace(/\.(py|ipynb)$/, '')
   return last === 'main' ? (parts.pop() ?? last) : last

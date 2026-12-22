@@ -1,6 +1,6 @@
 """Execution of a transformation: parameter checks and runner spec assembly."""
 
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 from typing import Any
 
 from pydantic import ValidationError
@@ -15,7 +15,7 @@ from control_plane.targets.execution import (
     RunnerSpec,
     invalid_parameters,
 )
-from control_plane.transformations.kinds.base import Catalogs, SpecParts
+from control_plane.transformations.kinds.base import SpecParts
 from control_plane.transformations.kinds.registry import kind_of
 from control_plane.transformations.models import Transformation
 from control_plane.versions.service import no_version, published_code
@@ -36,17 +36,6 @@ def _code_secret_of(transformation: Transformation, secret_box: SecretBox) -> st
         f"The {label.lower()} of transformation '{transformation.display_name}'",
     )
     return secrets["secret"]
-
-
-def _named(asked: Catalogs | None, active: Collection[str]) -> set[str]:
-    """The catalogs a run's spec names besides its own, by name in SQL: those its kind asks
-    for, or every active one of the project. Raises RunCannotStart when one is not active."""
-    if asked is None:
-        return set(active)
-    names = asked.reads | asked.writes
-    if missing := sorted(names - set(active)):
-        raise RunCannotStart(f"The project has no active catalog {', '.join(missing)}")
-    return set(names)
 
 
 class TransformationExecutor:
@@ -83,8 +72,8 @@ class TransformationExecutor:
             )
         except ValueError as error:
             raise RunCannotStart(f"Not valid parameters: {error}") from None
-        active = {catalog.sql_name: catalog for catalog in await context.active_catalogs()}
-        named = _named(kind.catalogs(settings), active) | {target.catalog.sql_name}
+        # Before the token, whose grants are then on all of them.
+        catalogs = await context.active_catalogs()
         parts = SpecParts(
             name=target.runner_name,
             code=code.runner_spec(secret, published),
@@ -97,7 +86,7 @@ class TransformationExecutor:
                         # Lakekeeper finds a warehouse by its project and name.
                         "warehouse": f"{catalog.project_id}/{catalog.sql_name}",
                     }
-                    for catalog in (active[name] for name in sorted(named))
+                    for catalog in catalogs
                 ],
                 "volume_signer_uri": context.environment.volume_signer_uri,
                 "default_catalog": target.catalog.sql_name,

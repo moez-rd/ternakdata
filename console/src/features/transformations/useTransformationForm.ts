@@ -112,8 +112,6 @@ export function useTransformationForm(project: string, saved: Transformation | n
     workspace: workspaces.find((w) => w.id === values.code.workspace_id),
     /** The catalogs it can write to. */
     catalogs: catalogs.filter((c) => c.status === 'active' || c.sql_name === values.catalog),
-    /** The other catalogs its code can be given. */
-    others: active.filter((c) => c.sql_name !== values.catalog),
     /** The service account it runs as, once picked. */
     runAs: accounts.find((account) => account.id === values.runAs),
     problems,

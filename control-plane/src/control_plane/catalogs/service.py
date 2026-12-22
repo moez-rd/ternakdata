@@ -14,7 +14,6 @@ from control_plane.errors import (
     NameTakenError,
     NotFoundError,
 )
-from control_plane.issuer.subjects import Access, CatalogSubject
 from control_plane.names import Names, commit_named
 from control_plane.ports import (
     CatalogServer,
@@ -45,17 +44,6 @@ async def find_catalog(
     if catalog is None:
         raise NotFoundError(f"Catalog '{catalog_name}' not found in project '{project_id}'")
     return catalog
-
-
-async def grant_catalog(catalog_server: CatalogServer, catalog_id: uuid.UUID) -> None:
-    """Lets the catalog's reader and writer use it. Nothing signs in as them: people and
-    service accounts sign in as themselves, and get their grants at their first use
-    (grants.py)."""
-    await catalog_server.grant_catalog(
-        catalog_id,
-        reader=str(CatalogSubject(catalog_id, Access.READ)),
-        writer=str(CatalogSubject(catalog_id, Access.WRITE)),
-    )
 
 
 def _names(project_id: uuid.UUID) -> Names:
@@ -230,7 +218,6 @@ class CatalogService:
             await self.catalog_server.create_catalog(
                 catalog.project_id, catalog.id, catalog.sql_name, catalog.bucket
             )
-            await grant_catalog(self.catalog_server, catalog.id)
         except (ObjectStorageError, CatalogServerError) as exc:
             catalog.status = CatalogStatus.FAILED
             catalog.status_message = str(exc)

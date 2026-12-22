@@ -137,20 +137,14 @@ class LakekeeperClient:
         if response.status_code not in (httpx.codes.NO_CONTENT, httpx.codes.NOT_FOUND):
             raise _error(response)
 
-    async def grant_catalog(self, catalog_id: UUID, reader: str, writer: str) -> None:
-        await self._grant(catalog_id, reader, Access.READ, "application")
-        await self._grant(catalog_id, writer, Access.WRITE, "application")
-
     async def grant_subject(self, catalog_id: UUID, subject: ProjectSubject) -> None:
-        user_type = "application" if subject.is_service_account else "human"
-        await self._grant(catalog_id, str(subject), subject.access, user_type)
-
-    async def _grant(self, catalog_id: UUID, subject: str, access: Access, user_type: str) -> None:
-        """Makes the assignments of `access` the only ones `subject` has on the catalog."""
-        await self._register_user(subject, user_type)
+        # Makes the assignments of its access the only ones it has on the catalog.
+        await self._register_user(
+            str(subject), "application" if subject.is_service_account else "human"
+        )
         path = WAREHOUSE_ASSIGNMENTS_PATH.format(catalog_id)
-        user = _user(subject)
-        wanted = {(kind, user) for kind in GRANTS[access]}
+        user = _user(str(subject))
+        wanted = {(kind, user) for kind in GRANTS[subject.access]}
         for last_try in (False, True):
             # Compared with what is there first: Lakekeeper refuses to write an assignment
             # twice, and a grant is asked for again after every start.

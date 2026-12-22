@@ -101,7 +101,6 @@ class FakeCatalogServer:
         self.non_empty: set[UUID] = set()  # catalogs that still hold namespaces
         # catalog id → namespace → table name → table. Fill with add_namespace/add_table.
         self.contents: dict[UUID, dict[Namespace, dict[str, Table]]] = {}
-        self.grants: dict[UUID, tuple[str, str]] = {}  # catalog id → (reader, writer)
         # The (catalog id, subject) of every grant_subject call, for catalogs still there.
         self.subject_grants: list[tuple[UUID, ProjectSubject]] = []
         self.operator_subjects: set[str] = set()
@@ -127,13 +126,7 @@ class FakeCatalogServer:
         if catalog_id in self.non_empty:
             raise CatalogNotEmptyError("The catalog still holds namespaces or tables.")
         self.catalogs.pop(catalog_id, None)
-        self.grants.pop(catalog_id, None)
         self.subject_grants = [grant for grant in self.subject_grants if grant[0] != catalog_id]
-
-    async def grant_catalog(self, catalog_id: UUID, reader: str, writer: str) -> None:
-        self._check()
-        assert catalog_id in self.catalogs, "grants need the catalog"
-        self.grants[catalog_id] = (reader, writer)
 
     async def grant_subject(self, catalog_id: UUID, subject: ProjectSubject) -> None:
         self._check()

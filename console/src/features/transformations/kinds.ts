@@ -22,8 +22,7 @@ const MAIN_FILES: Record<string, { accepts: (path: string) => boolean; setting: 
   },
 }
 
-/** Whether the kind takes a Python transformation's settings: catalogs it reads and writes,
- * and parameters. */
+/** Whether the kind takes a Python transformation's settings: a main file and parameters. */
 export function usesPythonSettings(kind: string): boolean {
   return kind === 'python' || kind === 'notebook'
 }
@@ -44,23 +43,15 @@ export function derivedSettings(kind: string, code: Values): string[] {
   return main && code.kind === 'workspace' ? [main.setting] : []
 }
 
-/**
- * The settings to save: with workspace code, the main file decides its setting; a Python or
- * notebook transformation's own catalog is never among the others it names.
- */
-export function settingsToSave(kind: string, settings: Values, code: Values, catalog: string): Values {
+/** The settings to save: with workspace code, the main file decides its setting. */
+export function settingsToSave(kind: string, settings: Values, code: Values): Values {
   const saved = { ...settings }
   const main = code.kind === 'workspace' && typeof code.main === 'string' ? code.main : null
   if (kind === 'dbt' && main !== null) {
     saved.project_dir = main.includes('/') ? main.slice(0, main.lastIndexOf('/')) : ''
   }
-  if (usesPythonSettings(kind)) {
-    if (main !== null) {
-      saved.main = main
-    }
-    for (const list of ['reads', 'writes']) {
-      saved[list] = ((saved[list] as string[] | undefined) ?? []).filter((name) => name !== catalog)
-    }
+  if (usesPythonSettings(kind) && main !== null) {
+    saved.main = main
   }
   return saved
 }

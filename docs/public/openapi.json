@@ -11038,28 +11038,6 @@
             "description": "The notebook a run runs, as a path in the code",
             "default": "main.ipynb"
           },
-          "reads": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-z][a-z0-9_]{1,39}$"
-            },
-            "type": "array",
-            "maxItems": 50,
-            "title": "Catalogs it reads",
-            "description": "Catalogs of the project its code reads, besides its own",
-            "default": []
-          },
-          "writes": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-z][a-z0-9_]{1,39}$"
-            },
-            "type": "array",
-            "maxItems": 50,
-            "title": "Catalogs it writes",
-            "description": "Catalogs of the project its code writes, besides its own",
-            "default": []
-          },
           "parameters": {
             "items": {
               "$ref": "#/components/schemas/PythonParameter"
@@ -11913,28 +11891,6 @@
             "title": "Main file",
             "description": "The .py file a run runs, as a path in the code",
             "default": "main.py"
-          },
-          "reads": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-z][a-z0-9_]{1,39}$"
-            },
-            "type": "array",
-            "maxItems": 50,
-            "title": "Catalogs it reads",
-            "description": "Catalogs of the project its code reads, besides its own",
-            "default": []
-          },
-          "writes": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-z][a-z0-9_]{1,39}$"
-            },
-            "type": "array",
-            "maxItems": 50,
-            "title": "Catalogs it writes",
-            "description": "Catalogs of the project its code writes, besides its own",
-            "default": []
           },
           "parameters": {
             "items": {

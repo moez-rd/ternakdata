@@ -142,8 +142,7 @@ bucket: paths, listings, `input_file_name()` and errors are all `volume://…`.
 | Where | Token | Files of a catalog's volumes |
 |---|---|---|
 | SQL editor, endpoints, MCP | The query token | Read, in every active catalog of the project |
-| dbt run | The run token | Read and write, in every active catalog of the project |
-| Python or notebook run | The run token | Read and write, in its own catalog and those its settings name. Also from pandas or any fsspec library ([Python](./transformations.md#python)) |
+| dbt, Python or notebook run | The run token | Read and write, in every active catalog of the project. In Python also from pandas or any fsspec library ([Python](./transformations.md#python)) |
 
 In SQL, name the files with Spark's ``<format>.`path` ``. The format is one of `binaryFile`,
 `csv`, `json`, `orc`, `parquet`, `text` and `xml`, and the catalog one of the project's;

@@ -116,13 +116,6 @@ class CatalogServer(Protocol):
         """
         ...
 
-    async def grant_catalog(self, catalog_id: UUID, reader: str, writer: str) -> None:
-        """Let subject `reader` read the catalog, and subject `writer` read and write it.
-
-        Idempotent. Deleting the catalog removes these grants.
-        """
-        ...
-
     async def grant_subject(self, catalog_id: UUID, subject: ProjectSubject) -> None:
         """Let `subject` read the catalog, or read and write it, as its access says.
 

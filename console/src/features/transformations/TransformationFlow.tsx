@@ -62,8 +62,6 @@ function Code({ project, transformation }: { project: string; transformation: Tr
     ...schemaPairs(source.settings_schema as JsonSchema, transformation.code as Values, ['kind']),
     // Its main file or folder: the others are not about the code.
     ...schemaPairs(kind.settings_schema as JsonSchema, transformation.settings as Values, [
-      'reads',
-      'writes',
       'parameters',
     ]),
   ]
@@ -107,15 +105,8 @@ function Destination({
   project: string
   transformation: Transformation
 }) {
-  const { catalog: name, namespace, settings } = transformation
+  const { catalog: name, namespace } = transformation
   const { data: catalog } = useQuery(catalogQuery(project, name))
-  const others =
-    'reads' in settings
-      ? [
-          { label: 'Also reads', names: settings.reads },
-          { label: 'Also writes', names: settings.writes },
-        ].filter(({ names }) => names.length > 0)
-      : []
   return (
     <Properties columns={3}>
       <Property label="Catalog">
@@ -124,16 +115,6 @@ function Destination({
       <Property label="Default namespace">
         <Link {...namespaceLink(project, name, [namespace])}>{namespace}</Link>
       </Property>
-      {others.map(({ label, names }) => (
-        <Property key={label} label={label}>
-          {names.map((other, index) => (
-            <span key={other}>
-              {index > 0 && ', '}
-              <Link {...catalogLink(project, other)}>{other}</Link>
-            </span>
-          ))}
-        </Property>
-      ))}
     </Properties>
   )
 }

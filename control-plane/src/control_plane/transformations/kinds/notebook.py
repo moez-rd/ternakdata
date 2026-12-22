@@ -12,7 +12,6 @@ from control_plane.transformations.kinds.base import SpecParts, TransformationKi
 from control_plane.transformations.kinds.python import (
     PythonRunRequest,
     PythonSettings,
-    catalogs,
     check_request,
     main_file,
 )
@@ -49,7 +48,6 @@ NOTEBOOK = TransformationKind(
     run_request=PythonRunRequest,
     spec=spec,
     check_main=check_main,
-    catalogs=catalogs,
     check_request=check_request,
     output=True,
 )

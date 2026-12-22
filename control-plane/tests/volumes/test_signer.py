@@ -22,7 +22,6 @@ from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import (
     CATALOG_SERVER_AUDIENCE,
     Access,
-    CatalogSubject,
     ProjectSubject,
 )
 from control_plane.projects.models import Project
@@ -691,7 +690,6 @@ async def test_only_tokens_of_runs_and_query_sessions_are_accepted(
         ("ternakdata", {}),
         ("ternakdata", run),
         ("ternakdata", query),
-        (CatalogSubject(setup.prod.id, Access.WRITE), run),
         # A run signs in as a service account that writes.
         (person, run),
         (person, run | query),

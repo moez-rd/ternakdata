@@ -267,15 +267,14 @@ A transformation has two axes, each a registry in
 
 | Axis | Registry | Each entry holds | Today |
 |---|---|---|---|
-| **Kind** (what the code is) | `kinds/registry.py` | Settings and run request models, the runner's name (`<name>-runner` in the runner image), the catalogs a run gets, and how to check a run request and build that runner's spec | `dbt.py`, `python.py`, `notebook.py` |
+| **Kind** (what the code is) | `kinds/registry.py` | Settings and run request models, the runner's name (`<name>-runner` in the runner image), and how to check a run request and build that runner's spec | `dbt.py`, `python.py`, `notebook.py` |
 | **Code source** (where the code is) | `code_sources/registry.py` | Settings model, secret label (if any), whether runs run only published versions, and its part of a runner's spec (`code`) | `git.py`, `workspace.py` |
 
 `transformations` stores `kind` and `settings`, `code` (the code source's settings, with its
 own `kind`) and one sealed `code_secret`. Any kind may take code from any code source; a
-kind checks a workspace source's main file (`check_main`). A kind says which catalogs a
-run's spec names (`catalogs`): dbt every active one; Python and notebook only its own and
-those its settings name. A kind whose runs keep an output (`output`: the notebook) gets
-`output_uri` in its spec.
+kind checks a workspace source's main file (`check_main`). A run's spec names every active
+catalog of the project, whatever the kind. A kind whose runs keep an output (`output`: the
+notebook) gets `output_uri` in its spec.
 
 Code from a workspace runs as published (`versions/service.py`), for any target whose
 `workspace_code()` names a folder and main file: a transformation's, or a Python

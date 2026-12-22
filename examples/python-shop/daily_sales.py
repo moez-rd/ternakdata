@@ -1,7 +1,7 @@
 """One day of the shop's sales by order size.
 
-Reads the shop_raw tables of catalog lab (named in the transformation's reads), and
-overwrites the day in daily_sales, in the transformation's own catalog and namespace.
+Reads the shop_raw tables of catalog lab, and overwrites the day in daily_sales, in the
+transformation's own catalog and namespace.
 With export, it also writes the day as CSV into a volume, with pandas.
 """
 

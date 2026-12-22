@@ -2,7 +2,7 @@
 
 Runs a Python or notebook transformation of Ternakdata: one `.py` file or notebook
 (`.ipynb`), from a Git repository or a published workspace version, with a Spark of the
-run's own on the catalogs it names.
+run's own.
 
 One process runs one run, in a [run container](../../docs/architecture.md#run-containers)
 of the runner image ([`../Dockerfile`](../Dockerfile)), as the [dbt runner](../dbt) does:
@@ -54,7 +54,7 @@ orders.writeTo("lab.analytics.daily_orders").createOrReplace()
 
 | Name | What |
 |---|---|
-| `spark` | A Spark Connect session on the catalogs the transformation names. A table without a catalog is in its own catalog; without a namespace, in its default namespace, which Spark's start creates |
+| `spark` | A Spark Connect session on every active catalog of the project. A table without a catalog is in the transformation's own; without a namespace, in its default namespace, which Spark's start creates |
 | `parameters` | Every parameter of the run, given or by default: `str`, `int`, `float`, `bool`, or `datetime.date` for a date |
 | `volume://<catalog>/<namespace>/<volume>/<path>` | Files of the catalogs' volumes, in Spark and through fsspec: `pd.read_csv("volume://…")` |
 
@@ -62,8 +62,8 @@ orders.writeTo("lab.analytics.daily_orders").createOrReplace()
   mounted at `/environment`), then the runner's own: `pyspark-client`, pandas, pyarrow,
   s3fs, requests, ipykernel. The version's packages come first, so they may replace the runner's;
   keep `pyspark-client` at the runner's version.
-- Catalogs: the transformation's own and those its settings name. Spark and `volume://`
-  paths sign in to all of them with the one run token, renewed while the run lasts.
+- Spark and `volume://` paths sign in to all catalogs with the one run token, renewed while
+  the run lasts.
 - The run reaches the control plane, Lakekeeper and RustFS, never the internet.
 - Spark's Python workers inherit `PYTHONPATH`, so a UDF's module imports there too. A UDF
   type written as text (`"string"`) needs a session, which a worker importing the module

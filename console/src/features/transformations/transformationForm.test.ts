@@ -6,7 +6,7 @@ const TRANSFORMATION: Transformation = {
   id: 'a911c82a5bd9',
   display_name: 'Shop mart',
   kind: 'python',
-  settings: { main: 'jobs/mart.py', reads: ['raw'], writes: [], parameters: [] },
+  settings: { main: 'jobs/mart.py', parameters: [] },
   code: { kind: 'git', url: 'https://git.example.com/analytics.git', ref: 'main', username: null },
   code_location: 'https://git.example.com/analytics.git',
   has_code_secret: true,
@@ -38,10 +38,6 @@ describe('a transformation opened and saved', () => {
   test('replaces or removes its secret', () => {
     expect(saved({ secret: 'new' }).code_secret).toBe('new')
     expect(saved({ removeSecret: true }).code_secret).toBe('')
-  })
-
-  test('into a catalog it read, no longer names that one', () => {
-    expect(saved({ catalog: 'raw' }).settings).toMatchObject({ reads: [] })
   })
 })
 

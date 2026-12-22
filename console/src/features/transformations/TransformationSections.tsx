@@ -3,17 +3,14 @@ import { SecretField } from '@/components/SecretField'
 import { FormSection } from '@/components/templates/FormPage'
 import { Banner } from '@/components/ui/Banner'
 import { Checkbox } from '@/components/ui/Checkbox'
-import { Field } from '@/components/ui/Field'
 import { Properties, Property } from '@/components/ui/Properties'
 import { RadioCards } from '@/components/ui/RadioCards'
-import { Select } from '@/components/ui/Select'
 import { NamespaceField } from '@/features/catalogs/NamespaceField'
 import { RunAsField } from '@/features/service-accounts/RunAs'
 import {
   acceptsMain,
   derivedSettings,
   mainHint,
-  usesPythonSettings,
 } from '@/features/transformations/kinds'
 import type { TransformationForm } from '@/features/transformations/useTransformationForm'
 import { MainFilePicker } from '@/features/workspaces/MainFilePicker'
@@ -23,7 +20,7 @@ import type { JsonSchema } from '@/lib/jsonSchema'
 // What each kind of transformation runs.
 const KIND_HINTS: Record<string, string> = {
   dbt: 'A dbt project: its models, built on a Spark of each run’s own.',
-  python: 'A Python file, run with a Spark of each run’s own on the catalogs it names.',
+  python: 'A Python file, run with a Spark of each run’s own.',
   notebook: 'A notebook, its cells run in order. Each run keeps the executed notebook.',
 }
 
@@ -159,11 +156,11 @@ function CodeSecret({ form }: { form: TransformationForm }) {
 }
 
 /** The card with the settings of its kind, from its JSON Schema, without the one a workspace
- * main file decides. The catalogs it reads and writes are in the Destination. */
+ * main file decides. */
 export function SettingsSection({ form }: { form: TransformationForm }) {
   const { values, kind } = form
   const schema = kind.settings_schema as JsonSchema
-  const omit = ['reads', 'writes', ...derivedSettings(kind.kind, values.code)]
+  const omit = derivedSettings(kind.kind, values.code)
   const empty = Object.keys(schema.properties ?? {}).every((name) => omit.includes(name))
   return (
     <FormSection title={`${kind.title} settings`}>
@@ -183,92 +180,43 @@ export function SettingsSection({ form }: { form: TransformationForm }) {
   )
 }
 
-/** The cards with where it writes, the account it runs as, and for Python the project's other
- * catalogs it gets. */
+/** The card with where it writes and the account it runs as. */
 export function DestinationSection({ form }: { form: TransformationForm }) {
   const { saved, values, kind } = form
   const place = `${values.catalog}.${values.namespace || 'namespace'}`
   const before = saved && `${saved.catalog}.${saved.namespace}`
   return (
-    <>
-      <FormSection title="Destination">
-        <NamespaceField
-          label="Catalog / Default namespace"
-          hint={
-            kind.kind === 'dbt' ? (
-              <>
-                Models without a schema of their own land as <code>{place}.model</code>; one with{' '}
-                <code>schema: shop_mart</code> lands in <code>{values.catalog}.shop_mart</code>.
-              </>
-            ) : (
-              <>
-                A table named alone, as <code>spark.table(&quot;orders&quot;)</code>, is{' '}
-                <code>{place}.orders</code>.
-              </>
-            )
-          }
-          catalogs={form.catalogs}
-          catalog={values.catalog}
-          namespace={values.namespace}
-          onChange={form.change}
-        />
-        {before && before !== place && (
-          <Banner tone="warn" role="status" className="mb-0 wrap-anywhere">
-            The next run writes into {place}. What it wrote into {before} stays.
-          </Banner>
-        )}
-        <RunAsField
-          project={form.project}
-          value={values.runAs}
-          onChange={(runAs) => form.change({ runAs })}
-        />
-      </FormSection>
-      {usesPythonSettings(kind.kind) && <OtherCatalogsSection form={form} />}
-    </>
-  )
-}
-
-type Access = 'none' | 'read' | 'write'
-
-/** The project's other active catalogs, each with what the code does to it. */
-function OtherCatalogsSection({ form }: { form: TransformationForm }) {
-  const { settings, catalog } = form.values
-  const reads = (settings.reads as string[] | undefined) ?? []
-  const writes = (settings.writes as string[] | undefined) ?? []
-  const accessOf = (name: string): Access =>
-    writes.includes(name) ? 'write' : reads.includes(name) ? 'read' : 'none'
-
-  function change(name: string, access: Access) {
-    form.change({
-      settings: {
-        ...settings,
-        reads: [...reads.filter((s) => s !== name), ...(access === 'read' ? [name] : [])],
-        writes: [...writes.filter((s) => s !== name), ...(access === 'write' ? [name] : [])],
-      },
-    })
-  }
-
-  return (
-    <FormSection title="Other catalogs">
-      <p className="text-muted">
-        It writes <code>{catalog}</code>. Its runs get only the catalogs below besides.
-      </p>
-      {form.others.length === 0 && (
-        <p className="text-muted">The project has no other active catalog.</p>
+    <FormSection title="Destination">
+      <NamespaceField
+        label="Catalog / Default namespace"
+        hint={
+          kind.kind === 'dbt' ? (
+            <>
+              Models without a schema of their own land as <code>{place}.model</code>; one with{' '}
+              <code>schema: shop_mart</code> lands in <code>{values.catalog}.shop_mart</code>.
+            </>
+          ) : (
+            <>
+              A table named alone, as <code>spark.table(&quot;orders&quot;)</code>, is{' '}
+              <code>{place}.orders</code>.
+            </>
+          )
+        }
+        catalogs={form.catalogs}
+        catalog={values.catalog}
+        namespace={values.namespace}
+        onChange={form.change}
+      />
+      {before && before !== place && (
+        <Banner tone="warn" role="status" className="mb-0 wrap-anywhere">
+          The next run writes into {place}. What it wrote into {before} stays.
+        </Banner>
       )}
-      {form.others.map((other) => (
-        <Field key={other.sql_name} label={`${other.display_name} (${other.sql_name})`}>
-          <Select
-            value={accessOf(other.sql_name)}
-            onValueChange={(next) => change(other.sql_name, next)}
-            options={[
-              { value: 'none', label: 'No access' },
-              { value: 'read', label: 'Reads' },
-              { value: 'write', label: 'Reads and writes' },
-            ]}
-          />
-        </Field>
-      ))}
+      <RunAsField
+        project={form.project}
+        value={values.runAs}
+        onChange={(runAs) => form.change({ runAs })}
+      />
     </FormSection>
   )
 }

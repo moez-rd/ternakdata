@@ -4,11 +4,13 @@ A **transformation** gets code from a **code source** and runs it on Spark Conne
 writing Iceberg tables and views into the catalogs of its Ternakdata project. Its **kind**
 says what the code is:
 
-| Kind | Code | Catalogs of a run |
-|---|---|---|
-| `dbt` | A [dbt](https://docs.getdbt.com) project | Every active catalog of the project: writes its own, reads the others |
-| `python` | A `.py` file, with the files beside it ([Python](#python)) | Writes its own and those it names to write; reads those it names to read |
-| `notebook` | A notebook (`.ipynb`), with the files beside it ([Notebooks](#notebooks)) | As `python` |
+| Kind | Code |
+|---|---|
+| `dbt` | A [dbt](https://docs.getdbt.com) project |
+| `python` | A `.py` file, with the files beside it ([Python](#python)) |
+| `notebook` | A notebook (`.ipynb`), with the files beside it ([Notebooks](#notebooks)) |
+
+Its code can read and write every active catalog of the project.
 
 | Code source | Runs take |
 |---|---|
@@ -23,7 +25,7 @@ says what the code is:
 | `settings` | Of the kind. dbt: `project_dir`, the folder that holds `dbt_project.yml` (empty for the root). Python and notebook: see [Python](#python) |
 | `code` | Where the code is, with its own `kind`. `git`: `url`, `ref` (branch or tag, default `main`) and `username` (for a token; default `x-access-token`). `workspace`: `workspace_id` (a shared one's), its `folder` (empty for its top) and `main`, the file it runs, relative to the folder: for dbt, the project's `dbt_project.yml` (`<project_dir>/dbt_project.yml`); for Python and notebooks, the settings' `main` |
 | `code_secret` | The code source's secret, such as a Git access token for a private repository. Encrypted at rest and write-only. A new `code.url` removes it. `workspace` takes none |
-| `catalog` | The catalog it writes to, and Spark's default (`spark.sql.defaultCatalog`) |
+| `catalog` | The catalog it writes to when its code names none: Spark's default (`spark.sql.defaultCatalog`) |
 | `namespace` | The default Iceberg namespace: of dbt models that do not set `+schema`, and of tables Python code names without one |
 | `run_as_id` | The service account its runs run as ([Run-as account](./jobs-and-runs.md#run-as-account)) |
 
@@ -158,8 +160,6 @@ it. Example: [Python Shop](/examples/python-shop).
 | Setting | Description |
 |---|---|
 | `main` | The file it runs, from the code's top (default `main.py`). With workspace code, the same as `code.main` |
-| `reads` | Other catalogs of the project it reads |
-| `writes` | Other catalogs it writes and reads. A catalog is in at most one of the two |
 | `parameters` | Up to 20 `{name, type, default, description}`: what each run may set ([Parameters](#parameters)) |
 
 ### What the code gets
@@ -178,9 +178,8 @@ orders.writeTo("daily_orders").createOrReplace()  # <catalog>.<namespace>.daily_
 | `ternakdata.parameters` | The run's parameters, read-only: `str`, `int`, `float`, `bool` or `datetime.date` |
 | `volume://…` paths | Files of the catalogs' volumes, in Spark ([From Spark](./volumes.md#from-spark)) and in pandas or any fsspec library: `pd.read_csv("volume://raw/shop/landing/orders.csv")` |
 
-- **Catalogs**: Spark and `volume://` paths have its own and those `reads` and `writes`
-  name. The [run token](./jobs-and-runs.md#run-tokens) may write them all: a write to a
-  catalog in `reads` is not refused.
+- **Catalogs**: those of the project that are active when the run starts, for Spark and
+  `volume://` paths alike.
 - **Packages**: pandas, pyarrow and `pyspark-client` always; a workspace version's
   `requirements.txt` too ([Packages](./workspaces.md#packages)). Spark's Python workers,
   which run UDFs (`udf`, `pandas_udf`, `mapInPandas`), run in the run container with the
@@ -226,7 +225,7 @@ values needs [use permission](./jobs-and-runs.md#use-permission). A
 A `notebook` transformation runs a notebook (`.ipynb`, nbformat 4) as its main file: its
 cells, in order, on an IPython kernel of the Python runner. Its settings are those of
 [Python](#python), with `main` a notebook (default `main.ipynb`), and so are its
-catalogs, packages, network and run requests. Example: `daily_report.ipynb` in
+packages, network and run requests. Example: `daily_report.ipynb` in
 [Python Shop](/examples/python-shop).
 
 | | In a notebook's run |
