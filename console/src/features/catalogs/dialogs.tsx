@@ -5,7 +5,6 @@ import { DeleteDialog } from '@/components/DeleteForm'
 import { DialogForm } from '@/components/DialogForm'
 import { Banner } from '@/components/ui/Banner'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
-import { Field, FieldDescription, FieldInput, FieldLabel } from '@/components/ui/Field'
 import {
   useCreateCatalog,
   useCreateNamespace,
@@ -18,6 +17,8 @@ import {
 } from '@/features/catalogs/api'
 import { catalogLink, namespaceLink, volumeLink } from '@/features/catalogs/paths'
 import { projectQuery } from '@/features/projects/api'
+import { Field } from '@/components/ui/Field'
+import { Input, Textarea } from '@/components/ui/Input'
 
 export type FinalFocus = ComponentProps<typeof DialogContent>['finalFocus']
 
@@ -94,34 +95,33 @@ export function CreateCatalogDialog({ project, open, onOpenChange, finalFocus }:
             )
           }
         >
-          <Field>
-            <FieldLabel>Display name</FieldLabel>
-            <FieldInput
+          <Field label="Display name">
+            <Input
               required
               maxLength={100}
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
             />
           </Field>
-          <Field>
-            <FieldLabel>Name in SQL</FieldLabel>
-            <FieldInput
+          <Field
+            label="Name in SQL"
+            hint={
+              <>
+                Tables are named <code>{sqlName || 'catalog'}.namespace.table</code>. 2 to 40 lowercase
+                letters, digits or underscores, starting with a letter. It cannot be changed later.
+              </>
+            }
+          >
+            <Input
               required
               pattern={SQL_NAME_PATTERN}
               value={sqlName}
               onChange={(event) => setEditedSqlName(event.target.value)}
             />
-            <FieldDescription>
-              Tables are named <code>{sqlName || 'catalog'}.namespace.table</code>. 2 to 40 lowercase
-              letters, digits or underscores, starting with a letter. It cannot be changed later.
-            </FieldDescription>
           </Field>
-          <Field>
-            <FieldLabel className="flex-row gap-1">
-              Description <span className="font-normal text-muted">(optional)</span>
-            </FieldLabel>
-            <FieldInput
-              render={<textarea rows={3} maxLength={2000} />}
+          <Field label="Description" optional>
+            <Textarea
+              rows={3} maxLength={2000} 
               value={description}
               onChange={(event) => setDescription(event.target.value)}
             />
@@ -172,18 +172,21 @@ export function CreateNamespaceDialog({
             })
           }
         >
-          <Field>
-            <FieldLabel>Name</FieldLabel>
-            <FieldInput
+          <Field
+            label="Name"
+            hint={
+              <>
+                Tables in it are named <code>{catalog}.{name || 'namespace'}.table</code>. Letters,
+                digits and underscores, not starting with a digit.
+              </>
+            }
+          >
+            <Input
               required
               pattern={IDENTIFIER_PATTERN}
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
-            <FieldDescription>
-              Tables in it are named <code>{catalog}.{name || 'namespace'}.table</code>. Letters,
-              digits and underscores, not starting with a digit.
-            </FieldDescription>
           </Field>
         </DialogForm>
       </DialogContent>
@@ -235,21 +238,24 @@ export function CreateVolumeDialog({
             )
           }
         >
-          <Field>
-            <FieldLabel>Name</FieldLabel>
-            <FieldInput
+          <Field
+            label="Name"
+            hint={
+              <>
+                Its files are at{' '}
+                <code>
+                volume://{catalog}/{namespace}/{name || 'name'}/…
+                </code>
+                . Lowercase letters, digits and underscores.
+              </>
+            }
+          >
+            <Input
               required
               pattern={VOLUME_PATTERN}
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
-            <FieldDescription>
-              Its files are at{' '}
-              <code>
-                volume://{catalog}/{namespace}/{name || 'name'}/…
-              </code>
-              . Lowercase letters, digits and underscores.
-            </FieldDescription>
           </Field>
         </DialogForm>
       </DialogContent>
@@ -296,18 +302,16 @@ export function RenameVolumeDialog({
             })
           }
         >
-          <Field>
-            <FieldLabel>Name</FieldLabel>
-            <FieldInput
+          <Field
+            label="Name"
+            hint="Its files keep their place, but their paths change: whatever reads them by the old path must use the new one."
+          >
+            <Input
               required
               pattern={VOLUME_PATTERN}
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
-            <FieldDescription>
-              Its files keep their place, but their paths change: whatever reads them by the old
-              path must use the new one.
-            </FieldDescription>
           </Field>
         </DialogForm>
       </DialogContent>

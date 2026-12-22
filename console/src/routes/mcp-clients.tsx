@@ -12,10 +12,11 @@ import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { Field, FieldDescription, FieldInput, FieldLabel } from '@/components/ui/Field'
 import { mcpClientsQuery, useDeleteMcpClient, useRegisterMcpClient } from '@/features/oauth/api'
 import { formatDateTime } from '@/lib/format'
 import { buttonStyles } from '@/lib/styles'
+import { Field } from '@/components/ui/Field'
+import { Input, Textarea } from '@/components/ui/Input'
 
 export const Route = createFileRoute('/mcp-clients')({
   staticData: { template: true },
@@ -210,30 +211,26 @@ function RegisterMcpClientDialog({
             )
           }}
         >
-          <Field>
-            <FieldLabel>Name</FieldLabel>
-            <FieldInput
+          <Field label="Name" hint="Shown to people when it asks to connect.">
+            <Input
               required
               maxLength={100}
               autoComplete="off"
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
-            <FieldDescription>Shown to people when it asks to connect.</FieldDescription>
           </Field>
-          <Field>
-            <FieldLabel>Redirect URIs</FieldLabel>
-            <FieldInput
-              render={<textarea rows={3} placeholder="http://127.0.0.1/callback" />}
+          <Field
+            label="Redirect URIs"
+            hint="One per line, exactly as the app sends them. For an app on the person&apos;s own machine (http://127.0.0.1, http://[::1] or http://localhost), any port matches."
+          >
+            <Input
+              render={<Textarea rows={3} placeholder="http://127.0.0.1/callback" />}
               required
               autoComplete="off"
               value={uris}
               onChange={(event) => setUris(event.target.value)}
             />
-            <FieldDescription>
-              One per line, exactly as the app sends them. For an app on the person&apos;s own
-              machine (http://127.0.0.1, http://[::1] or http://localhost), any port matches.
-            </FieldDescription>
           </Field>
         </DialogForm>
       </DialogContent>

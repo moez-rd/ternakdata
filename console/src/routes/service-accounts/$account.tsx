@@ -15,7 +15,8 @@ import { Card } from '@/components/ui/Card'
 import { Details } from '@/components/ui/Details'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { Field, FieldDescription, FieldInput, FieldLabel } from '@/components/ui/Field'
+import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import {
   Table,
@@ -34,14 +35,14 @@ import {
   useRenameServiceAccount,
   useRevokeToken,
 } from '@/features/service-accounts/api'
-import { createdSearch } from '@/lib/created'
+import { doneSearch } from '@/lib/done'
 import { formatDateTime } from '@/lib/format'
 import { ACCOUNT_NAME_PATTERN } from '@/lib/accountName'
 import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/service-accounts/$account')({
   staticData: { template: true },
-  validateSearch: createdSearch,
+  validateSearch: doneSearch,
   loader: async ({ context, params }) => {
     const me = await context.queryClient.ensureQueryData(meQuery())
     if (!me.is_platform_admin) {
@@ -311,9 +312,8 @@ function CreateTokenDialog({
             })
           }}
         >
-          <Field>
-            <FieldLabel>Name</FieldLabel>
-            <FieldInput
+          <Field label="Name" hint="Where it is used, to tell it apart.">
+            <Input
               required
               maxLength={100}
               autoComplete="off"
@@ -321,12 +321,10 @@ function CreateTokenDialog({
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
-            <FieldDescription>Where it is used, to tell it apart.</FieldDescription>
           </Field>
-          <label>
-            Expires after
+          <Field label="Expires after">
             <Select value={lifetime} onValueChange={setLifetime} options={LIFETIMES} />
-          </label>
+          </Field>
         </DialogForm>
       </DialogContent>
     </Dialog>
@@ -399,19 +397,18 @@ function NameForm({ id, name }: { id: string; name: string }) {
   return (
     <Card as="form" onSubmit={onSubmit} className="max-w-[40rem]">
       <h2>Rename</h2>
-      <label>
-        Name
-        <input
+      <Field
+        label="Name"
+        hint="Its tokens and access stay: they belong to the account, not to its name."
+      >
+        <Input
           required
           pattern={ACCOUNT_NAME_PATTERN}
           autoComplete="off"
           value={value}
           onChange={(event) => setValue(event.target.value)}
         />
-        <small className="text-muted">
-          Its tokens and access stay: they belong to the account, not to its name.
-        </small>
-      </label>
+      </Field>
       {rename.isSuccess && !rename.isPending && (
         <Banner tone="ok" role="status" className="mb-2" onDismiss={() => rename.reset()}>
           Name saved.

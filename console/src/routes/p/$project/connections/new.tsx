@@ -5,6 +5,8 @@ import type { ConnectionCreate, Connector } from '@/api/client'
 import { FormPage, FormSection } from '@/components/templates/FormPage'
 import { TemplateHeader } from '@/components/templates/TemplateHeader'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
+import { Field, Fieldset } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 import { RadioGroup, RadioItem } from '@/components/ui/RadioGroup'
 import { connectorsQuery, useCreateConnection } from '@/features/connections/api'
 import { ConnectionFields } from '@/features/connections/ConnectionFields'
@@ -86,17 +88,15 @@ function CreateConnectionForm({
       onSubmit={onSubmit}
     >
       <FormSection title="General">
-        <label>
-          Display name
-          <input
+        <Field label="Display name">
+          <Input
             required
             maxLength={100}
             value={displayName}
             onChange={(event) => setDisplayName(event.target.value)}
           />
-        </label>
-        <fieldset>
-          <legend className="mb-2 font-medium">Reads from</legend>
+        </Field>
+        <Fieldset legend="Reads from" className="gap-2">
           <RadioGroup value={kind} onValueChange={onKindChange}>
             {connectors.map((c) => (
               <RadioItem key={c.kind} value={c.kind}>
@@ -104,7 +104,7 @@ function CreateConnectionForm({
               </RadioItem>
             ))}
           </RadioGroup>
-        </fieldset>
+        </Fieldset>
       </FormSection>
       <FormSection title={connector.title}>
         <ConnectionFields

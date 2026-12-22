@@ -1,13 +1,13 @@
 import preview from '#.storybook/preview'
 import { withRouter } from '#.storybook/router'
 import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import type { ComponentType } from 'react'
 import type { RunStatus } from '@/api/client'
 import { Icon } from '@/components/Icon'
 import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/Button'
 import { MenuItem } from '@/components/ui/Menu'
+import { Properties, Property } from '@/components/ui/Properties'
 import {
   Table,
   TableBody,
@@ -18,14 +18,13 @@ import {
   TableRowHeader,
 } from '@/components/ui/Table'
 import type { TabLink } from '@/components/ui/Tabs'
-import { DetailPage } from './DetailPage'
+import { AsideSection, DetailPage } from './DetailPage'
 
 const PARAMS = { project: 'sales-analytics', ingestion: 'shop_orders' }
 
 const TABS: TabLink[] = [
   { label: 'Overview', to: '/p/$project/ingestions/$ingestion', params: PARAMS },
   { label: 'Runs', to: '/p/$project/ingestions/$ingestion/runs', params: PARAMS, count: 24 },
-  { label: 'Settings', to: '/p/$project/ingestions/$ingestion/settings', params: PARAMS },
 ]
 
 const RUNS: { id: string; status: RunStatus; started: string; duration: string; rows: string; by: string }[] = [
@@ -44,7 +43,7 @@ function withQueryClient(Story: ComponentType) {
   )
 }
 
-function Ingestion() {
+function Ingestion({ overview = false }: { overview?: boolean }) {
   const remove = useMutation<void, Error, string>({ mutationFn: async () => {} })
   return (
     <DetailPage
@@ -54,12 +53,26 @@ function Ingestion() {
         { label: 'shop_orders' },
       ]}
       title="shop_orders"
-      badge={<StatusBadge status="running" />}
-      summary={
-        <>
-          Copies <code>orders</code> and <code>order_items</code> from <Link to="/p/$project/connections" params={PARAMS}>shop_db</Link> into{' '}
-          <code>main.raw.shop</code>, incrementally by <code>updated_at</code>.
-        </>
+      edit={{ to: '/p/$project/ingestions/$ingestion/edit', params: PARAMS }}
+      aside={
+        overview && (
+          <>
+            <AsideSection title="Status">
+              <Properties>
+                <Property label="Last run" note="Took 1 min 54 s">
+                  <StatusBadge status="succeeded" />
+                </Property>
+                <Property label="Next run">Today 23:10</Property>
+              </Properties>
+            </AsideSection>
+            <AsideSection title="About">
+              <Properties>
+                <Property label="Created">3 Nov 2026, 09:14</Property>
+                <Property label="Updated">18 Dec 2026, 16:40</Property>
+              </Properties>
+            </AsideSection>
+          </>
+        )
       }
       action={
         <Button type="button">
@@ -125,3 +138,9 @@ const meta = preview.meta({
 
 /** An ingestion on its Runs tab: the tab is chosen by the address, so it can be linked. */
 export const RunsTab = meta.story()
+
+/** The Overview tab has a bar on the right with the object's status and dates. */
+export const OverviewTab = meta.story({
+  decorators: [withRouter('/p/sales-analytics/ingestions/shop_orders')],
+  render: () => <Ingestion overview />,
+})

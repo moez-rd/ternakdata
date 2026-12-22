@@ -12,6 +12,8 @@ import { useCanManageProject } from '@/features/projects/api'
 import { shareQuery, useRenameShare, useUpdateShare } from '@/features/sharing/api'
 import { ProtocolsField } from '@/features/sharing/ProtocolsField'
 import { formatDateTime } from '@/lib/format'
+import { Field } from '@/components/ui/Field'
+import { Textarea } from '@/components/ui/Input'
 
 export const Route = createFileRoute('/p/$project/sharing/$share/_tabs/settings')({
   component: ShareSettings,
@@ -62,15 +64,14 @@ function SettingsForm({ project, share }: { project: string; share: Share }) {
   return (
     <Card as="form" onSubmit={onSubmit}>
       <h2>Settings</h2>
-      <label className="max-w-none">
-        Description
-        <textarea
+      <Field label="Description" optional>
+        <Textarea
           rows={2}
           maxLength={2000}
           value={description}
           onChange={(event) => setDescription(event.target.value)}
         />
-      </label>
+      </Field>
       <ProtocolsField value={protocols} onChange={setProtocols} />
       {update.isSuccess && !update.isPending && (
         <Banner tone="ok" role="status" className="mb-2" onDismiss={() => update.reset()}>

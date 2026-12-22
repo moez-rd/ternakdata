@@ -71,7 +71,7 @@ export function MainFilePicker({
   const top = listingOf.get(root)
   return (
     <div className="flex flex-col gap-1">
-      <span>Main file</span>
+      <span className="font-medium">Main file</span>
       <div className="max-h-72 overflow-y-auto rounded-md border border-border p-1">
         <Tree
           label="Main file"
@@ -98,14 +98,14 @@ export function MainFilePicker({
           }
         />
       </div>
-      <small className="text-muted">
+      <span className="text-sm text-muted">
         {value ? (
           <>
             Runs <code>{root + value}</code>.{' '}
           </>
         ) : null}
         {hint}
-      </small>
+      </span>
     </div>
   )
 }

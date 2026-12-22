@@ -1,17 +1,8 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
-import type { Ingestion } from '@/api/client'
-import { Details } from '@/components/ui/Details'
-import { useSourceConnector } from '@/features/connections/api'
-import { ingestionQuery } from '@/features/ingestions/api'
-import { IngestionFrom } from '@/features/ingestions/IngestionFrom'
-import { IngestionTarget } from '@/features/ingestions/IngestionTarget'
-import { PythonSourceDetails } from '@/features/ingestions/PythonSourceFields'
-import { ItemsTable, SourceDetails } from '@/features/ingestions/SourceFields'
-import { targetText } from '@/features/ingestions/targetText'
-import { formatDateTime } from '@/lib/format'
-import type { Values } from '@/lib/jsonSchema'
+import { ingestionQuery, runsQuery } from '@/features/ingestions/api'
+import { IngestionFlow } from '@/features/ingestions/IngestionFlow'
+import { ItemsTable } from '@/features/ingestions/ItemsTable'
 
 export const Route = createFileRoute('/p/$project/ingestions/$ingestion/')({
   component: IngestionOverview,
@@ -20,59 +11,19 @@ export const Route = createFileRoute('/p/$project/ingestions/$ingestion/')({
 function IngestionOverview() {
   const { project, ingestion: id } = Route.useParams()
   const { data: ingestion } = useSuspenseQuery(ingestionQuery(project, id))
-  const source = ingestion.source
+  const { data: runs } = useQuery(runsQuery(project, id))
+  // Empty for Python code, which names its tables itself.
+  const count = ingestion.tables.length
+  const noun = ingestion.volume ? 'folder' : 'table'
 
-  return source.kind === 'python' ? (
-    <Overview project={project} ingestion={ingestion}>
-      <PythonSourceDetails project={project} source={source} />
-      <dt>Published version</dt>
-      <dd>{ingestion.published_version ?? <span className="text-muted">None yet</span>}</dd>
-    </Overview>
-  ) : (
-    <ConnectorOverview project={project} ingestion={ingestion} />
-  )
-}
-
-function ConnectorOverview({ project, ingestion }: { project: string; ingestion: Ingestion }) {
-  const connector = useSourceConnector(ingestion.source.kind)
-  const source = ingestion.source as Values
   return (
     <>
-      <Overview project={project} ingestion={ingestion} title={connector.title}>
-        <SourceDetails connector={connector} source={source} />
-      </Overview>
-      <ItemsTable connector={connector} source={source} into={targetText(ingestion)} />
+      <IngestionFlow
+        project={project}
+        ingestion={ingestion}
+        over={count > 0 ? `${count} ${count === 1 ? noun : `${noun}s`}` : undefined}
+      />
+      <ItemsTable project={project} ingestion={ingestion} runs={runs} />
     </>
-  )
-}
-
-/** Its details, with those of its source as `children`. */
-function Overview({
-  project,
-  ingestion,
-  title,
-  children,
-}: {
-  project: string
-  ingestion: Ingestion
-  title?: string
-  children: ReactNode
-}) {
-  return (
-    <Details>
-      <dt>From</dt>
-      <dd>
-        <IngestionFrom project={project} ingestion={ingestion} title={title} />
-      </dd>
-      {children}
-      <dt>Into</dt>
-      <dd>
-        <IngestionTarget project={project} ingestion={ingestion} />
-      </dd>
-      <dt>Created</dt>
-      <dd>{formatDateTime(ingestion.created_at)}</dd>
-      <dt>Updated</dt>
-      <dd>{formatDateTime(ingestion.updated_at)}</dd>
-    </Details>
   )
 }

@@ -7,6 +7,8 @@ import { TemplateHeader } from '@/components/templates/TemplateHeader'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { useCreateServiceAccount } from '@/features/service-accounts/api'
 import { ACCOUNT_NAME_PATTERN } from '@/lib/accountName'
+import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 
 export const Route = createFileRoute('/service-accounts/new')({
   staticData: { template: true },
@@ -64,20 +66,23 @@ function CreateServiceAccountForm({ breadcrumb }: { breadcrumb: BreadcrumbItem[]
       onSubmit={onSubmit}
     >
       <FormSection title="General">
-        <label>
-          Name
-          <input
+        <Field
+          label="Name"
+          hint={
+            <>
+              3 to 40 lowercase letters, digits or hyphens, starting with a letter, such as{' '}
+              <code>finance-dashboard</code>. Project owners add it by this name.
+            </>
+          }
+        >
+          <Input
             required
             pattern={ACCOUNT_NAME_PATTERN}
             autoComplete="off"
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
-          <small className="text-muted">
-            3 to 40 lowercase letters, digits or hyphens, starting with a letter, such as{' '}
-            <code>finance-dashboard</code>. Project owners add it by this name.
-          </small>
-        </label>
+        </Field>
       </FormSection>
     </FormPage>
   )

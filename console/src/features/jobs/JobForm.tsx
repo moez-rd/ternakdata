@@ -2,6 +2,8 @@ import { useId } from 'react'
 import { FormSection } from '@/components/templates/FormPage'
 import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
+import { Field, Fieldset } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { BROWSER_TIMEZONE, TIMEZONES } from '@/features/jobs/jobs'
 import type { Command, JobFormState } from '@/features/jobs/useJobForm'
@@ -55,31 +57,28 @@ export function JobFormSections({ form }: { form: JobFormState }) {
     <>
       {!isEditing && (
         <FormSection title="General">
-          <label>
-            Display name
-            <input
+          <Field label="Display name">
+            <Input
               required
               maxLength={100}
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
             />
-          </label>
-          <label>
-            Runs
+          </Field>
+          <Field label="Runs" hint="It cannot be changed later.">
             <Select
               value={target}
               onValueChange={changeTarget}
               options={targets.map((t) => ({ value: t.key, label: t.label }))}
             />
-            <small className="text-muted">It cannot be changed later.</small>
-          </label>
+          </Field>
         </FormSection>
       )}
 
       <FormSection title="Each run">
         {picked.kind === 'ingestion' ? (
           <>
-            <fieldset>
+            <Fieldset legend="Tables" className="gap-2">
               <Checkbox
                 checked={tables === null}
                 onCheckedChange={(checked) => setTables(checked ? null : allTables)}
@@ -102,7 +101,7 @@ export function JobFormSections({ form }: { form: JobFormState }) {
                     <code>{name}</code>
                   </Checkbox>
                 ))}
-            </fieldset>
+            </Fieldset>
             <Checkbox checked={fullRefresh} onCheckedChange={setFullRefresh}>
               Full refresh every run: empty the tables and copy every row again
             </Checkbox>
@@ -119,8 +118,7 @@ export function JobFormSections({ form }: { form: JobFormState }) {
           )
         ) : (
           <>
-            <label>
-              dbt command
+            <Field label="dbt command">
               <Select
                 value={command}
                 onValueChange={(next) => setCommand(next as Command)}
@@ -130,27 +128,29 @@ export function JobFormSections({ form }: { form: JobFormState }) {
                   { value: 'test', label: 'test: tests only' },
                 ]}
               />
-            </label>
-            <label>
-              Select
-              <input
+            </Field>
+            <Field
+              label="Select"
+              hint={
+                <>
+                  dbt <code>--select</code>, separated by spaces: <code>fct_sales+</code>,{' '}
+                  <code>tag:daily</code>, <code>path:models/mart</code>
+                </>
+              }
+            >
+              <Input
                 value={select}
                 placeholder="all nodes"
                 onChange={(event) => setSelect(event.target.value)}
               />
-              <small className="text-muted">
-                dbt <code>--select</code>, separated by spaces: <code>fct_sales+</code>,{' '}
-                <code>tag:daily</code>, <code>path:models/mart</code>
-              </small>
-            </label>
-            <label>
-              Exclude
-              <input
+            </Field>
+            <Field label="Exclude">
+              <Input
                 value={exclude}
                 placeholder="nothing"
                 onChange={(event) => setExclude(event.target.value)}
               />
-            </label>
+            </Field>
             <Checkbox
               checked={command !== 'test' && fullRefresh}
               disabled={command === 'test'}
@@ -172,12 +172,11 @@ export function JobFormSections({ form }: { form: JobFormState }) {
           ))}
         </datalist>
         {triggers.map((trigger, index) => (
-          <fieldset key={index} className="flex flex-wrap items-end gap-3 [&_label]:mb-0">
+          <div key={index} className="flex flex-wrap items-end gap-3">
             {trigger.kind === 'schedule' ? (
               <>
-                <label className="m-0 flex-row items-center gap-2">
-                  On the schedule
-                  <input
+                <Field label="On the schedule" className="flex-1">
+                  <Input
                     required
                     maxLength={100}
                     value={trigger.cron}
@@ -185,10 +184,9 @@ export function JobFormSections({ form }: { form: JobFormState }) {
                       changeTrigger(index, { ...trigger, cron: event.target.value })
                     }
                   />
-                </label>
-                <label className="m-0 flex-row items-center gap-2">
-                  in
-                  <input
+                </Field>
+                <Field label="Time zone" className="flex-1">
+                  <Input
                     required
                     list={timezoneList}
                     value={trigger.timezone}
@@ -196,17 +194,16 @@ export function JobFormSections({ form }: { form: JobFormState }) {
                       changeTrigger(index, { ...trigger, timezone: event.target.value })
                     }
                   />
-                </label>
+                </Field>
               </>
             ) : (
-              <label className="m-0 flex-row items-center gap-2">
-                After a successful run of
+              <Field label="After a successful run of" className="flex-1">
                 <Select
                   value={trigger.target}
                   onValueChange={(next) => changeTrigger(index, { kind: 'after', target: next })}
                   options={targets.map((t) => ({ value: t.key, label: t.label }))}
                 />
-              </label>
+              </Field>
             )}
             <Button
               type="button"
@@ -215,7 +212,7 @@ export function JobFormSections({ form }: { form: JobFormState }) {
             >
               Remove
             </Button>
-          </fieldset>
+          </div>
         ))}
         <p className="text-muted">
           A schedule is minute, hour, day of month, month and day of week: <code>0 2 * * *</code>{' '}
@@ -253,29 +250,25 @@ export function JobFormSections({ form }: { form: JobFormState }) {
       </FormSection>
 
       <FormSection title="When a run fails">
-        <label>
-          Try it again
-          <input
+        <Field label="Try it again" hint="Times, from 0 to 10. A cancelled run is not tried again.">
+          <Input
             type="number"
             min={0}
             max={10}
             value={retries}
             onChange={(event) => setRetries(Number(event.target.value))}
           />
-          <small className="text-muted">Times, from 0 to 10. A cancelled run is not tried again.</small>
-        </label>
+        </Field>
         {retries > 0 && (
-          <label>
-            Wait before each try
-            <input
+          <Field label="Wait before each try" hint="Seconds after the run failed.">
+            <Input
               type="number"
               min={0}
               max={86400}
               value={retryDelay}
               onChange={(event) => setRetryDelay(Number(event.target.value))}
             />
-            <small className="text-muted">Seconds after the run failed.</small>
-          </label>
+          </Field>
         )}
         <Checkbox checked={enabled} onCheckedChange={setEnabled}>
           Enabled: its triggers fire and its failed runs are tried again

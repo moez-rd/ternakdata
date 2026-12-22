@@ -33,11 +33,11 @@ connection's `base_url` value.
 
    | Field | Value |
    |---|---|
-   | From | Python code from the workspace |
+   | Reads from | Python code |
+   | Connection | the custom connection |
    | Folder | `ingest/shop` |
    | Main file | `shop.py` |
    | Function | `source` |
-   | Connection | the custom connection |
    | Namespace | `shop_py_raw` |
 
 5. **Publish**, then **Run**. The first run loads 50 customers and 200 orders; the next

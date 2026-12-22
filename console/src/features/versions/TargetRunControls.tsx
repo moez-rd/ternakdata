@@ -54,7 +54,8 @@ export function TargetRunBanners({
   noun,
   label,
   created,
-  onDismissCreated,
+  saved,
+  onDismissDone,
   startedRun,
   onDismissStartedRun,
   code,
@@ -69,8 +70,10 @@ export function TargetRunBanners({
   owner: VersionOwner
   noun: 'ingestion' | 'transformation'
   label: string
+  /** It was just created, or its edit page just saved it. */
   created?: boolean
-  onDismissCreated: () => void
+  saved?: boolean
+  onDismissDone: () => void
   startedRun: Run | null
   onDismissStartedRun: () => void
   code: PublishedCodeState
@@ -84,8 +87,13 @@ export function TargetRunBanners({
   return (
     <>
       {created && (
-        <Banner tone="ok" role="status" className="mb-0" onDismiss={onDismissCreated}>
+        <Banner tone="ok" role="status" className="mb-0" onDismiss={onDismissDone}>
           Created {noun} <strong>{label}</strong>. Run it now, or add it to a job.
+        </Banner>
+      )}
+      {saved && (
+        <Banner tone="ok" role="status" className="mb-0" onDismiss={onDismissDone}>
+          Settings saved.{code.status !== 'not-published' && ' Runs run a new main file once the folder is published.'}
         </Banner>
       )}
       {startedRun && (

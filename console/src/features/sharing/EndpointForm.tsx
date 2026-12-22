@@ -1,5 +1,7 @@
 import { FormSection } from '@/components/templates/FormPage'
 import { Button } from '@/components/ui/Button'
+import { Field, Fieldset } from '@/components/ui/Field'
+import { Input, Textarea } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { PARAMETER_TYPES } from '@/features/sharing/endpoints'
 import type { EndpointFormState } from '@/features/sharing/useEndpointForm'
@@ -38,34 +40,50 @@ export function EndpointFormSections({
     <>
       <FormSection title="General">
         {!isEditing && (
-          <>
-            <label>
-              Display name
-              <input
-                required
-                maxLength={100}
-                value={displayName}
-                onChange={(event) => setDisplayName(event.target.value)}
-              />
-            </label>
-          </>
+          <Field label="Display name">
+            <Input
+              required
+              maxLength={100}
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+            />
+          </Field>
         )}
-        <label className="max-w-none">
-          Description
-          <textarea
+        <Field label="Description" optional hint="For its consumers: what it returns, and for what.">
+          <Textarea
             rows={2}
             maxLength={2000}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
           />
-          <small className="text-muted">For its consumers: what it returns, and for what.</small>
-        </label>
+        </Field>
       </FormSection>
 
       <FormSection title="Query">
-        <label className="max-w-none">
-          SQL
-          <textarea
+        <Field
+          label="SQL"
+          hint={
+            <>
+              One Spark SQL query that reads data, naming tables in full (
+              <code>catalog.namespace.table</code>
+              {catalogs.length > 0 && (
+                <>
+                  , with{' '}
+                  {catalogs.map((catalog, index) => (
+                    <span key={catalog}>
+                      {index > 0 && ', '}
+                      <code>{catalog}</code>
+                    </span>
+                  ))}{' '}
+                  as the catalog
+                </>
+              )}
+              ). Write <code>:name</code> for each value a caller gives: it is bound as a value,
+              never pasted into the SQL.
+            </>
+          }
+        >
+          <Textarea
             className="resize-y font-mono text-code"
             required
             rows={8}
@@ -74,66 +92,43 @@ export function EndpointFormSections({
             placeholder={`SELECT * FROM ${catalogs[0] ?? 'catalog'}.namespace.table WHERE id = :id`}
             onChange={(event) => setSql(event.target.value)}
           />
-          <small className="text-muted">
-            One Spark SQL query that reads data, naming tables in full (
-            <code>catalog.namespace.table</code>
-            {catalogs.length > 0 && (
-              <>
-                , with{' '}
-                {catalogs.map((catalog, index) => (
-                  <span key={catalog}>
-                    {index > 0 && ', '}
-                    <code>{catalog}</code>
-                  </span>
-                ))}{' '}
-                as the catalog
-              </>
-            )}
-            ). Write <code>:name</code> for each value a caller gives: it is bound as a value,
-            never pasted into the SQL.
-          </small>
-        </label>
-        <fieldset>
-          <legend>Parameters</legend>
+        </Field>
+        <Fieldset legend="Parameters">
           {parameters.length === 0 && (
             <p className="text-muted">None: every call runs the same query.</p>
           )}
           {parameters.map((parameter, index) => (
-            <fieldset key={index} className="flex flex-wrap items-end gap-3 [&_label]:mb-0">
-              <label>
-                Name
-                <input
+            <div key={index} className="flex flex-wrap items-end gap-3">
+              <Field label="Name">
+                <Input
                   required
                   pattern="[a-z_][a-z0-9_]*"
                   maxLength={63}
                   value={parameter.name}
                   onChange={(event) => change(index, { name: event.target.value })}
                 />
-              </label>
-              <label>
-                Type
+              </Field>
+              <Field label="Type">
                 <Select
                   value={parameter.type}
                   onValueChange={(type) => change(index, { type })}
                   options={PARAMETER_TYPES}
                 />
-              </label>
-              <label>
-                Default
-                <input
+              </Field>
+              <Field label="Default">
+                <Input
                   value={parameter.default}
                   placeholder="none: the caller must give it"
                   onChange={(event) => change(index, { default: event.target.value })}
                 />
-              </label>
-              <label>
-                Description
-                <input
+              </Field>
+              <Field label="Description">
+                <Input
                   maxLength={500}
                   value={parameter.description}
                   onChange={(event) => change(index, { description: event.target.value })}
                 />
-              </label>
+              </Field>
               <Button
                 type="button"
                 variant="quiet"
@@ -141,7 +136,7 @@ export function EndpointFormSections({
               >
                 Remove
               </Button>
-            </fieldset>
+            </div>
           ))}
           <div className="flex flex-wrap items-center gap-3">
             <Button
@@ -177,10 +172,16 @@ export function EndpointFormSections({
               </Button>
             )}
           </div>
-        </fieldset>
-        <label>
-          Most rows per call
-          <input
+        </Fieldset>
+        <Field
+          label="Most rows per call"
+          hint={
+            <>
+              At most {MAX_ROWS.toLocaleString()}. A caller may ask for fewer, never more.
+            </>
+          }
+        >
+          <Input
             type="number"
             required
             min={1}
@@ -188,10 +189,7 @@ export function EndpointFormSections({
             value={maxRows}
             onChange={(event) => setMaxRows(Number(event.target.value))}
           />
-          <small className="text-muted">
-            At most {MAX_ROWS.toLocaleString()}. A caller may ask for fewer, never more.
-          </small>
-        </label>
+        </Field>
       </FormSection>
     </>
   )

@@ -27,7 +27,7 @@ function ConnectedAppsPage() {
       cell: (app) => (
         <div>
           <div>{app.client_name}</div>
-          <small className="font-normal text-muted wrap-anywhere">{app.client_id}</small>
+          <span className="text-sm font-normal text-muted wrap-anywhere">{app.client_id}</span>
         </div>
       ),
     },

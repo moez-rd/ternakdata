@@ -3,6 +3,7 @@ import type { SampleRequest } from '@/api/client'
 import { useSampleItem } from '@/features/connections/api'
 import { Button } from '@/components/ui/Button'
 import { ErrorMessage } from '@/components/ErrorMessage'
+import { Fieldset } from '@/components/ui/Field'
 import { Select } from '@/components/ui/Select'
 import type { SourceFieldsProps } from '@/features/connections/connectors/types'
 import { formatBytes, formatDateTime } from '@/lib/format'
@@ -28,9 +29,8 @@ export function FilesTry({ connector, project, connection, source }: SourceField
   const files = (sample.data?.rows ?? []) as unknown as SampleFile[]
 
   return (
-    <fieldset>
-      <legend>Try</legend>
-      <div className="mb-2 flex items-center gap-4">
+    <Fieldset legend="Try">
+      <div className="flex items-center gap-4">
         {items.length > 1 && (
           <Select
             aria-label="Set of files"
@@ -88,6 +88,6 @@ export function FilesTry({ connector, project, connection, source }: SourceField
           )}
         </>
       )}
-    </fieldset>
+    </Fieldset>
   )
 }

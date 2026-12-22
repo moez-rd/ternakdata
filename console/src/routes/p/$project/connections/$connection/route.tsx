@@ -17,11 +17,11 @@ import {
 } from '@/features/connections/api'
 import { useCanManageProject } from '@/features/projects/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
-import { createdSearch } from '@/lib/created'
+import { doneSearch } from '@/lib/done'
 
 export const Route = createFileRoute('/p/$project/connections/$connection')({
   staticData: { template: true },
-  validateSearch: createdSearch,
+  validateSearch: doneSearch,
   loader: async ({ context, params }) => {
     try {
       await Promise.all([

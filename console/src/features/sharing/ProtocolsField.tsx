@@ -2,6 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import type { ProtocolKind } from '@/api/client'
 import { protocolsQuery } from '@/features/sharing/api'
 import { Checkbox } from '@/components/ui/Checkbox'
+import { Fieldset } from '@/components/ui/Field'
 
 /** Which protocols a share enables: how its consumers may read it. */
 export function ProtocolsField({
@@ -14,8 +15,7 @@ export function ProtocolsField({
   const { data: protocols } = useSuspenseQuery(protocolsQuery)
 
   return (
-    <fieldset>
-      <legend>Protocols</legend>
+    <Fieldset legend="Protocols" className="gap-3">
       {protocols.map((protocol) => (
         <div key={protocol.kind}>
           <Checkbox
@@ -28,9 +28,9 @@ export function ProtocolsField({
           >
             {protocol.title}
           </Checkbox>
-          <small className="-mt-2 mb-3 block text-muted">{protocol.description}</small>
+          <p className="m-0 text-sm text-muted">{protocol.description}</p>
         </div>
       ))}
-    </fieldset>
+    </Fieldset>
   )
 }

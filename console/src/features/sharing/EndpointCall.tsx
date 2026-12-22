@@ -4,6 +4,8 @@ import { endpointDataUrl, useCallEndpoint, type EndpointPlace } from '@/features
 import { curlCommand, typeLabel } from '@/features/sharing/endpoints'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
@@ -43,28 +45,33 @@ export function EndpointCall({
         <h2>Call it</h2>
         {parameters.length === 0 && <p className="text-muted">It takes no parameters.</p>}
         {parameters.map((parameter) => (
-          <label key={parameter.name}>
-            <span>
-              <code>{parameter.name}</code>{' '}
-              <small className="text-muted">{typeLabel(parameter.type)}</small>
-            </span>
+          <Field
+            key={parameter.name}
+            label={
+              <>
+                {parameter.name}{' '}
+                <span className="font-normal text-muted">{typeLabel(parameter.type)}</span>
+              </>
+            }
+            hint={
+              <>
+                {parameter.description}
+                {parameter.description && ' '}
+                {parameter.default === null || parameter.default === undefined
+                  ? 'Required.'
+                  : `Empty: ${parameter.default}.`}
+              </>
+            }
+          >
             <ValueInput
               parameter={parameter}
               value={values[parameter.name] ?? ''}
               onChange={(value) => setValues({ ...values, [parameter.name]: value })}
             />
-            <small className="text-muted">
-              {parameter.description}
-              {parameter.description && ' '}
-              {parameter.default === null || parameter.default === undefined
-                ? 'Required.'
-                : `Empty: ${parameter.default}.`}
-            </small>
-          </label>
+          </Field>
         ))}
-        <label>
-          Rows
-          <input
+        <Field label="Rows">
+          <Input
             type="number"
             min={1}
             max={maxRows}
@@ -72,7 +79,7 @@ export function EndpointCall({
             placeholder={`up to ${maxRows.toLocaleString()}`}
             onChange={(event) => setLimit(event.target.value)}
           />
-        </label>
+        </Field>
         <ErrorMessage error={call.error} />
         <div className="mb-2 flex items-center gap-4">
           <Button type="submit" disabled={call.isPending}>
@@ -126,11 +133,11 @@ function ValueInput({
         />
       )
     case 'date':
-      return <input type="date" value={value} onChange={(event) => onChange(event.target.value)} />
+      return <Input type="date" value={value} onChange={(event) => onChange(event.target.value)} />
     case 'integer':
     case 'number':
       return (
-        <input
+        <Input
           inputMode={parameter.type === 'integer' ? 'numeric' : 'decimal'}
           value={value}
           placeholder={fallback}
@@ -139,7 +146,7 @@ function ValueInput({
       )
     default:
       return (
-        <input
+        <Input
           value={value}
           placeholder={fallback}
           onChange={(event) => onChange(event.target.value)}

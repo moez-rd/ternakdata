@@ -15,7 +15,8 @@ import {
 import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
-import { Field, FieldDescription, FieldInput, FieldLabel } from '@/components/ui/Field'
+import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import type { ExplorerDialog } from '@/features/workspaces/workspaceExplorer'
 import {
@@ -58,8 +59,7 @@ function WorkspaceField({
     return null
   }
   return (
-    <Field>
-      <FieldLabel>Workspace</FieldLabel>
+    <Field label="Workspace">
       <Select
         aria-label="Workspace"
         value={scope}
@@ -108,9 +108,11 @@ function UploadDialog({
           onSubmit={() => void explorer.submitUpload({ scope, folder, files })}
         >
           <WorkspaceField scope={scope} hasMine={explorer.hasMine} onChange={onScopeChange} />
-          <Field>
-            <FieldLabel>Folder</FieldLabel>
-            <FieldInput
+          <Field
+            label="Folder"
+            hint="Leave empty to upload at the top. Missing folders are made with the files."
+          >
+            <Input
               autoComplete="off"
               spellCheck={false}
               placeholder="Top of workspace"
@@ -120,12 +122,15 @@ function UploadDialog({
                 explorer.clearError()
               }}
             />
-            <FieldDescription>
-              Leave empty to upload at the top. Missing folders are made with the files.
-            </FieldDescription>
           </Field>
-          <Field>
-            <FieldLabel>Files</FieldLabel>
+          <Field
+            label="Files"
+            hint={
+              <>
+                Text files only ({extensions.join(', ')}), within the workspace file size limit.
+              </>
+            }
+          >
             <input
               type="file"
               multiple
@@ -136,9 +141,6 @@ function UploadDialog({
               }}
               className="block w-full rounded-md border border-border-field bg-bg px-3 py-2 text-sm text-text file:mr-3 file:rounded-sm file:border-0 file:bg-hover file:px-2.5 file:py-1 file:text-sm file:font-medium file:text-text hover:file:bg-border focus-visible:outline-3 focus-visible:-outline-offset-1 focus-visible:outline-accent"
             />
-            <FieldDescription>
-              Text files only ({extensions.join(', ')}), within the workspace file size limit.
-            </FieldDescription>
           </Field>
         </DialogForm>
       </DialogContent>
@@ -170,9 +172,15 @@ function MoveDialog({
           disabled={preview === dialog.from || dialog.blockedByUnsaved !== null}
           onSubmit={() => void explorer.submitMove(destination)}
         >
-          <Field>
-            <FieldLabel>Destination folder</FieldLabel>
-            <FieldInput
+          <Field
+            label="Destination folder"
+            hint={
+              <>
+                Leave empty to move to the top. Moves to <code>{preview}</code>.
+              </>
+            }
+          >
+            <Input
               autoFocus
               autoComplete="off"
               spellCheck={false}
@@ -183,9 +191,6 @@ function MoveDialog({
                 explorer.clearError()
               }}
             />
-            <FieldDescription>
-              Leave empty to move to the top. Moves to <code>{preview}</code>.
-            </FieldDescription>
           </Field>
           {dialog.blockedByUnsaved && (
             <Banner tone="warn" className="mb-0">

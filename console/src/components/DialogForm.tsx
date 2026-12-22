@@ -27,7 +27,7 @@ export function DialogForm({
     onSubmit()
   }
   return (
-    <form className="flex flex-col gap-4 [&>*]:m-0 [&>*]:max-w-none" onSubmit={handle}>
+    <form className="flex flex-col gap-4 [&>*]:m-0" onSubmit={handle}>
       {children}
       <ErrorMessage error={error} />
       <DialogActions>

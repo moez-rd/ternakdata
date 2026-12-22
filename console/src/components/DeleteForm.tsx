@@ -11,7 +11,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/AlertDialog'
 import { Button } from '@/components/ui/Button'
-import { Field, FieldInput, FieldLabel } from '@/components/ui/Field'
+import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 
 export type DeleteNoun =
   | 'project'
@@ -78,15 +79,18 @@ export function DeleteDialog({
       <AlertDialogContent finalFocus={finalFocus}>
         <AlertDialogTitle>Delete {noun}</AlertDialogTitle>
         <div className="mb-4 text-muted">{children}</div>
-        <form onSubmit={onSubmit}>
-          <Field>
-            <FieldLabel>
-              {/* One span: a form label stacks its children. */}
-              <span>
+        <form onSubmit={onSubmit} className="flex flex-col gap-4 [&>*]:m-0">
+          <Field
+            label={
+              <>
+                {/* One span: a form label stacks its children. */}
+                <span>
                 Type <strong>{name}</strong> to confirm
-              </span>
-            </FieldLabel>
-            <FieldInput
+                </span>
+              </>
+            }
+          >
+            <Input
               autoComplete="off"
               autoFocus
               value={typed}

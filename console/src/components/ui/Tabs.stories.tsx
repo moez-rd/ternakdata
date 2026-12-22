@@ -7,7 +7,6 @@ const PARAMS = { project: 'sales-analytics', ingestion: 'shop_orders' }
 const TABS: TabLink[] = [
   { label: 'Overview', to: '/p/$project/ingestions/$ingestion', params: PARAMS },
   { label: 'Runs', to: '/p/$project/ingestions/$ingestion/runs', params: PARAMS, count: 24 },
-  { label: 'Settings', to: '/p/$project/ingestions/$ingestion/settings', params: PARAMS },
 ]
 
 const meta = preview.meta({

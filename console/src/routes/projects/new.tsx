@@ -6,6 +6,8 @@ import { FormPage, FormSection } from '@/components/templates/FormPage'
 import { TemplateHeader } from '@/components/templates/TemplateHeader'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { useCreateProject } from '@/features/projects/api'
+import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 
 export const Route = createFileRoute('/projects/new')({
   staticData: { template: true },
@@ -63,15 +65,14 @@ function CreateProjectForm({ breadcrumb }: { breadcrumb: BreadcrumbItem[] }) {
       onSubmit={onSubmit}
     >
       <FormSection title="General">
-        <label>
-          Display name
-          <input
+        <Field label="Display name">
+          <Input
             required
             maxLength={100}
             value={displayName}
             onChange={(event) => setDisplayName(event.target.value)}
           />
-        </label>
+        </Field>
       </FormSection>
     </FormPage>
   )

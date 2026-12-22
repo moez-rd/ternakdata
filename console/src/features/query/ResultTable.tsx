@@ -30,7 +30,7 @@ export function ResultTable({
               <tr>
                 {result.columns.map((column, index) => (
                   <th key={index} className="sticky top-0 whitespace-nowrap bg-surface">
-                    {column.name} <small className="font-normal">{column.type}</small>
+                    {column.name} <span className="font-normal">{column.type}</span>
                   </th>
                 ))}
               </tr>

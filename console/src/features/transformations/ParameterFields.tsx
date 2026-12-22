@@ -1,6 +1,8 @@
 import type { PythonParameter } from '@/api/client'
 import { Checkbox } from '@/components/ui/Checkbox'
 import type { ParameterValue, ParameterValues } from '@/features/transformations/parameters'
+import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 
 /** An input per parameter of a Python transformation, as its type asks. */
 export function ParameterFields({
@@ -24,24 +26,20 @@ export function ParameterFields({
 
   return parameters.map((parameter) => {
     const value = values[parameter.name]
-    const hint = parameter.description && (
-      <small className="text-muted">{parameter.description}</small>
-    )
     if (parameter.type === 'boolean') {
       return (
         <div key={parameter.name}>
           <Checkbox checked={value === true} onCheckedChange={(checked) => set(parameter.name, checked)}>
             <code>{parameter.name}</code>
           </Checkbox>
-          {hint}
+          <p className="m-0 text-sm text-muted">{parameter.description}</p>
         </div>
       )
     }
     const numeric = parameter.type === 'integer' || parameter.type === 'number'
     return (
-      <label key={parameter.name}>
-        <code>{parameter.name}</code>
-        <input
+      <Field key={parameter.name} label={parameter.name} hint={parameter.description}>
+        <Input
           required={parameter.default === null || parameter.default === undefined}
           type={parameter.type === 'date' ? 'date' : numeric ? 'number' : 'text'}
           step={parameter.type === 'integer' ? 1 : parameter.type === 'number' ? 'any' : undefined}
@@ -52,8 +50,7 @@ export function ParameterFields({
             set(parameter.name, text === '' ? undefined : numeric ? Number(text) : text)
           }}
         />
-        {hint}
-      </label>
+      </Field>
     )
   })
 }

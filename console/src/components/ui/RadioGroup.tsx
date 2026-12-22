@@ -46,7 +46,7 @@ export function RadioItem({
   return (
     <label
       className={cn(
-        'mb-0 flex max-w-none flex-row items-center gap-2 font-medium',
+        'flex flex-row items-center gap-2 font-medium',
         disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
         className,
       )}

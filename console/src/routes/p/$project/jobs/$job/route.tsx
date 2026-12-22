@@ -25,11 +25,11 @@ import { isQueued } from '@/features/runs/api'
 import { NoOrchestrator } from '@/features/runs/NoOrchestrator'
 import { describeParameters, runName } from '@/features/runs/runs'
 import { transformationsQuery } from '@/features/transformations/api'
-import { createdSearch } from '@/lib/created'
+import { doneSearch } from '@/lib/done'
 
 export const Route = createFileRoute('/p/$project/jobs/$job')({
   staticData: { template: true },
-  validateSearch: createdSearch,
+  validateSearch: doneSearch,
   loader: async ({ context, params }) => {
     try {
       await Promise.all([

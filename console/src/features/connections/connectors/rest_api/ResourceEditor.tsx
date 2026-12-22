@@ -6,12 +6,13 @@ import { newPaginator, newResource, parentOf, resourceProblem } from '@/features
 import type { SourceFieldsProps } from '@/features/connections/connectors/types'
 import { modeOptions } from '@/features/connections/modes'
 import { Button } from '@/components/ui/Button'
-import { Card } from '@/components/ui/Card'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/components/ui/Collapsible'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
 import { KeyValueFields } from '@/components/KeyValueFields'
+import { Field, Fieldset } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 
 const PAGINATORS: { value: Paginator['type']; label: string }[] = [
@@ -101,11 +102,15 @@ function ResourceCard({
     can(connector, 'incremental') && resource.mode !== 'replace' && parent === null
 
   return (
-    <Card as="fieldset">
-      <legend>{resource.name || 'New resource'}</legend>
-      <label>
-        Name
-        <input
+    <Fieldset
+      legend={resource.name || 'New resource'}
+      className="rounded-md border border-border p-4"
+    >
+      <Field
+        label="Name"
+        hint="The table it is copied into."
+      >
+        <Input
           required
           pattern={IDENTIFIER_PATTERN}
           maxLength={63}
@@ -113,11 +118,23 @@ function ResourceCard({
           value={resource.name}
           onChange={(event) => set({ name: event.target.value })}
         />
-        <small className="text-muted">The table it is copied into.</small>
-      </label>
-      <label>
-        Path
-        <input
+      </Field>
+      <Field
+        label="Path"
+        hint={
+          <>
+            Under the base URL. A child resource reads one request per row of its parent, with the
+            parent's field in the path: <code>orders/{'{orders.id}'}/items</code>.
+            {parent && (
+            <>
+            {' '}
+            Child of <code>{parent}</code>.
+            </>
+            )}
+          </>
+        }
+      >
+        <Input
           required
           maxLength={500}
           placeholder="orders"
@@ -129,42 +146,38 @@ function ResourceCard({
             set(child ? { path, cursor: null } : { path })
           }}
         />
-        <small className="text-muted">
-          Under the base URL. A child resource reads one request per row of its parent, with the
-          parent's field in the path: <code>orders/{'{orders.id}'}/items</code>.
-          {parent && (
-            <>
-              {' '}
-              Child of <code>{parent}</code>.
-            </>
-          )}
-        </small>
-      </label>
-      <label>
-        Data selector
-        <input
+      </Field>
+      <Field
+        label="Data selector"
+        optional
+        hint={
+          <>
+            Where the rows are in the answer, such as <code>data</code> or <code>result.items</code>.
+            Empty: found from the answer.
+          </>
+        }
+      >
+        <Input
           pattern={JSON_PATH_PATTERN}
           maxLength={200}
           placeholder="data"
           value={resource.data_selector ?? ''}
           onChange={(event) => set({ data_selector: event.target.value || null })}
         />
-        <small className="text-muted">
-          Where the rows are in the answer, such as <code>data</code> or <code>result.items</code>.
-          Empty: found from the answer.
-        </small>
-      </label>
-      <label>
-        Mode
+      </Field>
+      <Field label="Mode">
         <Select
           value={resource.mode}
           onValueChange={(mode) => set(mode === 'replace' ? { mode, cursor: null } : { mode })}
           options={modeOptions(connector.capabilities)}
         />
-      </label>
-      <label>
-        Primary key
-        <input
+      </Field>
+      <Field
+        label="Primary key"
+        optional={resource.mode !== 'merge'}
+        hint="Columns, by commas. Merge needs it."
+      >
+        <Input
           required={resource.mode === 'merge'}
           pattern={`${IDENTIFIER_PATTERN}(\\s*,\\s*${IDENTIFIER_PATTERN})*`}
           placeholder="id"
@@ -175,27 +188,33 @@ function ResourceCard({
             set({ primary_key: columns.filter((column) => column !== '') })
           }}
         />
-        <small className="text-muted">Columns, by commas. Merge needs it.</small>
-      </label>
+      </Field>
       {incremental && <IncrementalFields resource={resource} onChange={set} />}
       <PaginatorFields
         paginator={resource.paginator ?? { type: 'auto' }}
         onChange={(paginator) => set({ paginator })}
       />
-      <Collapsible className="mb-4">
+      <Collapsible>
         <CollapsibleTrigger className="mb-2 text-sm font-medium text-muted hover:text-text">
           <Icon name="chevron-right" className="transition-transform [[data-panel-open]_&]:rotate-90" />
           Advanced
         </CollapsibleTrigger>
-        <CollapsiblePanel>
+        <CollapsiblePanel className="flex flex-col gap-4">
           <KeyValueFields
             legend="Query parameters"
             value={resource.params}
             onChange={(params) => set({ params })}
             hint="Sent with every request, such as status=paid."
           />
-          <label>
-            Nesting
+          <Field
+            label="Nesting"
+            hint={
+              <>
+                A list in each row, such as <code>lines</code>, becomes the child table{' '}
+                <code>{resource.name || 'resource'}__lines</code>.
+              </>
+            }
+          >
             <Select
               value={String(resource.max_nesting)}
               onValueChange={(val) => set({ max_nesting: Number(val) })}
@@ -206,14 +225,10 @@ function ResourceCard({
                 { value: '3', label: '3 levels' },
               ]}
             />
-            <small className="text-muted">
-              A list in each row, such as <code>lines</code>, becomes the child table{' '}
-              <code>{resource.name || 'resource'}__lines</code>.
-            </small>
-          </label>
+          </Field>
         </CollapsiblePanel>
       </Collapsible>
-      {problem && <p className="text-danger">{problem}</p>}
+      {problem && <p className="m-0 text-sm text-danger">{problem}</p>}
       {can(connector, 'sample') && (
         <TryResource
           project={project}
@@ -226,7 +241,7 @@ function ResourceCard({
       <Button type="button" variant="quiet" onClick={onRemove}>
         Remove resource
       </Button>
-    </Card>
+    </Fieldset>
   )
 }
 
@@ -240,7 +255,7 @@ function IncrementalFields({
   const cursor = resource.cursor
 
   return (
-    <fieldset>
+    <>
       <Checkbox
         checked={cursor != null}
         onCheckedChange={(checked) =>
@@ -255,30 +270,34 @@ function IncrementalFields({
       </Checkbox>
       {cursor && (
         <>
-          <label>
-            Field
-            <input
+          <Field
+            label="Field"
+            hint="Of each row, growing when it changes."
+          >
+            <Input
               required
               pattern={JSON_PATH_PATTERN}
               maxLength={200}
               value={cursor.field}
               onChange={(event) => onChange({ cursor: { ...cursor, field: event.target.value } })}
             />
-            <small className="text-muted">Of each row, growing when it changes.</small>
-          </label>
-          <label>
-            Query parameter
-            <input
+          </Field>
+          <Field
+            label="Query parameter"
+            hint="The last run's highest value goes in it."
+          >
+            <Input
               required
               maxLength={100}
               value={cursor.param}
               onChange={(event) => onChange({ cursor: { ...cursor, param: event.target.value } })}
             />
-            <small className="text-muted">The last run's highest value goes in it.</small>
-          </label>
-          <label>
-            First value
-            <input
+          </Field>
+          <Field
+            label="First value"
+            hint="Sent on the first run."
+          >
+            <Input
               required
               maxLength={100}
               placeholder="2026-01-01T00:00:00Z"
@@ -287,11 +306,10 @@ function IncrementalFields({
                 onChange({ cursor: { ...cursor, initial_value: event.target.value } })
               }
             />
-            <small className="text-muted">Sent on the first run.</small>
-          </label>
+          </Field>
         </>
       )}
-    </fieldset>
+    </>
   )
 }
 
@@ -305,15 +323,14 @@ function PaginatorFields({
   const set = (change: Partial<Paginator>) => onChange({ ...paginator, ...change } as Paginator)
 
   return (
-    <fieldset>
-      <label>
-        Pages
+    <>
+      <Field label="Pages">
         <Select
           value={paginator.type}
           onValueChange={(type) => onChange(newPaginator(type))}
           options={PAGINATORS}
         />
-      </label>
+      </Field>
       {paginator.type === 'json_link' && (
         <PathField
           label="Next URL at"
@@ -374,36 +391,34 @@ function PaginatorFields({
           />
         </>
       )}
-    </fieldset>
+    </>
   )
 }
 
 function PathField(props: { label: string; value: string; onChange: (value: string) => void }) {
   return (
-    <label>
-      {props.label}
-      <input
+    <Field label={props.label}>
+      <Input
         required
         pattern={JSON_PATH_PATTERN}
         maxLength={200}
         value={props.value}
         onChange={(event) => props.onChange(event.target.value)}
       />
-    </label>
+    </Field>
   )
 }
 
 function ParamField(props: { label: string; value: string; onChange: (value: string) => void }) {
   return (
-    <label>
-      {props.label}
-      <input
+    <Field label={props.label}>
+      <Input
         required
         maxLength={100}
         value={props.value}
         onChange={(event) => props.onChange(event.target.value)}
       />
-    </label>
+    </Field>
   )
 }
 
@@ -415,9 +430,8 @@ function NumberField(props: {
   onChange: (value: number) => void
 }) {
   return (
-    <label>
-      {props.label}
-      <input
+    <Field label={props.label}>
+      <Input
         required
         type="number"
         min={props.min}
@@ -425,7 +439,7 @@ function NumberField(props: {
         value={props.value}
         onChange={(event) => props.onChange(Number(event.target.value))}
       />
-    </label>
+    </Field>
   )
 }
 
@@ -434,19 +448,19 @@ function TotalField(props: {
   onChange: (value: string | null) => void
 }) {
   return (
-    <label>
-      Total at
-      <input
+    <Field
+      label="Total at"
+      optional
+      hint="Where the answer says how many there are. Empty: stop at the first empty page."
+    >
+      <Input
         pattern={JSON_PATH_PATTERN}
         maxLength={200}
         placeholder="total"
         value={props.value ?? ''}
         onChange={(event) => props.onChange(event.target.value || null)}
       />
-      <small className="text-muted">
-        Where the answer says how many there are. Empty: stop at the first empty page.
-      </small>
-    </label>
+    </Field>
   )
 }
 

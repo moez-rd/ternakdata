@@ -69,7 +69,7 @@ for its schema details and how to simulate incremental changes.
 
    | Field | Value |
    |---|---|
-   | Name | `Shop DB` (`shop-db`) |
+   | Name | `Shop DB` |
    | Host | `source-postgres` |
    | Port | `5432` |
    | Database | `shop` |
@@ -77,9 +77,8 @@ for its schema details and how to simulate incremental changes.
    | Password | `shop-reader-example` |
 
 2. Open **Ingestions** → **Create ingestion**:
-   - **Connection**: `shop-db`
-   - **Into catalog**: `lab`, **Namespace**: `shop_raw`
-   - Pick the four tables:
+   - **Source**: the connection `Shop DB`
+   - **Data**: the four tables:
 
    | Table | Mode | Primary key | Cursor |
    |---|---|---|---|
@@ -87,6 +86,8 @@ for its schema details and how to simulate incremental changes.
    | `products` | `replace` | — | — |
    | `orders` | `merge` | `id` | `updated_at` |
    | `order_items` | `merge` | `order_id`, `line_no` | `updated_at` |
+
+   - **Destination**: catalog `Lab`, namespace `shop_raw`
 
 3. Click **Run**. Once the run finishes (`succeeded`), the four Iceberg tables appear
    in the **Catalog** tree under `lab` → `shop_raw`.
@@ -106,10 +107,10 @@ Tables are always addressed in full: `catalog.namespace.table`.
 
 ## 5. Share a query endpoint
 
-1. Open **Data sharing** → **Create share**, name it `Partners` (`partners`) and keep
+1. Open **Data sharing** → **Create share**, name it `Partners` and keep
    **HTTP** checked.
-2. On the share's page, click **Create endpoint**, name it `Customer orders`
-   (`customer-orders`), with this query:
+2. On the share's page, click **Create endpoint**, name it `Customer orders`,
+   with this query:
 
    ```sql
    SELECT o.id, o.status, CAST(o.ordered_at AS DATE) AS day,

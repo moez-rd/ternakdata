@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { CodeSource, PythonParameter, TransformationKind } from '@/api/client'
 import { SchemaDetails, SchemaForm } from '@/components/SchemaForm'
 import { SecretField } from '@/components/SecretField'
+import { Field, Fieldset } from '@/components/ui/Field'
 import { Select } from '@/components/ui/Select'
 import { catalogsQuery } from '@/features/catalogs/api'
 import { acceptsMain, mainHint, mainSetting, usesPythonSettings } from '@/features/transformations/kinds'
@@ -144,18 +145,20 @@ function CatalogAccess({
   }
 
   return (
-    <fieldset>
-      <legend>Other catalogs</legend>
-      <small className="text-muted">
-        It writes <code>{catalog || 'its catalog'}</code>. Its runs get only the catalogs below
-        besides: writing one it only reads fails.
-      </small>
+    <Fieldset
+      legend="Other catalogs"
+      hint={
+        <>
+          It writes <code>{catalog || 'its catalog'}</code>. Its runs get only the catalogs below
+          besides: writing one it only reads fails.
+        </>
+      }
+    >
       {others.length === 0 && (
-        <small className="block text-muted">The project has no other active catalog.</small>
+        <p className="m-0 text-muted">The project has no other active catalog.</p>
       )}
       {others.map((other) => (
-        <label key={other.sql_name}>
-          {other.display_name} (<code>{other.sql_name}</code>)
+        <Field key={other.sql_name} label={`${other.display_name} (${other.sql_name})`}>
           <Select
             value={accessOf(other.sql_name)}
             onValueChange={(next) => change(other.sql_name, next as Access)}
@@ -165,9 +168,9 @@ function CatalogAccess({
               { value: 'write', label: 'Reads and writes' },
             ]}
           />
-        </label>
+        </Field>
       ))}
-    </fieldset>
+    </Fieldset>
   )
 }
 

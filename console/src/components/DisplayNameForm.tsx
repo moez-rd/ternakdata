@@ -4,7 +4,8 @@ import { toast } from '@/lib/toast'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
-import { Field, FieldInput, FieldLabel } from '@/components/ui/Field'
+import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 
 /**
  * Renames a project, catalog, connection, ingestion or transformation. Only the display name
@@ -33,9 +34,8 @@ export function DisplayNameForm({
   return (
     <Card as="form" onSubmit={onSubmit}>
       <h2>Display name</h2>
-      <Field>
-        <FieldLabel>Display name</FieldLabel>
-        <FieldInput
+      <Field label="Display name">
+        <Input
           required
           maxLength={100}
           value={value}

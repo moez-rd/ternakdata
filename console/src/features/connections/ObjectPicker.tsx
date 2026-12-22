@@ -7,6 +7,8 @@ import { Card } from '@/components/ui/Card'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Banner } from '@/components/ui/Banner'
+import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { suggestItem, type Item } from '@/features/connections/items'
 import { itemSchema, titleOf, unwrapNullable, type JsonSchema, type Values } from '@/lib/jsonSchema'
@@ -68,14 +70,15 @@ export function ObjectPicker({
         )}
         {objects.data.length > 0 && (
           <div className="overflow-x-auto">
-            <table>
+            {/* Fixed columns, so picking a table does not move the others. */}
+            <table className="mt-0 min-w-[38rem] table-fixed">
               <thead>
                 <tr>
-                  <th>Copy</th>
+                  <th className="w-16">Copy</th>
                   <th>Table</th>
-                  {'mode' in properties && <th>Mode</th>}
+                  {'mode' in properties && <th className="w-40">Mode</th>}
                   {'primary_key' in properties && <th>Primary key</th>}
-                  {incremental && <th>Cursor</th>}
+                  {incremental && <th className="w-44">Cursor</th>}
                 </tr>
               </thead>
               <tbody>
@@ -90,13 +93,14 @@ export function ObjectPicker({
                           onCheckedChange={(checked) => toggle(object, checked)}
                         />
                       </td>
-                      <td>
+                      <td className="break-words">
                         <code>{object.name}</code>
                       </td>
                       {'mode' in properties && (
                         <td>
                           <Select
                             aria-label={`Mode of ${object.name}`}
+                            className="w-full min-w-0"
                             disabled={!picked}
                             value={picked?.mode ?? 'replace'}
                             onValueChange={(mode) =>
@@ -110,7 +114,7 @@ export function ObjectPicker({
                         </td>
                       )}
                       {'primary_key' in properties && (
-                        <td>
+                        <td className="break-words">
                           {object.primary_key.length > 0 ? (
                             <code>{object.primary_key.join(', ')}</code>
                           ) : (
@@ -122,6 +126,7 @@ export function ObjectPicker({
                         <td>
                           <Select
                             aria-label={`Cursor of ${object.name}`}
+                            className="w-full min-w-0"
                             disabled={!picked || picked.mode === 'replace'}
                             value={typeof picked?.cursor === 'string' ? picked.cursor : ''}
                             onValueChange={(cursor) => change(object.name, { cursor: cursor || null })}
@@ -129,7 +134,8 @@ export function ObjectPicker({
                               { value: '', label: 'none' },
                               ...object.columns.map((column) => ({
                                 value: column.name,
-                                label: `${column.name} (${column.type})`,
+                                label: column.name,
+                                detail: column.type,
                               })),
                             ]}
                           />
@@ -299,10 +305,9 @@ function ScopeInput({
   }
 
   return (
-    <div className="mb-2 flex items-center gap-4">
-      <label className="m-0 flex-row items-center gap-2">
-        {titleOf(connector.source_scope ?? '', field)}
-        <input
+    <div className="flex items-end gap-3">
+      <Field label={titleOf(connector.source_scope ?? '', field)} className="flex-1">
+        <Input
           required
           pattern={field.pattern}
           maxLength={field.maxLength}
@@ -315,8 +320,8 @@ function ScopeInput({
             }
           }}
         />
-      </label>
-      <Button type="button" disabled={reading || input === ''} onClick={show}>
+      </Field>
+      <Button type="button" variant="quiet" disabled={reading || input === ''} onClick={show}>
         {reading ? 'Reading…' : 'Show tables'}
       </Button>
     </div>

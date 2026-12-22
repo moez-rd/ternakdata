@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
-import { Card } from '@/components/ui/Card'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { KeyValueFields } from '@/components/KeyValueFields'
 import { Banner } from '@/components/ui/Banner'
+import { Field, Fieldset } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import {
   formatValue,
@@ -109,7 +110,9 @@ function SchemaField({
 }) {
   const { schema: field, nullable } = unwrapNullable(schema, root)
   const label = titleOf(name, field)
-  const hint = field.description && <small className="text-muted">{sentence(field.description)}</small>
+  const hint = field.description && sentence(field.description)
+  // A field with a default starts filled: it is optional only where empty means something.
+  const optional = nullable || (!required && field.default === '')
   const items = field.items && resolve(field.items, root)
   const values = field.additionalProperties
   const mapOfText = typeof values === 'object' && values.type === 'string'
@@ -117,33 +120,30 @@ function SchemaField({
   if (field.enum) {
     const options = field.enum.map((option) => ({ value: String(option), label: String(option) }))
     return (
-      <label>
-        {label}
+      <Field label={label} hint={hint}>
         <Select
           value={value === null || value === undefined ? '' : String(value)}
           onValueChange={(next) => onChange(next === '' ? null : next)}
           options={nullable ? [{ value: '', label: 'none' }, ...options] : options}
         />
-        {hint}
-      </label>
+      </Field>
     )
   }
   if (field.type === 'boolean') {
     return (
-      <>
+      <div>
         <Checkbox checked={value === true} onCheckedChange={onChange}>
           {label}
         </Checkbox>
-        {hint}
-      </>
+        {hint && <p className="m-0 text-sm text-muted">{hint}</p>}
+      </div>
     )
   }
   if (field.type === 'integer' || field.type === 'number') {
     return (
-      <label>
-        {label}
-        <input
-          required={required && !nullable}
+      <Field label={label} hint={hint} optional={optional}>
+        <Input
+          required={!optional}
           type="number"
           step={field.type === 'integer' ? 1 : 'any'}
           min={field.minimum}
@@ -153,16 +153,14 @@ function SchemaField({
             onChange(event.target.value === '' ? null : Number(event.target.value))
           }
         />
-        {hint}
-      </label>
+      </Field>
     )
   }
   if (field.type === 'string') {
     return (
-      <label>
-        {label}
-        <input
-          required={required && !nullable}
+      <Field label={label} hint={hint} optional={optional}>
+        <Input
+          required={!optional}
           pattern={htmlPattern(field.pattern)}
           minLength={field.minLength}
           maxLength={field.maxLength}
@@ -172,8 +170,7 @@ function SchemaField({
             onChange(event.target.value === '' && nullable ? null : event.target.value)
           }
         />
-        {hint}
-      </label>
+      </Field>
     )
   }
   if (field.type === 'array' && items?.type === 'string') {
@@ -189,16 +186,14 @@ function SchemaField({
   }
   if (field.type === 'array' && items?.type === 'object') {
     return (
-      <fieldset>
-        <legend>{label}</legend>
-        {hint}
+      <Fieldset legend={label} hint={hint}>
         <ObjectList
           item={items}
           root={root}
           value={Array.isArray(value) ? (value as Values[]) : []}
           onChange={onChange}
         />
-      </fieldset>
+      </Fieldset>
     )
   }
   if (field.type === 'object' && mapOfText) {
@@ -207,22 +202,20 @@ function SchemaField({
         legend={label}
         value={(value ?? {}) as Record<string, string>}
         onChange={onChange}
-        hint={field.description && sentence(field.description)}
+        hint={hint}
       />
     )
   }
   if (field.type === 'object' && field.properties) {
     return (
-      <fieldset>
-        <legend>{label}</legend>
-        {hint}
+      <Fieldset legend={label} hint={hint}>
         <SchemaForm
           schema={field}
           root={root}
           value={(value ?? initial(field, root)) as Values}
           onChange={onChange}
         />
-      </fieldset>
+      </Fieldset>
     )
   }
   return (
@@ -242,7 +235,7 @@ function ListField({
   onChange,
 }: {
   label: string
-  hint: ReactNode
+  hint?: string
   item: JsonSchema
   value: string[]
   onChange: (value: string[]) => void
@@ -252,9 +245,8 @@ function ListField({
   const one = htmlPattern(item.pattern)?.replace(/^\^|\$$/g, '')
 
   return (
-    <label>
-      {label}
-      <input
+    <Field label={label} hint={hint ?? 'By commas.'} optional>
+      <Input
         pattern={one && `${one}(\\s*,\\s*${one})*`}
         value={text}
         onChange={(event) => {
@@ -267,8 +259,7 @@ function ListField({
           )
         }}
       />
-      {hint ?? <small className="text-muted">By commas.</small>}
-    </label>
+    </Field>
   )
 }
 
@@ -290,8 +281,11 @@ function ObjectList({
   return (
     <>
       {value.map((entry, index) => (
-        <Card as="fieldset" key={keys[index]}>
-          <legend>{typeof entry.name === 'string' && entry.name ? entry.name : 'New'}</legend>
+        <Fieldset
+          key={keys[index]}
+          legend={typeof entry.name === 'string' && entry.name ? entry.name : 'New'}
+          className="rounded-md border border-border p-4"
+        >
           <SchemaForm
             schema={item}
             root={root}
@@ -308,7 +302,7 @@ function ObjectList({
           >
             Remove
           </Button>
-        </Card>
+        </Fieldset>
       ))}
       <Button
         type="button"

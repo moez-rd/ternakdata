@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { Icon } from '@/components/Icon'
 import { cn } from '@/lib/cn'
+import { Input } from '@/components/ui/Input'
 
 /** A search field that filters what is shown, with a search icon and a hidden label. */
 export function FilterInput({
@@ -24,7 +25,7 @@ export function FilterInput({
         {label}
       </label>
       <Icon name="search" className="pointer-events-none absolute left-3 text-muted" />
-      <input
+      <Input
         id={id}
         type="search"
         value={value}

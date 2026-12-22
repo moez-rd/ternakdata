@@ -3,7 +3,8 @@ import { withRouter } from '#.storybook/router'
 import { useState } from 'react'
 import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
-import { Field, FieldDescription, FieldInput, FieldLabel, Fieldset, FieldsetLegend } from '@/components/ui/Field'
+import { Field, FieldRow, Fieldset } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 import { RadioGroup, RadioItem } from '@/components/ui/RadioGroup'
 import { Select } from '@/components/ui/Select'
 import { FormPage, FormSection } from './FormPage'
@@ -31,8 +32,7 @@ function CreateConnection({ checked }: { checked: boolean }) {
       }
     >
       <FormSection title="General">
-        <Field>
-          <FieldLabel>Kind</FieldLabel>
+        <Field label="Kind">
           <Select
             value={kind}
             onValueChange={setKind}
@@ -44,30 +44,23 @@ function CreateConnection({ checked }: { checked: boolean }) {
             ]}
           />
         </Field>
-        <Field>
-          <FieldLabel>Name</FieldLabel>
-          <FieldInput defaultValue="shop_db" />
-          <FieldDescription>Lowercase letters, digits and underscores. Ingestions show it.</FieldDescription>
+        <Field label="Name" hint="Lowercase letters, digits and underscores. Ingestions show it.">
+          <Input defaultValue="shop_db" />
         </Field>
       </FormSection>
       <FormSection title="Server">
-        <div className="grid grid-cols-4 gap-4 [&>*]:m-0 [&>*]:max-w-none">
-          <Field className="col-span-3">
-            <FieldLabel>Host</FieldLabel>
-            <FieldInput defaultValue="shop-db.internal" />
+        <FieldRow className="sm:grid-cols-[3fr_1fr]">
+          <Field label="Host">
+            <Input defaultValue="shop-db.internal" />
           </Field>
-          <Field>
-            <FieldLabel>Port</FieldLabel>
-            <FieldInput defaultValue="5432" inputMode="numeric" />
+          <Field label="Port">
+            <Input defaultValue="5432" inputMode="numeric" />
           </Field>
-        </div>
-        <Field>
-          <FieldLabel>Password</FieldLabel>
-          <FieldInput type="password" defaultValue="correct-horse" autoComplete="off" />
-          <FieldDescription>Kept encrypted. Nobody can read it back, including you.</FieldDescription>
+        </FieldRow>
+        <Field label="Password" hint="Kept encrypted. Nobody can read it back, including you.">
+          <Input type="password" defaultValue="correct-horse" autoComplete="off" />
         </Field>
-        <Fieldset>
-          <FieldsetLegend>TLS</FieldsetLegend>
+        <Fieldset legend="TLS" className="gap-2">
           <RadioGroup value={tls} onValueChange={setTls}>
             <RadioItem value="required">Required</RadioItem>
             <RadioItem value="preferred">Preferred, falls back to plain</RadioItem>
@@ -83,6 +76,37 @@ function CreateConnection({ checked }: { checked: boolean }) {
   )
 }
 
+const STEPS = [
+  { label: 'Source', value: 'Shop DB' },
+  { label: 'Data', value: '4 tables' },
+  { label: 'Destination' },
+  { label: 'Review' },
+]
+
+function CreateIngestion() {
+  const [current, setCurrent] = useState(2)
+  return (
+    <FormPage
+      breadcrumb={[
+        { label: 'sales-analytics', to: '/p/$project', params: PARAMS },
+        { label: 'Ingestions', to: '/p/$project/ingestions', params: PARAMS },
+        { label: 'Create' },
+      ]}
+      title="Create ingestion"
+      submitLabel="Create ingestion"
+      onSubmit={() => {}}
+      cancel={{ to: '/p/$project/ingestions', params: PARAMS }}
+      steps={{ items: STEPS, current, onGo: setCurrent }}
+    >
+      <FormSection title={STEPS[current].label}>
+        <Field label="Namespace">
+          <Input required />
+        </Field>
+      </FormSection>
+    </FormPage>
+  )
+}
+
 const meta = preview.meta({
   decorators: [withRouter('/p/sales-analytics/connections/new')],
   parameters: { layout: 'fullscreen' },
@@ -91,6 +115,9 @@ const meta = preview.meta({
 
 /** Two sections in cards, then Cancel, an extra action and "Create connection". */
 export const CreateConnectionPage = meta.story()
+
+/** One step at a time. Next with an empty field says what is missing, under it. */
+export const Steps = meta.story({ render: () => <CreateIngestion /> })
 
 /** After "Check connection" succeeded. */
 export const Checked = meta.story({ render: () => <CreateConnection checked /> })

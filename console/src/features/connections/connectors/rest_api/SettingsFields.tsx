@@ -2,6 +2,8 @@ import type { RestApiSettings, RestAuth } from '@/api/client'
 import { SecretField } from '@/components/SecretField'
 import { KeyValueFields } from '@/components/KeyValueFields'
 import type { SettingsFieldsProps } from '@/features/connections/connectors/types'
+import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 
 const AUTH_TYPES: { value: RestAuth['type']; label: string }[] = [
@@ -115,9 +117,11 @@ function RestApiFields({
 
   return (
     <>
-      <label>
-        Base URL
-        <input
+      <Field
+        label="Base URL"
+        hint="Resource paths go under it."
+      >
+        <Input
           required
           type="url"
           pattern="https?://.+"
@@ -126,29 +130,25 @@ function RestApiFields({
           value={settings.base_url}
           onChange={(event) => set({ base_url: event.target.value })}
         />
-        <small className="text-muted">Resource paths go under it.</small>
-      </label>
-      <label>
-        Sign in with
+      </Field>
+      <Field label="Sign in with">
         <Select
           value={auth.type}
           onValueChange={(type) => set({ auth: newAuth(type) })}
           options={AUTH_TYPES}
         />
-      </label>
+      </Field>
       {auth.type === 'api_key' && (
         <>
-          <label>
-            Key name
-            <input
+          <Field label="Key name">
+            <Input
               required
               maxLength={100}
               value={auth.name}
               onChange={(event) => setAuth({ name: event.target.value })}
             />
-          </label>
-          <label>
-            Sent in
+          </Field>
+          <Field label="Sent in">
             <Select
               value={auth.location}
               onValueChange={(location) => setAuth({ location })}
@@ -157,51 +157,47 @@ function RestApiFields({
                 { value: 'query', label: 'the query string' },
               ]}
             />
-          </label>
+          </Field>
         </>
       )}
       {auth.type === 'basic' && (
-        <label>
-          User name
-          <input
+        <Field label="User name">
+          <Input
             required
             maxLength={200}
             autoComplete="off"
             value={auth.username}
             onChange={(event) => setAuth({ username: event.target.value })}
           />
-        </label>
+        </Field>
       )}
       {auth.type === 'oauth2_client_credentials' && (
         <>
-          <label>
-            Token URL
-            <input
+          <Field label="Token URL">
+            <Input
               required
               type="url"
               maxLength={500}
               value={auth.token_url}
               onChange={(event) => setAuth({ token_url: event.target.value })}
             />
-          </label>
-          <label>
-            Client ID
-            <input
+          </Field>
+          <Field label="Client ID">
+            <Input
               required
               maxLength={200}
               autoComplete="off"
               value={auth.client_id}
               onChange={(event) => setAuth({ client_id: event.target.value })}
             />
-          </label>
-          <label>
-            Scope
-            <input
+          </Field>
+          <Field label="Scope">
+            <Input
               maxLength={500}
               value={auth.scope ?? ''}
               onChange={(event) => setAuth({ scope: event.target.value || null })}
             />
-          </label>
+          </Field>
         </>
       )}
       <KeyValueFields
@@ -210,19 +206,17 @@ function RestApiFields({
         onChange={(headers) => set({ headers })}
         hint="Sent with every request, such as Accept. Not for secrets: they are stored in plain text."
       />
-      <label>
-        Check path
-        <input
+      <Field
+        label="Check path"
+        hint="Called by Test connection, which expects 2xx. Without it, the test only reaches the host and signs in."
+      >
+        <Input
           maxLength={500}
           placeholder="me"
           value={settings.check_path ?? ''}
           onChange={(event) => set({ check_path: event.target.value || null })}
         />
-        <small className="text-muted">
-          Called by Test connection, which expects 2xx. Without it, the test only reaches the host
-          and signs in.
-        </small>
-      </label>
+      </Field>
     </>
   )
 }

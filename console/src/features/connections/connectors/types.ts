@@ -1,5 +1,6 @@
-import type { ComponentType } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import type { Connector, SourceConnector } from '@/api/client'
+import type { Item } from '@/features/connections/items'
 import type { Values } from '@/lib/jsonSchema'
 
 export interface SettingsFieldsProps {
@@ -22,6 +23,12 @@ export interface SourceFieldsProps {
   onChange: (source: Values) => void
 }
 
+/** A column of the table of an ingestion's items. */
+export interface ItemColumn {
+  title: string
+  cell: (item: Item) => ReactNode
+}
+
 /**
  * What a connector's forms do in place of the ones built from its JSON Schemas. Every part is
  * optional: a plain connector needs none.
@@ -33,8 +40,8 @@ export interface ConnectorOverride {
   SettingsDetails?: ComponentType<{ settings: Values }>
   /** What an ingestion reads. */
   SourceFields?: ComponentType<SourceFieldsProps>
-  /** A source's items, as a table; `into` is catalog.namespace. */
-  ItemsTable?: ComponentType<{ source: Values; into: string }>
+  /** The columns of a source's items, after the name. Default: from the JSON Schema. */
+  itemColumns?: ItemColumn[]
   /** A new ingestion's source. Default: from the source's JSON Schema. */
   newSource?: () => Values
   /** Why the source cannot be saved yet, or null. Default: the checks every source gets. */

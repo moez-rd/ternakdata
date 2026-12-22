@@ -1,3 +1,6 @@
+import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
+
 /** A write-only secret: typed, sent, never shown. */
 export function SecretField({
   label,
@@ -13,9 +16,11 @@ export function SecretField({
   hint: string
 }) {
   return (
-    <label>
-      {label}
-      <input
+    <Field
+      label={label}
+      hint={hint}
+    >
+      <Input
         required={required}
         type="password"
         autoComplete="new-password"
@@ -23,7 +28,6 @@ export function SecretField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
-      <small className="text-muted">{hint}</small>
-    </label>
+    </Field>
   )
 }

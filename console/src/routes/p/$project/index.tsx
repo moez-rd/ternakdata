@@ -13,11 +13,11 @@ import { projectRunsQuery } from '@/features/runs/api'
 import { NoOrchestrator } from '@/features/runs/NoOrchestrator'
 import { transformationsQuery } from '@/features/transformations/api'
 import { changesQuery } from '@/features/versions/api'
-import { createdSearch } from '@/lib/created'
+import { doneSearch } from '@/lib/done'
 
 export const Route = createFileRoute('/p/$project/')({
   staticData: { template: true },
-  validateSearch: createdSearch,
+  validateSearch: doneSearch,
   component: ProjectOverview,
 })
 

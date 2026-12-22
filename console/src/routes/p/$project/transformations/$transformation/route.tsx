@@ -24,11 +24,11 @@ import { needsValues, parametersOf } from '@/features/transformations/parameters
 import { RunParametersDialog } from '@/features/transformations/RunParametersDialog'
 import { TargetRunActions, TargetRunBanners } from '@/features/versions/TargetRunControls'
 import { usePublishedTarget } from '@/features/versions/usePublishedTarget'
-import { createdSearch } from '@/lib/created'
+import { doneSearch } from '@/lib/done'
 
 export const Route = createFileRoute('/p/$project/transformations/$transformation')({
   staticData: { template: true },
-  validateSearch: createdSearch,
+  validateSearch: doneSearch,
   loader: async ({ context, params }) => {
     try {
       await Promise.all([
@@ -174,7 +174,7 @@ function TransformationPage() {
         noun="transformation"
         label={transformation.display_name}
         created={created}
-        onDismissCreated={() => void navigate({ to: '.', search: {}, replace: true })}
+        onDismissDone={() => void navigate({ to: '.', search: {}, replace: true })}
         startedRun={target.startedRun}
         onDismissStartedRun={() => target.setStartedRun(null)}
         code={target.code}

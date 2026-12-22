@@ -115,9 +115,15 @@ written in Python, from a folder of the project's shared [workspace](./workspace
 | Versions | It runs the version an owner published last, as a transformation does ([Publishing workspace code](./transformations.md#publishing-workspace-code)): `POST`, `GET /versions`, `GET /versions/{number}` and `GET /changes` under `/api/v1/projects/{project}/ingestions/{ingestion}`. A `requirements.txt` in the folder gives it packages |
 | Runs | Reach the internet for the whole run, as every ingestion does. stdout and stderr go to the run's log, without the secret. A run takes no `tables`: it loads every resource the code gives; a full refresh starts them all over |
 
-In the console: **Create ingestion**, From **Python code from the workspace**, picks the file
-on a tree. **Publish** and **Versions** are on the ingestion's page. Try it with the
+In the console: **Create ingestion** → **Python code**, then the file on a tree. **Publish** and **Versions** are on the ingestion's page. Try it with the
 [Python Ingestion example](/examples/python-ingestion).
+
+## Changing an ingestion
+
+**Edit**, on the ingestion's page (owners), changes its name, its connection to another of the
+same kind, what it copies and where. A table that changes mode keeps what it holds; the next run
+writes to it in the new way. A new catalog, namespace, volume or folder starts the ingestion
+over: the next run copies everything again there, and what it wrote before stays.
 
 ## Running an ingestion
 

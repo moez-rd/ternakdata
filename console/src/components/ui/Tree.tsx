@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode,
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon, type IconName } from '@/components/Icon'
 import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
 import { Menu, MenuContent, MenuTrigger } from '@/components/ui/Menu'
 import { cn } from '@/lib/cn'
 
@@ -492,7 +493,7 @@ function InlineTreeInput({ edit }: { edit: TreeInlineEdit }) {
   }, [edit.error, edit.errorTick])
 
   return (
-    <input
+    <Input
       ref={inputRef}
       type="text"
       value={value}

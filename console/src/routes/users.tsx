@@ -15,7 +15,6 @@ import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { Field, FieldDescription, FieldInput, FieldLabel } from '@/components/ui/Field'
 import {
   useRegisterUser,
   useRemoveUser,
@@ -24,6 +23,8 @@ import {
 } from '@/features/users/api'
 import { formatDateTime } from '@/lib/format'
 import { buttonStyles } from '@/lib/styles'
+import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 
 export const Route = createFileRoute('/users')({
   staticData: { template: true },
@@ -238,18 +239,17 @@ function RegisterUserDialog({
             )
           }
         >
-          <Field>
-            <FieldLabel>Email</FieldLabel>
-            <FieldInput
+          <Field
+            label="Email"
+            hint="Project owners can also invite people on their project&apos;s Members page."
+          >
+            <Input
               required
               type="email"
               autoComplete="off"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
             />
-            <FieldDescription>
-              Project owners can also invite people on their project&apos;s Members page.
-            </FieldDescription>
           </Field>
           <Checkbox checked={isPlatformAdmin} onCheckedChange={setIsPlatformAdmin}>
             Platform admin

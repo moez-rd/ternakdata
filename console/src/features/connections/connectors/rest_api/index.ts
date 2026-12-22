@@ -4,7 +4,7 @@
  */
 import type { RestResource } from '@/api/client'
 import { ResourceEditor } from '@/features/connections/connectors/rest_api/ResourceEditor'
-import { ResourcesTable } from '@/features/connections/connectors/rest_api/ResourcesTable'
+import { resourceColumns } from '@/features/connections/connectors/rest_api/resourceColumns'
 import { newResource, resourceProblem } from '@/features/connections/connectors/rest_api/resources'
 import { RestApiSettingsDetails } from '@/features/connections/connectors/rest_api/SettingsDetails'
 import { RestApiSettingsFields } from '@/features/connections/connectors/rest_api/SettingsFields'
@@ -14,7 +14,7 @@ export const restApi: ConnectorOverride = {
   SettingsFields: RestApiSettingsFields,
   SettingsDetails: RestApiSettingsDetails,
   SourceFields: ResourceEditor,
-  ItemsTable: ResourcesTable,
+  itemColumns: resourceColumns,
   newSource: () => ({ resources: [newResource()] }),
   sourceProblem: (source) => {
     const resources = (source.resources ?? []) as RestResource[]

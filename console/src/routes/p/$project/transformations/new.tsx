@@ -6,6 +6,8 @@ import { FormPage, FormSection } from '@/components/templates/FormPage'
 import { TemplateHeader } from '@/components/templates/TemplateHeader'
 import { Banner } from '@/components/ui/Banner'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
+import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 import { RadioGroup, RadioItem } from '@/components/ui/RadioGroup'
 import { Select } from '@/components/ui/Select'
 import { catalogsQuery } from '@/features/catalogs/api'
@@ -144,15 +146,14 @@ function CreateTransformationForm({
       onSubmit={onSubmit}
     >
       <FormSection title="General">
-        <label>
-          Display name
-          <input
+        <Field label="Display name">
+          <Input
             required
             maxLength={100}
             value={displayName}
             onChange={(event) => setDisplayName(event.target.value)}
           />
-        </label>
+        </Field>
       </FormSection>
       <FormSection title="Kind">
         <RadioGroup
@@ -169,7 +170,7 @@ function CreateTransformationForm({
           {kinds.map((k) => (
             <RadioItem key={k.kind} value={k.kind}>
               {k.title}
-              <small className="block font-normal text-muted">{KIND_HINTS[k.kind]}</small>
+              <span className="block text-sm font-normal text-muted">{KIND_HINTS[k.kind]}</span>
             </RadioItem>
           ))}
         </RadioGroup>
@@ -185,7 +186,7 @@ function CreateTransformationForm({
           {sources.map((s) => (
             <RadioItem key={s.kind} value={s.kind}>
               {s.title}
-              <small className="block font-normal text-muted">{SOURCE_HINTS[s.kind]}</small>
+              <span className="block text-sm font-normal text-muted">{SOURCE_HINTS[s.kind]}</span>
             </RadioItem>
           ))}
         </RadioGroup>
@@ -211,8 +212,7 @@ function CreateTransformationForm({
         />
       </FormSection>
       <FormSection title="Target">
-        <label>
-          Into catalog
+        <Field label="Into catalog">
           <Select
             value={catalog}
             onValueChange={setCatalog}
@@ -221,32 +221,35 @@ function CreateTransformationForm({
               label: c.sql_name,
             }))}
           />
-        </label>
-        <label>
-          Default namespace
-          <input
+        </Field>
+        <Field
+          label="Default namespace"
+          hint={
+            kind.kind === 'dbt' ? (
+              <>
+                Models without a schema of their own land as{' '}
+                <code>
+                  {catalog}.{namespace || 'namespace'}.model
+                </code>
+                ; a model with <code>schema: shop_mart</code> lands in{' '}
+                <code>{catalog}.shop_mart</code>.
+              </>
+            ) : (
+              <>
+                A table named without a catalog and namespace, as <code>spark.table(&quot;orders&quot;)</code>,
+                is <code>{catalog}.{namespace || 'namespace'}.orders</code>.
+              </>
+            )
+          }
+        >
+          <Input
             required
             pattern={IDENTIFIER_PATTERN}
             maxLength={63}
             value={namespace}
             onChange={(event) => setNamespace(event.target.value)}
           />
-          {kind.kind === 'dbt' ? (
-            <small className="text-muted">
-              Models without a schema of their own land as{' '}
-              <code>
-                {catalog}.{namespace || 'namespace'}.model
-              </code>
-              ; a model with <code>schema: shop_mart</code> lands in{' '}
-              <code>{catalog}.shop_mart</code>.
-            </small>
-          ) : (
-            <small className="text-muted">
-              A table named without a catalog and namespace, as <code>spark.table(&quot;orders&quot;)</code>,
-              is <code>{catalog}.{namespace || 'namespace'}.orders</code>.
-            </small>
-          )}
-        </label>
+        </Field>
       </FormSection>
     </FormPage>
   )

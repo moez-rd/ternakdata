@@ -1,15 +1,13 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, notFound, Outlet, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, notFound, Outlet, useMatchRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { ApiError, type Ingestion } from '@/api/client'
+import { ApiError } from '@/api/client'
 import { Icon } from '@/components/Icon'
-import { StatusBadge } from '@/components/StatusBadge'
 import { DetailPage } from '@/components/templates/DetailPage'
 import { Checkbox } from '@/components/ui/Checkbox'
-import { EmptyState } from '@/components/ui/EmptyState'
+import { Fieldset } from '@/components/ui/Field'
 import { MenuItem } from '@/components/ui/Menu'
-import { connectorsQuery, useSourceConnector, volumeSourceQuery } from '@/features/connections/api'
-import { IngestionFrom } from '@/features/ingestions/IngestionFrom'
+import { connectorsQuery, volumeSourceQuery } from '@/features/connections/api'
 import {
   ingestionQuery,
   runsQuery,
@@ -17,16 +15,17 @@ import {
   useStartRun,
 } from '@/features/ingestions/api'
 import { FullRefreshNotice } from '@/features/ingestions/FullRefreshNotice'
-import { IngestionTarget } from '@/features/ingestions/IngestionTarget'
+import { IngestionAside } from '@/features/ingestions/IngestionAside'
+import { IngestionNotFound } from '@/features/ingestions/IngestionNotFound'
 import { useCanManageProject } from '@/features/projects/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { TargetRunActions, TargetRunBanners } from '@/features/versions/TargetRunControls'
 import { usePublishedTarget } from '@/features/versions/usePublishedTarget'
-import { createdSearch } from '@/lib/created'
+import { doneSearch } from '@/lib/done'
 
 export const Route = createFileRoute('/p/$project/ingestions/$ingestion')({
   staticData: { template: true },
-  validateSearch: createdSearch,
+  validateSearch: doneSearch,
   loader: async ({ context, params }) => {
     try {
       await Promise.all([
@@ -41,14 +40,14 @@ export const Route = createFileRoute('/p/$project/ingestions/$ingestion')({
       throw error
     }
   },
-  notFoundComponent: IngestionNotFound,
+  notFoundComponent: NotFound,
   component: IngestionPage,
 })
 
 function IngestionPage() {
   const { project, ingestion: id } = Route.useParams()
   const projectCrumb = useProjectCrumb(project)
-  const { created } = Route.useSearch()
+  const { created, saved } = Route.useSearch()
   const { data: ingestion } = useSuspenseQuery(ingestionQuery(project, id))
   const runs = useQuery(runsQuery(project, id))
   const start = useStartRun(project, id)
@@ -69,6 +68,9 @@ function IngestionPage() {
   const [refreshing, setRefreshing] = useState<string[] | null>(null)
   const allNames = ingestion.tables
   const params = { project, ingestion: id }
+  const onOverview = Boolean(
+    useMatchRoute()({ to: '/p/$project/ingestions/$ingestion', params }),
+  )
 
   function startFullRefresh(tables: string[]) {
     start.mutate(
@@ -95,18 +97,8 @@ function IngestionPage() {
         { label: ingestion.display_name },
       ]}
       title={ingestion.display_name}
-      badge={target.latestRun && <StatusBadge status={target.latestRun.status} />}
-      summary={
-        <>
-          From{' '}
-          {python ? (
-            <IngestionFrom project={project} ingestion={ingestion} />
-          ) : (
-            <ConnectorFrom project={project} ingestion={ingestion} />
-          )}{' '}
-          into{' '}
-          <IngestionTarget project={project} ingestion={ingestion} />
-        </>
+      edit={
+        canManage ? { to: '/p/$project/ingestions/$ingestion/edit', params } : undefined
       }
       action={
         <TargetRunActions
@@ -160,38 +152,37 @@ function IngestionPage() {
               },
             ]
           : []),
-        ...(canManage
-          ? [
-              {
-                label: 'Settings',
-                to: '/p/$project/ingestions/$ingestion/settings' as const,
-                params,
-              },
-            ]
-          : []),
       ]}
+      banner={
+        <TargetRunBanners
+          project={project}
+          owner={owner}
+          noun="ingestion"
+          label={ingestion.display_name}
+          created={created}
+          saved={saved}
+          onDismissDone={() => void navigate({ to: '.', search: {}, replace: true })}
+          startedRun={target.startedRun}
+          onDismissStartedRun={() => target.setStartedRun(null)}
+          code={target.code}
+          canManage={canManage}
+          versions={
+            <Link to="/p/$project/ingestions/$ingestion/versions" params={params}>
+              Versions
+            </Link>
+          }
+          error={start.error}
+          needsOrchestrator={target.needsOrchestrator}
+          publishing={target.publishing}
+          onPublishingChange={target.setPublishing}
+        />
+      }
+      aside={
+        onOverview && (
+          <IngestionAside project={project} ingestion={ingestion} latestRun={target.latestRun} />
+        )
+      }
     >
-      <TargetRunBanners
-        project={project}
-        owner={owner}
-        noun="ingestion"
-        label={ingestion.display_name}
-        created={created}
-        onDismissCreated={() => void navigate({ to: '.', search: {}, replace: true })}
-        startedRun={target.startedRun}
-        onDismissStartedRun={() => target.setStartedRun(null)}
-        code={target.code}
-        canManage={canManage}
-        versions={
-          <Link to="/p/$project/ingestions/$ingestion/versions" params={params}>
-            Versions
-          </Link>
-        }
-        error={start.error}
-        needsOrchestrator={target.needsOrchestrator}
-        publishing={target.publishing}
-        onPublishingChange={target.setPublishing}
-      />
       <Outlet />
       <FullRefreshNotice
         open={refreshing !== null}
@@ -217,7 +208,7 @@ function IngestionPage() {
           </p>
         )}
         {refreshing !== null && !python && (
-          <fieldset>
+          <Fieldset legend="Tables" className="gap-2">
             {allNames.map((name) => (
               <Checkbox
                 key={name}
@@ -233,27 +224,13 @@ function IngestionPage() {
                 <code>{name}</code>
               </Checkbox>
             ))}
-          </fieldset>
+          </Fieldset>
         )}
       </FullRefreshNotice>
     </DetailPage>
   )
 }
 
-/** Its connection, and the title of the connector that reads it. */
-function ConnectorFrom({ project, ingestion }: { project: string; ingestion: Ingestion }) {
-  const connector = useSourceConnector(ingestion.source.kind)
-  return <IngestionFrom project={project} ingestion={ingestion} title={connector.title} />
-}
-
-function IngestionNotFound() {
-  const { ingestion: id } = Route.useParams()
-  return (
-    <>
-      <h1 className="sr-only">Ingestion</h1>
-      <EmptyState title="Ingestion not found" className="m-8">
-        There is no ingestion with the id <code>{id}</code> in this project.
-      </EmptyState>
-    </>
-  )
+function NotFound() {
+  return <IngestionNotFound id={Route.useParams().ingestion} />
 }

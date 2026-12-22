@@ -129,3 +129,17 @@ export function formatValue(value: unknown): string {
   }
   return String(value)
 }
+
+/** An object's values as labels and texts, from its JSON Schema, without those it leaves empty. */
+export function schemaPairs(
+  schema: JsonSchema,
+  value: Values,
+  omit: string[] = [],
+): { label: string; text: string }[] {
+  return Object.entries(resolve(schema, schema).properties ?? {})
+    .filter(([name]) => !omit.includes(name) && formatValue(value[name]) !== '—')
+    .map(([name, property]) => ({
+      label: titleOf(name, unwrapNullable(property, schema).schema),
+      text: formatValue(value[name]),
+    }))
+}

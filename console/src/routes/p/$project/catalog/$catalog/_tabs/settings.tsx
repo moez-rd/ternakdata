@@ -3,10 +3,11 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Button } from '@/components/ui/Button'
-import { Field, FieldDescription, FieldInput, FieldLabel } from '@/components/ui/Field'
 import { catalogQuery, useUpdateCatalog } from '@/features/catalogs/api'
 import { useCanManageProject } from '@/features/projects/api'
 import { toast } from '@/lib/toast'
+import { Field } from '@/components/ui/Field'
+import { Input, Textarea } from '@/components/ui/Input'
 
 export const Route = createFileRoute('/p/$project/catalog/$catalog/_tabs/settings')({
   component: CatalogSettings,
@@ -34,23 +35,26 @@ function CatalogSettings() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="max-w-[40rem]">
-      <Field>
-        <FieldLabel>Display name</FieldLabel>
-        <FieldInput
+    <form onSubmit={onSubmit} className="flex max-w-[40rem] flex-col gap-4 [&>button]:self-start">
+      <Field
+        label="Display name"
+        hint={
+          <>
+            Its name in SQL, <code>{name}</code>, never changes.
+          </>
+        }
+      >
+        <Input
           required
           maxLength={100}
           value={displayName}
           onChange={(event) => setDisplayName(event.target.value)}
         />
-        <FieldDescription>
-          Its name in SQL, <code>{name}</code>, never changes.
-        </FieldDescription>
       </Field>
-      <Field className="max-w-none">
-        <FieldLabel>Description</FieldLabel>
-        <FieldInput
-          render={<textarea rows={4} maxLength={2000} />}
+      <Field label="Description" optional>
+        <Textarea
+          rows={4}
+          maxLength={2000}
           value={description}
           onChange={(event) => setDescription(event.target.value)}
         />

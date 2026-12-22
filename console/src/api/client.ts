@@ -149,12 +149,20 @@ export function logIn() {
 
 export class ApiError extends Error {
   readonly status: number
+  /** The field of the request the message is about, such as a name that is taken. */
+  readonly field: string | null
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, field: string | null = null) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.field = field
   }
+}
+
+/** The message of an error about the request's `field`, to show under it; null for another. */
+export function fieldError(error: unknown, field: string): string | null {
+  return error instanceof ApiError && error.field === field ? error.message : null
 }
 
 type FetchResult<T> = { data?: T; error?: unknown; response: Response }
@@ -163,9 +171,15 @@ type FetchResult<T> = { data?: T; error?: unknown; response: Response }
 export async function unwrap<T>(request: Promise<FetchResult<T>>): Promise<T> {
   const { data, error, response } = await request
   if (!response.ok) {
-    throw new ApiError(response.status, errorMessage(error, response))
+    throw new ApiError(response.status, errorMessage(error, response), errorField(error))
   }
   return data as T
+}
+
+/** The field an error answer names: {"detail": "...", "field": "display_name"}. */
+function errorField(error: unknown): string | null {
+  const field = (error as { field?: unknown } | undefined)?.field
+  return typeof field === 'string' ? field : null
 }
 
 /** The API's message from an error answer, or its status. */

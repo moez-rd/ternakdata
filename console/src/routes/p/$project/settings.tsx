@@ -17,6 +17,8 @@ import {
   useRenameProject,
 } from '@/features/projects/api'
 import { formatDateTime } from '@/lib/format'
+import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 
 export const Route = createFileRoute('/p/$project/settings')({
   staticData: { template: true },
@@ -72,15 +74,14 @@ function ProjectSettings() {
           </Banner>
         )}
         <FormSection title="General">
-          <label>
-            Display name
-            <input
+          <Field label="Display name">
+            <Input
               required
               maxLength={100}
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
             />
-          </label>
+          </Field>
           <Details>
             <dt>ID</dt>
             <dd>

@@ -13,6 +13,7 @@ import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { Field } from '@/components/ui/Field'
 import { Select } from '@/components/ui/Select'
 import { useWhoFields } from '@/components/WhoFields'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
@@ -254,10 +255,9 @@ function AddMemberDialog({
           }
         >
           {fields}
-          <label>
-            Role
+          <Field label="Role">
             <Select value={role} onValueChange={setRole} options={ROLES} />
-          </label>
+          </Field>
         </DialogForm>
       </DialogContent>
     </Dialog>

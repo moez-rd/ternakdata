@@ -12,12 +12,12 @@ import {
   useDeleteShare,
 } from '@/features/sharing/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
-import { createdSearch } from '@/lib/created'
+import { doneSearch } from '@/lib/done'
 import { buttonStyles } from '@/lib/styles'
 
 // A share: Endpoints, Consumers, and for owners Settings, each tab a route.
 export const Route = createFileRoute('/p/$project/sharing/$share/_tabs')({
-  validateSearch: createdSearch,
+  validateSearch: doneSearch,
   loader: ({ context, params }) =>
     Promise.all([
       context.queryClient.ensureQueryData(endpointsQuery(params.project, params.share)),

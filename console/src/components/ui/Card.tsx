@@ -20,6 +20,7 @@ export function Card<T extends ElementType = 'section'>({
     <Component
       className={cn(
         'mt-6 rounded-lg border bg-surface p-5',
+        as === 'form' && 'flex flex-col gap-4 [&>*]:m-0 [&>button]:self-start',
         tone === 'danger' ? 'border-danger' : 'border-border',
         className,
       )}

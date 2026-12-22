@@ -8,6 +8,8 @@ import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Checkbox } from '@/components/ui/Checkbox'
+import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { catalogsQuery } from '@/features/catalogs/api'
 import { useCanManageProject } from '@/features/projects/api'
@@ -126,8 +128,7 @@ function SettingsForm({
         catalog={catalog}
         workspace={source.kind === 'workspace'}
       />
-      <label>
-        Into catalog
+      <Field label="Into catalog">
         <Select
           value={catalog}
           onValueChange={setCatalog}
@@ -136,17 +137,16 @@ function SettingsForm({
               label: c.sql_name,
           }))}
         />
-      </label>
-      <label>
-        Default namespace
-        <input
+      </Field>
+      <Field label="Default namespace">
+        <Input
           required
           pattern={IDENTIFIER_PATTERN}
           maxLength={63}
           value={namespace}
           onChange={(event) => setNamespace(event.target.value)}
         />
-      </label>
+      </Field>
       {update.isSuccess && !update.isPending && (
         <Banner tone="ok" role="status" className="mb-2" onDismiss={() => update.reset()}>
           Settings saved.

@@ -2,7 +2,8 @@ import preview from '#.storybook/preview'
 import { useState } from 'react'
 import { Button } from './Button'
 import { Dialog, DialogActions, DialogClose, DialogContent } from './Dialog'
-import { Field, FieldDescription, FieldInput, FieldLabel } from './Field'
+import { Field } from '@/components/ui/Field'
+import { Input, Textarea } from '@/components/ui/Input'
 
 function CreateCatalog({ initiallyOpen }: { initiallyOpen: boolean }) {
   const [open, setOpen] = useState(initiallyOpen)
@@ -23,18 +24,18 @@ function CreateCatalog({ initiallyOpen }: { initiallyOpen: boolean }) {
             setOpen(false)
           }}
         >
-          <Field>
-            <FieldLabel>Name</FieldLabel>
-            <FieldInput value={name} onChange={(event) => setName(event.target.value)} />
-            <FieldDescription>
-              Tables are named <code>{name || 'catalog'}.&lt;namespace&gt;.&lt;table&gt;</code>.
-            </FieldDescription>
+          <Field
+            label="Name"
+            hint={
+              <>
+                Tables are named <code>{name || 'catalog'}.&lt;namespace&gt;.&lt;table&gt;</code>.
+              </>
+            }
+          >
+            <Input value={name} onChange={(event) => setName(event.target.value)} />
           </Field>
-          <Field>
-            <FieldLabel className="flex-row gap-1">
-              Description <span className="font-normal text-muted">(optional)</span>
-            </FieldLabel>
-            <FieldInput render={<textarea rows={3} placeholder="What the catalog is for" />} />
+          <Field label="Description" optional>
+            <Textarea rows={3} placeholder="What the catalog is for"  />
           </Field>
           <DialogActions>
             <DialogClose render={<Button type="button" variant="quiet" />}>Cancel</DialogClose>

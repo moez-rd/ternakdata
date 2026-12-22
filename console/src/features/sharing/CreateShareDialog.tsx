@@ -3,9 +3,10 @@ import { useState } from 'react'
 import type { ProtocolKind } from '@/api/client'
 import { DialogForm } from '@/components/DialogForm'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
-import { Field, FieldInput, FieldLabel } from '@/components/ui/Field'
 import { useCreateShare } from '@/features/sharing/api'
 import { ProtocolsField } from '@/features/sharing/ProtocolsField'
+import { Field } from '@/components/ui/Field'
+import { Input, Textarea } from '@/components/ui/Input'
 
 /** Creates a share in a dialog; larger edits live on the share's Settings tab. */
 export function CreateShareDialog({
@@ -60,21 +61,17 @@ export function CreateShareDialog({
             )
           }
         >
-          <Field>
-            <FieldLabel>Display name</FieldLabel>
-            <FieldInput
+          <Field label="Display name">
+            <Input
               required
               maxLength={100}
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
             />
           </Field>
-          <Field>
-            <FieldLabel className="flex-row gap-1">
-              Description <span className="font-normal text-muted">(optional)</span>
-            </FieldLabel>
-            <FieldInput
-              render={<textarea rows={2} maxLength={2000} />}
+          <Field label="Description" optional>
+            <Textarea
+              rows={2} maxLength={2000} 
               value={description}
               onChange={(event) => setDescription(event.target.value)}
             />

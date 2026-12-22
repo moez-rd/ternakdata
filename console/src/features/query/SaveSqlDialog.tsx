@@ -3,9 +3,10 @@ import { useState } from 'react'
 import { meQuery } from '@/api/me'
 import { DialogForm } from '@/components/DialogForm'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
-import { Field, FieldDescription, FieldInput, FieldLabel } from '@/components/ui/Field'
 import { useCreateFile, workspacesQuery } from '@/features/workspaces/api'
 import { mineLabel } from '@/features/workspaces/workspacePaths'
+import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 
 /** Where a saved query went: its path in the caller's private workspace (Mine). */
 export interface SavedTo {
@@ -75,26 +76,27 @@ export function SaveSqlDialog({
             )
           }
         >
-          <Field>
-            <FieldLabel>Name</FieldLabel>
-            <FieldInput
+          <Field label="Name" hint=".sql is added when left out.">
+            <Input
               required
               placeholder="daily_orders"
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
-            <FieldDescription>.sql is added when left out.</FieldDescription>
           </Field>
-          <Field>
-            <FieldLabel>Folder</FieldLabel>
-            <FieldInput
+          <Field
+            label="Folder"
+            hint={
+              <>
+                Empty for the top of {privateLabel}; a new folder is made. Saved as <code>{path}</code>.
+              </>
+            }
+          >
+            <Input
               placeholder="reports"
               value={folder}
               onChange={(event) => setFolder(event.target.value)}
             />
-            <FieldDescription>
-              Empty for the top of {privateLabel}; a new folder is made. Saved as <code>{path}</code>.
-            </FieldDescription>
           </Field>
         </DialogForm>
       </DialogContent>

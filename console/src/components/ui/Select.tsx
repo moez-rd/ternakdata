@@ -6,6 +6,8 @@ import type { ControlSize } from '@/lib/styles'
 export interface SelectOption<T extends string = string> {
   value: T
   label: string
+  /** More about it, muted after its label in the list only, such as a column's type. */
+  detail?: string
 }
 
 const SIZES: Record<ControlSize, string> = {
@@ -53,7 +55,7 @@ export function Select<T extends string>({
           // Matches a text input (src/index.css): same edge, fill, focus ring and placeholder
           // color, and no hover change. The ring also stays while the list is open, since focus
           // then moves into the list.
-          'inline-flex items-center justify-between rounded-md border border-border-field bg-bg text-left font-normal text-text data-[placeholder]:text-muted focus-visible:outline-3 focus-visible:-outline-offset-1 focus-visible:outline-accent data-[popup-open]:outline-3 data-[popup-open]:-outline-offset-1 data-[popup-open]:outline-accent disabled:cursor-not-allowed disabled:opacity-50',
+          'inline-flex items-center justify-between rounded-md border border-border-field bg-bg text-left font-normal text-text data-[placeholder]:text-muted focus-visible:outline-3 focus-visible:-outline-offset-1 focus-visible:outline-accent data-[popup-open]:outline-3 data-[popup-open]:-outline-offset-1 data-[popup-open]:outline-accent aria-invalid:border-danger disabled:cursor-not-allowed disabled:opacity-50',
           SIZES[size],
           className,
         )}
@@ -80,6 +82,7 @@ export function Select<T extends string>({
                   )}
                 >
                   <BaseSelect.ItemText>{option.label}</BaseSelect.ItemText>
+                  {option.detail && <span className="ml-2 text-sm opacity-70">{option.detail}</span>}
                 </BaseSelect.Item>
               ))}
             </BaseSelect.List>

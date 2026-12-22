@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { ACCOUNT_NAME_PATTERN } from '@/lib/accountName'
+import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 
 export type Who = { email: string } | { name: string }
@@ -28,17 +30,15 @@ export function useWhoFields() {
 
   const fields = (
     <>
-      <label>
-        Who
+      <Field label="Who">
         <Select
           value={kind}
           onValueChange={setKind}
           options={kinds.map((k) => ({ value: k, label: KINDS[k].option }))}
         />
-      </label>
-      <label>
-        {KINDS[kind].label}
-        <input
+      </Field>
+      <Field label={KINDS[kind].label} hint={KINDS[kind].help}>
+        <Input
           required
           type={kind === 'email' ? 'email' : 'text'}
           pattern={kind === 'name' ? ACCOUNT_NAME_PATTERN : undefined}
@@ -46,8 +46,7 @@ export function useWhoFields() {
           value={value}
           onChange={(event) => setValue(event.target.value)}
         />
-        <small className="text-muted">{KINDS[kind].help}</small>
-      </label>
+      </Field>
     </>
   )
 
