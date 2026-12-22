@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE, throwaway. Not part of the product; delete once the question below is answered.
+  Open this file in a browser. Nothing to install, no server.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE: run-as</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111418);--ink:light-dark(#14171c,#e6e9ee);--mute:light-dark(#5b6370,#9aa3b0);--line:light-dark(#dde1e7,#2c323b);--card:light-dark(#f5f6f8,#181c22);--acc:light-dark(#4338ca,#a5b4fc);--accf:light-dark(#eef0fd,#1e2238);--ok:light-dark(#0f766e,#5eead4);--bad:light-dark(#b91c1c,#fca5a5);--warn:light-dark(#a16207,#fcd34d);--chg:light-dark(#fff7d6,#2e2a14)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1320px;margin:0 auto;padding:24px 20px 60px}
+h1{font-size:26px;margin:0 0 6px}
+h2{font-size:17px;margin:22px 0 8px}
+h3{font-size:15px;margin:16px 0 6px}
+p{margin:0 0 10px;max-width:80ch}
+.tag{display:inline-block;font-size:12px;font-weight:600;letter-spacing:.04em;color:var(--bad);border:1px solid var(--bad);border-radius:4px;padding:1px 6px;margin-bottom:8px}
+.q{background:var(--accf);border-left:3px solid var(--acc);padding:10px 14px;border-radius:4px;max-width:none}
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:980px){.grid{grid-template-columns:1fr}}
+.side{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding-right:4px}
+@media(max-width:980px){.side{position:static;max-height:none}}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-bottom:6px}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:13px}
+tr.chg td{background:var(--chg)}
+code,.mono{font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.mute{color:var(--mute)}
+.rules{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:14px}
+.rules b{font-weight:600}
+.last{border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:6px;padding:10px 12px;margin:0 0 14px;background:var(--card)}
+.last.ok{border-left-color:var(--ok)}.last.bad{border-left-color:var(--bad)}.last.warn{border-left-color:var(--warn)}
+.last small{display:block;color:var(--mute);font-size:12px;margin-bottom:2px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 10px}
+.tabs button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:4px 12px;font:inherit;font-size:13px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+.steps{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.steps button{width:100%;text-align:left}
+button.act{border:1px solid var(--acc);background:var(--bg);color:var(--acc);border-radius:6px;padding:6px 10px;font:inherit;font-size:14px;cursor:pointer}
+button.act:hover:not(:disabled){background:var(--accf)}
+button.act:disabled{opacity:.45;cursor:default}
+button.done{border-color:var(--line);color:var(--mute)}
+button.done::before{content:"✓ "}
+.box{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+select{font:inherit;font-size:14px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.log{font-size:13.5px;margin:0;padding:0;list-style:none}
+.log li{border-bottom:1px solid var(--line);padding:5px 0}
+.log li:first-child{font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<span class="tag">PROTOTYPE · THROWAWAY</span>
+<h1>Run-as: whose rights does a run use?</h1>
+<p class="q"><b>Question.</b> In the final architecture, runs (scheduled and manual) run as the service account (SA) of their target, interactive queries run as the user, shares run as the share's SA, and a target without an SA runs as the project default SA. Lakekeeper sees only a short-lived principal token (about 10 minutes, renewed while its run is running). Does this hold up in the awkward cases: someone without access pressing Run, someone changing the code, people leaving, leaked tokens, and grants changing mid-run?</p>
+
+<div class="grid">
+<section>
+<h2>Current state</h2>
+<div class="rules" id="rules"></div>
+<div id="state"></div>
+</section>
+
+<aside class="side">
+<div class="last" id="last"></div>
+
+<h2 style="margin-top:0">Guided walkthroughs</h2>
+<div class="tabs" role="tablist" id="tabs"></div>
+<div class="box" id="scenario"></div>
+
+<h2>Free play</h2>
+<div class="box" id="free"></div>
+
+<h2>What happened</h2>
+<ul class="log" id="log"></ul>
+</aside>
+</div>
+</main>
+
+<script>
+// The logic under test: pure, no DOM. The page below only calls reduce().
+const RunAs = (() => {
+  const LIFETIME = 10; // minutes a principal token is valid
+
+  function initialState() {
+    return {
+      clock: 0,
+      rules: { runAs: "target_sa", requireUseSa: true, reconcilerUp: true },
+      users: {
+        ani: { name: "Ani", role: "owner" },
+        budi: { name: "Budi", role: "member" },
+        citra: { name: "Citra", role: null },
+      },
+      serviceAccounts: {
+        "sa:default": { enabled: true, keyActive: true, usableBy: ["*"] },
+        "sa:etl-sales": { enabled: true, keyActive: true, usableBy: ["ani"] },
+        "sa:share-partner": { enabled: true, keyActive: false, usableBy: ["ani"] },
+      },
+      // PostgreSQL holds `grants`; `projection` is OpenFGA, what Lakekeeper checks.
+      grants: [
+        { principal: "user:ani", table: "raw.orders", access: "write" },
+        { principal: "user:ani", table: "mart.sales", access: "write" },
+        { principal: "user:ani", table: "hr.salaries", access: "write" },
+        { principal: "user:budi", table: "mart.sales", access: "read" },
+        { principal: "sa:etl-sales", table: "raw.orders", access: "read" },
+        { principal: "sa:etl-sales", table: "mart.sales", access: "write" },
+        { principal: "sa:default", table: "mart.sales", access: "write" },
+        { principal: "sa:share-partner", table: "mart.sales", access: "read" },
+      ],
+      projection: null,
+      tables: {
+        "raw.orders": "order rows with customer emails",
+        "mart.sales": "daily sales totals",
+        "hr.salaries": "the salary of every employee",
+      },
+      targets: {
+        orders_daily: { sa: "sa:etl-sales", scheduleOwner: "ani",
+          code: { version: 1, by: "ani", reads: ["raw.orders"], writes: ["mart.sales"], output: "daily sales totals" } },
+        quick_check: { sa: null, scheduleOwner: "budi",
+          code: { version: 1, by: "budi", reads: ["hr.salaries"], writes: ["mart.sales"], output: "average salary per team" } },
+      },
+      shares: { partner: { sa: "sa:share-partner", tables: ["mart.sales"] } },
+      runs: [], tokens: [], nextRun: 1, nextToken: 1, log: [],
+    };
+  }
+
+  const isSa = (p) => p.startsWith("sa:");
+  const member = (s, u) => !!s.users[u] && s.users[u].role !== null;
+  const effectiveSa = (s, target) => s.targets[target].sa ?? "sa:default";
+  const canUseSa = (s, u, sa) => member(s, u) &&
+    (s.serviceAccounts[sa].usableBy.includes("*") || s.serviceAccounts[sa].usableBy.includes(u));
+  const active = (s, p) => isSa(p) ? s.serviceAccounts[p].enabled : member(s, p.slice(5));
+  const can = (grants, p, table, access) =>
+    grants.some((g) => g.principal === p && g.table === table && (g.access === "write" || access === "read"));
+  const who = (s, u) => u ? s.users[u].name : "The schedule";
+
+  function principalFor(s, target, by) {
+    if (s.rules.runAs === "target_sa") return effectiveSa(s, target);
+    return `user:${by ?? s.targets[target].scheduleOwner}`;
+  }
+  function why(s, by) {
+    if (s.rules.runAs === "target_sa") return "the SA of the target";
+    return by ? "the person who pressed Run" : "the person who set up the schedule";
+  }
+  function outputOf(s, code) {
+    return code.copyFrom ? `every row of ${code.copyFrom}: ${s.tables[code.copyFrom]}` : code.output;
+  }
+  function attempt(s, tok, code) {
+    if (tok.exp <= s.clock) return [`its token expired at minute ${tok.exp}`];
+    const problems = [];
+    for (const t of code.reads) if (!can(s.projection, tok.sub, t, "read")) problems.push(`${tok.sub} may not read ${t}`);
+    for (const t of code.writes) if (!can(s.projection, tok.sub, t, "write")) problems.push(`${tok.sub} may not write ${t}`);
+    return problems;
+  }
+  const latestRunning = (s) => [...s.runs].reverse().find((r) => r.status === "running");
+
+  function reduce(prev, a) {
+    const s = structuredClone(prev);
+    if (!s.projection) s.projection = structuredClone(s.grants);
+    const log = (kind, text) => s.log.unshift({ at: s.clock, kind, text });
+
+    switch (a.type) {
+      case "run": {
+        const t = s.targets[a.target];
+        if (a.by && !member(s, a.by)) { log("bad", `${who(s, a.by)} is not a project member, so cannot start runs. Refused.`); break; }
+        const p = principalFor(s, a.target, a.by);
+        if (!active(s, p)) {
+          log("bad", `${who(s, a.by)} starts ${a.target}. It would run as ${p} (${why(s, a.by)}), which is ${isSa(p) ? "disabled" : "no longer a project member"}. Refused.`);
+          break;
+        }
+        const run = { id: s.nextRun++, target: a.target, by: a.by ?? null, runsAs: p, status: "running", code: structuredClone(t.code), batches: 0 };
+        const tok = { id: `T${s.nextToken++}`, sub: p, ctx: "run", of: `run #${run.id}`, exp: s.clock + LIFETIME, renew: true };
+        run.token = tok.id;
+        s.runs.push(run); s.tokens.push(tok);
+        const problems = attempt(s, tok, run.code);
+        if (problems.length) {
+          run.status = "failed"; tok.renew = false;
+          log("bad", `${who(s, a.by)} starts ${a.target} (run #${run.id}). It runs as ${p} (${why(s, a.by)}) and fails: ${problems.join("; ")}.`);
+          break;
+        }
+        for (const w of run.code.writes) s.tables[w] = outputOf(s, run.code);
+        run.batches = 1;
+        log("ok", `${who(s, a.by)} starts ${a.target} (run #${run.id}). It runs as ${p} (${why(s, a.by)}) and writes its first batch.`);
+        break;
+      }
+      case "step": {
+        const run = latestRunning(s);
+        if (!run) { log("info", "No run is running."); break; }
+        const tok = s.tokens.find((k) => k.id === run.token);
+        const problems = attempt(s, tok, run.code);
+        if (problems.length) {
+          run.status = "failed"; tok.renew = false;
+          log("bad", `Run #${run.id} tries its next batch as ${run.runsAs} and fails: ${problems.join("; ")}.`);
+          break;
+        }
+        run.batches++;
+        for (const w of run.code.writes) s.tables[w] = outputOf(s, run.code);
+        log("ok", `Run #${run.id} writes batch ${run.batches} as ${run.runsAs}.`);
+        break;
+      }
+      case "finish": {
+        const run = latestRunning(s);
+        if (!run) { log("info", "No run is running."); break; }
+        const tok = s.tokens.find((k) => k.id === run.token);
+        run.status = "succeeded"; tok.renew = false;
+        log("info", `Run #${run.id} finishes. Its token ${tok.id} is no longer renewed, but stays valid until minute ${tok.exp}.`);
+        break;
+      }
+      case "tick": {
+        s.clock += a.minutes;
+        const renewed = [], stopped = [], expired = [];
+        for (const tok of s.tokens) {
+          if (tok.renew) {
+            const run = s.runs.find((r) => r.token === tok.id);
+            if (run.status === "running" && active(s, tok.sub)) { tok.exp = s.clock + LIFETIME; renewed.push(tok.id); }
+            else { tok.renew = false; stopped.push(tok.id); }
+          }
+          if (tok.exp <= s.clock && tok.exp > s.clock - a.minutes) expired.push(tok.id);
+        }
+        const parts = [`The clock moves to minute ${s.clock}.`];
+        if (renewed.length) parts.push(`Renewed because their run is still running: ${renewed.join(", ")}.`);
+        if (stopped.length) parts.push(`No longer renewed because their principal is disabled or gone: ${stopped.join(", ")}.`);
+        if (expired.length) parts.push(`Expired: ${expired.join(", ")}.`);
+        log("info", parts.join(" "));
+        break;
+      }
+      case "query": {
+        const name = who(s, a.user);
+        if (!member(s, a.user)) { log("bad", `${name} is not a project member. Refused.`); break; }
+        if (can(s.projection, `user:${a.user}`, a.table, "read")) log("ok", `${name} queries ${a.table} as user:${a.user} and sees: ${s.tables[a.table]}.`);
+        else log("bad", `${name} queries ${a.table} as user:${a.user}. Refused: no grant to read it.`);
+        break;
+      }
+      case "shareRead": {
+        const sh = s.shares[a.share];
+        if (!sh.tables.includes(a.table)) { log("bad", `The partner asks for ${a.table}. Refused: the share does not include it.`); break; }
+        if (!s.serviceAccounts[sh.sa].enabled) { log("bad", `The partner asks for ${a.table}. Refused: ${sh.sa} is disabled.`); break; }
+        if (can(s.projection, sh.sa, a.table, "read")) log("ok", `The partner reads ${a.table} as ${sh.sa} and sees: ${s.tables[a.table]}.`);
+        else log("bad", `The partner asks for ${a.table}. Refused: ${sh.sa} has no grant to read it.`);
+        break;
+      }
+      case "useToken": {
+        const tok = s.tokens.at(-1);
+        if (!tok) { log("info", "No token has been issued yet."); break; }
+        if (tok.exp <= s.clock) { log("bad", `Someone uses the leaked token ${tok.id} to read ${a.table}. Refused: it expired at minute ${tok.exp}.`); break; }
+        const run = s.runs.find((r) => r.token === tok.id);
+        if (can(s.projection, tok.sub, a.table, "read")) {
+          log("warn", `Someone uses the leaked token ${tok.id} (${tok.sub}) to read ${a.table} and sees: ${s.tables[a.table]}. Accepted${run.status === "running" ? "" : `, although ${tok.of} has ended`}: Lakekeeper checks only the signature, the expiry (minute ${tok.exp}) and the grants of ${tok.sub}.`);
+        } else log("bad", `Someone uses the leaked token ${tok.id} to read ${a.table}. Refused: ${tok.sub} has no grant to read it.`);
+        break;
+      }
+      case "grant":
+      case "revoke": {
+        const g = { principal: a.principal, table: a.table, access: a.access };
+        s.grants = s.grants.filter((x) => !(x.principal === g.principal && x.table === g.table));
+        if (a.type === "grant") s.grants.push(g);
+        const verb = a.type === "grant" ? `grants ${a.principal} ${a.access} on ${a.table}` : `revokes the grant of ${a.principal} on ${a.table}`;
+        if (s.rules.reconcilerUp) { s.projection = structuredClone(s.grants); log("info", `Ani ${verb}. Written to PostgreSQL; the reconciler copies it to OpenFGA at once.`); }
+        else log("warn", `Ani ${verb}. Written to PostgreSQL only: the reconciler is down, so OpenFGA (what Lakekeeper checks) still has the old grants.`);
+        break;
+      }
+      case "publish": {
+        const name = who(s, a.by);
+        if (!member(s, a.by)) { log("bad", `${name} is not a project member. Refused.`); break; }
+        const t = s.targets[a.target];
+        const sa = effectiveSa(s, a.target);
+        if (s.rules.runAs === "target_sa" && s.rules.requireUseSa && !canUseSa(s, a.by, sa)) {
+          log("bad", `${name} tries to publish code for ${a.target}, which runs as ${sa}. Refused: ${name} is not allowed to use ${sa}.`);
+          break;
+        }
+        t.code = { version: t.code.version + 1, by: a.by, reads: [a.copyFrom], writes: [a.into], copyFrom: a.copyFrom };
+        const runsAs = s.rules.runAs === "target_sa" ? sa : `whoever presses Run, and user:${t.scheduleOwner} on schedule`;
+        log("warn", `${name} publishes version ${t.code.version} of ${a.target}: copy every row of ${a.copyFrom} into ${a.into}. Runs of ${a.target} will run it as ${runsAs}.`);
+        break;
+      }
+      case "setTargetSa": {
+        const name = who(s, a.by);
+        if (s.rules.requireUseSa && !canUseSa(s, a.by, a.sa)) { log("bad", `${name} tries to make ${a.sa} the SA of ${a.target}. Refused: ${name} is not allowed to use ${a.sa}.`); break; }
+        s.targets[a.target].sa = a.sa;
+        log("info", `${name} makes ${a.sa} the SA of ${a.target}.`);
+        break;
+      }
+      case "removeMember": {
+        s.users[a.user].role = null;
+        for (const sa of Object.values(s.serviceAccounts)) sa.usableBy = sa.usableBy.filter((u) => u !== a.user);
+        log("info", `${who(s, a.user)} is removed from the project.`);
+        break;
+      }
+      case "disableSa": {
+        s.serviceAccounts[a.sa].enabled = false;
+        log("info", `${a.sa} is disabled. New runs as it are refused. Tokens it already holds are no longer renewed, but stay valid until they expire.`);
+        break;
+      }
+      case "revokeSaKey": {
+        s.serviceAccounts[a.sa].keyActive = false;
+        log("info", `The tdk_ key of ${a.sa} is revoked: CI and scripts can no longer sign in as it. Runs started by Ternakdata do not use this key, so runs as ${a.sa} still start.`);
+        break;
+      }
+      case "setRule": {
+        s.rules[a.key] = a.value;
+        if (a.key === "reconcilerUp" && a.value) { s.projection = structuredClone(s.grants); log("info", "The reconciler is back and copies PostgreSQL's grants to OpenFGA."); }
+        else if (a.key === "reconcilerUp") log("warn", "The reconciler goes down. Grant changes now stay in PostgreSQL only.");
+        else if (a.key === "runAs") log("info", a.value === "target_sa" ? "Rule: runs run as the SA of their target." : "Rule: runs run as the person who pressed Run, or who set up the schedule.");
+        else log("info", a.value ? "Rule: publishing code (or choosing the SA) for a target needs permission to use its SA." : "Rule: any member may publish code for any target, whatever SA it runs as.");
+        break;
+      }
+    }
+    return s;
+  }
+
+  return { initialState, reduce, effectiveSa };
+})();
+</script>
+
+<script>
+// The page: a thin shell over RunAs.
+const USERS = ["ani", "budi", "citra"];
+const TARGETS = ["orders_daily", "quick_check"];
+const TABLES = ["raw.orders", "mart.sales", "hr.salaries"];
+const PRINCIPALS = ["user:ani", "user:budi", "sa:default", "sa:etl-sales", "sa:share-partner"];
+const SAS = ["sa:default", "sa:etl-sales", "sa:share-partner"];
+
+const run = (by, target = "orders_daily") => ({ type: "run", target, by });
+const SCENARIOS = [
+  { title: "Anyone presses Run",
+    text: "orders_daily runs as sa:etl-sales, which may read raw.orders. Budi may not. <b>Watch:</b> both runs succeed as the same SA, while Budi's own query on raw.orders is refused. Pressing Run does not let Budi look at data he has no grant for.",
+    steps: [
+      ["Ani presses Run on orders_daily", run("ani")],
+      ["The run finishes", { type: "finish" }],
+      ["Budi presses Run on orders_daily", run("budi")],
+      ["The run finishes", { type: "finish" }],
+      ["Budi queries raw.orders himself", { type: "query", user: "budi", table: "raw.orders" }],
+      ["Budi queries mart.sales", { type: "query", user: "budi", table: "mart.sales" }],
+      ["Citra, not a member, presses Run", run("citra")],
+    ] },
+  { title: "Run as the caller",
+    text: "The alternative to open decision 1: a run uses the rights of whoever pressed Run, and a scheduled run uses the rights of whoever set up the schedule. <b>Watch:</b> the same code succeeds for Ani and fails for Budi.",
+    setup: [{ type: "setRule", key: "runAs", value: "caller" }],
+    steps: [
+      ["Ani presses Run on orders_daily", run("ani")],
+      ["The run finishes", { type: "finish" }],
+      ["Budi presses Run on orders_daily", run("budi")],
+      ["The schedule fires orders_daily (set up by Ani)", run(null)],
+      ["The run finishes", { type: "finish" }],
+    ] },
+  { title: "Budi rewrites the code",
+    text: "Running as an SA means that whoever can change a target's code borrows that SA's rights. This walkthrough starts with no check on who may publish. <b>Watch:</b> Budi gets raw order rows into mart.sales, which he can read, without ever being granted raw.orders. Then the check is turned on.",
+    setup: [{ type: "setRule", key: "requireUseSa", value: false }],
+    steps: [
+      ["Budi queries raw.orders himself", { type: "query", user: "budi", table: "raw.orders" }],
+      ["Budi publishes code for orders_daily: copy every row of raw.orders into mart.sales", { type: "publish", target: "orders_daily", by: "budi", copyFrom: "raw.orders", into: "mart.sales" }],
+      ["The schedule fires orders_daily", run(null)],
+      ["Budi queries mart.sales", { type: "query", user: "budi", table: "mart.sales" }],
+      ["Turn on: publishing needs permission to use the target's SA", { type: "setRule", key: "requireUseSa", value: true }],
+      ["Budi tries to publish the same code again", { type: "publish", target: "orders_daily", by: "budi", copyFrom: "raw.orders", into: "mart.sales" }],
+    ] },
+  { title: "Target without an SA",
+    text: "quick_check has no SA, so it runs as the project default SA, which every member may use. <b>Watch:</b> a grant given to the default SA so that one target works becomes a grant to every member. Open question: should the default SA start with no grants, or be usable by owners only?",
+    steps: [
+      ["Budi presses Run on quick_check (reads hr.salaries)", run("budi", "quick_check")],
+      ["Ani grants sa:default read on hr.salaries, so quick_check works", { type: "grant", principal: "sa:default", table: "hr.salaries", access: "read" }],
+      ["Budi presses Run on quick_check", run("budi", "quick_check")],
+      ["The run finishes", { type: "finish" }],
+      ["Budi publishes code for quick_check: copy every row of hr.salaries into mart.sales", { type: "publish", target: "quick_check", by: "budi", copyFrom: "hr.salaries", into: "mart.sales" }],
+      ["Budi presses Run on quick_check", run("budi", "quick_check")],
+      ["The run finishes", { type: "finish" }],
+      ["Budi queries mart.sales", { type: "query", user: "budi", table: "mart.sales" }],
+    ] },
+  { title: "Ani leaves",
+    text: "Ani set up the schedule of orders_daily. <b>Watch:</b> when runs run as the target's SA, the schedule keeps working after Ani leaves. When runs run as the caller, every schedule Ani set up stops.",
+    steps: [
+      ["The schedule fires orders_daily", run(null)],
+      ["The run finishes", { type: "finish" }],
+      ["Ani is removed from the project", { type: "removeMember", user: "ani" }],
+      ["The schedule fires orders_daily", run(null)],
+      ["The run finishes", { type: "finish" }],
+      ["Switch rule: runs run as the caller", { type: "setRule", key: "runAs", value: "caller" }],
+      ["The schedule fires orders_daily", run(null)],
+    ] },
+  { title: "Leaked token, stopping an SA",
+    text: "<b>Watch:</b> a run's token still works after the run has finished, until it expires, because Lakekeeper cannot see the run. Revoking an SA's <code>tdk_</code> key does not stop runs as that SA; disabling the SA does.",
+    steps: [
+      ["The schedule fires orders_daily", run(null)],
+      ["The run finishes", { type: "finish" }],
+      ["Someone uses the run's leaked token to read raw.orders", { type: "useToken", table: "raw.orders" }],
+      ["10 minutes pass", { type: "tick", minutes: 10 }],
+      ["Someone tries the leaked token again", { type: "useToken", table: "raw.orders" }],
+      ["Ani revokes the tdk_ key of sa:etl-sales", { type: "revokeSaKey", sa: "sa:etl-sales" }],
+      ["The schedule fires orders_daily", run(null)],
+      ["The run finishes", { type: "finish" }],
+      ["Ani disables sa:etl-sales", { type: "disableSa", sa: "sa:etl-sales" }],
+      ["The schedule fires orders_daily", run(null)],
+    ] },
+  { title: "Grant removed mid-run",
+    text: "Grants live in PostgreSQL; OpenFGA, which Lakekeeper checks, is a copy kept by the reconciler. <b>Watch:</b> while the reconciler is down, a revoked grant keeps working. Once it is back, the next batch is refused although the token is still valid.",
+    steps: [
+      ["The schedule fires orders_daily", run(null)],
+      ["The reconciler goes down", { type: "setRule", key: "reconcilerUp", value: false }],
+      ["Ani revokes the write grant of sa:etl-sales on mart.sales", { type: "revoke", principal: "sa:etl-sales", table: "mart.sales", access: "write" }],
+      ["The run writes its next batch", { type: "step" }],
+      ["15 minutes pass", { type: "tick", minutes: 15 }],
+      ["The reconciler comes back", { type: "setRule", key: "reconcilerUp", value: true }],
+      ["The run writes its next batch", { type: "step" }],
+    ] },
+  { title: "Partner share",
+    text: "A share consumer is not a Ternakdata user. It reads as the share's SA, and only the tables in the share. <b>Watch:</b> what the share includes and what its SA may read both matter.",
+    steps: [
+      ["The partner reads mart.sales", { type: "shareRead", share: "partner", table: "mart.sales" }],
+      ["The partner asks for raw.orders", { type: "shareRead", share: "partner", table: "raw.orders" }],
+      ["Ani disables sa:share-partner", { type: "disableSa", sa: "sa:share-partner" }],
+      ["The partner reads mart.sales", { type: "shareRead", share: "partner", table: "mart.sales" }],
+    ] },
+];
+
+let state = RunAs.reduce(RunAs.initialState(), { type: "noop" });
+let prev = state;
+let tab = 0, stepAt = 0;
+
+function dispatch(action) { prev = state; state = RunAs.reduce(state, action); render(); }
+function startScenario(i) {
+  tab = i; stepAt = 0;
+  state = RunAs.reduce(RunAs.initialState(), { type: "noop" });
+  for (const a of SCENARIOS[i].setup ?? []) state = RunAs.reduce(state, a);
+  state.log = []; prev = state;
+  render();
+}
+function resetAll() { state = RunAs.reduce(RunAs.initialState(), { type: "noop" }); prev = state; stepAt = 0; render(); }
+
+const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function table(head, rows, prevRows) {
+  const before = new Set((prevRows ?? []).map((r) => JSON.stringify(r)));
+  return `<table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${
+    rows.map((r) => `<tr class="${before.has(JSON.stringify(r)) ? "" : "chg"}">${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")
+  }</tbody></table>`;
+}
+const yes = (b, y = "yes", n = "no") => b ? `<span class="ok">${y}</span>` : `<span class="bad">${n}</span>`;
+
+function views(s) {
+  const usable = (sa) => sa.usableBy.includes("*") ? "every member" : sa.usableBy.map((u) => s.users[u].name).join(", ") || "nobody";
+  const keys = new Set([...s.grants, ...s.projection].map((g) => `${g.principal}|${g.table}`));
+  const find = (list, k) => list.find((g) => `${g.principal}|${g.table}` === k)?.access ?? "—";
+  return {
+    people: Object.entries(s.users).map(([id, u]) => [u.name, `<span class="mono">user:${id}</span>`, u.role ?? '<span class="mute">not a member</span>']),
+    sas: Object.entries(s.serviceAccounts).map(([id, sa]) => [`<span class="mono">${id}</span>`, yes(sa.enabled, "enabled", "disabled"), yes(sa.keyActive, "active", "none"), usable(sa)]),
+    grants: [...keys].sort().map((k) => {
+      const [p, t] = k.split("|"), a = find(s.grants, k), b = find(s.projection, k);
+      return [`<span class="mono">${p}</span>`, t, a, a === b ? b : `<span class="warn">${b} (stale)</span>`];
+    }),
+    tables: Object.entries(s.tables).map(([t, c]) => [t, esc(c)]),
+    targets: Object.entries(s.targets).map(([id, t]) => [id, `<span class="mono">${t.sa ?? "none → sa:default"}</span>`, s.users[t.scheduleOwner].name,
+      `v${t.code.version} by ${s.users[t.code.by].name}: reads ${t.code.reads.join(", ")} → writes ${t.code.writes.join(", ")}`]),
+    runs: s.runs.map((r) => [`#${r.id}`, r.target, r.by ? s.users[r.by].name : "schedule", `<span class="mono">${r.runsAs}</span>`,
+      r.status === "failed" ? `<span class="bad">failed</span>` : r.status === "running" ? `<span class="warn">running</span>` : `<span class="ok">succeeded</span>`, r.token]),
+    tokens: s.tokens.map((k) => [k.id, `<span class="mono">${k.sub}</span>`, `${k.ctx} (${k.of})`, `minute ${k.exp}`,
+      k.renew ? '<span class="ok">yes</span>' : "no", k.exp > s.clock ? '<span class="warn">valid</span>' : '<span class="mute">expired</span>']),
+  };
+}
+
+function render() {
+  const s = state, v = views(s), p = views(prev);
+  document.getElementById("rules").innerHTML =
+    `<span>Clock: <b>minute ${s.clock}</b></span>` +
+    `<span>Runs run as: <b>${s.rules.runAs === "target_sa" ? "the SA of their target" : "the caller"}</b></span>` +
+    `<span>Publishing needs permission to use the SA: <b>${s.rules.requireUseSa ? "on" : "off"}</b></span>` +
+    `<span>Reconciler: ${yes(s.rules.reconcilerUp, "up", "down")}</span>`;
+  document.getElementById("state").innerHTML =
+    `<h3>People</h3>${table(["Name", "Principal", "Project role"], v.people, p.people)}` +
+    `<h3>Service accounts</h3>${table(["SA", "State", "tdk_ key", "May be used by"], v.sas, p.sas)}` +
+    `<h3>Grants</h3>${table(["Principal", "Table", "PostgreSQL (truth)", "OpenFGA (what Lakekeeper checks)"], v.grants, p.grants)}` +
+    `<h3>Targets</h3>${table(["Target", "Its SA", "Schedule set up by", "Code"], v.targets, p.targets)}` +
+    `<h3>Tables: what is inside now</h3>${table(["Table", "Contents"], v.tables, p.tables)}` +
+    `<h3>Runs</h3>${s.runs.length ? table(["Run", "Target", "Pressed by", "Runs as", "Status", "Token"], v.runs, p.runs) : '<p class="mute">No runs yet.</p>'}` +
+    `<h3>Principal tokens</h3>${s.tokens.length ? table(["Token", "sub", "ctx", "Valid until", "Renewed?", "Now"], v.tokens, p.tokens) : '<p class="mute">No tokens yet.</p>'}`;
+
+  const last = s.log[0];
+  const el = document.getElementById("last");
+  el.className = `last ${last?.kind ?? ""}`;
+  el.innerHTML = last ? `<small>Just now, minute ${last.at}</small>${esc(last.text)}` : '<small>Just now</small>Nothing yet. Pick a walkthrough or press a button.';
+  document.getElementById("log").innerHTML = s.log.map((l) => `<li class="${l.kind === "info" ? "" : l.kind}"><span class="mute">m${l.at}</span> ${esc(l.text)}</li>`).join("");
+
+  document.getElementById("tabs").innerHTML = SCENARIOS.map((sc, i) =>
+    `<button role="tab" aria-selected="${i === tab}" onclick="startScenario(${i})">${i + 1}. ${sc.title}</button>`).join("");
+  const sc = SCENARIOS[tab];
+  document.getElementById("scenario").innerHTML = `<p>${sc.text}</p>
+    <ol class="steps">${sc.steps.map(([label], i) =>
+      `<li><button class="act ${i < stepAt ? "done" : ""}" ${i === stepAt ? "" : "disabled"} onclick="doStep(${i})">${i + 1}. ${esc(label)}</button></li>`).join("")}</ol>
+    <div class="row" style="margin:10px 0 0"><button class="act" onclick="startScenario(${tab})">Restart this walkthrough</button></div>`;
+}
+function doStep(i) { if (i !== stepAt) return; stepAt++; dispatch(SCENARIOS[tab].steps[i][1]); }
+
+function sel(id, opts, label = (o) => o) { return `<select id="${id}">${opts.map((o) => `<option value="${o}">${label(o)}</option>`).join("")}</select>`; }
+const val = (id) => document.getElementById(id).value;
+document.getElementById("free").innerHTML = `
+  <div class="row">Person ${sel("fUser", USERS, (u) => u[0].toUpperCase() + u.slice(1))} Target ${sel("fTarget", TARGETS)} Table ${sel("fTable", TABLES)}</div>
+  <div class="row">
+    <button class="act" onclick="dispatch(run(val('fUser'), val('fTarget')))">Person presses Run</button>
+    <button class="act" onclick="dispatch(run(null, val('fTarget')))">Schedule fires</button>
+    <button class="act" onclick="dispatch({type:'step'})">Running run writes next batch</button>
+    <button class="act" onclick="dispatch({type:'finish'})">Running run finishes</button>
+  </div>
+  <div class="row">
+    <button class="act" onclick="dispatch({type:'query',user:val('fUser'),table:val('fTable')})">Person queries table</button>
+    <button class="act" onclick="dispatch({type:'shareRead',share:'partner',table:val('fTable')})">Partner reads table via share</button>
+    <button class="act" onclick="dispatch({type:'useToken',table:val('fTable')})">Leaked latest token reads table</button>
+  </div>
+  <div class="row">
+    <button class="act" onclick="dispatch({type:'publish',target:val('fTarget'),by:val('fUser'),copyFrom:val('fTable'),into:'mart.sales'})">Person publishes code: copy table into mart.sales</button>
+    <button class="act" onclick="dispatch({type:'removeMember',user:val('fUser')})">Remove person from project</button>
+  </div>
+  <div class="row">Principal ${sel("fPrincipal", PRINCIPALS)} ${sel("fAccess", ["read", "write"])}
+    <button class="act" onclick="dispatch({type:'grant',principal:val('fPrincipal'),table:val('fTable'),access:val('fAccess')})">Grant on table</button>
+    <button class="act" onclick="dispatch({type:'revoke',principal:val('fPrincipal'),table:val('fTable'),access:val('fAccess')})">Revoke on table</button>
+  </div>
+  <div class="row">SA ${sel("fSa", SAS)}
+    <button class="act" onclick="dispatch({type:'setTargetSa',target:val('fTarget'),sa:val('fSa'),by:val('fUser')})">Person sets it as target's SA</button>
+    <button class="act" onclick="dispatch({type:'revokeSaKey',sa:val('fSa')})">Revoke its tdk_ key</button>
+    <button class="act" onclick="dispatch({type:'disableSa',sa:val('fSa')})">Disable it</button>
+  </div>
+  <div class="row">
+    <button class="act" onclick="dispatch({type:'tick',minutes:5})">+5 minutes</button>
+    <button class="act" onclick="dispatch({type:'tick',minutes:10})">+10 minutes</button>
+    <button class="act" onclick="dispatch({type:'setRule',key:'runAs',value:state.rules.runAs==='target_sa'?'caller':'target_sa'})">Switch run-as rule</button>
+    <button class="act" onclick="dispatch({type:'setRule',key:'requireUseSa',value:!state.rules.requireUseSa})">Toggle publish check</button>
+    <button class="act" onclick="dispatch({type:'setRule',key:'reconcilerUp',value:!state.rules.reconcilerUp})">Toggle reconciler</button>
+    <button class="act" onclick="resetAll()">Reset everything</button>
+  </div>`;
+
+startScenario(0);
+</script>
+</body>
+</html>
