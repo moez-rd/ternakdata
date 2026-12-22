@@ -1,24 +1,19 @@
-import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { useQueries, useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { meQuery } from '@/api/me'
 import { ErrorMessage } from '@/components/ErrorMessage'
-import { Icon } from '@/components/Icon'
-import { StatusBadge } from '@/components/StatusBadge'
-import { TemplateHeader } from '@/components/templates/TemplateHeader'
 import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
 import { catalogsQuery } from '@/features/catalogs/api'
-import { connectionsQuery } from '@/features/connections/api'
 import { ingestionsQuery } from '@/features/ingestions/api'
-import { jobsQuery } from '@/features/jobs/api'
 import { projectQuery, useRetryProject } from '@/features/projects/api'
-import { LatestRuns, OverviewCounts } from '@/features/projects/ProjectOverview'
+import { attentionItems, workspaceOwners } from '@/features/projects/attention'
+import { NeedsAttention, OverviewShortcuts } from '@/features/projects/ProjectOverview'
 import { projectRunsQuery } from '@/features/runs/api'
 import { NoOrchestrator } from '@/features/runs/NoOrchestrator'
-import { sharesQuery } from '@/features/sharing/api'
 import { transformationsQuery } from '@/features/transformations/api'
+import { changesQuery } from '@/features/versions/api'
 import { createdSearch } from '@/lib/created'
-import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/p/$project/')({
   staticData: { template: true },
@@ -35,27 +30,26 @@ function ProjectOverview() {
   const retry = useRetryProject(slug)
 
   const catalogs = useQuery(catalogsQuery(slug))
-  const connections = useQuery(connectionsQuery(slug))
   const ingestions = useQuery(ingestionsQuery(slug))
   const transformations = useQuery(transformationsQuery(slug))
-  const jobs = useQuery(jobsQuery(slug))
-  const shares = useQuery(sharesQuery(slug))
   const runs = useQuery(projectRunsQuery(slug))
+  const owners = workspaceOwners(slug, transformations.data ?? [], ingestions.data ?? [])
+  const changes = useQueries({ queries: owners.map(changesQuery) })
+
+  const items = attentionItems({
+    catalogs: catalogs.data ?? [],
+    runs: runs.data ?? [],
+    targets: owners.map((owner, index) => ({ owner, changes: changes[index].data ?? null })),
+  })
+  const queries = [catalogs, ingestions, transformations, runs, ...changes]
 
   return (
-    <div className="flex flex-col gap-6 px-8 pt-6 pb-12 max-md:px-4">
-      <TemplateHeader
-        breadcrumb={[{ label: 'Projects', to: '/projects' }, { label: project.display_name }]}
-        title={project.display_name}
-        badge={<StatusBadge status={project.status} />}
-        summary={<code>{project.slug}</code>}
-        actions={
-          <Link to="/p/$project/sql" params={{ project: slug }} className={buttonStyles()}>
-            <Icon name="query" />
-            Open SQL editor
-          </Link>
-        }
-      />
+    <div className="mx-auto flex w-full max-w-[49rem] flex-col gap-8 px-8 pt-20 pb-12 max-md:px-4 max-md:pt-6">
+      <header className="flex flex-col gap-1">
+        {/* Without a login everyone is the same local user, with no name to greet. */}
+        <h1 className="m-0">{me.auth_enabled ? `Welcome, ${me.display_name.split(' ')[0]}` : 'Welcome'}</h1>
+        <p className="m-0 text-muted">{project.display_name}</p>
+      </header>
       {created && (
         <Banner
           tone="ok"
@@ -90,22 +84,12 @@ function ProjectOverview() {
         </Banner>
       )}
       <NoOrchestrator when className="mb-0" />
-      <OverviewCounts
+      <OverviewShortcuts project={slug} />
+      <NeedsAttention
         project={slug}
-        counts={{
-          catalogs: catalogs.data?.length,
-          connections: connections.data?.length,
-          ingestions: ingestions.data?.length,
-          transformations: transformations.data?.length,
-          jobs: jobs.data?.length,
-          shares: shares.data?.length,
-        }}
-      />
-      <LatestRuns
-        project={slug}
-        runs={runs.data}
-        isPending={runs.isPending}
-        error={runs.error}
+        items={items}
+        isPending={queries.some((query) => query.isPending)}
+        error={queries.find((query) => query.error)?.error}
       />
     </div>
   )

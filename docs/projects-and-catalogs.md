@@ -32,10 +32,15 @@ SQL, so it takes lowercase letters, digits and underscores (`lab`, `sales_eu`).
 
 ## Project overview
 
-The project's home page (**Overview**) shows its status, counts of catalogs, connections,
-ingestions, transformations, jobs and shares (each linking to its page), the latest 10 runs,
-and **Open SQL editor**. When the project is not active or no orchestrator is running, a
-banner appears at the top.
+The project's home page (**Overview**) has shortcuts to the SQL editor, the workspace and the
+runs. A banner appears above them when the project is not active or no orchestrator is running.
+
+**Needs attention** lists:
+
+- a catalog whose provisioning failed;
+- an ingestion or transformation whose last run failed, among the project's latest 100 runs;
+- workspace code that is not published, changed since its latest version, or whose packages
+  failed to install.
 
 ## Catalog explorer
 
