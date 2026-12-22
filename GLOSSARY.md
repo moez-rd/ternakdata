@@ -18,7 +18,10 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Platform admin | Creates projects and registers users |
 | Owner | A project member who manages the project and its resources |
 | Member | A person or service account that works in a project |
-| Service account | A non-human identity with its own tokens, for apps and jobs |
+| Principal | The person or service account an action runs as |
+| Service account | A non-human identity of one project, with its own tokens, for apps and jobs. Always a member, never an owner |
+| Run-as account | The service account a target or a share runs as, whoever starts it |
+| Use permission | Lets a member publish to, run with any parameters, and see the results of what runs as a service account. Owners have it for every service account of the project |
 | Connected app | An AI agent a person let act as them on the MCP server, until they disconnect it |
 | MCP client | An AI agent's app as the MCP server knows it: by its client metadata document, or registered by a platform admin |
 
