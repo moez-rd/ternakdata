@@ -40,7 +40,7 @@ To work on Ternakdata, clone it: see [Development](https://moez-rd.github.io/ter
 Open <http://localhost:8000/console/>. Without an identity provider, login is off and everyone acts as an admin. To try one,
 and some data to work with:
 
-- [examples/idp-keycloak](examples/idp-keycloak): logins with Keycloak, and service accounts.
+- [examples/idp-keycloak](examples/idp-keycloak): logins with Keycloak.
 - [examples/source-postgres](examples/source-postgres): a shop database to copy, and a query endpoint.
 - [examples/source-mysql](examples/source-mysql): the same shop on MySQL.
 - [examples/source-rest-api](examples/source-rest-api): a shop's REST API to copy.

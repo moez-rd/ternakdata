@@ -72,22 +72,20 @@ except for the shares given to them as a consumer.
 
 | Role | Scope | Permissions |
 |---|---|---|
-| **Platform admin** | Whole platform | Register and remove people, manage service accounts and tokens, create and delete projects, full owner access to every project |
-| **Project owner** | One project | Add and remove project members, update project settings, create, update and delete catalogs, namespaces, volumes, connections, ingestions, transformations, jobs and shares, test and browse connections, give shares to consumers, plus everything a member can do |
-| **Project member** | One project | Browse catalogs and table schemas, list, read and delete the files of volumes, run SQL queries, view connections, ingestions, transformations, jobs and shares, call the endpoints of the project's shares, start and cancel runs |
+| **Platform admin** | Whole platform | Register and remove people, create and delete projects, full owner access to every project |
+| **Project owner** | One project | Add and remove project members, manage service accounts and their tokens, update project settings, create, update and delete catalogs, namespaces, volumes, connections, ingestions, transformations, jobs and shares, test and browse connections, give shares to consumers, plus everything a member can do |
+| **Project member** | One project | Browse catalogs and table schemas, list, read and delete the files of volumes, run SQL queries, view connections, ingestions, transformations, jobs, shares and service accounts (not their tokens), call the endpoints of the project's shares, start and cancel runs |
 | **Consumer** | Specific shares | List the shares given to them and call their query endpoints—cannot see an endpoint's SQL query or anything else in the project |
 
 ## Adding members
 
-Project owners manage members on the project's **Members** page (both people and service
-accounts):
+Project owners add people on the project's **Members** page, by **email address**. Adding an
+unregistered email registers that person automatically; their account binds to their identity
+provider subject on their first login.
 
-- **People** are added by **email address**. Adding an unregistered email registers that
-  person automatically; their account binds to their identity provider subject on their
-  first login.
-- **Service accounts** are added by **service account name** (for accounts created in
-  Ternakdata) or by **IdP subject** (for OAuth2 client-credentials apps managed by your
-  identity provider).
+The project's [service accounts](./agents-and-mcp.md#service-account-tokens-tdk_) are listed
+there too. Each is a member from the moment it is created until it is deleted: its role cannot
+be changed, nor can it be removed.
 
 Every project keeps at least one owner: the last owner cannot be removed or demoted to
 member.

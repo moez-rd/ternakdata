@@ -62,6 +62,7 @@ export const PROJECT_NAV: NavGroup[] = [
     label: 'Project',
     items: [
       { label: 'Members', icon: 'members', to: '/p/$project/members' },
+      { label: 'Service accounts', icon: 'service-accounts', to: '/p/$project/service-accounts' },
       {
         label: 'Settings',
         icon: 'settings',
@@ -94,8 +95,6 @@ export const ACCOUNT_NAV: NavGroup[] = [
         to: '/users',
         show: (context) => authEnabled(context) && platformAdmin(context),
       },
-      // Service account tokens also work without an IdP.
-      { label: 'Service accounts', icon: 'service-accounts', to: '/service-accounts', show: platformAdmin },
       {
         label: 'MCP clients',
         icon: 'mcp-clients',

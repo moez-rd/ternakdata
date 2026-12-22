@@ -6,15 +6,15 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_plane.access import require_platform_admin
+from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.errors import NameTakenError, NotFoundError
-from control_plane.ids import NamedRef
-from control_plane.members.models import ProjectMember
+from control_plane.ids import NamedRef, new_id
+from control_plane.members.models import ProjectRole
+from control_plane.members.service import join_project
 from control_plane.projects.models import Project
 from control_plane.service_accounts.models import ServiceAccountToken
 from control_plane.service_accounts.schemas import (
-    ProjectAccess,
     ServiceAccountCreate,
     ServiceAccountDetail,
     ServiceAccountUpdate,
@@ -28,38 +28,37 @@ from control_plane.users.models import User
 
 
 class ServiceAccountService:
-    """Service accounts and the tokens Ternakdata issues them. Platform admins only.
+    """A project's service accounts and the tokens Ternakdata issues them.
 
-    Project owners give a service account access by adding it, by name, to their
-    project's members or to an endpoint's consumers.
+    Every member sees the accounts; only owners change them, and see their tokens. An
+    account is a member of its project for as long as it exists, never an owner. Owners of
+    any project may give it a share, by its id.
     """
 
     def __init__(self, session: AsyncSession, principal: Principal) -> None:
         self.session = session
         self.principal = principal
 
-    async def list(self) -> Sequence[User]:
-        self._require_admin()
+    async def list(self, project_id: str) -> Sequence[User]:
+        project = await find_project(self.session, self.principal, project_id)
         return (
-            await self.session.scalars(select(User).where(User.email.is_(None)).order_by(User.name))
+            await self.session.scalars(
+                select(User).where(User.project_id == project.id).order_by(User.name)
+            )
         ).all()
 
-    async def create(self, data: ServiceAccountCreate) -> User:
-        self._require_admin()
-        await self._name_free(data.name)
-        user = User(name=data.name)
+    async def create(self, project_id: str, data: ServiceAccountCreate) -> User:
+        project = await find_project(self.session, self.principal, project_id, owner=True)
+        await self._check_free(project.id, data.name)
+        user = User(id=await new_id(self.session, User), name=data.name, project_id=project.id)
         self.session.add(user)
-        await self._commit()
+        await self._flush()
+        join_project(self.session, project.id, user.id, ProjectRole.MEMBER)
+        await self.session.commit()
         return user
 
-    async def get(self, account_id: uuid.UUID) -> ServiceAccountDetail:
-        user = await self._get(account_id)
-        projects = await self.session.execute(
-            select(Project, ProjectMember.role)
-            .join(ProjectMember, ProjectMember.project_id == Project.id)
-            .where(ProjectMember.user_id == user.id)
-            .order_by(func.lower(Project.display_name))
-        )
+    async def get(self, project_id: str, account_id: str) -> ServiceAccountDetail:
+        user = await self._get(project_id, account_id)
         shares = await self.session.execute(
             select(Project, Share)
             .join(Share, Share.project_id == Project.id)
@@ -68,13 +67,9 @@ class ServiceAccountService:
             .order_by(func.lower(Project.display_name), func.lower(Share.display_name))
         )
         return ServiceAccountDetail(
-            id=user.id,
+            id=user.short_id,
             name=user.name or "",
             created_at=user.created_at,
-            projects=[
-                ProjectAccess(project=NamedRef.model_validate(project), role=role)
-                for project, role in projects
-            ],
             shares=[
                 ShareAccess(
                     project=NamedRef.model_validate(project), share=NamedRef.model_validate(share)
@@ -83,23 +78,25 @@ class ServiceAccountService:
             ],
         )
 
-    async def update(self, account_id: uuid.UUID, data: ServiceAccountUpdate) -> User:
+    async def update(self, project_id: str, account_id: str, data: ServiceAccountUpdate) -> User:
         """Renames it. Its access is bound to its id, so nothing it may reach changes."""
-        user = await self._get(account_id)
+        user = await self._get(project_id, account_id, owner=True)
         if data.name != user.name:
-            await self._name_free(data.name)
+            await self._check_free(user.project_id, data.name)
         user.name = data.name
-        await self._commit()
+        await self._flush()
+        await self.session.commit()
         return user
 
-    async def delete(self, account_id: uuid.UUID) -> None:
-        """Deletes it: its tokens, memberships and endpoint access go with it at once."""
-        user = await self._get(account_id)
+    async def delete(self, project_id: str, account_id: str) -> None:
+        """Deletes it: its tokens, its membership and the shares given to it go with it at
+        once (CASCADE)."""
+        user = await self._get(project_id, account_id, owner=True)
         await self.session.delete(user)
         await self.session.commit()
 
-    async def list_tokens(self, account_id: uuid.UUID) -> Sequence[ServiceAccountToken]:
-        user = await self._get(account_id)
+    async def list_tokens(self, project_id: str, account_id: str) -> Sequence[ServiceAccountToken]:
+        user = await self._get(project_id, account_id, owner=True)
         return (
             await self.session.scalars(
                 select(ServiceAccountToken)
@@ -108,8 +105,10 @@ class ServiceAccountService:
             )
         ).all()
 
-    async def create_token(self, account_id: uuid.UUID, data: TokenCreate) -> TokenCreated:
-        user = await self._get(account_id)
+    async def create_token(
+        self, project_id: str, account_id: str, data: TokenCreate
+    ) -> TokenCreated:
+        user = await self._get(project_id, account_id, owner=True)
         token = new_token()
         expires_at = (
             None
@@ -137,9 +136,9 @@ class ServiceAccountService:
             token=token,
         )
 
-    async def revoke_token(self, account_id: uuid.UUID, token_id: uuid.UUID) -> None:
+    async def revoke_token(self, project_id: str, account_id: str, token_id: uuid.UUID) -> None:
         """Revokes it at once. It stays in the list, as revoked."""
-        user = await self._get(account_id)
+        user = await self._get(project_id, account_id, owner=True)
         row = await self.session.get(ServiceAccountToken, token_id)
         if row is None or row.user_id != user.id:
             raise NotFoundError(f"Token '{token_id}' not found")
@@ -147,24 +146,29 @@ class ServiceAccountService:
             row.revoked_at = datetime.now(UTC)
             await self.session.commit()
 
-    async def _get(self, account_id: uuid.UUID) -> User:
-        self._require_admin()
-        user = await self.session.get(User, account_id)
-        if user is None or not user.is_service_account:
+    async def _get(self, project_id: str, account_id: str, *, owner: bool = False) -> User:
+        project = await find_project(self.session, self.principal, project_id, owner=owner)
+        user = await self.session.scalar(
+            select(User).where(User.project_id == project.id, User.short_id == account_id)
+        )
+        if user is None:
             raise NotFoundError(f"Service account '{account_id}' not found")
         return user
 
-    def _require_admin(self) -> None:
-        require_platform_admin(self.principal, "manage service accounts")
+    async def _check_free(self, project_id: uuid.UUID | None, name: str) -> None:
+        taken = select(User.id).where(User.project_id == project_id, User.name == name)
+        if await self.session.scalar(taken):
+            raise NameTakenError(
+                f"Another service account is named '{name}': choose another name", field="name"
+            )
 
-    async def _name_free(self, name: str) -> None:
-        if await self.session.scalar(select(User.id).where(User.name == name)):
-            raise NameTakenError(f"The name '{name}' is taken", field="name")
-
-    async def _commit(self) -> None:
+    async def _flush(self) -> None:
+        """Writes a new or changed name."""
         try:
-            await self.session.commit()
+            await self.session.flush()
         except IntegrityError:
             # Two requests taking the same name at once.
             await self.session.rollback()
-            raise NameTakenError("The name was taken meanwhile", field="name") from None
+            raise NameTakenError(
+                "The name was taken meanwhile: choose another name", field="name"
+            ) from None

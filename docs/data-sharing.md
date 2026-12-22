@@ -74,7 +74,8 @@ Every project member can read the project's shares. **Project owners** add consu
 under **Consumers** on the share's page:
 
 - **People**, by email: they see the share under **Shared with me** in the console.
-- **Service accounts**, by name or IdP subject: they list their shares at
+- **Service accounts** of any project, by the ID on their page. One of another project is
+  shown with it: "Sales / etl". They list their shares at
   `GET /api/v1/shares` (or MCP `list_shared_with_me`) and call the endpoints with a
   bearer token.
 

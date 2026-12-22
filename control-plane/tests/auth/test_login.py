@@ -355,11 +355,11 @@ async def test_platform_admins_setting_needs_a_verified_email(
 
 
 async def service_account_token(alice: httpx.AsyncClient, name: str) -> tuple[str, str]:
-    """A service account Alice makes, and a token of it: (its id, the token)."""
-    account = (await alice.post("/api/v1/service-accounts", json={"name": name})).json()
-    created = await alice.post(
-        f"/api/v1/service-accounts/{account['id']}/tokens", json={"name": "ci"}
-    )
+    """A service account Alice makes in sales, and a token of it: (its id, the token)."""
+    await alice.post("/api/v1/projects", json={"display_name": "sales"})
+    accounts = "/api/v1/projects/@sales/service-accounts"
+    account = (await alice.post(accounts, json={"name": name})).json()
+    created = await alice.post(f"{accounts}/{account['id']}/tokens", json={"name": "ci"})
     return account["id"], created.json()["token"]
 
 
@@ -370,7 +370,7 @@ async def test_service_account_token_works_with_an_idp(
 
     me = (await client.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"})).json()
 
-    assert (me["user_id"], me["username"]) == (account_id, "nightly")
+    assert (me["user_id"][-12:], me["username"]) == (account_id, "nightly")
     bad = {"Authorization": "Bearer tdk_revoked-or-made-up"}
     assert (await client.get("/api/v1/me", headers=bad)).status_code == 401
 
@@ -480,9 +480,7 @@ async def test_mcp_refuses_idp_tokens(mcp_client: httpx.AsyncClient, idp: FakeId
 async def test_mcp_with_a_service_account_token(
     app: FastAPI, mcp_client: httpx.AsyncClient, alice: httpx.AsyncClient
 ) -> None:
-    await alice.post("/api/v1/projects", json={"display_name": "sales"})
     _, token = await service_account_token(alice, "bot")
-    await alice.post("/api/v1/projects/@sales/members", json={"name": "bot"})
 
     async with app.state.mcp_server.session_manager.run():
         response = await mcp_client.post(

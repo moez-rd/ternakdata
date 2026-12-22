@@ -11,20 +11,15 @@ from control_plane.errors import ConflictError, NotFoundError
 from control_plane.issuer.subjects import admin_subject
 from control_plane.ports import CatalogServer
 from control_plane.users.models import User
-from control_plane.users.schemas import UserCreate, UserRef, UserUpdate
+from control_plane.users.schemas import UserCreate, UserUpdate
 
 
-async def find_or_register(session: AsyncSession, ref: UserRef) -> User:
-    """The user `ref` names: a service account that exists, or a person, registered now by
-    email if they are not yet. Not committed."""
-    if ref.name is not None:
-        user = await session.scalar(select(User).where(User.name == ref.name))
-        if user is None:
-            raise NotFoundError(f"No service account named '{ref.name}'")
-        return user
-    user = await session.scalar(select(User).where(User.email == ref.email))
+async def find_or_register(session: AsyncSession, email: str) -> User:
+    """The person with this email, registered now if they are not yet: they can then log in
+    with an IdP account whose verified email is this one. Not committed."""
+    user = await session.scalar(select(User).where(User.email == email))
     if user is None:
-        user = User(email=ref.email)
+        user = User(email=email)
         session.add(user)
     return user
 
@@ -56,7 +51,7 @@ class UserService:
 
     async def create(self, data: UserCreate) -> User:
         require_platform_admin(self.principal, "manage users")
-        user = await find_or_register(self.session, UserRef(email=data.email))
+        user = await find_or_register(self.session, data.email)
         if user not in self.session.new:
             raise ConflictError("This user is already registered")
         user.is_platform_admin = data.is_platform_admin

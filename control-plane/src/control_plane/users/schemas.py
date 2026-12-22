@@ -1,9 +1,10 @@
 from datetime import datetime
-from typing import Annotated, Self
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
+from control_plane.ids import NamedRef, ShortId
 from control_plane.users.models import NAME_PATTERN
 
 Email = Annotated[
@@ -15,28 +16,16 @@ Email = Annotated[
 ServiceAccountName = Annotated[str, StringConstraints(strip_whitespace=True, pattern=NAME_PATTERN)]
 
 
-class UserRef(BaseModel):
-    """Who: a person by email, or a service account by its name.
+class ServiceAccountRef(BaseModel):
+    """A service account, and the project it belongs to: names are unique only there."""
 
-    A person not registered yet is registered by email: they can then log in with an IdP
-    account whose verified email is this one. A name must be a service account's that
-    exists.
-    """
-
-    model_config = ConfigDict(extra="forbid")
-
-    email: Email | None = None
-    name: ServiceAccountName | None = None
-
-    @model_validator(mode="after")
-    def _one_of(self) -> Self:
-        if (self.email is None) == (self.name is None):
-            raise ValueError("Give one of email or name")
-        return self
+    id: ShortId
+    name: str
+    project: NamedRef
 
 
 class UserCreate(BaseModel):
-    """A person to register. Service accounts are made under /service-accounts."""
+    """A person to register. Service accounts are made in their project."""
 
     model_config = ConfigDict(extra="forbid")
 

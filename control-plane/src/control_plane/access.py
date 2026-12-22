@@ -2,13 +2,14 @@
 
 Three roles:
 
-- platform admin (a flag on the user): registers users, manages service accounts and
-  tokens, creates and deletes projects, and may do everything in every project;
-- project owner: manages the project's members, settings, catalogs, volumes, connections,
-  ingestions, transformations, jobs and shares (their endpoints and consumers);
+- platform admin (a flag on the user): registers users, creates and deletes projects, and
+  may do everything in every project;
+- project owner: manages the project's members, service accounts and their tokens,
+  settings, catalogs, volumes, connections, ingestions, transformations, jobs and shares
+  (their endpoints and consumers);
 - project member: explores catalogs and tables, works with the files of volumes, runs SQL
-  queries, calls the endpoints of the project's shares, views definitions, and starts and
-  cancels runs.
+  queries, calls the endpoints of the project's shares, views definitions and service
+  accounts, and starts and cancels runs. A service account is always one, of its project.
 
 A project someone is not a member of does not exist for them: they get "not found",
 so they cannot even learn which projects there are.

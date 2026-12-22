@@ -47,8 +47,8 @@ The [API reference](/api) lists every endpoint; this is who may call it.
 | Endpoints | Role |
 |---|---|
 | A project's own: reading it, queueing and cancelling runs, querying, uploading and deleting files of volumes, writing files in the shared workspace | Member |
-| A project's own: creating, changing and deleting anything in it; testing a connection and reading its source's objects or a sample | Owner |
-| Projects (create, delete), users, service accounts, MCP clients, Lakekeeper tokens | Platform admin |
+| A project's own: creating, changing and deleting anything in it; its service accounts' tokens; testing a connection and reading its source's objects or a sample | Owner |
+| Projects (create, delete), users, MCP clients, Lakekeeper tokens | Platform admin |
 | The caller's private workspace and its files | Its member alone, not even a platform admin |
 | `me`, the projects and shares of the caller, connected apps, connectors, sharing protocols, workspace file types, orchestrators | Any signed-in |
 | An endpoint's `data` | Member of its project, or a consumer of its share |

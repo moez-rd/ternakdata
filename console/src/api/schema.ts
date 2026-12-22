@@ -1228,8 +1228,8 @@ export interface paths {
         put?: never;
         /**
          * Add Consumer
-         * @description Gives the share to a person (by email) or a service account (by name). Owners
-         *     only. A person not registered yet is registered by this.
+         * @description Gives the share to a person (by email) or a service account of any project (by its
+         *     id). Owners only. A person not registered yet is registered by this.
          */
         post: operations["add_consumer_api_v1_projects__project_id__shares__share_id__consumers_post"];
         delete?: never;
@@ -1470,7 +1470,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/service-accounts": {
+    "/api/v1/projects/{project_id}/service-accounts": {
         parameters: {
             query?: never;
             header?: never;
@@ -1478,17 +1478,20 @@ export interface paths {
             cookie?: never;
         };
         /** List Service Accounts */
-        get: operations["list_service_accounts_api_v1_service_accounts_get"];
+        get: operations["list_service_accounts_api_v1_projects__project_id__service_accounts_get"];
         put?: never;
-        /** Create Service Account */
-        post: operations["create_service_account_api_v1_service_accounts_post"];
+        /**
+         * Create Service Account
+         * @description Creates it as a member of the project. Owners only.
+         */
+        post: operations["create_service_account_api_v1_projects__project_id__service_accounts_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/service-accounts/{account_id}": {
+    "/api/v1/projects/{project_id}/service-accounts/{account_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1496,36 +1499,48 @@ export interface paths {
             cookie?: never;
         };
         /** Get Service Account */
-        get: operations["get_service_account_api_v1_service_accounts__account_id__get"];
+        get: operations["get_service_account_api_v1_projects__project_id__service_accounts__account_id__get"];
         put?: never;
         post?: never;
-        /** Delete Service Account */
-        delete: operations["delete_service_account_api_v1_service_accounts__account_id__delete"];
+        /**
+         * Delete Service Account
+         * @description Deletes it, with its tokens and all it may reach. Owners only.
+         */
+        delete: operations["delete_service_account_api_v1_projects__project_id__service_accounts__account_id__delete"];
         options?: never;
         head?: never;
-        /** Update Service Account */
-        patch: operations["update_service_account_api_v1_service_accounts__account_id__patch"];
+        /**
+         * Update Service Account
+         * @description Renames it; what it may reach stays. Owners only.
+         */
+        patch: operations["update_service_account_api_v1_projects__project_id__service_accounts__account_id__patch"];
         trace?: never;
     };
-    "/api/v1/service-accounts/{account_id}/tokens": {
+    "/api/v1/projects/{project_id}/service-accounts/{account_id}/tokens": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List Tokens */
-        get: operations["list_tokens_api_v1_service_accounts__account_id__tokens_get"];
+        /**
+         * List Tokens
+         * @description Its tokens, revoked ones too. Owners only.
+         */
+        get: operations["list_tokens_api_v1_projects__project_id__service_accounts__account_id__tokens_get"];
         put?: never;
-        /** Create Token */
-        post: operations["create_token_api_v1_service_accounts__account_id__tokens_post"];
+        /**
+         * Create Token
+         * @description Creates a token, shown only in this answer. Owners only.
+         */
+        post: operations["create_token_api_v1_projects__project_id__service_accounts__account_id__tokens_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/service-accounts/{account_id}/tokens/{token_id}": {
+    "/api/v1/projects/{project_id}/service-accounts/{account_id}/tokens/{token_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1535,8 +1550,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Revoke Token */
-        delete: operations["revoke_token_api_v1_service_accounts__account_id__tokens__token_id__delete"];
+        /**
+         * Revoke Token
+         * @description Revokes a token at once. Owners only.
+         */
+        delete: operations["revoke_token_api_v1_projects__project_id__service_accounts__account_id__tokens__token_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1951,12 +1969,19 @@ export interface components {
              */
             source_scope: string | null;
         };
-        /** ConsumerAdd */
+        /**
+         * ConsumerAdd
+         * @description Who: a person, registered now if they are not yet, or a service account of any
+         *     project.
+         */
         ConsumerAdd: {
             /** Email */
             email?: string | null;
-            /** Name */
-            name?: string | null;
+            /**
+             * Service Account
+             * @description Its id
+             */
+            service_account?: string | null;
         };
         /** ConsumerRead */
         ConsumerRead: {
@@ -1967,11 +1992,8 @@ export interface components {
             user_id: string;
             /** Email */
             email: string | null;
-            /**
-             * Name
-             * @description A service account's name
-             */
-            name: string | null;
+            /** @description Unset for a person */
+            service_account: components["schemas"]["ServiceAccountRef"] | null;
             /** Display Name */
             display_name: string | null;
             /**
@@ -2792,12 +2814,14 @@ export interface components {
             /** Auth Enabled */
             auth_enabled: boolean;
         };
-        /** MemberAdd */
+        /**
+         * MemberAdd
+         * @description A person, registered now if they are not yet. A service account is a member of its
+         *     own project from the start, and of no other.
+         */
         MemberAdd: {
             /** Email */
-            email?: string | null;
-            /** Name */
-            name?: string | null;
+            email: string;
             /** @default member */
             role: components["schemas"]["ProjectRole"];
         };
@@ -2810,11 +2834,8 @@ export interface components {
             user_id: string;
             /** Email */
             email: string | null;
-            /**
-             * Name
-             * @description A service account's name
-             */
-            name: string | null;
+            /** @description Unset for a person */
+            service_account: components["schemas"]["ServiceAccountRef"] | null;
             /** Display Name */
             display_name: string | null;
             /** Picture */
@@ -3261,11 +3282,6 @@ export interface components {
              * @enum {string}
              */
             sslmode: "disable" | "allow" | "prefer" | "require" | "verify-ca" | "verify-full";
-        };
-        /** ProjectAccess */
-        ProjectAccess: {
-            project: components["schemas"]["NamedRef"];
-            role: components["schemas"]["ProjectRole"];
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -4023,13 +4039,10 @@ export interface components {
         };
         /**
          * ServiceAccountDetail
-         * @description A service account, with what it may reach.
+         * @description A service account, with what it may reach besides its project.
          */
         ServiceAccountDetail: {
-            /**
-             * Id
-             * Format: uuid
-             */
+            /** Id */
             id: string;
             /** Name */
             name: string;
@@ -4039,22 +4052,14 @@ export interface components {
              */
             created_at: string;
             /**
-             * Projects
-             * @description The projects it is a member of
-             */
-            projects: components["schemas"]["ProjectAccess"][];
-            /**
              * Shares
-             * @description The shares given to it, as a consumer
+             * @description The shares given to it, of this project or another
              */
             shares: components["schemas"]["ShareAccess"][];
         };
         /** ServiceAccountRead */
         ServiceAccountRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
+            /** Id */
             id: string;
             /** Name */
             name: string;
@@ -4063,6 +4068,17 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * ServiceAccountRef
+         * @description A service account, and the project it belongs to: names are unique only there.
+         */
+        ServiceAccountRef: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            project: components["schemas"]["NamedRef"];
         };
         /** ServiceAccountUpdate */
         ServiceAccountUpdate: {
@@ -4499,7 +4515,7 @@ export interface components {
         };
         /**
          * UserCreate
-         * @description A person to register. Service accounts are made under /service-accounts.
+         * @description A person to register. Service accounts are made in their project.
          */
         UserCreate: {
             /** Email */
@@ -8847,11 +8863,13 @@ export interface operations {
             };
         };
     };
-    list_service_accounts_api_v1_service_accounts_get: {
+    list_service_accounts_api_v1_projects__project_id__service_accounts_get: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                project_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -8865,13 +8883,24 @@ export interface operations {
                     "application/json": components["schemas"]["ServiceAccountRead"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
-    create_service_account_api_v1_service_accounts_post: {
+    create_service_account_api_v1_projects__project_id__service_accounts_post: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                project_id: string;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -8900,11 +8929,12 @@ export interface operations {
             };
         };
     };
-    get_service_account_api_v1_service_accounts__account_id__get: {
+    get_service_account_api_v1_projects__project_id__service_accounts__account_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                project_id: string;
                 account_id: string;
             };
             cookie?: never;
@@ -8931,11 +8961,12 @@ export interface operations {
             };
         };
     };
-    delete_service_account_api_v1_service_accounts__account_id__delete: {
+    delete_service_account_api_v1_projects__project_id__service_accounts__account_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                project_id: string;
                 account_id: string;
             };
             cookie?: never;
@@ -8960,11 +8991,12 @@ export interface operations {
             };
         };
     };
-    update_service_account_api_v1_service_accounts__account_id__patch: {
+    update_service_account_api_v1_projects__project_id__service_accounts__account_id__patch: {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                project_id: string;
                 account_id: string;
             };
             cookie?: never;
@@ -8995,11 +9027,12 @@ export interface operations {
             };
         };
     };
-    list_tokens_api_v1_service_accounts__account_id__tokens_get: {
+    list_tokens_api_v1_projects__project_id__service_accounts__account_id__tokens_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                project_id: string;
                 account_id: string;
             };
             cookie?: never;
@@ -9026,11 +9059,12 @@ export interface operations {
             };
         };
     };
-    create_token_api_v1_service_accounts__account_id__tokens_post: {
+    create_token_api_v1_projects__project_id__service_accounts__account_id__tokens_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                project_id: string;
                 account_id: string;
             };
             cookie?: never;
@@ -9061,11 +9095,12 @@ export interface operations {
             };
         };
     };
-    revoke_token_api_v1_service_accounts__account_id__tokens__token_id__delete: {
+    revoke_token_api_v1_projects__project_id__service_accounts__account_id__tokens__token_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                project_id: string;
                 account_id: string;
                 token_id: string;
             };

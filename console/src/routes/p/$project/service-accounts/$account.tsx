@@ -1,0 +1,226 @@
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
+import { useState } from 'react'
+import { ApiError, type ServiceAccountDetail } from '@/api/client'
+import { meQuery } from '@/api/me'
+import { Icon } from '@/components/Icon'
+import { AsideSection, DetailPage } from '@/components/templates/DetailPage'
+import { Banner } from '@/components/ui/Banner'
+import { Button } from '@/components/ui/Button'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { Properties, Property } from '@/components/ui/Properties'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHead,
+  TableRow,
+  TableRowHeader,
+} from '@/components/ui/Table'
+import { copyPath } from '@/features/catalogs/copyPath'
+import { canManageProject, membersQuery, useCanManageProject } from '@/features/projects/api'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
+import {
+  serviceAccountQuery,
+  tokensQuery,
+  useDeleteServiceAccount,
+} from '@/features/service-accounts/api'
+import { CreateTokenDialog, EditServiceAccountDialog } from '@/features/service-accounts/dialogs'
+import { NewTokenBanner, Tokens } from '@/features/service-accounts/Tokens'
+import { doneSearch } from '@/lib/done'
+import { formatDateTime } from '@/lib/format'
+
+export const Route = createFileRoute('/p/$project/service-accounts/$account')({
+  staticData: { template: true },
+  validateSearch: doneSearch,
+  loader: async ({ context: { queryClient }, params: { project, account } }) => {
+    try {
+      const [me, members] = await Promise.all([
+        queryClient.ensureQueryData(meQuery()),
+        queryClient.ensureQueryData(membersQuery(project)),
+        queryClient.ensureQueryData(serviceAccountQuery(project, account)),
+      ])
+      if (canManageProject(me, members)) {
+        await queryClient.ensureQueryData(tokensQuery(project, account))
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        throw notFound()
+      }
+      throw error
+    }
+  },
+  notFoundComponent: ServiceAccountNotFound,
+  component: ServiceAccountPage,
+})
+
+function ServiceAccountPage() {
+  const { project, account: id } = Route.useParams()
+  const { created } = Route.useSearch()
+  const projectCrumb = useProjectCrumb(project)
+  const { data: account } = useSuspenseQuery(serviceAccountQuery(project, id))
+  const canManage = useCanManageProject(project)
+  const navigate = useNavigate()
+  const remove = useDeleteServiceAccount(project, id)
+  const [editing, setEditing] = useState(false)
+  const [creatingToken, setCreatingToken] = useState(false)
+  const [newToken, setNewToken] = useState<string | null>(null)
+
+  return (
+    <DetailPage
+      kind="Service account"
+      breadcrumb={[
+        projectCrumb,
+        { label: 'Service accounts', to: '/p/$project/service-accounts', params: { project } },
+        { label: account.name },
+      ]}
+      title={account.name}
+      edit={canManage ? () => setEditing(true) : undefined}
+      action={
+        canManage && (
+          <Button type="button" onClick={() => setCreatingToken(true)}>
+            <Icon name="plus" />
+            Create token
+          </Button>
+        )
+      }
+      remove={
+        canManage
+          ? {
+              noun: 'service account',
+              name: account.name,
+              remove,
+              onDeleted: () =>
+                void navigate({ to: '/p/$project/service-accounts', params: { project } }),
+              children: (
+                <p>
+                  This deletes the service account: its tokens stop working at once, and it leaves
+                  the project and every share given to it.
+                </p>
+              ),
+            }
+          : undefined
+      }
+      banner={
+        (created || newToken) && (
+          <>
+            {created && (
+              <Banner
+                tone="ok"
+                role="status"
+                className="mb-0"
+                onDismiss={() => void navigate({ to: '.', search: {}, replace: true })}
+              >
+                Created service account <strong>{account.name}</strong>.
+              </Banner>
+            )}
+            {newToken && <NewTokenBanner token={newToken} onDismiss={() => setNewToken(null)} />}
+          </>
+        )
+      }
+      aside={
+        <AsideSection title="About">
+          <Properties>
+            <Property label="ID" note="The owners of any project give it a share by this ID.">
+              <span className="inline-flex items-center gap-1">
+                <code>{account.id}</code>
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="sm"
+                  iconOnly
+                  aria-label="Copy ID"
+                  onClick={() => copyPath(account.id, 'ID')}
+                >
+                  <Icon name="copy" />
+                </Button>
+              </span>
+            </Property>
+            <Property label="Role">Member of this project</Property>
+            <Property label="Created">{formatDateTime(account.created_at)}</Property>
+          </Properties>
+        </AsideSection>
+      }
+    >
+      {canManage && <Tokens project={project} account={id} />}
+      <Shares project={project} shares={account.shares} />
+      {canManage && (
+        <>
+          <EditServiceAccountDialog
+            project={project}
+            account={account}
+            open={editing}
+            onOpenChange={setEditing}
+          />
+          <CreateTokenDialog
+            project={project}
+            account={id}
+            open={creatingToken}
+            onOpenChange={setCreatingToken}
+            onCreated={setNewToken}
+          />
+        </>
+      )}
+    </DetailPage>
+  )
+}
+
+/** The shares given to it. Those of other projects have no link: the reader may not be in
+ * them. */
+function Shares({
+  project,
+  shares,
+}: {
+  project: string
+  shares: ServiceAccountDetail['shares']
+}) {
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="m-0">Shares</h2>
+      <p className="m-0 text-muted">What it may read besides this project.</p>
+      {shares.length === 0 ? (
+        <EmptyState title="No shares yet">
+          The owners of a project add it on a share&apos;s Consumers tab, by its ID.
+        </EmptyState>
+      ) : (
+        <Table>
+          <TableHead>
+            <TableRow>
+              <TableColumnHeader>Share</TableColumnHeader>
+              <TableColumnHeader>Project</TableColumnHeader>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {shares.map(({ project: owner, share }) => (
+              <TableRow key={share.id}>
+                <TableRowHeader>
+                  {owner.id === project ? (
+                    <Link to="/p/$project/sharing/$share" params={{ project, share: share.id }}>
+                      {share.display_name}
+                    </Link>
+                  ) : (
+                    share.display_name
+                  )}
+                </TableRowHeader>
+                <TableCell>{owner.display_name}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </section>
+  )
+}
+
+function ServiceAccountNotFound() {
+  const { account: id } = Route.useParams()
+  return (
+    <>
+      <h1 className="sr-only">Service account</h1>
+      <EmptyState title="Service account not found" className="m-8">
+        There is no service account with the id <code>{id}</code> in this project.
+      </EmptyState>
+    </>
+  )
+}

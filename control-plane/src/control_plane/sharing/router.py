@@ -87,8 +87,8 @@ async def list_consumers(
 async def add_consumer(
     project_id: str, share_id: str, data: ConsumerAdd, service: SharingServiceDep
 ) -> ConsumerRead:
-    """Gives the share to a person (by email) or a service account (by name). Owners
-    only. A person not registered yet is registered by this."""
+    """Gives the share to a person (by email) or a service account of any project (by its
+    id). Owners only. A person not registered yet is registered by this."""
     return await service.add_consumer(project_id, share_id, data)
 
 

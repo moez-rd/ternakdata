@@ -154,9 +154,10 @@ deletes the environments no version uses every 15 minutes.
 - A person's **AI agent** signs in through the control plane, the authorization server of
   `/mcp` (`control_plane/oauth/`): the person consents, and the agent acts as them with
   `tdo_` tokens, listed as a **connected app** ([AI Agents & MCP](/agents-and-mcp#signing-an-agent-in)).
-- A **service account** is a user for an app or a job, with a unique name. It calls the
-  API and the MCP server with **Ternakdata tokens** (`tdk_…`), each acting as its account
-  with all the account's access.
+- A **service account** is a user for an app or a job. It belongs to one project, with a
+  name unique there, and is always a member of it, never an owner. It calls the API and the
+  MCP server with **Ternakdata tokens** (`tdk_…`), each acting as its account with all the
+  account's access.
 - Ternakdata keeps only a token's SHA-256 hash and checks it in the database at every
   request, so revoking works at once. `tdk_` tokens work without an IdP too: a request with
   no token is then the local admin.
@@ -165,9 +166,9 @@ deletes the environments no version uses every 15 minutes.
 
 | Who | May |
 |---|---|
-| Platform admin | Register people, manage service accounts and their tokens, register MCP clients, create and delete projects, everything in every project |
-| Project owner | Manage members (people and service accounts), settings, catalogs, volumes, connections, ingestions, transformations, jobs and shares (their endpoints and consumers) |
-| Project member | Explore catalogs and tables, work with the files of volumes and workspaces, run SQL queries, call the endpoints of the project's shares, view definitions, and start and cancel runs |
+| Platform admin | Register people, register MCP clients, create and delete projects, everything in every project |
+| Project owner | Manage members, service accounts and their tokens, settings, catalogs, volumes, connections, ingestions, transformations, jobs and shares (their endpoints and consumers) |
+| Project member | Explore catalogs and tables, work with the files of volumes and workspaces, run SQL queries, call the endpoints of the project's shares, view definitions and service accounts (not their tokens), and start and cancel runs |
 | Consumer | Read the shares given to them, nothing else |
 
 To anyone who is not a member, a project does not exist (404).

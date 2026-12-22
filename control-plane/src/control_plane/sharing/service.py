@@ -36,6 +36,7 @@ from control_plane.sharing.schemas import (
     ShareUpdate,
 )
 from control_plane.users.models import User
+from control_plane.users.schemas import ServiceAccountRef
 from control_plane.users.service import find_or_register
 
 
@@ -121,19 +122,25 @@ class SharingService:
     async def list_consumers(self, project_id: str, share_id: str) -> Sequence[ConsumerRead]:
         share = await self._share(await self._project(project_id), share_id)
         rows = await self.session.execute(
-            select(ShareConsumer, User)
+            select(ShareConsumer, User, Project)
             .join(User, User.id == ShareConsumer.user_id)
+            .outerjoin(Project, Project.id == User.project_id)
             .where(ShareConsumer.share_id == share.id)
             .order_by(ShareConsumer.created_at, ShareConsumer.user_id)
         )
-        return [_consumer(consumer, user) for consumer, user in rows]
+        return [_consumer(consumer, user, home) for consumer, user, home in rows]
 
     async def add_consumer(self, project_id: str, share_id: str, data: ConsumerAdd) -> ConsumerRead:
-        """Gives the share to someone; registers them if they are not yet."""
+        """Gives the share to a person, registered now if they are not yet, or to a service
+        account."""
         share = await self._share(await self._project(project_id, owner=True), share_id)
         name = share.display_name
-        user = await find_or_register(self.session, data)
-        await self.session.flush()
+        home = None  # the project a service account belongs to
+        if data.email is not None:
+            user = await find_or_register(self.session, data.email)
+            await self.session.flush()
+        else:
+            user, home = await self._service_account(data.service_account)
         if await self.session.get(ShareConsumer, (share.id, user.id)) is not None:
             raise ConflictError(f"Already a consumer of share '{name}'")
         consumer = ShareConsumer(share_id=share.id, user_id=user.id)
@@ -144,7 +151,19 @@ class SharingService:
             await self.session.rollback()
             raise ConflictError(f"Already a consumer of share '{name}'") from None
         await self.session.refresh(consumer)
-        return _consumer(consumer, user)
+        return _consumer(consumer, user, home)
+
+    async def _service_account(self, account_id: str | None) -> tuple[User, Project]:
+        found = await self.session.execute(
+            select(User, Project)
+            .join(Project, Project.id == User.project_id)
+            .where(User.short_id == account_id)
+        )
+        row = found.one_or_none()
+        if row is None:
+            raise NotFoundError(f"Service account '{account_id}' not found")
+        user, home = row
+        return user, home
 
     async def remove_consumer(self, project_id: str, share_id: str, user_id: uuid.UUID) -> None:
         share = await self._share(await self._project(project_id, owner=True), share_id)
@@ -363,11 +382,17 @@ class SharingService:
             )
 
 
-def _consumer(consumer: ShareConsumer, user: User) -> ConsumerRead:
+def _consumer(consumer: ShareConsumer, user: User, home: Project | None) -> ConsumerRead:
     return ConsumerRead(
         user_id=user.id,
         email=user.email,
-        name=user.name,
+        service_account=(
+            None
+            if user.name is None or home is None
+            else ServiceAccountRef(
+                id=user.short_id, name=user.name, project=NamedRef.model_validate(home)
+            )
+        ),
         display_name=user.display_name,
         pending=user.pending,
         added_at=consumer.created_at,

@@ -361,6 +361,22 @@ async def test_consumers(client: httpx.AsyncClient) -> None:
     assert (await client.delete(f"{consumers}/{user_id}")).status_code == 404
 
 
+@pytest.mark.parametrize(
+    ("body", "status"),
+    [
+        ({}, 422),
+        ({"email": "pat@example.com", "service_account": "0123456789ab"}, 422),
+        ({"name": "agent"}, 422),
+        ({"service_account": "agent"}, 422),
+        ({"service_account": "0123456789ab"}, 404),
+    ],
+)
+async def test_invalid_consumer_is_rejected(
+    client: httpx.AsyncClient, body: dict, status: int
+) -> None:
+    assert (await client.post(f"{SHARE}/consumers", json=body)).status_code == status
+
+
 async def test_nothing_is_shared_with_the_local_user(client: httpx.AsyncClient) -> None:
     await create(client)
 

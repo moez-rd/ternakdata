@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import type { Member, ProjectRole } from '@/api/client'
 import { meQuery } from '@/api/me'
@@ -14,8 +14,8 @@ import { Button } from '@/components/ui/Button'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
-import { useWhoFields } from '@/components/WhoFields'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import {
   membersQuery,
@@ -63,9 +63,9 @@ function MembersPage() {
       header: 'Name',
       rowHeader: true,
       width: '34%',
-      sortValue: (member) => member.name ?? member.display_name ?? member.email ?? '',
+      sortValue: (member) => member.service_account?.name ?? member.display_name ?? member.email ?? '',
       cell: (member) =>
-        member.name !== null ? (
+        member.service_account ? (
           <span className="inline-flex items-center gap-2">
             <span
               aria-hidden="true"
@@ -73,7 +73,12 @@ function MembersPage() {
             >
               <Icon name="service-accounts" size={14} />
             </span>
-            <code>{member.name}</code>
+            <Link
+              to="/p/$project/service-accounts/$account"
+              params={{ project, account: member.service_account.id }}
+            >
+              {member.service_account.name}
+            </Link>
           </span>
         ) : (
           <span className="inline-flex flex-wrap items-center gap-2">
@@ -93,9 +98,9 @@ function MembersPage() {
     {
       header: 'Email',
       width: '34%',
-      sortValue: (member) => (member.name !== null ? '' : (member.email ?? '')),
+      sortValue: (member) => member.email ?? '',
       cell: (member) =>
-        member.name !== null ? (
+        member.service_account ? (
           <span className="text-muted">Service account</span>
         ) : (
           member.email
@@ -105,9 +110,9 @@ function MembersPage() {
       header: 'Role',
       sortValue: (member) => member.role,
       cell: (member) =>
-        canManage ? (
+        canManage && !member.service_account ? (
           <Select
-            aria-label={`Role of ${member.name ?? member.display_name ?? member.email}`}
+            aria-label={`Role of ${member.display_name ?? member.email}`}
             value={member.role}
             disabled={changeRole.isPending}
             onValueChange={(nextRole) =>
@@ -123,17 +128,19 @@ function MembersPage() {
       ? [
           {
             header: 'Actions',
-            cell: (member: Member) => (
-              <Button
-                type="button"
-                variant="quiet"
-                size="sm"
-                disabled={remove.isPending}
-                onClick={() => onRemove(member)}
-              >
-                {member.user_id === me.user_id ? 'Leave' : 'Remove'}
-              </Button>
-            ),
+            // A service account stays until it is deleted, on its own page.
+            cell: (member: Member) =>
+              !member.service_account && (
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="sm"
+                  disabled={remove.isPending}
+                  onClick={() => onRemove(member)}
+                >
+                  {member.user_id === me.user_id ? 'Leave' : 'Remove'}
+                </Button>
+              ),
           },
         ]
       : []),
@@ -174,7 +181,9 @@ function MembersPage() {
         columns={columns}
         rowKey={(member) => member.user_id}
         filterText={(member) =>
-          [member.name, member.display_name, member.email, member.role].filter(Boolean).join(' ')
+          [member.service_account?.name, member.display_name, member.email, member.role]
+            .filter(Boolean)
+            .join(' ')
         }
         filterPlaceholder="Filter by name, email or role"
         initialSort={{ column: 0, direction: 'ascending' }}
@@ -218,13 +227,13 @@ function AddMemberDialog({
   onAdded: (label: string) => void
 }) {
   const add = useAddMember(project)
-  const { who, fields, reset } = useWhoFields()
+  const [email, setEmail] = useState('')
   const [role, setRole] = useState<ProjectRole>('member')
 
   function handleOpenChange(next: boolean) {
     onOpenChange(next)
     if (!next) {
-      reset()
+      setEmail('')
       setRole('member')
       add.reset()
     }
@@ -243,18 +252,28 @@ function AddMemberDialog({
           isPending={add.isPending}
           onSubmit={() =>
             add.mutate(
-              { ...who, role },
+              { email, role },
               {
                 onSuccess: () => {
-                  const label = 'email' in who ? who.email : who.name
                   handleOpenChange(false)
-                  onAdded(label)
+                  onAdded(email)
                 },
               },
             )
           }
         >
-          {fields}
+          <Field
+            label="Email"
+            hint="They get in at their first login, once the identity provider has verified it."
+          >
+            <Input
+              required
+              type="email"
+              autoComplete="off"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </Field>
           <Field label="Role">
             <Select value={role} onValueChange={setRole} options={ROLES} />
           </Field>

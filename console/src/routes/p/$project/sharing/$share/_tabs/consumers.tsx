@@ -1,12 +1,15 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
-import type { FormEvent } from 'react'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { useState, type FormEvent } from 'react'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Badge } from '@/components/ui/Badge'
 import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { Field } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Input'
+import { Select } from '@/components/ui/Select'
 import {
   Table,
   TableBody,
@@ -16,8 +19,8 @@ import {
   TableRow,
   TableRowHeader,
 } from '@/components/ui/Table'
-import { useWhoFields } from '@/components/WhoFields'
 import { useCanManageProject } from '@/features/projects/api'
+import { accountLabel } from '@/features/service-accounts/accountName'
 import { consumersQuery, useAddConsumer, useRemoveConsumer } from '@/features/sharing/api'
 import { formatDateTime } from '@/lib/format'
 
@@ -57,10 +60,19 @@ function ShareConsumers() {
           <TableBody>
             {consumers.map((consumer) => (
               <TableRow key={consumer.user_id}>
-                {consumer.name !== null ? (
+                {consumer.service_account ? (
                   <>
                     <TableRowHeader>
-                      <code>{consumer.name}</code>
+                      {consumer.service_account.project.id === project ? (
+                        <Link
+                          to="/p/$project/service-accounts/$account"
+                          params={{ project, account: consumer.service_account.id }}
+                        >
+                          {consumer.service_account.name}
+                        </Link>
+                      ) : (
+                        accountLabel(consumer.service_account, project)
+                      )}
                     </TableRowHeader>
                     <TableCell className="text-muted">Service account</TableCell>
                   </>
@@ -102,19 +114,65 @@ function ShareConsumers() {
   )
 }
 
+type ConsumerKind = 'person' | 'service_account'
+
+const KINDS: { value: ConsumerKind; label: string }[] = [
+  { value: 'person', label: 'A person, by email' },
+  { value: 'service_account', label: 'A service account, by ID' },
+]
+
 function AddConsumerForm({ project, share }: { project: string; share: string }) {
   const add = useAddConsumer(project, share)
-  const { who, fields, reset } = useWhoFields()
+  const [kind, setKind] = useState<ConsumerKind>('person')
+  const [email, setEmail] = useState('')
+  const [accountId, setAccountId] = useState('')
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    add.mutate(who, { onSuccess: reset })
+    add.mutate(kind === 'person' ? { email } : { service_account: accountId }, {
+      onSuccess: () => {
+        setEmail('')
+        setAccountId('')
+      },
+    })
   }
 
   return (
     <Card as="form" onSubmit={onSubmit} className="max-w-[40rem]">
       <h2>Add a consumer</h2>
-      {fields}
+      <Field label="Who">
+        <Select value={kind} onValueChange={setKind} options={KINDS} />
+      </Field>
+      {kind === 'person' ? (
+        <Field
+          key="email"
+          label="Email"
+          hint="They get in at their first login, once the identity provider has verified it."
+        >
+          <Input
+            required
+            type="email"
+            autoComplete="off"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </Field>
+      ) : (
+        <Field
+          key="service-account"
+          label="ID"
+          hint="On the service account's page, in its own project. It may be of any project."
+        >
+          <Input
+            required
+            pattern="[0-9a-f]{12}"
+            title="The ID is 12 characters: digits and the letters a to f."
+            autoComplete="off"
+            value={accountId}
+            onChange={(event) => setAccountId(event.target.value.trim())}
+          />
+        </Field>
+      )}
       {add.isSuccess && !add.isPending && (
         <Banner tone="ok" role="status" className="mb-2" onDismiss={() => add.reset()}>
           Consumer added.

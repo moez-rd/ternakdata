@@ -35,9 +35,9 @@ async def test_add_change_and_remove_a_member(client: httpx.AsyncClient) -> None
     "body",
     [
         {},
-        {"email": "pat@example.com", "name": "agent"},
-        # Service accounts are not registered by an IdP subject: they use tdk_ tokens.
-        {"subject": "service-account-agent"},
+        # A service account is a member of its own project only, from the start.
+        {"name": "agent"},
+        {"service_account": "0123456789ab"},
         {"email": "not-an-email"},
         {"email": "pat@example.com", "role": "admin"},
     ],

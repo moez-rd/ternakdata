@@ -4,8 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from control_plane.ids import NamedRef
-from control_plane.members.models import ProjectRole
+from control_plane.ids import NamedRef, ShortId
 from control_plane.users.schemas import ServiceAccountName
 
 TokenName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -26,14 +25,9 @@ class ServiceAccountUpdate(BaseModel):
 class ServiceAccountRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: UUID
+    id: ShortId
     name: str
     created_at: datetime
-
-
-class ProjectAccess(BaseModel):
-    project: NamedRef
-    role: ProjectRole
 
 
 class ShareAccess(BaseModel):
@@ -42,10 +36,11 @@ class ShareAccess(BaseModel):
 
 
 class ServiceAccountDetail(ServiceAccountRead):
-    """A service account, with what it may reach."""
+    """A service account, with what it may reach besides its project."""
 
-    projects: list[ProjectAccess] = Field(description="The projects it is a member of")
-    shares: list[ShareAccess] = Field(description="The shares given to it, as a consumer")
+    shares: list[ShareAccess] = Field(
+        description="The shares given to it, of this project or another"
+    )
 
 
 class TokenCreate(BaseModel):

@@ -37,8 +37,8 @@ export function DetailPage({
   badge?: ReactNode
   /** The object's own data under the title, such as what an ingestion copies. */
   summary?: ReactNode
-  /** Its edit page, for those who may change it. */
-  edit?: { to: LinkProps['to']; params: Record<string, string> }
+  /** Its edit page, or what opens its edit dialog, for those who may change it. */
+  edit?: { to: LinkProps['to']; params: Record<string, string> } | (() => void)
   /** The primary action, such as Run. */
   action?: ReactNode
   /** More actions, as `MenuItem`s, above Delete in the ⋯ menu. */
@@ -69,10 +69,20 @@ export function DetailPage({
           actions={
             (edit || action || menu || remove) && (
               <>
-                {edit && (
-                  <Link to={edit.to} params={edit.params as never} className={buttonStyles('quiet')}>
+                {typeof edit === 'function' ? (
+                  <Button type="button" variant="quiet" onClick={edit}>
                     Edit
-                  </Link>
+                  </Button>
+                ) : (
+                  edit && (
+                    <Link
+                      to={edit.to}
+                      params={edit.params as never}
+                      className={buttonStyles('quiet')}
+                    >
+                      Edit
+                    </Link>
+                  )
                 )}
                 {action}
                 {(menu || remove) && (

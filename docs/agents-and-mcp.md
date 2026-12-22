@@ -74,10 +74,11 @@ There is no Dynamic Client Registration. An agent is one of:
 
 ## Service account tokens (`tdk_…`)
 
-A **service account** is a non-human user with a unique lowercase name (for example
-`finance-dashboard`). It holds project memberships or
-[consumer](./data-sharing.md#consumers) grants just like a person, and calls `/api/v1` and
-`/mcp` with tokens a platform admin creates on **Service accounts** → `<account>`:
+A **service account** is a non-human user of one project, with a lowercase name unique in it
+(for example `finance-dashboard`). Project owners create it on the project's **Service
+accounts** page. It is a member of its project for as long as it exists, never an owner, and
+may read the [shares](./data-sharing.md#consumers) given to it. It calls `/api/v1` and
+`/mcp` with tokens the owners create on its page:
 
 - Shown **only once**. Ternakdata stores only the token's SHA-256 hash and checks it on
   every request, so revoking a token takes effect immediately.

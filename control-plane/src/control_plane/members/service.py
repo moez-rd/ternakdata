@@ -8,19 +8,32 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.errors import ConflictError, NotFoundError
+from control_plane.ids import NamedRef
 from control_plane.members.models import ProjectMember, ProjectRole
 from control_plane.members.schemas import MemberAdd, MemberRead, MemberUpdate
 from control_plane.projects.models import Project
 from control_plane.users.models import User
+from control_plane.users.schemas import ServiceAccountRef
 from control_plane.users.service import find_or_register
 from control_plane.workspaces.service import private_workspace
+
+
+def join_project(
+    session: AsyncSession, project_id: uuid.UUID, user_id: uuid.UUID, role: ProjectRole
+) -> ProjectMember:
+    """Makes a user a member, with a private workspace. Not committed."""
+    member = ProjectMember(project_id=project_id, user_id=user_id, role=role)
+    session.add(member)
+    # Leaving the project takes it away again (a cascade from the membership).
+    session.add(private_workspace(project_id, user_id))
+    return member
 
 
 class MemberService:
     """Who is in a project. Every member sees the list; only owners change it.
 
     Adding someone who is not registered yet registers them: this is how people are
-    invited to a project.
+    invited to a project. A service account is a member for as long as it exists.
     """
 
     def __init__(self, session: AsyncSession, principal: Principal) -> None:
@@ -35,25 +48,22 @@ class MemberService:
             .where(ProjectMember.project_id == project.id)
             .order_by(ProjectMember.created_at, ProjectMember.user_id)
         )
-        return [_read(member, user) for member, user in rows]
+        return [_read(project, member, user) for member, user in rows]
 
     async def add(self, project_id: str, data: MemberAdd) -> MemberRead:
         project = await find_project(self.session, self.principal, project_id, owner=True)
         name = project.display_name
-        user = await find_or_register(self.session, data)
+        user = await find_or_register(self.session, data.email)
         await self.session.flush()
         if await self.session.get(ProjectMember, (project.id, user.id)) is not None:
             raise ConflictError(f"Already a member of project '{name}'")
-        member = ProjectMember(project_id=project.id, user_id=user.id, role=data.role)
-        self.session.add(member)
-        # Leaving the project takes it away again (a cascade from the membership).
-        self.session.add(private_workspace(project.id, user.id))
+        member = join_project(self.session, project.id, user.id, data.role)
         try:
             await self.session.commit()
         except IntegrityError:
             await self.session.rollback()
             raise ConflictError(f"Already a member of project '{name}'") from None
-        return _read(member, user)
+        return _read(project, member, user)
 
     async def update(self, project_id: str, user_id: uuid.UUID, data: MemberUpdate) -> MemberRead:
         project, member, user = await self._get(project_id, user_id)
@@ -61,7 +71,7 @@ class MemberService:
             await self._keep_an_owner(project, member)
         member.role = data.role
         await self.session.commit()
-        return _read(member, user)
+        return _read(project, member, user)
 
     async def remove(self, project_id: str, user_id: uuid.UUID) -> None:
         project, member, _ = await self._get(project_id, user_id)
@@ -77,6 +87,11 @@ class MemberService:
         user = await self.session.get(User, user_id)
         if member is None or user is None:
             raise NotFoundError(f"User '{user_id}' is not a member of project '{project_id}'")
+        if user.is_service_account:
+            raise ConflictError(
+                "A service account is always a member of its project. "
+                "To take it out, delete the service account."
+            )
         return project, member, user
 
     async def _keep_an_owner(self, project: Project, leaving: ProjectMember) -> None:
@@ -97,11 +112,17 @@ class MemberService:
             raise ConflictError("A project needs an owner. Make someone else owner first.")
 
 
-def _read(member: ProjectMember, user: User) -> MemberRead:
+def _read(project: Project, member: ProjectMember, user: User) -> MemberRead:
     return MemberRead(
         user_id=user.id,
         email=user.email,
-        name=user.name,
+        service_account=(
+            None
+            if user.name is None
+            else ServiceAccountRef(
+                id=user.short_id, name=user.name, project=NamedRef.model_validate(project)
+            )
+        ),
         display_name=user.display_name,
         picture=user.picture,
         pending=user.pending,

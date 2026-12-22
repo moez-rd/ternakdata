@@ -30,6 +30,12 @@ from control_plane.runs.models import RunStatus
 from control_plane.runs.schemas import RunRead, RunStarter
 from control_plane.runs.service import RunService
 from control_plane.runtime import Runtime
+from control_plane.service_accounts.schemas import (
+    ServiceAccountCreate,
+    ServiceAccountUpdate,
+    TokenCreate,
+)
+from control_plane.service_accounts.service import ServiceAccountService
 from control_plane.sharing.objects.query_endpoint import EndpointCreate, EndpointUpdate
 from control_plane.sharing.schemas import ConsumerAdd, ShareCreate, ShareUpdate
 from control_plane.sharing.service import SharingService
@@ -146,6 +152,9 @@ class Actors:
 
     def members(self, principal: Principal) -> MemberService:
         return self.runtime.members(self.session, principal)
+
+    def service_accounts(self, principal: Principal) -> ServiceAccountService:
+        return self.runtime.service_accounts(self.session, principal)
 
     def sharing(self, principal: Principal) -> SharingService:
         return self.runtime.sharing(self.session, principal)
@@ -710,6 +719,51 @@ async def test_consumers_call_what_is_given_to_them_and_see_nothing_else(
     with pytest.raises(NotFoundError):
         await nina.call(actors.sales, partners.short_id, orders.short_id, [], protocol="http")
     assert len(actors.query_engine.runs) == 1
+
+
+# --- Service accounts -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["olivia", "admin"])
+async def test_owners_and_platform_admins_manage_service_accounts(
+    actors: Actors, name: str
+) -> None:
+    accounts = actors.service_accounts(actors.users.get(name, LOCAL_PRINCIPAL))
+
+    etl = (await accounts.create(actors.sales, ServiceAccountCreate(name="etl"))).short_id
+    renamed = await accounts.update(actors.sales, etl, ServiceAccountUpdate(name="loader"))
+    assert renamed.name == "loader"
+    token = await accounts.create_token(actors.sales, etl, TokenCreate(name="ci"))
+    await accounts.revoke_token(actors.sales, etl, token.id)
+    [listed] = await accounts.list_tokens(actors.sales, etl)
+    assert listed.revoked_at is not None
+    await accounts.delete(actors.sales, etl)
+    assert await accounts.list(actors.sales) == []
+
+
+async def test_members_see_service_accounts_but_not_their_tokens(actors: Actors) -> None:
+    owner = actors.service_accounts(actors.users["olivia"])
+    etl = (await owner.create(actors.sales, ServiceAccountCreate(name="etl"))).short_id
+    token = await owner.create_token(actors.sales, etl, TokenCreate(name="ci"))
+    accounts = actors.service_accounts(actors.users["max"])
+
+    assert [a.name for a in await accounts.list(actors.sales)] == ["etl"]
+    assert (await accounts.get(actors.sales, etl)).name == "etl"
+    for call in (
+        accounts.create(actors.sales, ServiceAccountCreate(name="mine")),
+        accounts.update(actors.sales, etl, ServiceAccountUpdate(name="mine")),
+        accounts.delete(actors.sales, etl),
+        accounts.list_tokens(actors.sales, etl),
+        accounts.create_token(actors.sales, etl, TokenCreate(name="mine")),
+        accounts.revoke_token(actors.sales, etl, token.id),
+    ):
+        with pytest.raises(ForbiddenError):
+            await call
+
+    outsider = actors.service_accounts(actors.users["nina"])
+    for call in (outsider.list(actors.sales), outsider.get(actors.sales, etl)):
+        with pytest.raises(NotFoundError):
+            await call
 
 
 # --- Members ----------------------------------------------------------------------------

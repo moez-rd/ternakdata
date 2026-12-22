@@ -5831,7 +5831,7 @@
           "sharing"
         ],
         "summary": "Add Consumer",
-        "description": "Gives the share to a person (by email) or a service account (by name). Owners\nonly. A person not registered yet is registered by this.",
+        "description": "Gives the share to a person (by email) or a service account of any project (by its\nid). Owners only. A person not registered yet is registered by this.",
         "operationId": "add_consumer_api_v1_projects__project_id__shares__share_id__consumers_post",
         "parameters": [
           {
@@ -6782,24 +6782,45 @@
         }
       }
     },
-    "/api/v1/service-accounts": {
+    "/api/v1/projects/{project_id}/service-accounts": {
       "get": {
         "tags": [
           "service accounts"
         ],
         "summary": "List Service Accounts",
-        "operationId": "list_service_accounts_api_v1_service_accounts_get",
+        "operationId": "list_service_accounts_api_v1_projects__project_id__service_accounts_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/ServiceAccountRead"
                   },
-                  "type": "array",
-                  "title": "Response List Service Accounts Api V1 Service Accounts Get"
+                  "title": "Response List Service Accounts Api V1 Projects  Project Id  Service Accounts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -6811,16 +6832,28 @@
           "service accounts"
         ],
         "summary": "Create Service Account",
-        "operationId": "create_service_account_api_v1_service_accounts_post",
+        "description": "Creates it as a member of the project. Owners only.",
+        "operationId": "create_service_account_api_v1_projects__project_id__service_accounts_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ServiceAccountCreate"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -6846,21 +6879,29 @@
         }
       }
     },
-    "/api/v1/service-accounts/{account_id}": {
+    "/api/v1/projects/{project_id}/service-accounts/{account_id}": {
       "get": {
         "tags": [
           "service accounts"
         ],
         "summary": "Get Service Account",
-        "operationId": "get_service_account_api_v1_service_accounts__account_id__get",
+        "operationId": "get_service_account_api_v1_projects__project_id__service_accounts__account_id__get",
         "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
           {
             "name": "account_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid",
               "title": "Account Id"
             }
           }
@@ -6893,15 +6934,24 @@
           "service accounts"
         ],
         "summary": "Update Service Account",
-        "operationId": "update_service_account_api_v1_service_accounts__account_id__patch",
+        "description": "Renames it; what it may reach stays. Owners only.",
+        "operationId": "update_service_account_api_v1_projects__project_id__service_accounts__account_id__patch",
         "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
           {
             "name": "account_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid",
               "title": "Account Id"
             }
           }
@@ -6944,15 +6994,24 @@
           "service accounts"
         ],
         "summary": "Delete Service Account",
-        "operationId": "delete_service_account_api_v1_service_accounts__account_id__delete",
+        "description": "Deletes it, with its tokens and all it may reach. Owners only.",
+        "operationId": "delete_service_account_api_v1_projects__project_id__service_accounts__account_id__delete",
         "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
           {
             "name": "account_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid",
               "title": "Account Id"
             }
           }
@@ -6974,21 +7033,30 @@
         }
       }
     },
-    "/api/v1/service-accounts/{account_id}/tokens": {
+    "/api/v1/projects/{project_id}/service-accounts/{account_id}/tokens": {
       "get": {
         "tags": [
           "service accounts"
         ],
         "summary": "List Tokens",
-        "operationId": "list_tokens_api_v1_service_accounts__account_id__tokens_get",
+        "description": "Its tokens, revoked ones too. Owners only.",
+        "operationId": "list_tokens_api_v1_projects__project_id__service_accounts__account_id__tokens_get",
         "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
           {
             "name": "account_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid",
               "title": "Account Id"
             }
           }
@@ -7003,7 +7071,7 @@
                   "items": {
                     "$ref": "#/components/schemas/TokenRead"
                   },
-                  "title": "Response List Tokens Api V1 Service Accounts  Account Id  Tokens Get"
+                  "title": "Response List Tokens Api V1 Projects  Project Id  Service Accounts  Account Id  Tokens Get"
                 }
               }
             }
@@ -7025,15 +7093,24 @@
           "service accounts"
         ],
         "summary": "Create Token",
-        "operationId": "create_token_api_v1_service_accounts__account_id__tokens_post",
+        "description": "Creates a token, shown only in this answer. Owners only.",
+        "operationId": "create_token_api_v1_projects__project_id__service_accounts__account_id__tokens_post",
         "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
           {
             "name": "account_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid",
               "title": "Account Id"
             }
           }
@@ -7072,21 +7149,30 @@
         }
       }
     },
-    "/api/v1/service-accounts/{account_id}/tokens/{token_id}": {
+    "/api/v1/projects/{project_id}/service-accounts/{account_id}/tokens/{token_id}": {
       "delete": {
         "tags": [
           "service accounts"
         ],
         "summary": "Revoke Token",
-        "operationId": "revoke_token_api_v1_service_accounts__account_id__tokens__token_id__delete",
+        "description": "Revokes a token at once. Owners only.",
+        "operationId": "revoke_token_api_v1_projects__project_id__service_accounts__account_id__tokens__token_id__delete",
         "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
           {
             "name": "account_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid",
               "title": "Account Id"
             }
           },
@@ -8010,22 +8096,23 @@
             ],
             "title": "Email"
           },
-          "name": {
+          "service_account": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Name"
+            "title": "Service Account",
+            "description": "Its id"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "ConsumerAdd"
+        "title": "ConsumerAdd",
+        "description": "Who: a person, registered now if they are not yet, or a service account of any\nproject."
       },
       "ConsumerRead": {
         "properties": {
@@ -8045,17 +8132,16 @@
             ],
             "title": "Email"
           },
-          "name": {
+          "service_account": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/ServiceAccountRef"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Name",
-            "description": "A service account's name"
+            "description": "Unset for a person"
           },
           "display_name": {
             "anyOf": [
@@ -8083,7 +8169,7 @@
         "required": [
           "user_id",
           "email",
-          "name",
+          "service_account",
           "display_name",
           "pending",
           "added_at"
@@ -9917,29 +10003,10 @@
       "MemberAdd": {
         "properties": {
           "email": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 320,
-                "pattern": "^[^@\\s]+@[^@\\s]+$"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
+            "maxLength": 320,
+            "pattern": "^[^@\\s]+@[^@\\s]+$",
             "title": "Email"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
           },
           "role": {
             "$ref": "#/components/schemas/ProjectRole",
@@ -9948,7 +10015,11 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "MemberAdd"
+        "required": [
+          "email"
+        ],
+        "title": "MemberAdd",
+        "description": "A person, registered now if they are not yet. A service account is a member of its\nown project from the start, and of no other."
       },
       "MemberRead": {
         "properties": {
@@ -9968,17 +10039,16 @@
             ],
             "title": "Email"
           },
-          "name": {
+          "service_account": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/ServiceAccountRef"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Name",
-            "description": "A service account's name"
+            "description": "Unset for a person"
           },
           "display_name": {
             "anyOf": [
@@ -10014,7 +10084,7 @@
         "required": [
           "user_id",
           "email",
-          "name",
+          "service_account",
           "display_name",
           "picture",
           "pending",
@@ -10873,22 +10943,6 @@
           "user"
         ],
         "title": "PostgresSettings"
-      },
-      "ProjectAccess": {
-        "properties": {
-          "project": {
-            "$ref": "#/components/schemas/NamedRef"
-          },
-          "role": {
-            "$ref": "#/components/schemas/ProjectRole"
-          }
-        },
-        "type": "object",
-        "required": [
-          "project",
-          "role"
-        ],
-        "title": "ProjectAccess"
       },
       "ProjectCreate": {
         "properties": {
@@ -12467,7 +12521,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid",
+            "pattern": "^[0-9a-f]{12}$",
             "title": "Id"
           },
           "name": {
@@ -12479,21 +12533,13 @@
             "format": "date-time",
             "title": "Created At"
           },
-          "projects": {
-            "items": {
-              "$ref": "#/components/schemas/ProjectAccess"
-            },
-            "type": "array",
-            "title": "Projects",
-            "description": "The projects it is a member of"
-          },
           "shares": {
             "items": {
               "$ref": "#/components/schemas/ShareAccess"
             },
             "type": "array",
             "title": "Shares",
-            "description": "The shares given to it, as a consumer"
+            "description": "The shares given to it, of this project or another"
           }
         },
         "type": "object",
@@ -12501,17 +12547,16 @@
           "id",
           "name",
           "created_at",
-          "projects",
           "shares"
         ],
         "title": "ServiceAccountDetail",
-        "description": "A service account, with what it may reach."
+        "description": "A service account, with what it may reach besides its project."
       },
       "ServiceAccountRead": {
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid",
+            "pattern": "^[0-9a-f]{12}$",
             "title": "Id"
           },
           "name": {
@@ -12531,6 +12576,30 @@
           "created_at"
         ],
         "title": "ServiceAccountRead"
+      },
+      "ServiceAccountRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{12}$",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "project": {
+            "$ref": "#/components/schemas/NamedRef"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "project"
+        ],
+        "title": "ServiceAccountRef",
+        "description": "A service account, and the project it belongs to: names are unique only there."
       },
       "ServiceAccountUpdate": {
         "properties": {
@@ -13585,7 +13654,7 @@
           "email"
         ],
         "title": "UserCreate",
-        "description": "A person to register. Service accounts are made under /service-accounts."
+        "description": "A person to register. Service accounts are made in their project."
       },
       "UserRead": {
         "properties": {

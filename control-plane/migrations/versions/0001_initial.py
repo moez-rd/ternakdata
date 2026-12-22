@@ -198,8 +198,15 @@ def upgrade() -> None:
     op.create_table(
         "users",
         sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column(
+            "short_id",
+            sa.String(length=12),
+            sa.Computed("right(id::text, 12)", persisted=True),
+            nullable=False,
+        ),
         sa.Column("email", sa.String(length=320), nullable=True),
         sa.Column("name", sa.String(length=40), nullable=True),
+        sa.Column("project_id", sa.Uuid(), nullable=True),
         sa.Column("issuer", sa.String(length=255), nullable=True),
         sa.Column("subject", sa.String(length=255), nullable=True),
         sa.Column("username", sa.String(length=255), nullable=True),
@@ -216,6 +223,14 @@ def upgrade() -> None:
             "(email IS NULL) = (name IS NOT NULL)", name=op.f("ck_users_email_or_name")
         ),
         sa.CheckConstraint(
+            "(email IS NULL) = (project_id IS NOT NULL)",
+            name=op.f("ck_users_only_service_accounts_have_projects"),
+        ),
+        sa.CheckConstraint(
+            "NOT is_platform_admin OR email IS NOT NULL",
+            name=op.f("ck_users_only_people_are_platform_admins"),
+        ),
+        sa.CheckConstraint(
             "name ~ '^[a-z][a-z0-9-]{1,38}[a-z0-9]$'", name=op.f("ck_users_name_format")
         ),
         sa.CheckConstraint(
@@ -225,10 +240,17 @@ def upgrade() -> None:
             "subject IS NULL OR email IS NOT NULL", name=op.f("ck_users_only_people_have_subjects")
         ),
         sa.CheckConstraint("email = lower(email)", name=op.f("ck_users_email_lowercase")),
+        sa.ForeignKeyConstraint(
+            ["project_id"],
+            ["projects.id"],
+            name=op.f("fk_users_project_id_projects"),
+            ondelete="CASCADE",
+        ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_users")),
         sa.UniqueConstraint("email", name=op.f("uq_users_email")),
         sa.UniqueConstraint("issuer", "subject", name=op.f("uq_users_issuer_subject")),
-        sa.UniqueConstraint("name", name=op.f("uq_users_name")),
+        sa.UniqueConstraint("project_id", "name", name=op.f("uq_users_project_id_name")),
+        sa.UniqueConstraint("short_id", name=op.f("uq_users_short_id")),
     )
     op.create_table(
         "volume_uploads",
