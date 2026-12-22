@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ComponentProps } from 'react'
+import type { Workspace } from '@/api/client'
 import { meQuery } from '@/api/me'
 import { DialogForm } from '@/components/DialogForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
@@ -23,21 +24,24 @@ import {
   useWorkspaceExplorer,
   useWorkspaceExplorerState,
 } from '@/features/workspaces/workspaceExplorerContext'
-import {
-  checkOptionalFolderInput,
-  mineLabel,
-  type WorkspaceScope,
-} from '@/features/workspaces/workspacePaths'
+import { checkOptionalFolderInput, workspaceLabel } from '@/features/workspaces/workspacePaths'
 
 type FinalFocus = ComponentProps<typeof AlertDialogContent>['finalFocus']
 
-export function WorkspaceDialogs({ finalFocus }: { finalFocus?: FinalFocus }) {
+/** The dialogs of files and folders; those of workspaces are in WorkspaceManageDialogs. */
+export function WorkspaceDialogs({
+  workspaces,
+  finalFocus,
+}: {
+  workspaces: readonly Workspace[]
+  finalFocus?: FinalFocus
+}) {
   const dialog = useWorkspaceExplorerState((snap) => snap.dialog)
   if (!dialog) {
     return null
   }
   if (dialog.kind === 'upload') {
-    return <UploadDialog dialog={dialog} finalFocus={finalFocus} />
+    return <UploadDialog dialog={dialog} workspaces={workspaces} finalFocus={finalFocus} />
   }
   if (dialog.kind === 'move') {
     return <MoveDialog dialog={dialog} finalFocus={finalFocus} />
@@ -46,28 +50,29 @@ export function WorkspaceDialogs({ finalFocus }: { finalFocus?: FinalFocus }) {
 }
 
 function WorkspaceField({
-  scope,
-  hasMine,
+  workspaces,
+  value,
   onChange,
 }: {
-  scope: WorkspaceScope
-  hasMine: boolean
-  onChange: (scope: WorkspaceScope) => void
+  workspaces: readonly Workspace[]
+  value: string
+  onChange: (workspace: string) => void
 }) {
   const { data: me } = useQuery(meQuery())
-  if (!hasMine) {
+  if (workspaces.length < 2) {
     return null
   }
   return (
     <Field label="Workspace">
       <Select
         aria-label="Workspace"
-        value={scope}
+        value={value}
         onValueChange={onChange}
-        options={[
-          { value: 'shared', label: 'Shared' },
-          { value: 'mine', label: mineLabel(me) },
-        ]}
+        options={workspaces.map((workspace) => ({
+          value: workspace.id,
+          label: workspaceLabel(workspace, me),
+          detail: workspace.private && !workspace.builtin ? 'Private' : undefined,
+        }))}
       />
     </Field>
   )
@@ -75,21 +80,21 @@ function WorkspaceField({
 
 function UploadDialog({
   dialog,
+  workspaces,
   finalFocus,
 }: {
   dialog: Extract<ExplorerDialog, { kind: 'upload' }>
+  workspaces: readonly Workspace[]
   finalFocus?: FinalFocus
 }) {
   const explorer = useWorkspaceExplorer()
   const extensions = explorer.fileTypes.map((type) => type.extension)
-  const [scope, setScope] = useState<WorkspaceScope>(
-    dialog.initialScope === 'mine' && explorer.hasMine ? 'mine' : 'shared',
-  )
+  const [workspace, setWorkspace] = useState(dialog.initialWorkspace)
   const [folder, setFolder] = useState(dialog.initialFolder)
   const [files, setFiles] = useState<File[]>([])
 
-  function onScopeChange(next: WorkspaceScope) {
-    setScope(next)
+  function onWorkspaceChange(next: string) {
+    setWorkspace(next)
     if (folder === dialog.initialFolder) {
       setFolder('')
     }
@@ -105,9 +110,13 @@ function UploadDialog({
           isPending={dialog.pending}
           error={dialog.error}
           disabled={files.length === 0}
-          onSubmit={() => void explorer.submitUpload({ scope, folder, files })}
+          onSubmit={() => void explorer.submitUpload({ workspace, folder, files })}
         >
-          <WorkspaceField scope={scope} hasMine={explorer.hasMine} onChange={onScopeChange} />
+          <WorkspaceField
+            workspaces={workspaces}
+            value={workspace}
+            onChange={onWorkspaceChange}
+          />
           <Field
             label="Folder"
             hint="Leave empty to upload at the top. Missing folders are made with the files."
@@ -181,7 +190,6 @@ function MoveDialog({
             }
           >
             <Input
-              autoFocus
               autoComplete="off"
               spellCheck={false}
               placeholder="Top of workspace"

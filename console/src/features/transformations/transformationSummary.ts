@@ -28,7 +28,10 @@ export function summaryOf(form: TransformationForm): SummaryPart[] {
         { label: 'Kind', text: kind.title },
         { label: 'From', text: source.title },
         ...(code.kind === 'workspace'
-          ? [{ label: 'Main file', text: mainFilePath(String(code.folder ?? ''), String(code.main)) }]
+          ? [
+              { label: 'Workspace', text: form.workspace?.display_name ?? '' },
+              { label: 'Main file', text: mainFilePath(String(code.folder ?? ''), String(code.main)) },
+            ]
           : schemaPairs(source.settings_schema as JsonSchema, code, ['kind'])),
         ...(source.secret && values.secret ? [{ label: source.secret.label, text: 'Entered' }] : []),
       ],

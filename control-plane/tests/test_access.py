@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 from pydantic import TypeAdapter
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Identity, Principal
@@ -17,8 +18,10 @@ from control_plane.errors import (
     ConflictError,
     ForbiddenError,
     InvalidRequestError,
+    NameTakenError,
     NotFoundError,
 )
+from control_plane.ids import short_id
 from control_plane.ingestions.schemas import IngestionCreate, IngestionUpdate
 from control_plane.ingestions.service import IngestionService
 from control_plane.jobs.schemas import JobCreate, JobUpdate
@@ -54,9 +57,12 @@ from control_plane.users.schemas import UserCreate, UserUpdate
 from control_plane.users.service import UserService
 from control_plane.volumes.schemas import UploadCreate, VolumeCreate, VolumeUpdate
 from control_plane.volumes.service import VolumeService
+from control_plane.workspaces.models import Workspace, WorkspaceFile
 from control_plane.workspaces.schemas import (
+    WorkspaceCreate,
     WorkspaceFileCreate,
     WorkspaceFileSave,
+    WorkspaceUpdate,
 )
 from control_plane.workspaces.service import WorkspaceService
 from tests.conftest import (
@@ -298,7 +304,7 @@ async def test_an_upload_is_its_starters_alone(actors: Actors) -> None:
 async def test_each_member_gets_a_private_workspace_no_one_else_sees(actors: Actors) -> None:
     olivia, max_, nina = (actors.users[name] for name in ("olivia", "max", "nina"))
     [own, shared] = await actors.workspaces(max_).list(actors.sales)
-    assert own.user_id == max_.user_id and shared.user_id is None
+    assert (own.private, own.builtin, shared.private, shared.builtin) == (True, True, False, True)
     await actors.workspaces(max_).create_file(
         actors.sales, own.id, WorkspaceFileCreate(path="a.sql")
     )
@@ -357,11 +363,164 @@ async def test_every_member_reads_and_writes_the_projects_shared_workspace(actor
     )
     _, content = await actors.workspaces(olivia).read(actors.sales, shared.id, "q.sql")
     assert content == b"2"
-    assert [w.user_id for w in await actors.workspaces(LOCAL_PRINCIPAL).list(actors.sales)] == [
-        None
+    assert [w.id for w in await actors.workspaces(LOCAL_PRINCIPAL).list(actors.sales)] == [
+        shared.id
     ]
     with pytest.raises(NotFoundError):
         await actors.workspaces(nina).read(actors.sales, shared.id, "q.sql")
+
+
+async def add_workspace(actors: Actors, who: Principal, name: str, *, private: bool) -> str:
+    data = WorkspaceCreate(display_name=name, private=private)
+    return (await actors.workspaces(who).create(actors.sales, data)).id
+
+
+async def test_an_added_private_workspace_is_its_members_alone(actors: Actors) -> None:
+    olivia, max_, nina = (actors.users[name] for name in ("olivia", "max", "nina"))
+    drafts = await add_workspace(actors, max_, "Drafts", private=True)
+    await actors.workspaces(max_).create_file(
+        actors.sales, drafts, WorkspaceFileCreate(path="a.sql")
+    )
+
+    for other in (olivia, LOCAL_PRINCIPAL):
+        workspaces = actors.workspaces(other)
+        assert drafts not in [w.id for w in await workspaces.list(actors.sales)]
+        for call in (
+            workspaces.get(actors.sales, drafts),
+            workspaces.read(actors.sales, drafts, "a.sql"),
+            workspaces.rename(actors.sales, drafts, WorkspaceUpdate(display_name="Seen")),
+            workspaces.delete(actors.sales, drafts),
+        ):
+            with pytest.raises(NotFoundError) as refused:
+                await call
+            assert str(refused.value) == f"Workspace '{drafts}' not found"
+    with pytest.raises(NotFoundError):
+        await add_workspace(actors, nina, "Drafts", private=True)
+
+    # Names are taken among one's own private ones, or among the shared ones.
+    await add_workspace(actors, olivia, "drafts", private=True)
+    await add_workspace(actors, olivia, "Drafts", private=False)
+    with pytest.raises(NameTakenError):
+        await add_workspace(actors, max_, "DRAFTS", private=True)
+    with pytest.raises(NameTakenError):
+        await add_workspace(actors, max_, "mine", private=True)
+
+    renamed = await actors.workspaces(max_).rename(
+        actors.sales, drafts, WorkspaceUpdate(display_name="Sketches")
+    )
+    assert (renamed.display_name, renamed.can_manage, renamed.file_count) == ("Sketches", True, 1)
+    await actors.workspaces(max_).delete(actors.sales, drafts)
+    assert drafts not in [w.id for w in await actors.workspaces(max_).list(actors.sales)]
+
+
+async def test_an_added_shared_workspace_is_managed_by_its_creator_and_owners(
+    actors: Actors,
+) -> None:
+    olivia, max_, nina = (actors.users[name] for name in ("olivia", "max", "nina"))
+    olivias = await add_workspace(actors, olivia, "Finance", private=False)
+    maxs = await add_workspace(actors, max_, "Reports", private=False)
+
+    async def manageable(who: Principal) -> dict[str, bool]:
+        listed = await actors.workspaces(who).list(actors.sales)
+        return {w.display_name: w.can_manage for w in listed}
+
+    assert await manageable(max_) == {
+        "Mine": False,
+        "Shared": False,
+        "Finance": False,
+        "Reports": True,
+    }
+    for owner in (olivia, LOCAL_PRINCIPAL):
+        assert {name for name, can in (await manageable(owner)).items() if can} == {
+            "Finance",
+            "Reports",
+        }
+    # Every member writes in it, whoever added it.
+    await actors.workspaces(max_).create_file(
+        actors.sales, olivias, WorkspaceFileCreate(path="a.sql")
+    )
+    for call in (
+        actors.workspaces(max_).rename(actors.sales, olivias, WorkspaceUpdate(display_name="X")),
+        actors.workspaces(max_).delete(actors.sales, olivias),
+    ):
+        with pytest.raises(ForbiddenError, match="Only who added workspace 'Finance' and owners"):
+            await call
+    with pytest.raises(NotFoundError):
+        await actors.workspaces(nina).delete(actors.sales, maxs)
+
+    await actors.workspaces(max_).rename(actors.sales, maxs, WorkspaceUpdate(display_name="Plans"))
+    await actors.workspaces(olivia).rename(actors.sales, maxs, WorkspaceUpdate(display_name="KPIs"))
+    await actors.workspaces(max_).delete(actors.sales, maxs)
+    await actors.workspaces(LOCAL_PRINCIPAL).delete(actors.sales, olivias)
+    assert await manageable(max_) == {"Mine": False, "Shared": False}
+
+
+async def test_shared_workspaces_stay_when_who_added_them_leaves(actors: Actors) -> None:
+    olivia, max_ = actors.users["olivia"], actors.users["max"]
+    assert max_.user_id is not None
+    drafts = await add_workspace(actors, max_, "Drafts", private=True)
+    reports = await add_workspace(actors, max_, "Reports", private=False)
+    for id_ in (drafts, reports):
+        await actors.workspaces(max_).create_file(
+            actors.sales, id_, WorkspaceFileCreate(path="a.sql")
+        )
+
+    await actors.members(olivia).remove(actors.sales, max_.user_id)
+
+    left = await actors.session.scalars(
+        select(WorkspaceFile.workspace_id).join(Workspace).order_by(Workspace.display_name)
+    )
+    [kept] = left.all()
+    assert short_id(kept) == reports
+    # Back in the project, it is no longer theirs to manage: owners only.
+    await actors.members(olivia).add(actors.sales, MemberAdd(email="max@example.com"))
+    assert (await actors.workspaces(max_).get(actors.sales, reports)).can_manage is False
+    with pytest.raises(ForbiddenError):
+        await actors.workspaces(max_).delete(actors.sales, reports)
+    await actors.workspaces(olivia).delete(actors.sales, reports)
+
+
+async def test_a_member_adds_so_many_workspaces(actors: Actors) -> None:
+    olivia, max_ = actors.users["olivia"], actors.users["max"]
+    # The tests' limit: 3 per member, private and shared together.
+    first = await add_workspace(actors, max_, "One", private=True)
+    await add_workspace(actors, max_, "Two", private=False)
+    await add_workspace(actors, max_, "Three", private=False)
+
+    for private in (True, False):
+        with pytest.raises(ConflictError, match="You have added 3 workspaces to this project"):
+            await add_workspace(actors, max_, "Four", private=private)
+    await add_workspace(actors, olivia, "Four", private=False)
+    await actors.workspaces(max_).delete(actors.sales, first)
+    await add_workspace(actors, max_, "Five", private=True)
+
+
+async def test_a_private_workspace_is_no_code_source(actors: Actors, loader: str) -> None:
+    olivia, max_ = actors.users["olivia"], actors.users["max"]
+    maxs = await add_workspace(actors, max_, "Secret plans", private=True)
+    own = await add_workspace(actors, olivia, "Drafts", private=True)
+
+    for id_ in (maxs, own):
+        code = {"kind": "workspace", "workspace_id": id_, "folder": "", "main": "main.py"}
+        data = TypeAdapter[Any](TransformationCreate).validate_python(
+            DAILY | {"run_as_id": loader, "code": code}
+        )
+        python = IngestionCreate.model_validate(
+            {
+                "display_name": "Orders",
+                "catalog": "prod",
+                "namespace": "shop_raw",
+                "run_as_id": loader,
+                "source": code | {"kind": "python", "function": "shop"},
+            }
+        )
+        for call in (
+            actors.transformations(olivia).create(actors.sales, data),
+            actors.ingestions(olivia).create(actors.sales, python),
+        ):
+            with pytest.raises(InvalidRequestError) as refused:
+                await call
+            assert str(refused.value) == f"Project 'Sales' has no shared workspace '{id_}'"
 
 
 async def test_members_query_their_projects_only(actors: Actors) -> None:
@@ -598,7 +757,6 @@ WITHOUT = ("member", "account")
 DAILY = {
     "display_name": "Daily",
     "kind": "python",
-    "code": {"kind": "workspace", "folder": "daily", "main": "main.py"},
     "catalog": "prod",
     "namespace": "analytics",
 }
@@ -632,7 +790,16 @@ async def daily(actors: Actors, loader: str, *parameters: dict[str, Any]) -> str
     await actors.workspaces(LOCAL_PRINCIPAL).create_file(
         actors.sales, shared.id, WorkspaceFileCreate(path="daily/main.py", content="print(1)")
     )
-    data = DAILY | {"run_as_id": loader, "settings": {"parameters": list(parameters)}}
+    data = DAILY | {
+        "run_as_id": loader,
+        "settings": {"parameters": list(parameters)},
+        "code": {
+            "kind": "workspace",
+            "workspace_id": shared.id,
+            "folder": "daily",
+            "main": "main.py",
+        },
+    }
     created = await actors.transformations(actors.users["olivia"]).create(
         actors.sales, TypeAdapter[Any](TransformationCreate).validate_python(data)
     )
@@ -737,13 +904,20 @@ async def test_a_target_without_defaults_needs_use_permission(
 async def test_use_permission_does_not_make_an_owner(actors: Actors, loader: str, who: str) -> None:
     olivia = actors.users["olivia"]
     connection = await actors.connections(olivia).create(actors.sales, SHOP)
+    [_, shared] = await actors.workspaces(olivia).list(actors.sales)
     code = {
         "display_name": "Orders",
         "connection_id": connection.short_id,
         "catalog": "prod",
         "namespace": "shop_raw",
         "run_as_id": loader,
-        "source": {"kind": "python", "folder": "", "main": "main.py", "function": "shop"},
+        "source": {
+            "kind": "python",
+            "workspace_id": shared.id,
+            "folder": "",
+            "main": "main.py",
+            "function": "shop",
+        },
     }
     python = await actors.ingestions(olivia).create(
         actors.sales, IngestionCreate.model_validate(code)

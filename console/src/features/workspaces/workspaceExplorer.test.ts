@@ -9,7 +9,6 @@ import {
   type WorkspaceFolderEntry,
   type WorkspaceStorage,
 } from './workspaceExplorer'
-import type { WorkspaceScope } from './workspacePaths'
 
 const FILE_TYPES: readonly FileType[] = [
   { extension: '.sql', media_type: 'text/sql', editor: 'code', language: 'sql' },
@@ -42,22 +41,21 @@ function makeUploadFile(name: string, bytes: string | Uint8Array, sizeOverride?:
   }
 }
 
-function createMemoryWorkspaceStorage(initial?: Partial<Record<WorkspaceScope, Record<string, string>>>) {
-  const stores: Record<WorkspaceScope, Map<string, string>> = {
-    shared: new Map(Object.entries(initial?.shared ?? {})),
-    mine: new Map(Object.entries(initial?.mine ?? {})),
-  }
+function createMemoryWorkspaceStorage(initial: Record<string, Record<string, string>>) {
+  const stores: Record<string, Map<string, string>> = Object.fromEntries(
+    Object.entries(initial).map(([workspace, files]) => [workspace, new Map(Object.entries(files))]),
+  )
   const calls = { listFolder: 0, createFile: 0, moveItem: 0, deleteItem: 0 }
   const signals: (AbortSignal | undefined)[] = []
   let listHook:
-    | ((scope: WorkspaceScope, folder: string, options?: ListFolderOptions) => Promise<readonly WorkspaceFolderEntry[]> | undefined)
+    | ((workspace: string, folder: string, options?: ListFolderOptions) => Promise<readonly WorkspaceFolderEntry[]> | undefined)
     | null = null
-  let createHook: ((scope: WorkspaceScope, path: string, content: string) => Promise<void> | void) | null = null
+  let createHook: ((workspace: string, path: string, content: string) => Promise<void> | void) | null = null
 
-  function computeListing(scope: WorkspaceScope, folder: string): WorkspaceFolderEntry[] {
+  function computeListing(workspace: string, folder: string): WorkspaceFolderEntry[] {
     const folders = new Map<string, WorkspaceFolderEntry>()
     const files: WorkspaceFolderEntry[] = []
-    for (const filePath of stores[scope].keys()) {
+    for (const filePath of stores[workspace].keys()) {
       if (!filePath.startsWith(folder)) {
         continue
       }
@@ -86,27 +84,27 @@ function createMemoryWorkspaceStorage(initial?: Partial<Record<WorkspaceScope, R
   }
 
   const storage: WorkspaceStorage = {
-    async listFolder(scope, folder, options) {
+    async listFolder(workspace, folder, options) {
       calls.listFolder += 1
       signals.push(options?.signal)
-      const overridden = listHook?.(scope, folder, options)
+      const overridden = listHook?.(workspace, folder, options)
       if (overridden) {
         return overridden
       }
-      return computeListing(scope, folder)
+      return computeListing(workspace, folder)
     },
-    async createFile(scope, path, content) {
+    async createFile(workspace, path, content) {
       calls.createFile += 1
-      await createHook?.(scope, path, content)
-      if (stores[scope].has(path)) {
+      await createHook?.(workspace, path, content)
+      if (stores[workspace].has(path)) {
         throw new Error(`File '${path}' already exists.`)
       }
-      stores[scope].set(path, content)
+      stores[workspace].set(path, content)
       return { path }
     },
-    async moveItem(scope, from, to, folder) {
+    async moveItem(workspace, from, to, folder) {
       calls.moveItem += 1
-      const store = stores[scope]
+      const store = stores[workspace]
       if (!folder) {
         const content = store.get(from)
         if (content === undefined) {
@@ -125,9 +123,9 @@ function createMemoryWorkspaceStorage(initial?: Partial<Record<WorkspaceScope, R
         }
       }
     },
-    async deleteItem(scope, path, folder) {
+    async deleteItem(workspace, path, folder) {
       calls.deleteItem += 1
-      const store = stores[scope]
+      const store = stores[workspace]
       if (!folder) {
         store.delete(path)
         return
@@ -144,8 +142,8 @@ function createMemoryWorkspaceStorage(initial?: Partial<Record<WorkspaceScope, R
     storage,
     calls,
     signals,
-    readFile: (scope: WorkspaceScope, path: string) => stores[scope].get(path),
-    filesIn: (scope: WorkspaceScope) => [...stores[scope].keys()].sort(),
+    readFile: (workspace: string, path: string) => stores[workspace].get(path),
+    filesIn: (workspace: string) => [...stores[workspace].keys()].sort(),
     computeListing,
     setListHook: (hook: typeof listHook) => {
       listHook = hook
@@ -180,7 +178,8 @@ describe('workspaceExplorer', () => {
     const explorer = createWorkspaceExplorer({
       storage: mem.storage,
       fileTypes: FILE_TYPES,
-      scopes: ['shared', 'mine'],
+      workspaces: ['shared', 'mine'],
+      home: 'shared',
       initialOpenFile: 'shared/models/staging/orders.sql',
     })
 
@@ -206,8 +205,8 @@ describe('workspaceExplorer', () => {
       shared: { 'analytics/kpi.sql': 'select 1' },
     })
     let shouldFail = true
-    mem.setListHook((scope, folder) => {
-      if (scope === 'shared' && folder === 'analytics/' && shouldFail) {
+    mem.setListHook((workspace, folder) => {
+      if (workspace === 'shared' && folder === 'analytics/' && shouldFail) {
         return Promise.reject(new Error('Network down'))
       }
       return undefined
@@ -216,7 +215,8 @@ describe('workspaceExplorer', () => {
     const explorer = createWorkspaceExplorer({
       storage: mem.storage,
       fileTypes: FILE_TYPES,
-      scopes: ['shared'],
+      workspaces: ['shared'],
+      home: 'shared',
     })
     await explorer.syncOpenFile(undefined)
 
@@ -241,15 +241,16 @@ describe('workspaceExplorer', () => {
     const explorer = createWorkspaceExplorer({
       storage: mem.storage,
       fileTypes: FILE_TYPES,
-      scopes: ['shared'],
+      workspaces: ['shared'],
+      home: 'shared',
     })
     await explorer.syncOpenFile(undefined)
 
     const slow = deferred<readonly WorkspaceFolderEntry[]>()
     const fast = deferred<readonly WorkspaceFolderEntry[]>()
     let count = 0
-    mem.setListHook((scope, folder) => {
-      if (scope === 'shared' && folder === '') {
+    mem.setListHook((workspace, folder) => {
+      if (workspace === 'shared' && folder === '') {
         count += 1
         return count === 1 ? slow.promise : fast.promise
       }
@@ -278,8 +279,8 @@ describe('workspaceExplorer', () => {
     })
     const firstLoad = deferred<readonly WorkspaceFolderEntry[]>()
     let attempt = 0
-    mem.setListHook((scope, folder) => {
-      if (scope === 'shared' && folder === '') {
+    mem.setListHook((workspace, folder) => {
+      if (workspace === 'shared' && folder === '') {
         attempt += 1
         return attempt === 1 ? firstLoad.promise : undefined
       }
@@ -289,7 +290,8 @@ describe('workspaceExplorer', () => {
     const explorer = createWorkspaceExplorer({
       storage: mem.storage,
       fileTypes: FILE_TYPES,
-      scopes: ['shared'],
+      workspaces: ['shared'],
+      home: 'shared',
     })
     const pendingSync = explorer.syncOpenFile(undefined)
     expect(mem.signals[0]?.aborted).toBe(false)
@@ -313,7 +315,8 @@ describe('workspaceExplorer', () => {
     const explorer = createWorkspaceExplorer({
       storage: mem.storage,
       fileTypes: FILE_TYPES,
-      scopes: ['shared'],
+      workspaces: ['shared'],
+      home: 'shared',
     })
     await explorer.syncOpenFile(undefined)
 
@@ -335,7 +338,7 @@ describe('workspaceExplorer', () => {
     explorer.cancelInline()
 
     // Rename draft folder locally.
-    explorer.startRename({ scope: 'shared', path: 'scratch/', folder: true })
+    explorer.startRename({ workspace: 'shared', path: 'scratch/', folder: true })
     expect(await explorer.submitInline('wip')).toMatchObject({
       ok: true,
       notice: { tone: 'info', title: 'Renamed scratch to wip.' },
@@ -343,7 +346,7 @@ describe('workspaceExplorer', () => {
     expect(mem.calls.moveItem).toBe(0)
 
     // Move draft folder into nested non-existent destination locally.
-    explorer.openMove({ scope: 'shared', path: 'wip/', folder: true })
+    explorer.openMove({ workspace: 'shared', path: 'wip/', folder: true })
     expect(await explorer.submitMove('deep/nested')).toMatchObject({
       ok: true,
       notice: { tone: 'info', title: 'Moved wip to deep/nested/wip.' },
@@ -352,7 +355,7 @@ describe('workspaceExplorer', () => {
     expect(findNode(explorer.getSnapshot().roots, 'shared/deep/nested/wip/')?.kind).toBe('folder')
 
     // Delete dialog exposes semantic impact 'empty-folder' without draftOnly.
-    explorer.openDelete({ scope: 'shared', path: 'deep/nested/wip/', folder: true })
+    explorer.openDelete({ workspace: 'shared', path: 'deep/nested/wip/', folder: true })
     expect(explorer.getSnapshot().dialog).toMatchObject({ kind: 'delete', impact: 'empty-folder' })
     explorer.closeDialog()
 
@@ -361,7 +364,7 @@ describe('workspaceExplorer', () => {
     const created = await explorer.submitInline('explore')
     expect(created).toEqual({
       ok: true,
-      navigateTo: { kind: 'file', scope: 'shared', path: 'deep/nested/wip/explore.ipynb' },
+      navigateTo: { kind: 'file', workspace: 'shared', path: 'deep/nested/wip/explore.ipynb' },
     })
     expect(JSON.parse(mem.readFile('shared', 'deep/nested/wip/explore.ipynb')!).nbformat).toBe(4)
     const materialized = findNode(explorer.getSnapshot().roots, 'shared/deep/nested/wip/')
@@ -375,7 +378,8 @@ describe('workspaceExplorer', () => {
     const explorer = createWorkspaceExplorer({
       storage: mem.storage,
       fileTypes: FILE_TYPES,
-      scopes: ['shared'],
+      workspaces: ['shared'],
+      home: 'shared',
       initialOpenFile: 'shared/models/orders.sql',
     })
     await explorer.syncOpenFile('shared/models/orders.sql')
@@ -383,18 +387,18 @@ describe('workspaceExplorer', () => {
     explorer.startNewFolder('shared', 'models/')
     expect((await explorer.submitInline('empty_sub')).ok).toBe(true)
 
-    explorer.openMove({ scope: 'shared', path: 'models/', folder: true })
+    explorer.openMove({ workspace: 'shared', path: 'models/', folder: true })
     const moved = await explorer.submitMove('warehouse')
     expect(moved).toEqual({
       ok: true,
       notice: { tone: 'info', title: 'Moved models to warehouse/models.' },
-      navigateTo: { kind: 'file', scope: 'shared', path: 'warehouse/models/orders.sql' },
+      navigateTo: { kind: 'file', workspace: 'shared', path: 'warehouse/models/orders.sql' },
     })
     expect(findNode(explorer.getSnapshot().roots, 'shared/warehouse/models/empty_sub/')?.kind).toBe(
       'folder',
     )
 
-    explorer.openDelete({ scope: 'shared', path: 'warehouse/models/empty_sub/', folder: true })
+    explorer.openDelete({ workspace: 'shared', path: 'warehouse/models/empty_sub/', folder: true })
     expect(explorer.getSnapshot().dialog).toMatchObject({ kind: 'delete', impact: 'empty-folder' })
     const deleted = await explorer.confirmDelete()
     expect(deleted).toEqual({
@@ -414,7 +418,8 @@ describe('workspaceExplorer', () => {
     const explorer = createWorkspaceExplorer({
       storage: mem.storage,
       fileTypes: FILE_TYPES,
-      scopes: ['shared'],
+      workspaces: ['shared'],
+      home: 'shared',
     })
     await explorer.syncOpenFile(undefined)
 
@@ -443,7 +448,7 @@ describe('workspaceExplorer', () => {
     const result = await first
     expect(result).toEqual({
       ok: true,
-      navigateTo: { kind: 'file', scope: 'shared', path: 'orders.sql' },
+      navigateTo: { kind: 'file', workspace: 'shared', path: 'orders.sql' },
     })
     expect(explorer.isEditingInline()).toBe(false)
   })
@@ -455,15 +460,16 @@ describe('workspaceExplorer', () => {
     const explorer = createWorkspaceExplorer({
       storage: mem.storage,
       fileTypes: FILE_TYPES,
-      scopes: ['shared'],
+      workspaces: ['shared'],
+      home: 'shared',
     })
     await explorer.syncOpenFile(undefined)
 
-    explorer.startRename({ scope: 'shared', path: 'orders.sql', folder: false })
+    explorer.startRename({ workspace: 'shared', path: 'orders.sql', folder: false })
     expect(await explorer.submitInline('orders.sql')).toEqual({ ok: true })
     expect(mem.calls.moveItem).toBe(0)
 
-    explorer.startRename({ scope: 'shared', path: 'orders.sql', folder: false })
+    explorer.startRename({ workspace: 'shared', path: 'orders.sql', folder: false })
     const renamed = await explorer.submitInline('orders_v2')
     expect(renamed).toEqual({
       ok: true,
@@ -477,7 +483,8 @@ describe('workspaceExplorer', () => {
     const explorer = createWorkspaceExplorer({
       storage: mem.storage,
       fileTypes: FILE_TYPES,
-      scopes: ['shared'],
+      workspaces: ['shared'],
+      home: 'shared',
     })
     await explorer.syncOpenFile(undefined)
 
@@ -485,18 +492,27 @@ describe('workspaceExplorer', () => {
     explorer.openUpload('shared', '')
     expect(
       (await explorer.submitUpload({
-        scope: 'mine', // clamped to 'shared' because hasMine is false
+        workspace: 'shared',
         folder: '',
         files: [makeUploadFile('data.csv', 'a,b')],
       })).ok,
     ).toBe(false)
     expect(mem.calls.createFile).toBe(0)
-    expect(explorer.hasMine).toBe(false)
+
+    // A workspace that is gone -> zero writes.
+    expect(
+      await explorer.submitUpload({
+        workspace: 'gone',
+        folder: '',
+        files: [makeUploadFile('ok.sql', 'select 1')],
+      }),
+    ).toEqual({ ok: false, error: 'This workspace is gone: pick another.' })
+    expect(mem.calls.createFile).toBe(0)
 
     // Too large -> zero writes.
     expect(
       (await explorer.submitUpload({
-        scope: 'shared',
+        workspace: 'shared',
         folder: '',
         files: [makeUploadFile('big.sql', 'select 1', 11 * 1024 * 1024)],
       })).ok,
@@ -506,7 +522,7 @@ describe('workspaceExplorer', () => {
     // Invalid UTF-8 -> zero writes.
     expect(
       (await explorer.submitUpload({
-        scope: 'shared',
+        workspace: 'shared',
         folder: '',
         files: [makeUploadFile('bad.sql', new Uint8Array([0xff, 0xfe]))],
       })).ok,
@@ -520,7 +536,7 @@ describe('workspaceExplorer', () => {
       }
     })
     const partial = await explorer.submitUpload({
-      scope: 'shared',
+      workspace: 'shared',
       folder: 'batch',
       files: [makeUploadFile('a.sql', 'select 1'), makeUploadFile('b.sql', 'select 2')],
     })
@@ -535,14 +551,14 @@ describe('workspaceExplorer', () => {
     // Full success after clearing failure.
     mem.setCreateHook(null)
     const ok = await explorer.submitUpload({
-      scope: 'shared',
+      workspace: 'shared',
       folder: 'batch',
       files: [makeUploadFile('c.sql', 'select 3'), makeUploadFile('d.py', 'print(1)')],
     })
     expect(ok).toEqual({
       ok: true,
       notice: { tone: 'info', title: 'Uploaded 2 files.' },
-      navigateTo: { kind: 'file', scope: 'shared', path: 'batch/c.sql' },
+      navigateTo: { kind: 'file', workspace: 'shared', path: 'batch/c.sql' },
     })
     expect(explorer.getSnapshot().dialog).toBeNull()
   })
@@ -555,13 +571,14 @@ describe('workspaceExplorer', () => {
     const explorer = createWorkspaceExplorer({
       storage: mem.storage,
       fileTypes: FILE_TYPES,
-      scopes: ['shared'],
+      workspaces: ['shared'],
+      home: 'shared',
       initialOpenFile: 'shared/models/orders.sql',
       onEffect: (effect) => effects.push(effect),
     })
     await explorer.syncOpenFile('shared/models/orders.sql')
 
-    const folder = { scope: 'shared' as const, path: 'models/', folder: true }
+    const folder = { workspace: 'shared', path: 'models/', folder: true }
     explorer.reportUnsaved('shared/models/orders.sql', true)
 
     // Race safety: stale editor cleanup does not clear the newer unsaved file.
@@ -574,7 +591,7 @@ describe('workspaceExplorer', () => {
       notice: {
         tone: 'error',
         title: 'Save changes first',
-        description: 'Save shared/models/orders.sql before renaming.',
+        description: 'Save models/orders.sql before renaming.',
       },
     })
     expect(explorer.isEditingInline()).toBe(false)
@@ -583,7 +600,7 @@ describe('workspaceExplorer', () => {
     explorer.openMove(folder)
     expect(explorer.getSnapshot().dialog).toMatchObject({
       kind: 'move',
-      blockedByUnsaved: 'shared/models/orders.sql',
+      blockedByUnsaved: 'models/orders.sql',
     })
     expect((await explorer.submitMove('archive')).ok).toBe(false)
 
@@ -612,5 +629,43 @@ describe('workspaceExplorer', () => {
       navigateTo: { kind: 'index', ignoreBlocker: true },
     })
     expect(mem.filesIn('shared')).toEqual([])
+  })
+
+  test('follows the workspaces of the project, keeping the state of those that stay', async () => {
+    const mem = createMemoryWorkspaceStorage({
+      shared: { 'a.sql': 'select 1' },
+      drafts: { 'b.sql': 'select 2' },
+    })
+    const explorer = createWorkspaceExplorer({
+      storage: mem.storage,
+      fileTypes: FILE_TYPES,
+      workspaces: ['shared'],
+      home: 'shared',
+    })
+    await explorer.syncWorkspaces(['shared'], 'shared')
+    expect(mem.calls.listFolder).toBe(0) // Nothing is read before the first syncOpenFile.
+    await explorer.syncOpenFile(undefined)
+    explorer.startNewFolder('shared', '')
+    await explorer.submitInline('kept')
+
+    // Added: open, and read at once; the other is not read again.
+    await explorer.syncWorkspaces(['shared', 'drafts'], 'shared')
+    expect(mem.calls.listFolder).toBe(2)
+    expect(explorer.getSnapshot().roots.map((root) => root.id)).toEqual(['shared/', 'drafts/'])
+    expect(explorer.getSnapshot().expanded.has('drafts/')).toBe(true)
+    expect(findNode(explorer.getSnapshot().roots, 'drafts/b.sql')?.kind).toBe('file')
+    expect(findNode(explorer.getSnapshot().roots, 'shared/kept/')?.kind).toBe('folder')
+
+    // Removed: all that was held of it goes, and new items go home.
+    explorer.activate({ workspace: 'drafts', path: 'b.sql', folder: false })
+    explorer.openDelete({ workspace: 'drafts', path: 'b.sql', folder: false })
+    await explorer.syncWorkspaces(['shared'], 'shared')
+    const { roots, expanded, dialog } = explorer.getSnapshot()
+    expect(roots.map((root) => root.id)).toEqual(['shared/'])
+    expect([...expanded].filter((id) => id.startsWith('drafts/'))).toEqual([])
+    expect(dialog).toBeNull()
+    expect(findNode(roots, 'shared/kept/')?.kind).toBe('folder')
+    explorer.openUpload()
+    expect(explorer.getSnapshot().dialog).toMatchObject({ initialWorkspace: 'shared' })
   })
 })

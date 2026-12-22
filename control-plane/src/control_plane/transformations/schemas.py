@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter
 
 from control_plane.access import UsableAccounts
-from control_plane.code_sources.registry import Code, code_settings
+from control_plane.code_sources.registry import Code
 from control_plane.ids import ShortId
 from control_plane.ingestions.schemas import Identifier
 from control_plane.projects.schemas import DisplayName
@@ -79,22 +79,22 @@ _read: TypeAdapter[TransformationReadBase] = TypeAdapter(TransformationRead)
 def transformation_read(
     transformation: Transformation, usable: UsableAccounts
 ) -> TransformationReadBase:
+    code = transformation.code_source()
+    workspace = transformation.workspace
     return _read.validate_python(
         {
             "id": transformation.id,
             "display_name": transformation.display_name,
             "kind": transformation.transformation_kind,
             "settings": transformation.settings,
-            "code": transformation.code,
-            "code_location": code_settings(transformation.code).location(),
+            "code": code.model_dump(mode="json"),
+            "code_location": code.location(workspace.display_name if workspace else None),
             "has_code_secret": transformation.sealed_code_secret is not None,
             "catalog": transformation.catalog.sql_name,
             "namespace": transformation.namespace,
             "run_as": transformation.run_as,
             "use_permission": transformation.run_as_id in usable,
-            "published_version": transformation.published_version
-            if code_settings(transformation.code).published
-            else None,
+            "published_version": transformation.published_version if code.published else None,
             "created_at": transformation.created_at,
             "updated_at": transformation.updated_at,
         }

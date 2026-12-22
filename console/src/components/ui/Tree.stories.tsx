@@ -1,7 +1,7 @@
 import preview from '#.storybook/preview'
 import { useRef, useState } from 'react'
 import { expect, fn, userEvent, within } from 'storybook/test'
-import { Icon } from '@/components/Icon'
+import { Icon, type IconName } from '@/components/Icon'
 import { FilterInput } from './FilterInput'
 import { MenuItem } from './Menu'
 import { Tree, type TreeItem, type TreeStatus } from './Tree'
@@ -232,15 +232,23 @@ const folder = (path: string, children: TreeItem[]): TreeItem => ({
   children,
 })
 
-const WORKSPACE: TreeItem[] = [
-  folder('Mine/', [file('Mine/scratch.sql')]),
-  folder('Shared/', [
+const workspace = (name: string, icon: IconName, children: TreeItem[]): TreeItem => ({
+  id: `${name}/`,
+  label: name,
+  icon,
+  children,
+})
+
+const WORKSPACES: TreeItem[] = [
+  workspace('Shared', 'workspace-shared', [
     folder('Shared/etl/', [file('Shared/etl/daily_orders.sql'), file('Shared/etl/clean_customers.py')]),
     folder('Shared/reports/', [file('Shared/reports/weekly.ipynb')]),
   ]),
+  workspace('Finance', 'workspace-shared', [file('Finance/budget.sql')]),
+  workspace('Mine', 'workspace-private', [file('Mine/scratch.sql')]),
 ]
 
-/** A workspace's files, the open one selected, as the route says. */
+/** The files of workspaces, open and closed, the open file selected, as the route says. */
 export const WorkspaceTree = meta.story({
   render: () => {
     const [expanded, setExpanded] = useState<Set<string>>(new Set(['Mine/', 'Shared/', 'Shared/etl/']))
@@ -248,7 +256,7 @@ export const WorkspaceTree = meta.story({
       <div className="w-72">
         <Tree
           label="Files"
-          items={WORKSPACE}
+          items={WORKSPACES}
           expanded={expanded}
           onExpandedChange={setExpanded}
           selected="Shared/etl/daily_orders.sql"

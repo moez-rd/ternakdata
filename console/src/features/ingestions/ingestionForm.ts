@@ -2,7 +2,7 @@ import type { Ingestion, IngestionCreate, IngestionSource } from '@/api/client'
 import type { Item } from '../connections/items'
 import type { Values } from '../../lib/jsonSchema'
 import { identifierOf } from '../../lib/names'
-import type { PythonSource } from './pythonSource'
+import { newPythonSource, type PythonSource } from './pythonSource'
 
 /** What an ingestion reads. */
 export type ReadsFrom = 'connection' | 'volume' | 'python'
@@ -43,11 +43,12 @@ export function valuesOf(ingestion: Ingestion): IngestionValues {
     python:
       ingestion.source.kind === 'python'
         ? {
+            workspace_id: ingestion.source.workspace_id,
             folder: ingestion.source.folder,
             main: ingestion.source.main,
             function: ingestion.source.function,
           }
-        : { folder: '', main: '', function: 'source' },
+        : newPythonSource(''),
     catalog: ingestion.catalog,
     namespace: ingestion.namespace,
     volume: ingestion.volume ? `${ingestion.namespace}.${ingestion.volume}` : '',

@@ -43,6 +43,8 @@ from control_plane.versions import service as versions
 from control_plane.versions.models import TargetVersion, TargetVersionFile
 from control_plane.volumes.models import Volume
 from control_plane.volumes.paths import check_folder
+from control_plane.workspaces.models import Workspace
+from control_plane.workspaces.service import find_code_workspace
 from ternakdata_connectors import python as python_source
 from ternakdata_connectors import volume as volume_source
 from ternakdata_connectors.registry import connector
@@ -99,6 +101,7 @@ class IngestionService:
             source_kind=data.source.kind,
             connection=reading.connection,
             source_volume=reading.volume,
+            workspace=reading.workspace,
             source=stored(data.source),
             catalog=place.catalog,
             namespace=place.namespace,
@@ -133,6 +136,7 @@ class IngestionService:
             ingestion.source_kind = source.kind
             ingestion.connection = reading.connection
             ingestion.source_volume = reading.volume
+            ingestion.workspace = reading.workspace
             ingestion.source = stored(source)
             await self._check_job_tables(ingestion)
         if given & {"connection_id", "source", "catalog", "namespace", "volume", "folder"}:
@@ -217,22 +221,23 @@ class IngestionService:
         self, project: Project, connection_id: str | None, source: IngestionSource
     ) -> Reading:
         """What an ingestion of `source` reads: the connection named, or for a volume source
-        the volume it names, and no connection. Python code may read a connection of any
-        kind, or none."""
+        the volume it names, and no connection. Python code, in the workspace it names, may
+        read a connection of any kind, or none."""
         if isinstance(source, PythonIngestionSource):
             _check_workspace_code(source)
+            workspace = await find_code_workspace(self.session, project, source.workspace_id)
             if connection_id is None:
-                return Reading(None, None)
-            return Reading(await self._connection(project, connection_id), None)
+                return Reading(workspace=workspace)
+            return Reading(await self._connection(project, connection_id), workspace=workspace)
         if isinstance(source, VolumeIngestionSource):
             if connection_id is not None:
                 raise InvalidRequestError("A volume source reads no connection: leave it out")
-            return Reading(None, await self._source_volume(project, source.volume))
+            return Reading(volume=await self._source_volume(project, source.volume))
         if connection_id is None:
             raise InvalidRequestError(f"A {source.kind} source needs a connection: name it")
         connection = await self._connection(project, connection_id)
         _check_source(connection, source)
-        return Reading(connection, None)
+        return Reading(connection)
 
     async def _source_volume(self, project: Project, name: str) -> Volume:
         catalog_name, namespace, volume_name = name.split(".")
@@ -309,10 +314,12 @@ class IngestionService:
 
 @dataclass(frozen=True)
 class Reading:
-    """What an ingestion reads: a connection, or a volume's files."""
+    """What an ingestion reads: a connection, a volume's files, or what the code in a
+    workspace gives, with a connection or without."""
 
-    connection: Connection | None
-    volume: Volume | None
+    connection: Connection | None = None
+    volume: Volume | None = None
+    workspace: Workspace | None = None
 
 
 @dataclass(frozen=True)
@@ -329,7 +336,12 @@ class Place:
 def _check_workspace_code(source: PythonIngestionSource) -> None:
     """The folder and main file must be paths of the workspace."""
     try:
-        WorkspaceSettings(kind="workspace", folder=source.folder, main=source.main)
+        WorkspaceSettings(
+            kind="workspace",
+            workspace_id=source.workspace_id,
+            folder=source.folder,
+            main=source.main,
+        )
     except ValidationError as error:
         problems = "; ".join(f"{e['loc'][0]}: {e['msg']}" for e in error.errors())
         raise InvalidRequestError(f"Not a workspace file: {problems}") from None

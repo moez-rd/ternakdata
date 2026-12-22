@@ -371,12 +371,16 @@ async def test_workspace_code_spec_matches_dbt_runner_contract(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:
     schema = json.loads((RUNNERS_DIR / "dbt" / "spec.schema.json").read_text(encoding="utf-8"))
-    [shared] = (await client.get(f"{PROJECT}/workspaces")).json()
     for path in ("dbt/dbt_project.yml", "dbt/models/a.sql"):
         await client.post(
-            f"{PROJECT}/workspaces/{shared['id']}/files", json={"path": path, "content": "x"}
+            f"{PROJECT}/workspaces/@Shared/files", json={"path": path, "content": "x"}
         )
-    code = {"kind": "workspace", "folder": "dbt", "main": "dbt_project.yml"}
+    code = {
+        "kind": "workspace",
+        "workspace_id": "@Shared",
+        "folder": "dbt",
+        "main": "dbt_project.yml",
+    }
     await client.patch(f"{PROJECT}/transformations/@shop", json={"code": code})
     await client.post(f"{PROJECT}/transformations/@shop/versions")
     queued = await client.post(f"{PROJECT}/transformations/@shop/runs")

@@ -13,7 +13,13 @@ pytestmark = pytest.mark.anyio
 PROJECT = "/api/v1/projects/@sales"
 INGESTIONS = f"{PROJECT}/ingestions"
 EVENTS = f"{INGESTIONS}/@events"
-SOURCE = {"kind": "python", "folder": "ingest", "main": "events.py", "function": "events"}
+SOURCE = {
+    "kind": "python",
+    "workspace_id": "@Shared",
+    "folder": "ingest",
+    "main": "events.py",
+    "function": "events",
+}
 CODE = "import dlt\n\ndef events(settings, secret):\n    return dlt.resource([], name='e')\n"
 
 
@@ -34,9 +40,8 @@ async def sales(client: httpx.AsyncClient) -> None:
         },
     )
     assert response.status_code == 201, response.text
-    [shared] = (await client.get(f"{PROJECT}/workspaces")).json()
     await client.post(
-        f"{PROJECT}/workspaces/{shared['id']}/files",
+        f"{PROJECT}/workspaces/@Shared/files",
         json={"path": "ingest/events.py", "content": CODE},
     )
 

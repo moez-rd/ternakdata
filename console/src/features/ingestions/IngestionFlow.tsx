@@ -10,6 +10,7 @@ import { catalogLink, namespaceLink, volumeLink } from '@/features/catalogs/path
 import { useSourceConnector } from '@/features/connections/api'
 import { pythonMainPath, type PythonSource } from '@/features/ingestions/pythonSource'
 import { sourceVolume } from '@/features/ingestions/targetText'
+import { useWorkspaceName } from '@/features/workspaces/api'
 import { workspaceFileLink } from '@/features/workspaces/workspacePaths'
 import { schemaPairs, type JsonSchema, type Values } from '@/lib/jsonSchema'
 
@@ -111,10 +112,12 @@ function PythonSource({
   source: PythonSource
 }) {
   const path = pythonMainPath(source)
+  const workspace = useWorkspaceName({ project, id: source.workspace_id })
   return (
     <>
+      <Property label="Workspace">{workspace}</Property>
       <Property label="Code">
-        <Link {...workspaceFileLink(project, 'shared', path)}>{path}</Link>
+        <Link {...workspaceFileLink(project, source.workspace_id, path)}>{path}</Link>
       </Property>
       <Property label="Function">{source.function}</Property>
       <ConnectionLink project={project} ingestion={ingestion} />

@@ -8,8 +8,7 @@ import {
   parentOf,
   parseTreeId,
   treeId,
-  type ScopedItem,
-  type WorkspaceScope,
+  type WorkspaceItem,
 } from './workspacePaths'
 import { formatBytes } from '../../lib/format'
 
@@ -28,20 +27,20 @@ export interface ListFolderOptions {
   readonly signal?: AbortSignal
 }
 
-/** Persistence-only seam for Workspace folders and files. */
+/** Persistence-only seam for Workspace folders and files; `workspace` is a workspace's id. */
 export interface WorkspaceStorage {
   listFolder(
-    scope: WorkspaceScope,
+    workspace: string,
     folder: string,
     options?: ListFolderOptions,
   ): Promise<readonly WorkspaceFolderEntry[]>
-  createFile(scope: WorkspaceScope, path: string, content: string): Promise<{ readonly path: string }>
-  moveItem(scope: WorkspaceScope, from: string, to: string, folder: boolean): Promise<void>
-  deleteItem(scope: WorkspaceScope, path: string, folder: boolean): Promise<void>
+  createFile(workspace: string, path: string, content: string): Promise<{ readonly path: string }>
+  moveItem(workspace: string, from: string, to: string, folder: boolean): Promise<void>
+  deleteItem(workspace: string, path: string, folder: boolean): Promise<void>
 }
 
 export type ExplorerNavigation =
-  | { readonly kind: 'file'; readonly scope: WorkspaceScope; readonly path: string }
+  | { readonly kind: 'file'; readonly workspace: string; readonly path: string }
   | { readonly kind: 'index'; readonly ignoreBlocker: true }
 
 export interface ExplorerNotice {
@@ -67,7 +66,7 @@ export interface UploadFile {
 }
 
 export interface UploadRequest {
-  readonly scope: WorkspaceScope
+  readonly workspace: string
   readonly folder: string
   readonly files: readonly UploadFile[]
 }
@@ -98,7 +97,7 @@ export type ExplorerNode =
   | {
       readonly kind: 'root'
       readonly id: string
-      readonly scope: WorkspaceScope
+      readonly workspace: string
       readonly status: ExplorerFolderStatus
       readonly emptyLabel: string
       readonly children: readonly ExplorerNode[]
@@ -107,7 +106,7 @@ export type ExplorerNode =
   | {
       readonly kind: 'folder'
       readonly id: string
-      readonly item: ScopedItem & { readonly folder: true }
+      readonly item: WorkspaceItem & { readonly folder: true }
       readonly label: string
       readonly status: ExplorerFolderStatus
       readonly emptyLabel: string
@@ -118,7 +117,7 @@ export type ExplorerNode =
   | {
       readonly kind: 'file'
       readonly id: string
-      readonly item: ScopedItem & { readonly folder: false }
+      readonly item: WorkspaceItem & { readonly folder: false }
       readonly label: string
       readonly fileType: string | null
       readonly permissions: ExplorerPermissions
@@ -137,14 +136,14 @@ export type ExplorerNode =
 export type ExplorerDialog =
   | {
       readonly kind: 'upload'
-      readonly initialScope: WorkspaceScope
+      readonly initialWorkspace: string
       readonly initialFolder: string
       readonly pending: boolean
       readonly error: Error | null
     }
   | {
       readonly kind: 'move'
-      readonly item: ScopedItem
+      readonly item: WorkspaceItem
       readonly from: string
       readonly name: string
       readonly initialDestination: string
@@ -154,7 +153,7 @@ export type ExplorerDialog =
     }
   | {
       readonly kind: 'delete'
-      readonly item: ScopedItem
+      readonly item: WorkspaceItem
       readonly impact: 'empty-folder' | 'folder-contents' | 'file'
       readonly pending: boolean
       readonly error: Error | null
@@ -171,14 +170,16 @@ export interface WorkspaceExplorerSnapshot {
 export interface WorkspaceExplorerConfig {
   readonly storage: WorkspaceStorage
   readonly fileTypes: readonly FileType[]
-  readonly scopes: readonly WorkspaceScope[]
+  /** The ids of the workspaces shown, in the tree's order. */
+  readonly workspaces: readonly string[]
+  /** The one of them that takes new items while nothing is picked. */
+  readonly home: string
   readonly initialOpenFile?: string
   readonly onEffect?: (effect: ExplorerEffect) => void
 }
 
 export interface WorkspaceExplorer {
   readonly fileTypes: readonly FileType[]
-  readonly hasMine: boolean
 
   subscribe(listener: () => void): () => void
   getSnapshot(): WorkspaceExplorerSnapshot
@@ -186,21 +187,23 @@ export interface WorkspaceExplorer {
   whenIdle(): Promise<void>
   dispose(): void
 
+  /** Shows these workspaces from now on, keeping the state of those that stay. */
+  syncWorkspaces(workspaces: readonly string[], home: string): Promise<void>
   syncOpenFile(openFile: string | undefined): Promise<void>
   setExpanded(next: ReadonlySet<string>): Promise<void>
-  activate(item: ScopedItem): ActionOutcome
-  retryFolder(scope: WorkspaceScope, folder: string): Promise<void>
+  activate(item: WorkspaceItem): ActionOutcome
+  retryFolder(workspace: string, folder: string): Promise<void>
   reportUnsaved(fileId: string, unsaved: boolean): void
 
-  startNewFile(extension: string, scope?: WorkspaceScope, folder?: string): void
-  startNewFolder(scope?: WorkspaceScope, folder?: string): void
-  startRename(item: ScopedItem): ActionOutcome
+  startNewFile(extension: string, workspace?: string, folder?: string): void
+  startNewFolder(workspace?: string, folder?: string): void
+  startRename(item: WorkspaceItem): ActionOutcome
   submitInline(rawValue: string): Promise<ActionOutcome>
   cancelInline(): void
 
-  openUpload(scope?: WorkspaceScope, folder?: string): void
-  openMove(item: ScopedItem): void
-  openDelete(item: ScopedItem): void
+  openUpload(workspace?: string, folder?: string): void
+  openMove(item: WorkspaceItem): void
+  openDelete(item: WorkspaceItem): void
   closeDialog(): void
   submitUpload(request: UploadRequest): Promise<ActionOutcome>
   submitMove(destination: string): Promise<ActionOutcome>
@@ -209,14 +212,14 @@ export interface WorkspaceExplorer {
 }
 
 type InlineActionState =
-  | { kind: 'new-file'; scope: WorkspaceScope; folder: string; extension: string; initialName: string }
-  | { kind: 'new-folder'; scope: WorkspaceScope; folder: string; initialName: string }
-  | { kind: 'rename'; item: ScopedItem }
+  | { kind: 'new-file'; workspace: string; folder: string; extension: string; initialName: string }
+  | { kind: 'new-folder'; workspace: string; folder: string; initialName: string }
+  | { kind: 'rename'; item: WorkspaceItem }
 
 type InternalDialog =
-  | { kind: 'upload'; initialScope: WorkspaceScope; initialFolder: string; pending: boolean; error: Error | null }
-  | { kind: 'move'; item: ScopedItem; pending: boolean; error: Error | null }
-  | { kind: 'delete'; item: ScopedItem; pending: boolean; error: Error | null }
+  | { kind: 'upload'; initialWorkspace: string; initialFolder: string; pending: boolean; error: Error | null }
+  | { kind: 'move'; item: WorkspaceItem; pending: boolean; error: Error | null }
+  | { kind: 'delete'; item: WorkspaceItem; pending: boolean; error: Error | null }
 
 interface FolderRecord {
   status: ExplorerFolderStatus
@@ -279,8 +282,7 @@ function nextUntitledName(taken: Set<string>, stem: string, extension = ''): str
  * detection, and the single unsaved-file guard.
  */
 export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): WorkspaceExplorer {
-  const { storage, fileTypes, scopes } = config
-  const hasMine = scopes.includes('mine')
+  const { storage, fileTypes } = config
   const extensions = fileTypes.map((type) => type.extension)
 
   const listeners = new Set<() => void>()
@@ -289,12 +291,14 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
   const read = new Set<string>()
   const draftFolders = new Set<string>()
 
+  let workspaces = config.workspaces
+  let home = config.home
   let initialized = false
   let openFile: string | undefined = config.initialOpenFile
-  let current: ScopedItem | null = openFile ? parseTreeId(openFile) : null
+  let current: WorkspaceItem | null = openFile ? parseTreeId(openFile) : null
   let expanded = new Set<string>()
-  for (const scope of scopes) {
-    expanded.add(treeId(scope))
+  for (const workspace of workspaces) {
+    expanded.add(treeId(workspace))
   }
   if (openFile) {
     for (const ancestor of foldersOf(openFile)) {
@@ -309,8 +313,8 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
   let unsavedFile: string | undefined
   let explorerOpenSignal = 0
 
-  function hasScope(scope: WorkspaceScope): boolean {
-    return scopes.includes(scope)
+  function hasWorkspace(workspace: string): boolean {
+    return workspaces.includes(workspace)
   }
 
   function track<T>(promise: Promise<T>): Promise<T> {
@@ -337,65 +341,70 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
     return outcome
   }
 
-  function isServerFolder(scope: WorkspaceScope, folderPath: string): boolean {
+  function isServerFolder(workspace: string, folderPath: string): boolean {
     if (folderPath === '') {
       return true
     }
-    const parentId = treeId(scope, parentOf(folderPath))
+    const parentId = treeId(workspace, parentOf(folderPath))
     const parentRecord = listings.get(parentId)
     return (
       parentRecord?.entries?.some((entry) => entry.folder && entry.path === folderPath) ?? false
     )
   }
 
-  function isDraftOnly(scope: WorkspaceScope, folderPath: string): boolean {
+  function isDraftOnly(workspace: string, folderPath: string): boolean {
     return (
       folderPath !== '' &&
-      draftFolders.has(treeId(scope, folderPath)) &&
-      !isServerFolder(scope, folderPath)
+      draftFolders.has(treeId(workspace, folderPath)) &&
+      !isServerFolder(workspace, folderPath)
     )
   }
 
-  function holdsUnsaved(item: ScopedItem): boolean {
+  function holdsUnsaved(item: WorkspaceItem): boolean {
     if (unsavedFile === undefined) {
       return false
     }
-    const itemId = treeId(item.scope, item.path)
+    const itemId = treeId(item.workspace, item.path)
     return item.folder ? unsavedFile.startsWith(itemId) : unsavedFile === itemId
   }
 
-  function defaultTarget(): { scope: WorkspaceScope; folder: string } {
-    if (current && hasScope(current.scope)) {
+  /** The path of the unsaved file, for a message. */
+  function unsavedPath(): string {
+    return (unsavedFile && parseTreeId(unsavedFile)?.path) || ''
+  }
+
+  function defaultTarget(): { workspace: string; folder: string } {
+    if (current && hasWorkspace(current.workspace)) {
       return {
-        scope: current.scope,
+        workspace: current.workspace,
         folder: current.folder ? current.path : parentOf(current.path),
       }
     }
-    return { scope: hasMine ? 'mine' : 'shared', folder: '' }
+    return { workspace: home, folder: '' }
   }
 
   function resolveFolderTarget(
-    scope?: WorkspaceScope,
+    workspace?: string,
     folder?: string,
-  ): { scope: WorkspaceScope; folder: string } | null {
+  ): { workspace: string; folder: string } | null {
     const fallback = defaultTarget()
-    const targetScope = scope ?? fallback.scope
-    if (!hasScope(targetScope)) {
+    const targetWorkspace = workspace ?? fallback.workspace
+    if (!hasWorkspace(targetWorkspace)) {
       return null
     }
-    return { scope: targetScope, folder: folder ?? fallback.folder }
+    return { workspace: targetWorkspace, folder: folder ?? fallback.folder }
   }
 
-  function takenNamesIn(scope: WorkspaceScope, folder: string): Set<string> {
+  function takenNamesIn(workspace: string, folder: string): Set<string> {
     const taken = new Set<string>()
-    const parentId = treeId(scope, folder)
+    const parentId = treeId(workspace, folder)
     const record = listings.get(parentId)
     for (const entry of record?.entries ?? []) {
       taken.add(entry.folder ? entry.name.replace(/\/$/, '') : entry.name)
     }
     for (const draftId of draftFolders) {
       const parsed = parseTreeId(draftId)
-      if (!parsed || parsed.scope !== scope || parsed.path === '') {
+      if (!parsed || parsed.workspace !== workspace || parsed.path === '') {
         continue
       }
       if (parentOf(draftId) === parentId) {
@@ -405,15 +414,15 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
     return taken
   }
 
-  function checkLocalFolderConflict(scope: WorkspaceScope, folderPath: string): string | null {
-    const folderId = treeId(scope, folderPath)
+  function checkLocalFolderConflict(workspace: string, folderPath: string): string | null {
+    const folderId = treeId(workspace, folderPath)
     if (draftFolders.has(folderId)) {
       return `Folder '${folderPath}' already exists.`
     }
     const targetNoSlash = folderPath.slice(0, -1)
     for (const [readId, record] of listings.entries()) {
       const parsed = parseTreeId(readId)
-      if (!parsed || parsed.scope !== scope || !record.entries) {
+      if (!parsed || parsed.workspace !== workspace || !record.entries) {
         continue
       }
       for (const entry of record.entries) {
@@ -433,10 +442,10 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
     return null
   }
 
-  function inlineEditForRename(item: ScopedItem): ExplorerInlineEdit | undefined {
+  function inlineEditForRename(item: WorkspaceItem): ExplorerInlineEdit | undefined {
     if (
       inlineAction?.kind !== 'rename' ||
-      treeId(inlineAction.item.scope, inlineAction.item.path) !== treeId(item.scope, item.path)
+      treeId(inlineAction.item.workspace, inlineAction.item.path) !== treeId(item.workspace, item.path)
     ) {
       return undefined
     }
@@ -454,13 +463,13 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
   }
 
   function inlineNewNodeFor(
-    scope: WorkspaceScope,
+    workspace: string,
     folderPath: string,
   ): { kind: 'new-file' | 'new-folder'; node: ExplorerNode } | null {
     if (
       !inlineAction ||
       (inlineAction.kind !== 'new-file' && inlineAction.kind !== 'new-folder') ||
-      inlineAction.scope !== scope ||
+      inlineAction.workspace !== workspace ||
       inlineAction.folder !== folderPath
     ) {
       return null
@@ -492,17 +501,17 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
   }
 
   function draftChildrenOf(
-    scope: WorkspaceScope,
+    workspace: string,
     folderPath: string,
     serverFolderPaths: Set<string>,
   ): ExplorerNode[] {
-    const parentId = treeId(scope, folderPath)
+    const parentId = treeId(workspace, folderPath)
     const items: { path: string; name: string }[] = []
     for (const draftId of draftFolders) {
       const parsed = parseTreeId(draftId)
       if (
         !parsed ||
-        parsed.scope !== scope ||
+        parsed.workspace !== workspace ||
         parsed.path === '' ||
         serverFolderPaths.has(parsed.path)
       ) {
@@ -513,16 +522,16 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
       }
     }
     items.sort((a, b) => a.name.localeCompare(b.name))
-    return items.map((entry) => projectFolder(scope, entry.path, entry.name))
+    return items.map((entry) => projectFolder(workspace, entry.path, entry.name))
   }
 
   function projectFolderContents(
-    scope: WorkspaceScope,
+    workspace: string,
     folderPath: string,
   ): { status: ExplorerFolderStatus; emptyLabel: string; children: ExplorerNode[] } {
-    const inlineNew = inlineNewNodeFor(scope, folderPath)
-    if (isDraftOnly(scope, folderPath)) {
-      const drafts = draftChildrenOf(scope, folderPath, new Set())
+    const inlineNew = inlineNewNodeFor(workspace, folderPath)
+    if (isDraftOnly(workspace, folderPath)) {
+      const drafts = draftChildrenOf(workspace, folderPath, new Set())
       return {
         status: 'ready',
         emptyLabel: 'Empty folder. Save a file here to keep it.',
@@ -534,7 +543,7 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
       }
     }
 
-    const record = listings.get(treeId(scope, folderPath))
+    const record = listings.get(treeId(workspace, folderPath))
     if (!record) {
       return {
         status: 'idle',
@@ -553,10 +562,10 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
     const serverFolderPaths = new Set(
       record.entries.filter((entry) => entry.folder).map((entry) => entry.path),
     )
-    const drafts = draftChildrenOf(scope, folderPath, serverFolderPaths)
+    const drafts = draftChildrenOf(workspace, folderPath, serverFolderPaths)
     const serverFolders = record.entries
       .filter((entry) => entry.folder)
-      .map((entry) => projectFolder(scope, entry.path, entry.name.replace(/\/$/, '')))
+      .map((entry) => projectFolder(workspace, entry.path, entry.name.replace(/\/$/, '')))
     const combinedFolders = [...serverFolders, ...drafts].sort((a, b) => {
       const labelA = a.kind === 'folder' ? a.label : ''
       const labelB = b.kind === 'folder' ? b.label : ''
@@ -565,10 +574,10 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
     const files: ExplorerNode[] = record.entries
       .filter((entry) => !entry.folder)
       .map((entry) => {
-        const item: ScopedItem & { folder: false } = { scope, path: entry.path, folder: false }
+        const item: WorkspaceItem & { folder: false } = { workspace, path: entry.path, folder: false }
         return {
           kind: 'file',
-          id: treeId(scope, entry.path),
+          id: treeId(workspace, entry.path),
           item,
           label: entry.name,
           fileType: entry.file_type,
@@ -589,16 +598,16 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
     }
   }
 
-  function projectFolder(scope: WorkspaceScope, folderPath: string, label: string): ExplorerNode {
-    const item: ScopedItem & { folder: true } = { scope, path: folderPath, folder: true }
+  function projectFolder(workspace: string, folderPath: string, label: string): ExplorerNode {
+    const item: WorkspaceItem & { folder: true } = { workspace, path: folderPath, folder: true }
     return {
       kind: 'folder',
-      id: treeId(scope, folderPath),
+      id: treeId(workspace, folderPath),
       item,
       label,
       permissions: FOLDER_PERMISSIONS,
       inlineEdit: inlineEditForRename(item),
-      ...projectFolderContents(scope, folderPath),
+      ...projectFolderContents(workspace, folderPath),
     }
   }
 
@@ -609,7 +618,7 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
     if (dialog.kind === 'upload') {
       return {
         kind: 'upload',
-        initialScope: dialog.initialScope,
+        initialWorkspace: dialog.initialWorkspace,
         initialFolder: dialog.initialFolder,
         pending: dialog.pending,
         error: dialog.error,
@@ -622,13 +631,13 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
         from: dialog.item.path.replace(/\/$/, ''),
         name: baseName(dialog.item.path),
         initialDestination: parentOf(dialog.item.path).replace(/\/$/, ''),
-        blockedByUnsaved: holdsUnsaved(dialog.item) ? (unsavedFile ?? null) : null,
+        blockedByUnsaved: holdsUnsaved(dialog.item) ? unsavedPath() : null,
         pending: dialog.pending,
         error: dialog.error,
       }
     }
     const impact = dialog.item.folder
-      ? isDraftOnly(dialog.item.scope, dialog.item.path)
+      ? isDraftOnly(dialog.item.workspace, dialog.item.path)
         ? 'empty-folder'
         : 'folder-contents'
       : 'file'
@@ -642,12 +651,12 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
   }
 
   function buildSnapshot(): WorkspaceExplorerSnapshot {
-    const roots: ExplorerNode[] = scopes.map((scope) => ({
+    const roots: ExplorerNode[] = workspaces.map((workspace) => ({
       kind: 'root',
-      id: treeId(scope),
-      scope,
+      id: treeId(workspace),
+      workspace,
       permissions: ROOT_PERMISSIONS,
-      ...projectFolderContents(scope, ''),
+      ...projectFolderContents(workspace, ''),
     }))
     return {
       roots,
@@ -681,14 +690,14 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
   }
 
   function loadFolder(
-    scope: WorkspaceScope,
+    workspace: string,
     folderPath: string,
     options?: { force?: boolean },
   ): Promise<void> {
-    if (!hasScope(scope) || isDraftOnly(scope, folderPath)) {
+    if (!hasWorkspace(workspace) || isDraftOnly(workspace, folderPath)) {
       return Promise.resolve()
     }
-    const id = treeId(scope, folderPath)
+    const id = treeId(workspace, folderPath)
     read.add(id)
     const existing = listings.get(id)
     if (!options?.force && existing) {
@@ -712,7 +721,7 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
     }
 
     const promise = storage
-      .listFolder(scope, folderPath, { force: options?.force, signal: controller.signal })
+      .listFolder(workspace, folderPath, { force: options?.force, signal: controller.signal })
       .then(
         (entries) => {
           const latest = listings.get(id)
@@ -743,22 +752,22 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
     const tasks: Promise<void>[] = []
     for (const id of ids) {
       const parsed = parseTreeId(id)
-      if (!parsed || !hasScope(parsed.scope) || isDraftOnly(parsed.scope, parsed.path)) {
+      if (!parsed || !hasWorkspace(parsed.workspace) || isDraftOnly(parsed.workspace, parsed.path)) {
         continue
       }
-      tasks.push(loadFolder(parsed.scope, parsed.path))
+      tasks.push(loadFolder(parsed.workspace, parsed.path))
     }
     return Promise.all(tasks)
   }
 
-  async function refreshScope(scope: WorkspaceScope): Promise<void> {
+  async function refreshWorkspace(workspace: string): Promise<void> {
     const tasks: Promise<void>[] = []
     for (const id of read) {
       const parsed = parseTreeId(id)
-      if (!parsed || parsed.scope !== scope || isDraftOnly(scope, parsed.path)) {
+      if (!parsed || parsed.workspace !== workspace || isDraftOnly(workspace, parsed.path)) {
         continue
       }
-      tasks.push(loadFolder(scope, parsed.path, { force: true }))
+      tasks.push(loadFolder(workspace, parsed.path, { force: true }))
     }
     await Promise.allSettled(tasks)
   }
@@ -777,18 +786,51 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
     }
   }
 
-  function pruneDraftAncestors(scope: WorkspaceScope, paths: readonly string[]) {
+  /** Drops all that is held of a workspace that is gone. */
+  function forgetWorkspace(workspace: string) {
+    const top = treeId(workspace)
+    for (const id of [...draftFolders]) {
+      if (id.startsWith(top)) {
+        draftFolders.delete(id)
+      }
+    }
+    for (const id of [...read]) {
+      if (id.startsWith(top)) {
+        read.delete(id)
+        listings.get(id)?.controller?.abort()
+        listings.delete(id)
+      }
+    }
+    expanded = new Set([...expanded].filter((id) => !id.startsWith(top)))
+    if (unsavedFile?.startsWith(top)) {
+      unsavedFile = undefined
+    }
+    if (current?.workspace === workspace) {
+      current = null
+    }
+    const editedIn =
+      inlineAction?.kind === 'rename' ? inlineAction.item.workspace : inlineAction?.workspace
+    if (editedIn === workspace) {
+      clearInlineState(false)
+    }
+    const askedOf = dialog?.kind === 'upload' ? dialog.initialWorkspace : dialog?.item.workspace
+    if (askedOf === workspace) {
+      dialog = null
+    }
+  }
+
+  function pruneDraftAncestors(workspace: string, paths: readonly string[]) {
     for (const path of paths) {
-      for (const ancestor of foldersOf(treeId(scope, path))) {
+      for (const ancestor of foldersOf(treeId(workspace, path))) {
         draftFolders.delete(ancestor)
       }
     }
   }
 
-  function rewriteMovedState(item: ScopedItem, to: string, draftOnly: boolean): ExplorerNavigation | undefined {
+  function rewriteMovedState(item: WorkspaceItem, to: string, draftOnly: boolean): ExplorerNavigation | undefined {
     const nextPath = item.folder ? `${to.replace(/\/$/, '')}/` : to
-    const fromId = treeId(item.scope, item.path)
-    const toId = treeId(item.scope, nextPath)
+    const fromId = treeId(item.workspace, item.path)
+    const toId = treeId(item.workspace, nextPath)
 
     if (item.folder) {
       const nextDrafts = new Set<string>()
@@ -800,9 +842,9 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
         }
       }
       if (draftOnly) {
-        const prefix = `${item.scope}/`
+        const prefix = `${item.workspace}/`
         for (const ancestor of foldersOf(toId)) {
-          if (ancestor !== prefix && !isServerFolder(item.scope, ancestor.slice(prefix.length))) {
+          if (ancestor !== prefix && !isServerFolder(item.workspace, ancestor.slice(prefix.length))) {
             nextDrafts.add(ancestor)
           }
         }
@@ -833,10 +875,10 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
       nextExpanded.add(toId)
     }
     expanded = nextExpanded
-    current = { scope: item.scope, path: nextPath, folder: item.folder }
+    current = { workspace: item.workspace, path: nextPath, folder: item.folder }
 
     const parsedOpen = openFile ? parseTreeId(openFile) : null
-    if (parsedOpen && !parsedOpen.folder && parsedOpen.scope === item.scope) {
+    if (parsedOpen && !parsedOpen.folder && parsedOpen.workspace === item.workspace) {
       const holds = item.folder
         ? parsedOpen.path.startsWith(item.path)
         : parsedOpen.path === item.path
@@ -844,24 +886,24 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
         const updatedPath = item.folder
           ? nextPath + parsedOpen.path.slice(item.path.length)
           : nextPath
-        return { kind: 'file', scope: item.scope, path: updatedPath }
+        return { kind: 'file', workspace: item.workspace, path: updatedPath }
       }
     }
     return undefined
   }
 
-  function revealCreatedFiles(scope: WorkspaceScope, paths: readonly string[]): ExplorerNavigation | undefined {
+  function revealCreatedFiles(workspace: string, paths: readonly string[]): ExplorerNavigation | undefined {
     if (paths.length === 0) {
       return undefined
     }
-    pruneDraftAncestors(scope, paths)
+    pruneDraftAncestors(workspace, paths)
     const first = paths[0]
-    const firstId = treeId(scope, first)
+    const firstId = treeId(workspace, first)
     const ancestors = foldersOf(firstId)
     addExpanded(ancestors)
     void loadReadableIds(ancestors)
-    current = { scope, path: first, folder: false }
-    return { kind: 'file', scope, path: first }
+    current = { workspace, path: first, folder: false }
+    return { kind: 'file', workspace, path: first }
   }
 
   function openInline(action: InlineActionState, targetId: string, revealSelf: boolean) {
@@ -879,7 +921,6 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
 
   return {
     fileTypes,
-    hasMine,
 
     subscribe(listener) {
       listeners.add(listener)
@@ -917,6 +958,19 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
       }
     },
 
+    async syncWorkspaces(next, nextHome) {
+      const added = next.filter((id) => !workspaces.includes(id)).map((id) => treeId(id))
+      const removed = workspaces.filter((id) => !next.includes(id))
+      workspaces = [...next]
+      home = nextHome
+      removed.forEach(forgetWorkspace)
+      addExpanded(added)
+      emit()
+      if (initialized) {
+        await loadReadableIds(added)
+      }
+    },
+
     async syncOpenFile(nextOpenFile) {
       const changed = nextOpenFile !== openFile
       if (initialized && !changed) {
@@ -934,8 +988,8 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
 
       const idsToLoad: string[] = []
       if (firstInit) {
-        for (const scope of scopes) {
-          idsToLoad.push(treeId(scope))
+        for (const workspace of workspaces) {
+          idsToLoad.push(treeId(workspace))
         }
       }
       if (nextOpenFile) {
@@ -963,12 +1017,12 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
       }
       return finish({
         ok: true,
-        navigateTo: { kind: 'file', scope: item.scope, path: item.path },
+        navigateTo: { kind: 'file', workspace: item.workspace, path: item.path },
       })
     },
 
-    async retryFolder(scope, folder) {
-      await loadFolder(scope, folder, { force: true })
+    async retryFolder(workspace, folder) {
+      await loadFolder(workspace, folder, { force: true })
     },
 
     reportUnsaved(fileId, unsaved) {
@@ -983,35 +1037,35 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
       }
     },
 
-    startNewFile(extension, scope, folder) {
-      const target = resolveFolderTarget(scope, folder)
+    startNewFile(extension, workspace, folder) {
+      const target = resolveFolderTarget(workspace, folder)
       if (!target || dialog?.pending) {
         return
       }
       const initialName = nextUntitledName(
-        takenNamesIn(target.scope, target.folder),
+        takenNamesIn(target.workspace, target.folder),
         'untitled',
         extension,
       )
       openInline(
-        { kind: 'new-file', scope: target.scope, folder: target.folder, extension, initialName },
-        treeId(target.scope, target.folder),
+        { kind: 'new-file', workspace: target.workspace, folder: target.folder, extension, initialName },
+        treeId(target.workspace, target.folder),
         true,
       )
     },
 
-    startNewFolder(scope, folder) {
-      const target = resolveFolderTarget(scope, folder)
+    startNewFolder(workspace, folder) {
+      const target = resolveFolderTarget(workspace, folder)
       if (!target || dialog?.pending) {
         return
       }
       const initialName = nextUntitledName(
-        takenNamesIn(target.scope, target.folder),
+        takenNamesIn(target.workspace, target.folder),
         'new_folder',
       )
       openInline(
-        { kind: 'new-folder', scope: target.scope, folder: target.folder, initialName },
-        treeId(target.scope, target.folder),
+        { kind: 'new-folder', workspace: target.workspace, folder: target.folder, initialName },
+        treeId(target.workspace, target.folder),
         true,
       )
     },
@@ -1026,12 +1080,12 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
           notice: {
             tone: 'error',
             title: 'Save changes first',
-            description: `Save ${unsavedFile} before renaming.`,
+            description: `Save ${unsavedPath()} before renaming.`,
           },
         })
       }
       current = item
-      openInline({ kind: 'rename', item }, treeId(item.scope, item.path), false)
+      openInline({ kind: 'rename', item }, treeId(item.workspace, item.path), false)
       return { ok: true }
     },
 
@@ -1062,12 +1116,12 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
         emit()
         try {
           const created = await track(
-            storage.createFile(action.scope, `${action.folder}${finalName}`, content),
+            storage.createFile(action.workspace, `${action.folder}${finalName}`, content),
           )
-          await refreshScope(action.scope)
+          await refreshWorkspace(action.workspace)
           inlineSubmitting = false
           clearInlineState(false)
-          const navigateTo = revealCreatedFiles(action.scope, [created.path])
+          const navigateTo = revealCreatedFiles(action.workspace, [created.path])
           emit()
           return finish({ ok: true, navigateTo })
         } catch (error) {
@@ -1089,25 +1143,25 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
           return { ok: false, error: checked.error }
         }
         const folderPath = `${action.folder}${checked.name}/`
-        const conflict = checkLocalFolderConflict(action.scope, folderPath)
+        const conflict = checkLocalFolderConflict(action.workspace, folderPath)
         if (conflict) {
           setInlineErrorMessage(conflict)
           return { ok: false, error: conflict }
         }
-        const fullId = treeId(action.scope, folderPath)
+        const fullId = treeId(action.workspace, folderPath)
         const ancestors = foldersOf(fullId)
-        const scopePrefix = `${action.scope}/`
+        const top = `${action.workspace}/`
         for (const ancestor of ancestors) {
           if (
-            ancestor !== scopePrefix &&
-            !isServerFolder(action.scope, ancestor.slice(scopePrefix.length))
+            ancestor !== top &&
+            !isServerFolder(action.workspace, ancestor.slice(top.length))
           ) {
             draftFolders.add(ancestor)
           }
         }
         draftFolders.add(fullId)
         addExpanded([...ancestors, fullId])
-        current = { scope: action.scope, path: folderPath, folder: true }
+        current = { workspace: action.workspace, path: folderPath, folder: true }
         clearInlineState()
         void loadReadableIds(ancestors)
         return { ok: true }
@@ -1139,10 +1193,10 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
 
       const from = action.item.path.replace(/\/$/, '')
       const to = `${parentOf(action.item.path)}${finalName}`
-      const draftOnly = action.item.folder && isDraftOnly(action.item.scope, action.item.path)
+      const draftOnly = action.item.folder && isDraftOnly(action.item.workspace, action.item.path)
 
       if (draftOnly) {
-        const conflict = checkLocalFolderConflict(action.item.scope, `${to}/`)
+        const conflict = checkLocalFolderConflict(action.item.workspace, `${to}/`)
         if (conflict) {
           setInlineErrorMessage(conflict)
           return { ok: false, error: conflict }
@@ -1160,14 +1214,14 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
       inlineSubmitting = true
       emit()
       try {
-        await track(storage.moveItem(action.item.scope, from, to, action.item.folder))
+        await track(storage.moveItem(action.item.workspace, from, to, action.item.folder))
         clearInlineState(false)
         inlineSubmitting = false
         const navigateTo = rewriteMovedState(action.item, to, false)
-        const targetId = treeId(action.item.scope, action.item.folder ? `${to}/` : to)
+        const targetId = treeId(action.item.workspace, action.item.folder ? `${to}/` : to)
         const toLoad = action.item.folder ? [...foldersOf(targetId), targetId] : foldersOf(targetId)
         emit()
-        await refreshScope(action.item.scope)
+        await refreshWorkspace(action.item.workspace)
         await loadReadableIds(toLoad)
         return finish({
           ok: true,
@@ -1189,15 +1243,15 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
       clearInlineState()
     },
 
-    openUpload(scope, folder) {
-      const target = resolveFolderTarget(scope, folder)
+    openUpload(workspace, folder) {
+      const target = resolveFolderTarget(workspace, folder)
       if (!target) {
         return
       }
       clearInlineState(false)
       dialog = {
         kind: 'upload',
-        initialScope: target.scope,
+        initialWorkspace: target.workspace,
         initialFolder: target.folder.replace(/\/$/, ''),
         pending: false,
         error: null,
@@ -1237,13 +1291,15 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
       if (!dialog || dialog.kind !== 'upload' || dialog.pending) {
         return { ok: false }
       }
-      const scope: WorkspaceScope =
-        request.scope === 'mine' && hasMine ? 'mine' : 'shared'
+      const { workspace } = request
       dialog = { ...dialog, pending: true, error: null }
       emit()
 
       const created: string[] = []
       try {
+        if (!hasWorkspace(workspace)) {
+          throw new Error('This workspace is gone: pick another.')
+        }
         const checkedFolder = checkOptionalFolderInput(request.folder)
         if ('error' in checkedFolder) {
           throw new Error(checkedFolder.error)
@@ -1276,13 +1332,13 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
         }
 
         for (const item of prepared) {
-          const saved = await track(storage.createFile(scope, item.path, item.content))
+          const saved = await track(storage.createFile(workspace, item.path, item.content))
           created.push(saved.path)
         }
 
-        await refreshScope(scope)
+        await refreshWorkspace(workspace)
         dialog = null
-        const navigateTo = revealCreatedFiles(scope, created)
+        const navigateTo = revealCreatedFiles(workspace, created)
         emit()
         return finish({
           ok: true,
@@ -1295,8 +1351,8 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
         })
       } catch (error) {
         if (created.length > 0) {
-          await refreshScope(scope)
-          pruneDraftAncestors(scope, created)
+          await refreshWorkspace(workspace)
+          pruneDraftAncestors(workspace, created)
         }
         const err = toError(error, 'Could not upload files.')
         dialog = dialog && dialog.kind === 'upload' ? { ...dialog, pending: false, error: err } : null
@@ -1311,7 +1367,7 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
       }
       const { item } = dialog
       if (holdsUnsaved(item)) {
-        const message = `Save ${unsavedFile} first: it has changes not saved yet.`
+        const message = `Save ${unsavedPath()} first: it has changes not saved yet.`
         dialog = { ...dialog, error: new Error(message) }
         emit()
         return { ok: false, error: message }
@@ -1331,9 +1387,9 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
         return { ok: false, error: message }
       }
 
-      const draftOnly = item.folder && isDraftOnly(item.scope, item.path)
+      const draftOnly = item.folder && isDraftOnly(item.workspace, item.path)
       if (draftOnly) {
-        const conflict = checkLocalFolderConflict(item.scope, `${to}/`)
+        const conflict = checkLocalFolderConflict(item.workspace, `${to}/`)
         if (conflict) {
           dialog = { ...dialog, error: new Error(conflict) }
           emit()
@@ -1352,13 +1408,13 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
       dialog = { ...dialog, pending: true, error: null }
       emit()
       try {
-        await track(storage.moveItem(item.scope, from, to, item.folder))
+        await track(storage.moveItem(item.workspace, from, to, item.folder))
         dialog = null
         const navigateTo = rewriteMovedState(item, to, false)
-        const targetId = treeId(item.scope, item.folder ? `${to}/` : to)
+        const targetId = treeId(item.workspace, item.folder ? `${to}/` : to)
         const toLoad = item.folder ? [...foldersOf(targetId), targetId] : foldersOf(targetId)
         emit()
-        await refreshScope(item.scope)
+        await refreshWorkspace(item.workspace)
         await loadReadableIds(toLoad)
         return finish({
           ok: true,
@@ -1379,10 +1435,10 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
       }
       const { item } = dialog
       const what = item.folder ? 'folder' : 'file'
-      const draftOnly = item.folder && isDraftOnly(item.scope, item.path)
+      const draftOnly = item.folder && isDraftOnly(item.workspace, item.path)
 
       const finishDelete = (): ExplorerNavigation | undefined => {
-        const removedId = treeId(item.scope, item.path)
+        const removedId = treeId(item.workspace, item.path)
         if (item.folder) {
           for (const id of [...draftFolders]) {
             if (id.startsWith(removedId)) {
@@ -1401,7 +1457,7 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
         }
         current = null
         const parsedOpen = openFile ? parseTreeId(openFile) : null
-        if (parsedOpen && !parsedOpen.folder && parsedOpen.scope === item.scope) {
+        if (parsedOpen && !parsedOpen.folder && parsedOpen.workspace === item.workspace) {
           const holds = item.folder
             ? parsedOpen.path.startsWith(item.path)
             : parsedOpen.path === item.path
@@ -1426,11 +1482,11 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
       dialog = { ...dialog, pending: true, error: null }
       emit()
       try {
-        await track(storage.deleteItem(item.scope, item.path, item.folder))
+        await track(storage.deleteItem(item.workspace, item.path, item.folder))
         dialog = null
         const navigateTo = finishDelete()
         emit()
-        await refreshScope(item.scope)
+        await refreshWorkspace(item.workspace)
         return finish({
           ok: true,
           notice: { tone: 'info', title: `Deleted ${what} ${item.path}.` },

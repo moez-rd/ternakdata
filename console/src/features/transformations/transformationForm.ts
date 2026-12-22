@@ -21,9 +21,14 @@ export interface TransformationValues {
   runAs: string
 }
 
-/** New code settings of `source`, from its schema's defaults. */
-export function newCode(source: CodeSource): Values {
-  return { ...(initial(source.settings_schema as JsonSchema) as Values), kind: source.kind }
+/** New code settings of `source`, from its schema's defaults; code from a workspace starts in
+ * the one with this id. */
+export function newCode(source: CodeSource, workspace: string): Values {
+  return {
+    ...(initial(source.settings_schema as JsonSchema) as Values),
+    kind: source.kind,
+    ...(source.kind === 'workspace' && { workspace_id: workspace }),
+  }
 }
 
 /** New settings of `kind`, from its schema's defaults. */

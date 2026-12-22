@@ -7,6 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from control_plane.code_sources.workspace import WorkspaceSettings
 from control_plane.connections.models import Connection
+from control_plane.ids import short_id
 from control_plane.targets.models import Target, TargetKind
 from control_plane.volumes.models import Volume
 from ternakdata_connectors import python, volume
@@ -63,7 +64,7 @@ class Ingestion(Target):
     )
     # What to read, without the kind, as the Source of the connection's connector says (a
     # PostgreSQL schema and its tables, a REST API's resources, ...), a VolumeSource or a
-    # PythonSource.
+    # PythonSource, whose code is in the target's workspace.
     source: Mapped[dict[str, Any]] = mapped_column(JSONB)
     # The volume files are copied into, in the target's catalog and namespace; None for
     # tables. NO ACTION: a volume cannot be deleted while an ingestion copies into it,
@@ -91,10 +92,15 @@ class Ingestion(Target):
         return source_model(self.source_kind).model_validate(self.source).table_names
 
     def workspace_code(self) -> WorkspaceSettings | None:
-        if self.source_kind != python.KIND:
+        if self.workspace is None:
             return None
         source = python.PythonSource.model_validate(self.source)
-        return WorkspaceSettings(kind="workspace", folder=source.folder, main=source.main)
+        return WorkspaceSettings(
+            kind="workspace",
+            workspace_id=short_id(self.workspace.id),
+            folder=source.folder,
+            main=source.main,
+        )
 
 
 def source_model(kind: str) -> type[Source]:

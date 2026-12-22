@@ -58,7 +58,7 @@ class ServiceAccountService:
         user = User(id=await new_id(self.session, User), name=data.name, project_id=project.id)
         self.session.add(user)
         await self._flush()
-        join_project(self.session, project.id, user.id, ProjectRole.MEMBER)
+        await join_project(self.session, project.id, user.id, ProjectRole.MEMBER)
         await self.session.commit()
         return user
 

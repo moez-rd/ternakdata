@@ -103,10 +103,10 @@ A volume an ingestion reads cannot be deleted.
 ### Python ingestions
 
 An ingestion whose `source` has `"kind": "python"` runs a [dlt source](https://dlthub.com/docs/general-usage/source)
-written in Python, from a folder of the project's shared [workspace](./workspaces.md):
+written in Python, from a folder of a shared [workspace](./workspaces.md) of the project:
 
 ```json
-{ "kind": "python", "folder": "ingest/shop", "main": "shop.py", "function": "source" }
+{ "kind": "python", "workspace_id": "3f9a1c07be42", "folder": "ingest/shop", "main": "shop.py", "function": "source" }
 ```
 
 | | |
@@ -116,7 +116,7 @@ written in Python, from a folder of the project's shared [workspace](./workspace
 | Versions | It runs the version published last, as a transformation does ([Publishing workspace code](./transformations.md#publishing-workspace-code)). Only owners publish it, as its code gets the connection's secret: `POST`, `GET /versions`, `GET /versions/{number}` and `GET /changes` under `/api/v1/projects/{project}/ingestions/{ingestion}`. A `requirements.txt` in the folder gives it packages |
 | Runs | Reach the internet for the whole run, as every ingestion does. stdout and stderr go to the run's log, without the secret. A run takes no `tables`: it loads every resource the code gives; a full refresh starts them all over |
 
-In the console: **Create ingestion** → **Python code**, then the file on a tree. **Publish** and **Versions** are on the ingestion's page. Try it with the
+In the console: **Create ingestion** → **Python code**, then the workspace and the file on its tree. **Publish** and **Versions** are on the ingestion's page. Try it with the
 [Python Ingestion example](/examples/python-ingestion).
 
 ## Changing an ingestion

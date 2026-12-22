@@ -42,8 +42,7 @@ class ProjectService:
         require_platform_admin(self.principal, "create projects")
         await NAMES.check_free(self.session, data.display_name)
         project = Project(id=await new_id(self.session, Project), display_name=data.display_name)
-        self.session.add(project)
-        self.session.add(shared_workspace(project.id))
+        self.session.add_all([await shared_workspace(self.session, project.id), project])
         # Saved as "provisioning" first, so a crash during provisioning leaves a
         # visible row that can be retried, not an invisible half-made project.
         await commit_named(self.session)

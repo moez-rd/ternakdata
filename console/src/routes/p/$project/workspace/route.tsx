@@ -1,11 +1,11 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Outlet, useNavigate, useParams } from '@tanstack/react-router'
-import { useCallback, useRef, type ComponentProps } from 'react'
+import { useCallback, useMemo, useRef, useState, type ComponentProps } from 'react'
+import type { Workspace } from '@/api/client'
 import { Icon } from '@/components/Icon'
 import { Explorer } from '@/components/templates/Explorer'
 import { AlertDialogContent } from '@/components/ui/AlertDialog'
 import { Button } from '@/components/ui/Button'
-import { Card } from '@/components/ui/Card'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { fileTypesQuery, workspacesQuery } from '@/features/workspaces/api'
@@ -16,7 +16,16 @@ import {
   useWorkspaceExplorerState,
 } from '@/features/workspaces/workspaceExplorerContext'
 import { WorkspaceExplorerProvider } from '@/features/workspaces/WorkspaceExplorerProvider'
-import { fileIcon, newFileLabel, workspaceFileLink } from '@/features/workspaces/workspacePaths'
+import {
+  WorkspaceManageDialogs,
+  type WorkspaceAction,
+} from '@/features/workspaces/WorkspaceManageDialogs'
+import {
+  fileIcon,
+  newFileLabel,
+  treeId,
+  workspaceFileLink,
+} from '@/features/workspaces/workspacePaths'
 import { WorkspaceTree } from '@/features/workspaces/WorkspaceTree'
 import { toast } from '@/lib/toast'
 
@@ -42,8 +51,13 @@ function WorkspaceExplorerPage({ project }: { project: string }) {
   const navigate = useNavigate()
   const { data: workspaces } = useSuspenseQuery(workspacesQuery(project))
   const { data: types } = useSuspenseQuery(fileTypesQuery())
-  const mine = workspaces.find((workspace) => workspace.private)
-  const shared = workspaces.find((workspace) => !workspace.private)
+  const shown = useMemo(
+    () => [
+      ...workspaces.filter((workspace) => !workspace.private),
+      ...workspaces.filter((workspace) => workspace.private),
+    ],
+    [workspaces],
+  )
 
   const handleEffect = useCallback(
     (effect: ExplorerEffect) => {
@@ -57,7 +71,7 @@ function WorkspaceExplorerPage({ project }: { project: string }) {
       if (effect.navigateTo) {
         void navigate(
           effect.navigateTo.kind === 'file'
-            ? workspaceFileLink(project, effect.navigateTo.scope, effect.navigateTo.path)
+            ? workspaceFileLink(project, effect.navigateTo.workspace, effect.navigateTo.path)
             : {
                 to: '/p/$project/workspace',
                 params: { project },
@@ -69,36 +83,43 @@ function WorkspaceExplorerPage({ project }: { project: string }) {
     [navigate, project],
   )
 
-  if (!shared) {
-    return (
-      <Card className="m-8">
-        <h2>Shared workspace missing</h2>
-        <p className="text-muted">This project has no shared workspace yet.</p>
-      </Card>
-    )
-  }
-
   return (
     <WorkspaceExplorerProvider
       project={project}
-      shared={shared}
-      mine={mine}
+      workspaces={shown}
       fileTypes={types}
       openFile={params._splat}
       onEffect={handleEffect}
     >
-      <WorkspaceExplorerShell />
+      <WorkspaceExplorerShell project={project} workspaces={shown} openFile={params._splat} />
     </WorkspaceExplorerProvider>
   )
 }
 
-function WorkspaceExplorerShell() {
+function WorkspaceExplorerShell({
+  project,
+  workspaces,
+  openFile,
+}: {
+  project: string
+  workspaces: readonly Workspace[]
+  openFile: string | undefined
+}) {
   const explorer = useWorkspaceExplorer()
+  const navigate = useNavigate()
   const openSignal = useWorkspaceExplorerState((snap) => snap.explorerOpenSignal)
   const treeRef = useRef<HTMLUListElement>(null)
+  const [action, setAction] = useState<WorkspaceAction | null>(null)
 
   const finalFocus: FinalFocus = () =>
     treeRef.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') ?? true
+
+  async function leave({ id }: Workspace) {
+    if (openFile?.startsWith(treeId(id))) {
+      // The file is gone, so edits not saved do not hold it open.
+      await navigate({ to: '/p/$project/workspace', params: { project }, ignoreBlocker: true })
+    }
+  }
 
   const createMenu = (
     <Menu>
@@ -138,6 +159,11 @@ function WorkspaceExplorerShell() {
           <Icon name="upload" />
           Upload
         </MenuItem>
+        <MenuSeparator />
+        <MenuItem onClick={() => setAction({ kind: 'new' })}>
+          <Icon name="workspace-private" />
+          New workspace
+        </MenuItem>
       </MenuContent>
     </Menu>
   )
@@ -150,11 +176,28 @@ function WorkspaceExplorerShell() {
         title="Workspace"
         actions={createMenu}
         openSignal={openSignal}
-        panel={<WorkspaceTree treeRef={treeRef} />}
+        panel={
+          <WorkspaceTree
+            workspaces={workspaces}
+            onRename={(workspace) => setAction({ kind: 'rename', workspace })}
+            onDelete={(workspace) => setAction({ kind: 'delete', workspace })}
+            treeRef={treeRef}
+          />
+        }
       >
         <Outlet />
       </Explorer>
-      <WorkspaceDialogs finalFocus={finalFocus} />
+      <WorkspaceDialogs workspaces={workspaces} finalFocus={finalFocus} />
+      <WorkspaceManageDialogs
+        project={project}
+        action={action}
+        mayAddPrivate={workspaces.some((workspace) => workspace.private)}
+        onClose={() => setAction(null)}
+        // What is created next goes into it.
+        onCreated={({ id }) => explorer.activate({ workspace: id, path: '', folder: true })}
+        leave={leave}
+        finalFocus={finalFocus}
+      />
     </>
   )
 }

@@ -1,6 +1,6 @@
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import type { CodeSource, Transformation, TransformationKind } from '@/api/client'
+import type { Transformation, TransformationKind } from '@/api/client'
 import { catalogsQuery } from '@/features/catalogs/api'
 import { serviceAccountsQuery } from '@/features/service-accounts/api'
 import {
@@ -20,6 +20,7 @@ import {
   type TransformationValues,
 } from '@/features/transformations/transformationForm'
 import { workspacesQuery } from '@/features/workspaces/api'
+import { sharedWorkspaceId } from '@/features/workspaces/workspacePaths'
 import { freeName, isIdentifier } from '@/lib/names'
 
 /** What a route loads before it shows the form. */
@@ -45,9 +46,13 @@ export function useTransformationForm(project: string, saved: Transformation | n
   const { data: catalogs } = useSuspenseQuery(catalogsQuery(project))
   const { data: transformations } = useSuspenseQuery(transformationsQuery(project))
   const { data: accounts } = useSuspenseQuery(serviceAccountsQuery(project))
+  const { data: workspaces } = useSuspenseQuery(workspacesQuery(project))
+  const shared = sharedWorkspaceId(workspaces)
   const active = catalogs.filter((c) => c.status === 'active')
   const [values, setValues] = useState(() =>
-    saved ? valuesOf(saved) : newValues(kinds[0], sources[0], active[0]?.sql_name ?? ''),
+    saved
+      ? valuesOf(saved)
+      : newValues(kinds[0], newCode(sources[0], shared), active[0]?.sql_name ?? ''),
   )
   const kind = kinds.find((k) => k.kind === values.kind) ?? kinds[0]
   const source = sources.find((s) => s.kind === values.code.kind) ?? sources[0]
@@ -86,7 +91,8 @@ export function useTransformationForm(project: string, saved: Transformation | n
 
   /** Takes the code from another kind of place. */
   function changeSource(next: string) {
-    change({ code: newCode(sources.find((s) => s.kind === next) ?? sources[0]), secret: '' })
+    const source = sources.find((s) => s.kind === next) ?? sources[0]
+    change({ code: newCode(source, shared), secret: '' })
   }
 
   return {
@@ -102,6 +108,8 @@ export function useTransformationForm(project: string, saved: Transformation | n
     kinds,
     source,
     sources,
+    /** The workspace its code is in, if it comes from one. */
+    workspace: workspaces.find((w) => w.id === values.code.workspace_id),
     /** The catalogs it can write to. */
     catalogs: catalogs.filter((c) => c.status === 'active' || c.sql_name === values.catalog),
     /** The other catalogs its code can be given. */
@@ -119,13 +127,13 @@ export type TransformationForm = ReturnType<typeof useTransformationForm>
 
 function newValues(
   kind: TransformationKind,
-  source: CodeSource,
+  code: TransformationValues['code'],
   catalog: string,
 ): TransformationValues {
   return {
     displayName: null,
     kind: kind.kind,
-    code: newCode(source),
+    code,
     secret: '',
     removeSecret: false,
     settings: newSettings(kind),

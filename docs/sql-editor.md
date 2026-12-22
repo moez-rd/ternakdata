@@ -27,6 +27,6 @@ use the MCP tool `run_query`:
 | **Schema** panel | The project's catalogs, namespaces and tables; open a table to see its columns and types. A table's ⋯ has **Query** (puts `SELECT * … LIMIT 100` in the editor) and **Copy name** |
 | **Run** | Runs the SQL; `Ctrl+Enter` (`⌘Enter` on a Mac) too. The row limit beside it is 100, 1,000 or 10,000 |
 | Results | Status, row count, duration and the rows. **Download CSV** saves the rows shown |
-| **Save to workspace** | Saves the SQL as a `.sql` file in **Mine**, your private workspace, in the folder you name |
+| **Save to workspace** | Saves the SQL as a `.sql` file in your built-in private [workspace](./workspaces.md), in the folder you name |
 
 The SQL you write stays in the editor, per project, until the browser tab closes.

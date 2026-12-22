@@ -28,7 +28,9 @@ function makeTransformation(overrides: {
   id: string
   display_name: string
   kind: 'dbt' | 'python' | 'notebook'
-  code: { kind: 'workspace'; folder: string; main: string } | { kind: 'git'; url: string; ref: string }
+  code:
+    | { kind: 'workspace'; workspace_id: string; folder: string; main: string }
+    | { kind: 'git'; url: string; ref: string }
   published_version?: number | null
   parameters?: PythonParameter[]
 }): Transformation {
@@ -57,7 +59,7 @@ function makeIngestion(overrides: {
   id: string
   display_name: string
   source:
-    | { kind: 'python'; folder: string; main: string; function: string }
+    | { kind: 'python'; workspace_id: string; folder: string; main: string; function: string }
     | { kind: 'postgres'; db_schema: string; tables: unknown[] }
   published_version?: number | null
 }): Ingestion {
@@ -107,14 +109,14 @@ describe('targetsForWorkspaceFile', () => {
         id: 'dbt-sales',
         display_name: 'DBT Sales',
         kind: 'dbt',
-        code: { kind: 'workspace', folder: 'sales', main: 'dbt_project.yml' },
+        code: { kind: 'workspace', workspace_id: 'shared', folder: 'sales', main: 'dbt_project.yml' },
         published_version: 2,
       }),
       makeTransformation({
         id: 'py-etl',
         display_name: 'Python ETL',
         kind: 'python',
-        code: { kind: 'workspace', folder: 'etl', main: 'load.py' },
+        code: { kind: 'workspace', workspace_id: 'shared', folder: 'etl', main: 'load.py' },
         published_version: 3,
         parameters: [param],
       }),
@@ -130,7 +132,13 @@ describe('targetsForWorkspaceFile', () => {
       makeIngestion({
         id: 'py-ingest',
         display_name: 'Python Ingest',
-        source: { kind: 'python', folder: 'etl', main: 'load.py', function: 'source' },
+        source: {
+          kind: 'python',
+          workspace_id: 'shared',
+          folder: 'etl',
+          main: 'load.py',
+          function: 'source',
+        },
         published_version: 1,
       }),
       makeIngestion({
@@ -140,7 +148,7 @@ describe('targetsForWorkspaceFile', () => {
       }),
     ]
 
-    expect(targetsForWorkspaceFile('demo', 'etl/load.py', transformations, ingestions)).toEqual([
+    expect(targetsForWorkspaceFile('demo', 'shared', 'etl/load.py', transformations, ingestions)).toEqual([
       {
         owner: { project: 'demo', family: 'transformations', id: 'py-etl' },
         displayName: 'Python ETL',
@@ -160,7 +168,7 @@ describe('targetsForWorkspaceFile', () => {
     ])
 
     expect(
-      targetsForWorkspaceFile('demo', 'sales/dbt_project.yml', transformations, ingestions),
+      targetsForWorkspaceFile('demo', 'shared', 'sales/dbt_project.yml', transformations, ingestions),
     ).toEqual([
       {
         owner: { project: 'demo', family: 'transformations', id: 'dbt-sales' },
@@ -172,7 +180,13 @@ describe('targetsForWorkspaceFile', () => {
       },
     ])
 
-    expect(targetsForWorkspaceFile('demo', 'missing.py', transformations, ingestions)).toEqual([])
+    expect(
+      targetsForWorkspaceFile('demo', 'shared', 'missing.py', transformations, ingestions),
+    ).toEqual([])
+    // The same path in another workspace is another file.
+    expect(
+      targetsForWorkspaceFile('demo', 'reports', 'etl/load.py', transformations, ingestions),
+    ).toEqual([])
   })
 })
 

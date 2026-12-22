@@ -38,9 +38,10 @@ class VolumeIngestionSource(VolumeSource):
 
 class PythonIngestionSource(PythonSource):
     """A dlt source the ingestion's own code gives, from a published version of a folder of
-    the project's shared workspace. With a connection of any kind, or none."""
+    a shared workspace of the project. With a connection of any kind, or none."""
 
     kind: Literal["python"]
+    workspace_id: str = Field(description="The shared workspace of the project its code is in")
 
 
 if TYPE_CHECKING:
@@ -62,10 +63,13 @@ _INGESTION_SOURCE: TypeAdapter[IngestionSource] = TypeAdapter(IngestionSource)
 
 
 def source_of(ingestion: Ingestion) -> IngestionSource:
-    """The ingestion's source, with its kind and, for a volume, the volume's name now."""
+    """The ingestion's source, with its kind and, for a volume, the volume's name now, for
+    Python its workspace."""
     data = {"kind": ingestion.source_kind} | ingestion.source
     if ingestion.source_volume is not None:
         data["volume"] = ingestion.source_volume.full_name
+    if ingestion.workspace is not None:
+        data["workspace_id"] = short_id(ingestion.workspace.id)
     return _INGESTION_SOURCE.validate_python(data)
 
 
@@ -80,8 +84,9 @@ def target_of(ingestion: Ingestion) -> str:
 
 def stored(source: IngestionSource) -> dict[str, Any]:
     """The source as ingestions.source keeps it: without the kind, which is its connection's,
-    or the volume, which source_volume_id keeps."""
-    return source.model_dump(exclude={"kind", "volume"})
+    the volume, which source_volume_id keeps, or the workspace, which targets.workspace_id
+    keeps."""
+    return source.model_dump(exclude={"kind", "volume", "workspace_id"})
 
 
 class IngestionCreate(BaseModel):

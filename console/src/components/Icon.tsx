@@ -65,6 +65,7 @@ import {
   X,
   type IconProps,
 } from '@keyline-icons/react/sharp'
+import { WorkspacePrivate, WorkspaceShared } from '@/components/workspaceIcons'
 import { cn } from '@/lib/cn'
 
 const ICONS = {
@@ -133,6 +134,8 @@ const ICONS = {
   volume: Archive,
   warning: TriangleAlert,
   workspace: MapIcon,
+  'workspace-private': WorkspacePrivate,
+  'workspace-shared': WorkspaceShared,
 } as const
 
 export type IconName = keyof typeof ICONS

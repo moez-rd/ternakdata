@@ -1,11 +1,12 @@
 import { Field } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
 import { MainFilePicker } from '@/features/workspaces/MainFilePicker'
+import { SharedWorkspaceField } from '@/features/workspaces/SharedWorkspaceField'
 import type { PythonSource } from './pythonSource'
 
 /**
- * What a Python ingestion runs: a file of a folder of the shared workspace, picked on a
- * tree, and the function in it that gives a dlt source.
+ * What a Python ingestion runs: a file of a folder of a shared workspace, picked on a tree,
+ * and the function in it that gives a dlt source.
  */
 export function PythonSourceFields({
   project,
@@ -18,10 +19,16 @@ export function PythonSourceFields({
 }) {
   return (
     <>
+      <SharedWorkspaceField
+        project={project}
+        value={source.workspace_id}
+        // Another workspace has other files.
+        onChange={(workspace_id) => onChange({ ...source, workspace_id, folder: '', main: '' })}
+      />
       <Field
         label="Folder"
         optional
-        hint="The folder of the shared workspace that is published, with its requirements.txt."
+        hint="The folder of the workspace that is published, with its requirements.txt."
       >
         <Input
           maxLength={900}
@@ -31,7 +38,9 @@ export function PythonSourceFields({
         />
       </Field>
       <MainFilePicker
+        key={source.workspace_id}
         project={project}
+        workspace={source.workspace_id}
         accepts={(path) => path.endsWith('.py')}
         hint="The .py file that defines the source."
         folder={source.folder}

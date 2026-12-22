@@ -53,35 +53,81 @@ async def test_file_types_are_listed(client: httpx.AsyncClient) -> None:
     }
 
 
-async def test_shared_workspace_comes_and_goes_with_the_project(
+async def add(client: httpx.AsyncClient, name: str, *, private: bool = False) -> httpx.Response:
+    return await client.post(WORKSPACES, json={"display_name": name, "private": private})
+
+
+async def test_workspaces_come_and_go_with_the_project(
     client: httpx.AsyncClient, team: str, session: AsyncSession
 ) -> None:
     [shared] = (await client.get(WORKSPACES)).json()
-    assert shared["private"] is False
-    assert "name" not in shared
+    fields = ("display_name", "private", "builtin", "can_manage", "file_count")
+    assert [shared[field] for field in fields] == ["Shared", False, True, False, 0]
     assert (await client.get(team)).json() == shared
-
-    assert (await client.post(WORKSPACES, json={"name": "team"})).status_code == 405
-    assert (await client.patch(team, json={"name": "crew"})).status_code == 405
-    assert (await client.delete(team)).status_code == 405
-
     await write(client, team, "a.sql", "select 1")
+    reports = (await add(client, "Reports")).json()
+    await write(client, f"{WORKSPACES}/{reports['id']}", "b.sql", "select 2")
+
     deleted = await client.delete("/api/v1/projects/@sales", params={"confirm_name": "sales"})
+
     assert deleted.status_code == 204
-    workspace_id = shared["id"]
-    assert (
-        await session.scalar(
-            select(func.count()).select_from(Workspace).where(Workspace.id == workspace_id)
-        )
-        == 0
-    )
-    assert (
-        await session.scalar(
-            select(func.count())
-            .select_from(WorkspaceFile)
-            .where(WorkspaceFile.workspace_id == workspace_id)
-        )
-        == 0
+    assert await session.scalar(select(func.count()).select_from(Workspace)) == 0
+    assert await session.scalar(select(func.count()).select_from(WorkspaceFile)) == 0
+
+
+async def test_a_workspace_is_added_renamed_and_deleted(client: httpx.AsyncClient) -> None:
+    added = await add(client, "  Reports ")
+    assert added.status_code == 201, added.text
+    reports = added.json()
+    fields = ("display_name", "private", "builtin", "can_manage", "file_count")
+    assert [reports[field] for field in fields] == ["Reports", False, False, True, 0]
+    url = f"{WORKSPACES}/{reports['id']}"
+    await write(client, url, "a.sql")
+    await add(client, "Drafts")
+
+    renamed = await client.patch(url, json={"display_name": "Zebra"})
+    assert (renamed.json()["display_name"], renamed.json()["id"]) == ("Zebra", reports["id"])
+    assert (await client.get(url)).json()["file_count"] == 1
+    # The built-in one first, then by name.
+    names = [w["display_name"] for w in (await client.get(WORKSPACES)).json()]
+    assert names == ["Shared", "Drafts", "Zebra"]
+
+    assert (await client.delete(url)).status_code == 204
+    assert (await client.get(url)).status_code == 404
+    assert (await client.get(f"{url}/files", params={"path": "a.sql"})).status_code == 404
+
+
+async def test_a_name_is_taken_whatever_its_case(client: httpx.AsyncClient) -> None:
+    await add(client, "Reports")
+    drafts = f"{WORKSPACES}/{(await add(client, 'Drafts')).json()['id']}"
+
+    for refused in (
+        await add(client, "REPORTS"),
+        await add(client, "shared"),
+        await client.patch(drafts, json={"display_name": "reports"}),
+    ):
+        assert (refused.status_code, refused.json()["field"]) == (409, "display_name")
+    # Its own name, in another case, is free to it.
+    assert (await client.patch(drafts, json={"display_name": "DRAFTS"})).status_code == 200
+
+
+async def test_the_built_in_workspace_is_not_renamed_or_deleted(
+    client: httpx.AsyncClient, team: str
+) -> None:
+    renamed = await client.patch(team, json={"display_name": "Team"})
+    deleted = await client.delete(team)
+
+    assert (renamed.status_code, deleted.status_code) == (409, 409)
+    assert "is built in" in renamed.json()["detail"]
+    assert (await client.get(team)).json()["display_name"] == "Shared"
+
+
+async def test_only_a_member_has_private_workspaces(client: httpx.AsyncClient) -> None:
+    refused = await add(client, "Drafts", private=True)
+
+    assert (refused.status_code, refused.json()["detail"]) == (
+        400,
+        "Only members of project 'sales' have private workspaces in it",
     )
 
 

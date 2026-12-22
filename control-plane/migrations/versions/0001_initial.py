@@ -523,7 +523,16 @@ def upgrade() -> None:
         "workspaces",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("project_id", sa.Uuid(), nullable=False),
+        sa.Column(
+            "short_id",
+            sa.String(length=12),
+            sa.Computed("right(id::text, 12)", persisted=True),
+            nullable=False,
+        ),
+        sa.Column("display_name", sa.String(length=100), nullable=False),
         sa.Column("user_id", sa.Uuid(), nullable=True),
+        sa.Column("builtin", sa.Boolean(), nullable=False),
+        sa.Column("created_by", sa.Uuid(), nullable=True),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -539,8 +548,14 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["project_id", "user_id"],
             ["project_members.project_id", "project_members.user_id"],
-            name=op.f("fk_workspaces_project_id_project_members"),
+            name="fk_workspaces_user_id_project_members",
             ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["project_id", "created_by"],
+            ["project_members.project_id", "project_members.user_id"],
+            name="fk_workspaces_created_by_project_members",
+            ondelete="SET NULL (created_by)",
         ),
         sa.ForeignKeyConstraint(
             ["project_id"],
@@ -549,12 +564,23 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_workspaces")),
-        sa.UniqueConstraint(
-            "project_id",
-            "user_id",
-            name=op.f("uq_workspaces_project_id_user_id"),
-            postgresql_nulls_not_distinct=True,
-        ),
+        sa.UniqueConstraint("project_id", "id", name=op.f("uq_workspaces_project_id_id")),
+        sa.UniqueConstraint("short_id", name=op.f("uq_workspaces_short_id")),
+    )
+    op.create_index(
+        "uq_workspaces_project_id_user_id_name",
+        "workspaces",
+        ["project_id", "user_id", sa.text("lower(display_name)")],
+        unique=True,
+        postgresql_nulls_not_distinct=True,
+    )
+    op.create_index(
+        "uq_workspaces_builtin",
+        "workspaces",
+        ["project_id", "user_id"],
+        unique=True,
+        postgresql_nulls_not_distinct=True,
+        postgresql_where=sa.text("builtin"),
     )
     op.create_table(
         "workspace_files",
@@ -662,6 +688,7 @@ def upgrade() -> None:
         sa.Column("catalog_id", sa.Uuid(), nullable=False),
         sa.Column("namespace", sa.String(length=63), nullable=False),
         sa.Column("run_as_id", sa.Uuid(), nullable=False),
+        sa.Column("workspace_id", sa.Uuid(), nullable=True),
         sa.Column("published_version", sa.Integer(), nullable=True),
         sa.Column(
             "created_at",
@@ -693,6 +720,12 @@ def upgrade() -> None:
             name=op.f("fk_targets_project_id_users"),
             ondelete="RESTRICT",
         ),
+        sa.ForeignKeyConstraint(
+            ["project_id", "workspace_id"],
+            ["workspaces.project_id", "workspaces.id"],
+            name=op.f("fk_targets_project_id_workspaces"),
+            ondelete="NO ACTION",
+        ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_targets")),
         sa.UniqueConstraint("project_id", "id", name=op.f("uq_targets_project_id_id")),
         sa.UniqueConstraint("short_id", name=op.f("uq_targets_short_id")),
@@ -705,6 +738,7 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_targets_catalog_id"), "targets", ["catalog_id"], unique=False)
     op.create_index(op.f("ix_targets_run_as_id"), "targets", ["run_as_id"], unique=False)
+    op.create_index(op.f("ix_targets_workspace_id"), "targets", ["workspace_id"], unique=False)
     op.create_table(
         "ingestions",
         sa.Column("id", sa.Uuid(), nullable=False),
@@ -809,6 +843,8 @@ def upgrade() -> None:
         "target_versions",
         sa.Column("target_id", sa.Uuid(), nullable=False),
         sa.Column("number", sa.Integer(), nullable=False),
+        sa.Column("workspace_id", sa.Uuid(), nullable=True),
+        sa.Column("workspace_name", sa.String(length=100), nullable=False),
         sa.Column("folder", sa.Text(), nullable=False),
         sa.Column("main", sa.Text(), nullable=False),
         sa.Column("file_count", sa.Integer(), nullable=False),
@@ -838,6 +874,12 @@ def upgrade() -> None:
             name=op.f("fk_target_versions_target_id_targets"),
             ondelete="CASCADE",
         ),
+        sa.ForeignKeyConstraint(
+            ["workspace_id"],
+            ["workspaces.id"],
+            name=op.f("fk_target_versions_workspace_id_workspaces"),
+            ondelete="SET NULL",
+        ),
         sa.PrimaryKeyConstraint("target_id", "number", name=op.f("pk_target_versions")),
     )
     op.create_index(
@@ -850,6 +892,12 @@ def upgrade() -> None:
         op.f("ix_target_versions_environment_hash"),
         "target_versions",
         ["environment_hash"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_target_versions_workspace_id"),
+        "target_versions",
+        ["workspace_id"],
         unique=False,
     )
     op.create_table(
@@ -1319,6 +1367,7 @@ def downgrade() -> None:
     op.drop_table("target_version_files")
     op.drop_index(op.f("ix_target_versions_published_by"), table_name="target_versions")
     op.drop_index(op.f("ix_target_versions_environment_hash"), table_name="target_versions")
+    op.drop_index(op.f("ix_target_versions_workspace_id"), table_name="target_versions")
     op.drop_table("target_versions")
     op.drop_table("environments")
     op.drop_table("transformations")
@@ -1326,6 +1375,7 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_ingestions_volume_id"), table_name="ingestions")
     op.drop_index(op.f("ix_ingestions_connection_id"), table_name="ingestions")
     op.drop_table("ingestions")
+    op.drop_index(op.f("ix_targets_workspace_id"), table_name="targets")
     op.drop_index(op.f("ix_targets_run_as_id"), table_name="targets")
     op.drop_index(op.f("ix_targets_catalog_id"), table_name="targets")
     op.drop_index("uq_targets_project_id_kind_name", table_name="targets")
@@ -1347,6 +1397,8 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_workspace_files_updated_by"), table_name="workspace_files")
     op.drop_index(op.f("ix_workspace_files_hash"), table_name="workspace_files")
     op.drop_table("workspace_files")
+    op.drop_index("uq_workspaces_builtin", table_name="workspaces")
+    op.drop_index("uq_workspaces_project_id_user_id_name", table_name="workspaces")
     op.drop_table("workspaces")
     op.drop_table("workspace_blobs")
     op.drop_index(op.f("ix_use_permissions_user_id"), table_name="use_permissions")

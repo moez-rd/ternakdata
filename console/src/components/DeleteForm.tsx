@@ -26,6 +26,7 @@ export type DeleteNoun =
   | 'collection'
   | 'endpoint'
   | 'service account'
+  | 'workspace'
 
 export interface DeleteProps {
   noun: DeleteNoun
@@ -92,7 +93,6 @@ export function DeleteDialog({
           >
             <Input
               autoComplete="off"
-              autoFocus
               value={typed}
               onChange={(event) => setTyped(event.target.value)}
             />

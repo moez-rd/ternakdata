@@ -63,6 +63,7 @@ export function Versions({ owner, current }: { owner: VersionOwner; current: num
                   <TableCell>{publisherName(version)}</TableCell>
                   <TableCell>
                     <code>{mainFilePath(version.folder, version.main)}</code>
+                    <div className="text-sm text-muted">in {version.workspace_name}</div>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{version.file_count}</TableCell>
                   <TableCell className="text-right whitespace-nowrap tabular-nums">

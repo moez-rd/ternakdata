@@ -51,8 +51,8 @@ its [connector](#connectors).
   [From Spark](/volumes#from-spark)). Files go through the control plane
   both ways, uploads in parts (multipart uploads), streamed. Open uploads are rows of
   `volume_uploads`; a background task aborts those older than 24 hours.
-- A **workspace** is a tree of code files in a project, each member's private one or the
-  project's shared one ([Workspaces](/workspaces)). What people write lives in PostgreSQL:
+- A **workspace** is a tree of code files in a project, private to a member or shared with
+  the project ([Workspaces](/workspaces)). What people write lives in PostgreSQL:
   `workspace_files` maps a path to a hash, `workspace_blobs` a hash (Git's blob hash) to
   the content, stored once. A background task deletes blobs nothing uses, neither a file
   nor a published version.
@@ -278,7 +278,8 @@ runs keep an output (`output`: the notebook) gets `output_uri` in its spec.
 
 Code from a workspace runs as published (`versions/service.py`), for any target whose
 `workspace_code()` names a folder and main file: a transformation's, or a Python
-ingestion's. A version is a manifest, `target_version_files` mapping its paths to workspace
+ingestion's. `targets.workspace_id` says in which workspace, and keeps that one from being
+deleted. A version is a manifest, `target_version_files` mapping its paths to workspace
 blob hashes, and `targets.published_version` names the latest. A run records the version it
 ran in `runs.code_version` when its spec is built, and the spec carries the version's files,
 so the runner needs nothing but its spec. A version with packages also names its environment

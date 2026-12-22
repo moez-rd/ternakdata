@@ -23,7 +23,7 @@ export function sourceVolume(
 }
 
 /** What an ingestion reads, as text: its connection, the logical path of its volume, or for
- * Python code the workspace path of its main file. */
+ * Python code the path of its main file in its workspace. */
 export function sourceText(ingestion: Ingestion): string {
   if (ingestion.source.kind === 'python') {
     return mainFilePath(ingestion.source.folder, ingestion.source.main)

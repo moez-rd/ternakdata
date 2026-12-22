@@ -407,11 +407,16 @@ export interface paths {
         };
         /**
          * List Workspaces
-         * @description The caller's private workspace, if any, then the project's shared one.
+         * @description The caller's private workspaces, then the project's shared ones. The ones the system
+         *     made come first, then by name.
          */
         get: operations["list_workspaces_api_v1_projects__project_id__workspaces_get"];
         put?: never;
-        post?: never;
+        /**
+         * Create Workspace
+         * @description Adds a workspace, private to the caller or shared.
+         */
+        post: operations["create_workspace_api_v1_projects__project_id__workspaces_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -429,10 +434,20 @@ export interface paths {
         get: operations["get_workspace_api_v1_projects__project_id__workspaces__workspace_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Workspace
+         * @description Deletes an added workspace with every file in it, as who may rename it. Refused while
+         *     a transformation or an ingestion takes its code from it. Published versions stay.
+         */
+        delete: operations["delete_workspace_api_v1_projects__project_id__workspaces__workspace_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Rename Workspace
+         * @description Renames an added workspace: a private one its member, a shared one who added it or an
+         *     owner of the project.
+         */
+        patch: operations["rename_workspace_api_v1_projects__project_id__workspaces__workspace_id__patch"];
         trace?: never;
     };
     "/api/v1/projects/{project_id}/workspaces/{workspace_id}/folders": {
@@ -3582,12 +3597,12 @@ export interface components {
         /**
          * PythonIngestionSource
          * @description A dlt source the ingestion's own code gives, from a published version of a folder of
-         *     the project's shared workspace. With a connection of any kind, or none.
+         *     a shared workspace of the project. With a connection of any kind, or none.
          */
         PythonIngestionSource: {
             /**
              * Folder
-             * @description The folder of the project's shared workspace. Empty: its top
+             * @description The folder of the workspace. Empty: its top
              * @default
              */
             folder: string;
@@ -3608,6 +3623,11 @@ export interface components {
              * @enum {string}
              */
             kind: "python";
+            /**
+             * Workspace Id
+             * @description The shared workspace of the project its code is in
+             */
+            workspace_id: string;
         };
         /**
          * PythonParameter
@@ -4812,7 +4832,7 @@ export interface components {
             removed: string[];
             /**
              * Location Changed
-             * @description The code's folder or main file is not the latest version's
+             * @description The code's workspace, folder or main file is not the latest version's
              */
             location_changed: boolean;
             /**
@@ -4829,8 +4849,18 @@ export interface components {
              */
             number: number;
             /**
+             * Workspace Id
+             * @description The shared workspace it was published from; null once deleted
+             */
+            workspace_id: string | null;
+            /**
+             * Workspace Name
+             * @description That workspace's name when it was published
+             */
+            workspace_name: string;
+            /**
              * Folder
-             * @description The folder of the shared workspace it was published from
+             * @description The folder of the workspace it was published from
              */
             folder: string;
             /**
@@ -4883,8 +4913,18 @@ export interface components {
              */
             number: number;
             /**
+             * Workspace Id
+             * @description The shared workspace it was published from; null once deleted
+             */
+            workspace_id: string | null;
+            /**
+             * Workspace Name
+             * @description That workspace's name when it was published
+             */
+            workspace_name: string;
+            /**
              * Folder
-             * @description The folder of the shared workspace it was published from
+             * @description The folder of the workspace it was published from
              */
             folder: string;
             /**
@@ -5040,6 +5080,19 @@ export interface components {
              */
             name: string;
         };
+        /** WorkspaceCreate */
+        WorkspaceCreate: {
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
+            display_name: string;
+            /**
+             * Private
+             * @description Only for the caller, or shared: every member reads and writes it
+             */
+            private: boolean;
+        };
         /**
          * WorkspaceEditor
          * @description Who last edited a workspace file: a person, or a service account by its name.
@@ -5192,13 +5245,27 @@ export interface components {
         };
         /** WorkspaceRead */
         WorkspaceRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
+            /** Id */
             id: string;
-            /** Private */
+            /** Display Name */
+            display_name: string;
+            /**
+             * Private
+             * @description The caller's own, which nobody else sees
+             */
             private: boolean;
+            /**
+             * Builtin
+             * @description Made by the system: it cannot be renamed or deleted
+             */
+            builtin: boolean;
+            /**
+             * Can Manage
+             * @description Whether the caller may rename and delete it
+             */
+            can_manage: boolean;
+            /** File Count */
+            file_count: number;
             /**
              * Created At
              * Format: date-time
@@ -5218,8 +5285,14 @@ export interface components {
              */
             kind: "workspace";
             /**
+             * Workspace
+             * @description A shared workspace of the project
+             */
+            workspace_id: string;
+            /**
              * Folder
-             * @description A folder of the project's shared workspace, such as dbt/shop; empty for its top. Runs get every file in it
+             * @description A folder of the workspace, such as dbt/shop; empty for its top. Runs get every file in it
+             * @default
              */
             folder: string;
             /**
@@ -5227,6 +5300,14 @@ export interface components {
              * @description The file the transformation runs, in the folder, as its kind asks: dbt_project.yml for dbt
              */
             main: string;
+        };
+        /** WorkspaceUpdate */
+        WorkspaceUpdate: {
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
+            display_name: string;
         };
     };
     responses: never;
@@ -6428,6 +6509,41 @@ export interface operations {
             };
         };
     };
+    create_workspace_api_v1_projects__project_id__workspaces_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_workspace_api_v1_projects__project_id__workspaces__workspace_id__get: {
         parameters: {
             query?: never;
@@ -6439,6 +6555,72 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_workspace_api_v1_projects__project_id__workspaces__workspace_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_workspace_api_v1_projects__project_id__workspaces__workspace_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceUpdate"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

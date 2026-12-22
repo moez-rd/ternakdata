@@ -122,7 +122,7 @@ function SqlEditor() {
             {saved && (
               <Banner tone="ok" role="status" className="mx-6 mt-4 max-md:mx-4" onDismiss={() => setSaved(undefined)}>
                 Saved as{' '}
-                <Link {...workspaceFileLink(project, 'mine', saved.path)}>
+                <Link {...workspaceFileLink(project, saved.workspace, saved.path)}>
                   {saved.path}
                 </Link>{' '}
                 in {mineLabel(me)}.

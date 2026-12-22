@@ -1,5 +1,5 @@
-"""A folder of the project's shared workspace. Runs run the version published
-last (transformations.versions), never the live files."""
+"""A folder of a shared workspace of the project. Runs run the version published
+last (versions.service), never the live files."""
 
 from typing import Annotated, Any, ClassVar, Literal
 
@@ -11,7 +11,7 @@ from control_plane.code_sources.base import (
     CodeSourceSettings,
     PublishedCode,
 )
-from control_plane.workspaces.service import MAX_PATH_BYTES
+from control_plane.workspaces.limits import MAX_PATH_BYTES
 
 
 def _folder(value: str) -> str:
@@ -30,10 +30,13 @@ def _file(value: str) -> str:
 
 class WorkspaceSettings(CodeSourceSettings):
     kind: Literal["workspace"]
+    # Kept in targets.workspace_id, not with the other settings.
+    workspace_id: str = Field(title="Workspace", description="A shared workspace of the project")
     folder: Annotated[str, AfterValidator(_folder)] = Field(
+        default="",
         title="Folder",
-        description="A folder of the project's shared workspace, such as dbt/shop; empty "
-        "for its top. Runs get every file in it",
+        description="A folder of the workspace, such as dbt/shop; empty for its top. Runs "
+        "get every file in it",
     )
     main: Annotated[str, AfterValidator(_file)] = Field(
         title="Main file",
@@ -48,8 +51,8 @@ class WorkspaceSettings(CodeSourceSettings):
         """The main file's path in the workspace."""
         return f"{self.folder}/{self.main}" if self.folder else self.main
 
-    def location(self) -> str:
-        return f"Shared/{self.main_path}"
+    def location(self, workspace: str | None) -> str:
+        return f"{workspace}/{self.main_path}"
 
     def keeps_secret(self, old: CodeSourceSettings) -> bool:
         return False

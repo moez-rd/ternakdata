@@ -19,6 +19,7 @@ from control_plane.sharing.models import Collection, QueryEndpoint
 from control_plane.targets.models import Target
 from control_plane.transformations.models import Transformation
 from control_plane.users.models import User
+from control_plane.workspaces.models import Workspace
 
 UNKNOWN = "0" * 12
 
@@ -31,6 +32,7 @@ IN_PATHS: dict[str, Any] = {
     "jobs": Job,
     "collections": Collection,
     "endpoints": QueryEndpoint,
+    "workspaces": Workspace,
 }
 
 
@@ -56,6 +58,8 @@ async def _resolved(session: AsyncSession, request: httpx.Request) -> httpx.Requ
         query = select(model).where(model.display_name == segment[1:])
         if model is not Project:
             query = query.where(model.project_id == (project.id if project else None))
+        if model is Workspace:
+            query = query.where(Workspace.user_id.is_(None))
         found = await session.scalar(query)
         if model is Project:
             project = found
@@ -77,6 +81,12 @@ async def _resolved(session: AsyncSession, request: httpx.Request) -> httpx.Requ
         elif key == "run_as_id":
             query = select(User.short_id).where(User.name == value[1:])
             query = query.where(User.project_id == (project.id if project else None))
+        elif key == "workspace_id":
+            query = select(Workspace.short_id).where(
+                Workspace.display_name == value[1:],
+                Workspace.user_id.is_(None),
+                Workspace.project_id == (project.id if project else None),
+            )
         elif key in ("id", "target_id"):
             query = select(Target.short_id).where(Target.display_name == value[1:])
             if "kind" in owner:

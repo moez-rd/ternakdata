@@ -13,7 +13,7 @@ says what the code is:
 | Code source | Runs take |
 |---|---|
 | `git` | The latest commit of a branch or tag of a Git repository |
-| `workspace` | The **version** published last from a folder of the project's shared [workspace](./workspaces.md), never the files as they are now |
+| `workspace` | The **version** published last from a folder of a shared [workspace](./workspaces.md) of the project, never the files as they are now |
 
 ## Configuring a transformation
 
@@ -21,7 +21,7 @@ says what the code is:
 |---|---|
 | `kind` | `dbt`, `python` or `notebook` |
 | `settings` | Of the kind. dbt: `project_dir`, the folder that holds `dbt_project.yml` (empty for the root). Python and notebook: see [Python](#python) |
-| `code` | Where the code is, with its own `kind`. `git`: `url`, `ref` (branch or tag, default `main`) and `username` (for a token; default `x-access-token`). `workspace`: `folder` of the shared workspace (empty for its top) and `main`, the file it runs, relative to the folder: for dbt, the project's `dbt_project.yml` (`<project_dir>/dbt_project.yml`); for Python and notebooks, the settings' `main` |
+| `code` | Where the code is, with its own `kind`. `git`: `url`, `ref` (branch or tag, default `main`) and `username` (for a token; default `x-access-token`). `workspace`: `workspace_id` (a shared one's), its `folder` (empty for its top) and `main`, the file it runs, relative to the folder: for dbt, the project's `dbt_project.yml` (`<project_dir>/dbt_project.yml`); for Python and notebooks, the settings' `main` |
 | `code_secret` | The code source's secret, such as a Git access token for a private repository. Encrypted at rest and write-only. A new `code.url` removes it. `workspace` takes none |
 | `catalog` | The catalog it writes to, and Spark's default (`spark.sql.defaultCatalog`) |
 | `namespace` | The default Iceberg namespace: of dbt models that do not set `+schema`, and of tables Python code names without one |
@@ -54,12 +54,13 @@ installed).
 
 | Method and path, under `/api/v1/projects/{project}/transformations/{transformation}` | Does |
 |---|---|
-| `GET /changes` | The paths `added`, `changed` and `removed` since the latest version, `location_changed` if the folder or main file moved, and `environment_failed` if its packages could not be installed |
+| `GET /changes` | The paths `added`, `changed` and `removed` since the latest version, `location_changed` if the workspace, folder or main file is another, and `environment_failed` if its packages could not be installed |
 | `POST /versions` | Publish. `403` without use permission, `400` without the main file or when `requirements.txt` cannot be resolved, `413` past 50 MiB, `409` when nothing changed or `requirements.txt` changed while it was resolved |
 | `GET /versions` | The versions, the latest first, each with its `environment`'s status |
 | `GET /versions/{number}` | One version, with its files' paths, hashes and sizes, and its environment's lockfile and build log |
 
-A version keeps its files' content: deleting them from the workspace does not change it.
+A version keeps its files' content, and says which workspace it came from: deleting them, or
+the workspace, does not change it.
 In the console, **Publish** is on the transformation's page and in the workspace editor
 of its main file, and lists the changes first; **Versions** lists what was published.
 [Python ingestions](./ingestion.md#python-ingestions) publish their code the same way.

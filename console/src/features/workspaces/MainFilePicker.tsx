@@ -1,17 +1,18 @@
-import { useQueries, useSuspenseQuery } from '@tanstack/react-query'
+import { useQueries } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { WorkspaceEntry } from '@/api/client'
 import { Tree, type TreeItem, type TreeStatus } from '@/components/ui/Tree'
-import { folderQuery, workspacesQuery } from '@/features/workspaces/api'
+import { folderQuery } from '@/features/workspaces/api'
 import { fileIcon } from '@/features/workspaces/workspacePaths'
 
 /**
- * Picks the main file of code from a workspace: a tree of its folder in the project's shared
- * workspace, offering the files `accepts` takes. Each folder is read when it opens. `value`
- * is relative to `folder`, as the code's `main` is.
+ * Picks the main file of code from a workspace: a tree of its folder there, offering the
+ * files `accepts` takes. Each folder is read when it opens. `value` is relative to `folder`,
+ * as the code's `main` is.
  */
 export function MainFilePicker({
   project,
+  workspace,
   accepts,
   hint,
   folder,
@@ -19,6 +20,8 @@ export function MainFilePicker({
   onChange,
 }: {
   project: string
+  /** The workspace's id. */
+  workspace: string
   /** Whether a file, by its path below the folder, can be the main file. */
   accepts: (path: string) => boolean
   /** Says what the main file is. */
@@ -27,15 +30,14 @@ export function MainFilePicker({
   value: string
   onChange: (main: string) => void
 }) {
-  const { data: workspaces } = useSuspenseQuery(workspacesQuery(project))
-  const shared = workspaces.find((workspace) => !workspace.private)
   const root = folder ? `${folder.replace(/\/+$/, '')}/` : ''
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const open = [root, ...[...expanded].filter((id) => id.startsWith(root) && id !== root)]
   const listings = useQueries({
-    queries: shared
-      ? open.map((path) => ({ ...folderQuery({ project, id: shared.id }, path), retry: false }))
-      : [],
+    queries: open.map((path) => ({
+      ...folderQuery({ project, id: workspace }, path),
+      retry: false,
+    })),
   })
   const listingOf = new Map(open.map((path, index) => [path, listings[index]]))
 
@@ -93,7 +95,7 @@ export function MainFilePicker({
           }
           empty={
             <span className="text-muted">
-              {root ? `No file to run in ${root}` : 'No file to run in the shared workspace'}
+              {root ? `No file to run in ${root}` : 'No file to run in this workspace'}
             </span>
           }
         />

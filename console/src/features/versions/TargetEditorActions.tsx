@@ -28,7 +28,16 @@ import { toast } from '@/lib/toast'
  * of published targets (transformations or Python ingestions). Run checks both the published
  * version and its environment status, and asks for parameter values when required.
  */
-export function TargetEditorActions({ project, path }: { project: string; path: string }) {
+export function TargetEditorActions({
+  project,
+  workspace,
+  path,
+}: {
+  project: string
+  /** The id of the shared workspace the file is in. */
+  workspace: string
+  path: string
+}) {
   const { data: transformations } = useQuery(transformationsQuery(project))
   const { data: ingestions } = useQuery(ingestionsQuery(project))
   const canManage = useCanManageProject(project)
@@ -36,6 +45,7 @@ export function TargetEditorActions({ project, path }: { project: string; path: 
   const [asking, setAsking] = useState<PublishedTarget | null>(null)
   const matches = targetsForWorkspaceFile(
     project,
+    workspace,
     path,
     transformations ?? [],
     ingestions ?? [],

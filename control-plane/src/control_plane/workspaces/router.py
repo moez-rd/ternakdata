@@ -1,13 +1,13 @@
 import posixpath
 from typing import Annotated
-from uuid import UUID
 
 from fastapi import APIRouter, Query, status
 
 from control_plane.deps import WorkspaceServiceDep
 from control_plane.workspaces.file_types import FILE_TYPES
-from control_plane.workspaces.models import Workspace, WorkspaceFile
+from control_plane.workspaces.models import WorkspaceFile
 from control_plane.workspaces.schemas import (
+    WorkspaceCreate,
     WorkspaceEditor,
     WorkspaceFileCreate,
     WorkspaceFileRead,
@@ -17,6 +17,7 @@ from control_plane.workspaces.schemas import (
     WorkspaceFolderListing,
     WorkspaceMove,
     WorkspaceRead,
+    WorkspaceUpdate,
 )
 
 router = APIRouter(prefix="/projects/{project_id}/workspaces", tags=["workspaces"])
@@ -43,20 +44,47 @@ async def list_file_types() -> list[WorkspaceFileTypeRead]:
 
 @router.get("")
 async def list_workspaces(project_id: str, service: WorkspaceServiceDep) -> list[WorkspaceRead]:
-    """The caller's private workspace, if any, then the project's shared one."""
-    return [_workspace(workspace) for workspace in await service.list(project_id)]
+    """The caller's private workspaces, then the project's shared ones. The ones the system
+    made come first, then by name."""
+    return list(await service.list(project_id))
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+async def create_workspace(
+    project_id: str, data: WorkspaceCreate, service: WorkspaceServiceDep
+) -> WorkspaceRead:
+    """Adds a workspace, private to the caller or shared."""
+    return await service.create(project_id, data)
 
 
 @router.get(WORKSPACE)
 async def get_workspace(
-    project_id: str, workspace_id: UUID, service: WorkspaceServiceDep
+    project_id: str, workspace_id: str, service: WorkspaceServiceDep
 ) -> WorkspaceRead:
-    return _workspace(await service.get(project_id, workspace_id))
+    return await service.get(project_id, workspace_id)
+
+
+@router.patch(WORKSPACE)
+async def rename_workspace(
+    project_id: str, workspace_id: str, data: WorkspaceUpdate, service: WorkspaceServiceDep
+) -> WorkspaceRead:
+    """Renames an added workspace: a private one its member, a shared one who added it or an
+    owner of the project."""
+    return await service.rename(project_id, workspace_id, data)
+
+
+@router.delete(WORKSPACE, status_code=status.HTTP_204_NO_CONTENT)
+async def delete_workspace(
+    project_id: str, workspace_id: str, service: WorkspaceServiceDep
+) -> None:
+    """Deletes an added workspace with every file in it, as who may rename it. Refused while
+    a transformation or an ingestion takes its code from it. Published versions stay."""
+    await service.delete(project_id, workspace_id)
 
 
 @router.get(WORKSPACE + "/folders")
 async def list_folder(
-    project_id: str, workspace_id: UUID, service: WorkspaceServiceDep, path: FolderPath = ""
+    project_id: str, workspace_id: str, service: WorkspaceServiceDep, path: FolderPath = ""
 ) -> WorkspaceFolderListing:
     """One level of the folder: the folders and files directly in it."""
     return WorkspaceFolderListing(entries=await service.list_folder(project_id, workspace_id, path))
@@ -64,7 +92,7 @@ async def list_folder(
 
 @router.post(WORKSPACE + "/folders/move")
 async def move_folder(
-    project_id: str, workspace_id: UUID, data: WorkspaceMove, service: WorkspaceServiceDep
+    project_id: str, workspace_id: str, data: WorkspaceMove, service: WorkspaceServiceDep
 ) -> WorkspaceFolderChange:
     """Moves or renames a folder with everything in it, at once."""
     return WorkspaceFolderChange(files=await service.move_folder(project_id, workspace_id, data))
@@ -72,7 +100,7 @@ async def move_folder(
 
 @router.delete(WORKSPACE + "/folders")
 async def delete_folder(
-    project_id: str, workspace_id: UUID, path: FolderPath, service: WorkspaceServiceDep
+    project_id: str, workspace_id: str, path: FolderPath, service: WorkspaceServiceDep
 ) -> WorkspaceFolderChange:
     """Deletes every file under the folder, in its subfolders too."""
     return WorkspaceFolderChange(files=await service.delete_folder(project_id, workspace_id, path))
@@ -80,14 +108,14 @@ async def delete_folder(
 
 @router.get(WORKSPACE + "/files")
 async def read_file(
-    project_id: str, workspace_id: UUID, path: FilePath, service: WorkspaceServiceDep
+    project_id: str, workspace_id: str, path: FilePath, service: WorkspaceServiceDep
 ) -> WorkspaceFileRead:
     return _file(*await service.read(project_id, workspace_id, path))
 
 
 @router.post(WORKSPACE + "/files", status_code=status.HTTP_201_CREATED)
 async def create_file(
-    project_id: str, workspace_id: UUID, data: WorkspaceFileCreate, service: WorkspaceServiceDep
+    project_id: str, workspace_id: str, data: WorkspaceFileCreate, service: WorkspaceServiceDep
 ) -> WorkspaceFileRead:
     """Creates a file, with its folders. Its extension must be a known file type."""
     return _file(*await service.create_file(project_id, workspace_id, data))
@@ -96,7 +124,7 @@ async def create_file(
 @router.put(WORKSPACE + "/files")
 async def save_file(
     project_id: str,
-    workspace_id: UUID,
+    workspace_id: str,
     path: FilePath,
     data: WorkspaceFileSave,
     service: WorkspaceServiceDep,
@@ -108,7 +136,7 @@ async def save_file(
 
 @router.post(WORKSPACE + "/files/move")
 async def move_file(
-    project_id: str, workspace_id: UUID, data: WorkspaceMove, service: WorkspaceServiceDep
+    project_id: str, workspace_id: str, data: WorkspaceMove, service: WorkspaceServiceDep
 ) -> WorkspaceFileRead:
     """Moves or renames a file."""
     return _file(*await service.move_file(project_id, workspace_id, data))
@@ -117,7 +145,7 @@ async def move_file(
 @router.delete(WORKSPACE + "/files", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_file(
     project_id: str,
-    workspace_id: UUID,
+    workspace_id: str,
     path: FilePath,
     service: WorkspaceServiceDep,
     revision: Annotated[
@@ -125,15 +153,6 @@ async def delete_file(
     ] = None,
 ) -> None:
     await service.delete_file(project_id, workspace_id, path, revision)
-
-
-def _workspace(workspace: Workspace) -> WorkspaceRead:
-    return WorkspaceRead(
-        id=workspace.id,
-        private=workspace.user_id is not None,
-        created_at=workspace.created_at,
-        updated_at=workspace.updated_at,
-    )
 
 
 def _file(file: WorkspaceFile, content: bytes) -> WorkspaceFileRead:

@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
-from control_plane.code_sources.registry import CODE_SOURCES, code_settings
+from control_plane.code_sources.registry import CODE_SOURCES
 from control_plane.errors import InvalidRequestError
 from control_plane.issuer.subjects import Access
 from control_plane.sealing import SecretBox
@@ -72,7 +72,7 @@ class TransformationExecutor:
         """Records on the run the version it runs, for published code: commit after."""
         context.require_active(target.catalog)
         secret = _code_secret_of(target, context.secret_box)
-        code = code_settings(target.code)
+        code = target.code_source()
         published = None
         if code.published:
             published = await published_code(context.session, target, context.run)

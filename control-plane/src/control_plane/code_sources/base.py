@@ -24,8 +24,9 @@ class CodeSourceSettings(BaseModel):
     # live code.
     published: ClassVar[bool] = False
 
-    def location(self) -> str:
-        """Where the code is, as people write it."""
+    def location(self, workspace: str | None) -> str:
+        """Where the code is, as people write it. `workspace` is the name of the workspace
+        it is in, if any."""
         raise NotImplementedError
 
     def keeps_secret(self, old: CodeSourceSettings) -> bool:

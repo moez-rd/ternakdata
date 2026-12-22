@@ -8,8 +8,10 @@ import { mineLabel } from '@/features/workspaces/workspacePaths'
 import { Field } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
 
-/** Where a saved query went: its path in the caller's private workspace (Mine). */
+/** Where a saved query went: a path in the caller's built-in private workspace. */
 export interface SavedTo {
+  /** The workspace's id. */
+  workspace: string
   path: string
 }
 
@@ -21,8 +23,8 @@ function filePath(folder: string, name: string): string {
 }
 
 /**
- * Saves the SQL as a new file in the caller's private workspace, which every member of the
- * project has. Folders are made as needed; a file already at the path is refused, not replaced.
+ * Saves the SQL as a new file in the caller's built-in private workspace, which every member
+ * of the project has. Folders are made as needed; a file already at the path is refused, not replaced.
  */
 export function SaveSqlDialog({
   project,
@@ -40,7 +42,7 @@ export function SaveSqlDialog({
   const { data: workspaces } = useQuery(workspacesQuery(project))
   const { data: me } = useQuery(meQuery())
   const privateLabel = mineLabel(me)
-  const mine = workspaces?.find((workspace) => workspace.private)
+  const mine = workspaces?.find((workspace) => workspace.private && workspace.builtin)
   const create = useCreateFile({ project, id: mine?.id ?? '' })
   const [name, setName] = useState('')
   const [folder, setFolder] = useState('')
@@ -65,12 +67,13 @@ export function SaveSqlDialog({
           isPending={create.isPending}
           disabled={!mine}
           onSubmit={() =>
+            mine &&
             create.mutate(
               { path, content: sql },
               {
                 onSuccess: () => {
                   onChange(false)
-                  onSaved({ path })
+                  onSaved({ workspace: mine.id, path })
                 },
               },
             )

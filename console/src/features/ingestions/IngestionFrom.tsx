@@ -1,10 +1,10 @@
 import { Link } from '@tanstack/react-router'
 import type { Ingestion } from '@/api/client'
-import { workspaceFileLink } from '@/features/workspaces/workspacePaths'
+import { WorkspaceFileLink } from '@/features/workspaces/WorkspaceFileLink'
 import { sourceText, sourceVolume } from './targetText'
 
 /** What an ingestion reads: a link to its connection, to its volume in the catalog
- * explorer, or to its Python code in the workspace, with the connection it gets. With
+ * explorer, or to its Python code in its workspace, with the connection it gets. With
  * `title`, the connector's title follows the connection. */
 export function IngestionFrom({
   project,
@@ -30,9 +30,11 @@ export function IngestionFrom({
   if (ingestion.source.kind === 'python') {
     return (
       <>
-        <Link {...workspaceFileLink(project, 'shared', sourceText(ingestion))}>
-          <code className="wrap-anywhere">{sourceText(ingestion)}</code>
-        </Link>
+        <WorkspaceFileLink
+          project={project}
+          workspace={ingestion.source.workspace_id}
+          path={sourceText(ingestion)}
+        />
         {connection && (
           <>
             {' '}

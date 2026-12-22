@@ -1,5 +1,11 @@
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
-import { api, unwrap, type FileType, type WorkspaceFile } from '@/api/client'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  api,
+  unwrap,
+  type FileType,
+  type WorkspaceCreate,
+  type WorkspaceFile,
+} from '@/api/client'
 
 // A workspace is addressed by its id; a path in it is relative, and a folder's path ends
 // with "/" ("" is the workspace itself).
@@ -30,6 +36,68 @@ export const workspacesQuery = (project: string) =>
   })
 
 const workspaceKey = (ref: WorkspaceRef) => [...workspacesQuery(ref.project).queryKey, ref.id]
+
+/** One workspace, with how many files it holds now. */
+export const workspaceQuery = (ref: WorkspaceRef) =>
+  queryOptions({
+    queryKey: workspaceKey(ref),
+    queryFn: () => unwrap(api.GET(WORKSPACE, { params: { path: pathParams(ref) } })),
+    staleTime: 0,
+  })
+
+/** The name of one of the project's shared workspaces; undefined until it is read. */
+export function useWorkspaceName({ project, id }: WorkspaceRef): string | undefined {
+  const { data } = useQuery(workspacesQuery(project))
+  return data?.find((workspace) => workspace.id === id)?.display_name
+}
+
+/** Reads the list again, and not every folder below its key. */
+function useRefreshWorkspaces(project: string) {
+  const queryClient = useQueryClient()
+  return () =>
+    queryClient.invalidateQueries({ queryKey: workspacesQuery(project).queryKey, exact: true })
+}
+
+export function useCreateWorkspace(project: string) {
+  const refresh = useRefreshWorkspaces(project)
+  return useMutation({
+    mutationFn: (body: WorkspaceCreate) =>
+      unwrap(api.POST(WORKSPACES, { params: { path: { project_id: project } }, body })),
+    onSuccess: refresh,
+  })
+}
+
+export function useRenameWorkspace(ref: WorkspaceRef) {
+  const queryClient = useQueryClient()
+  const refresh = useRefreshWorkspaces(ref.project)
+  return useMutation({
+    mutationFn: (display_name: string) =>
+      unwrap(api.PATCH(WORKSPACE, { params: { path: pathParams(ref) }, body: { display_name } })),
+    onSuccess: () =>
+      Promise.all([
+        refresh(),
+        // They say where their code is by the workspace's name.
+        queryClient.invalidateQueries({ queryKey: ['projects', ref.project, 'transformations'] }),
+      ]),
+  })
+}
+
+/**
+ * Deletes a workspace with its files. `leave` closes a file of it that is open, before the
+ * workspace goes from the list.
+ */
+export function useDeleteWorkspace(ref: WorkspaceRef, leave: () => Promise<void>) {
+  const queryClient = useQueryClient()
+  const refresh = useRefreshWorkspaces(ref.project)
+  return useMutation<unknown, Error, string>({
+    mutationFn: () => unwrap(api.DELETE(WORKSPACE, { params: { path: pathParams(ref) } })),
+    onSuccess: async () => {
+      await leave()
+      await refresh()
+      queryClient.removeQueries({ queryKey: workspaceKey(ref) })
+    },
+  })
+}
 
 export const workspaceFoldersKey = (ref: WorkspaceRef) =>
   [...workspaceKey(ref), 'folders'] as const

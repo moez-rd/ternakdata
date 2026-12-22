@@ -5,8 +5,10 @@ from sqlalchemy import ForeignKeyConstraint, LargeBinary, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from control_plane.code_sources.base import CodeSourceSettings
 from control_plane.code_sources.registry import code_settings
 from control_plane.code_sources.workspace import WorkspaceSettings
+from control_plane.ids import short_id
 from control_plane.targets.models import Target, TargetKind
 
 
@@ -37,12 +39,19 @@ class Transformation(Target):
     # its settings, as that kind's model takes them.
     transformation_kind: Mapped[str] = mapped_column("kind", String(40))
     settings: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    # Where the code is: a code source's settings, with its `kind` (code_sources.registry).
+    # Where the code is: a code source's settings, with its `kind` (code_sources.registry),
+    # but without the workspace, which Target.workspace_id keeps.
     code: Mapped[dict[str, Any]] = mapped_column(JSONB)
     # The code source's secret, such as a Git access token: sealed with SecretBox, bound to
     # this row's id.
     sealed_code_secret: Mapped[bytes | None] = mapped_column(LargeBinary)
 
+    def code_source(self) -> CodeSourceSettings:
+        """Where the code is, as its code source's model."""
+        if self.workspace is None:
+            return code_settings(self.code)
+        return code_settings(self.code | {"workspace_id": short_id(self.workspace.id)})
+
     def workspace_code(self) -> WorkspaceSettings | None:
-        code = code_settings(self.code)
+        code = self.code_source()
         return code if isinstance(code, WorkspaceSettings) else None

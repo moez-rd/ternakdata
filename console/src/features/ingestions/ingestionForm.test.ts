@@ -65,7 +65,13 @@ describe('an ingestion opened and saved unchanged', () => {
   })
 
   test('keeps Python code without a connection', () => {
-    const source = { kind: 'python' as const, folder: 'ingest', main: 'shop.py', function: 'shop' }
+    const source = {
+      kind: 'python' as const,
+      workspace_id: 'c0ffee123456',
+      folder: 'ingest',
+      main: 'shop.py',
+      function: 'shop',
+    }
     const request = roundTrip({ ...INGESTION, connection: null, source })
     expect(request.connection_id).toBeNull()
     expect(request.source).toEqual(source)

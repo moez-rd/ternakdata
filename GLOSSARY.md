@@ -11,7 +11,7 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Catalog | A set of Iceberg namespaces in a project, kept in its own storage bucket |
 | Namespace | A group of tables and volumes in a catalog |
 | Table | An Iceberg table in a namespace |
-| Workspace | A tree of code files in a project: each member's private one, or the project's shared one |
+| Workspace | A tree of code files in a project, private to a member or shared with the project. The system makes one of each (built-in); members add more |
 | SQL editor | The project page that runs SQL on its catalogs, in a query session |
 | File type | What a workspace file is, from its extension: its editor, its language and how it is checked on save |
 | Volume | A folder of files in a namespace, beside its tables, under the catalog's access. Files have a logical path, `volume://<catalog>/<namespace>/<volume>/<path>` |
@@ -37,7 +37,7 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Ingestion | Copies data from a connection into a catalog namespace, loads files of a volume into tables, or loads what its own Python code gives |
 | Python ingestion | An ingestion whose source is a dlt source defined in a published workspace file, given its connection's settings and secret |
 | Transformation | Builds tables from tables, with code of a kind (dbt, Python or notebook) from a code source |
-| Code source | Where a transformation's code lives: Git, or a folder of the project's shared workspace |
+| Code source | Where a transformation's code lives: Git, or a folder of a shared workspace of the project |
 | Main file | The file a target runs: a dbt project's `dbt_project.yml`, a Python transformation's or ingestion's `.py` file, or a notebook's `.ipynb` |
 | Run parameters | What one run is asked to do, by its target: an ingestion's tables, a dbt command, a Python or notebook transformation's own typed parameters |
 | Version | A target's workspace code as it was published (a transformation's, or a Python ingestion's): what its runs run, never the live files |

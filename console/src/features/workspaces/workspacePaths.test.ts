@@ -8,7 +8,9 @@ import {
   foldersOf,
   parentOf,
   parseTreeId,
+  sharedWorkspaceId,
   treeId,
+  workspaceLabel,
 } from './workspacePaths'
 
 describe('checkFolderInput', () => {
@@ -75,16 +77,34 @@ describe('checkNameInput', () => {
 })
 
 describe('tree id and path helpers', () => {
-  test('round-trips scoped tree ids for roots, folders, and files', () => {
-    expect(treeId('shared')).toBe('shared/')
-    expect(parseTreeId('shared/')).toEqual({ scope: 'shared', path: '', folder: true })
-    expect(parseTreeId('mine/models/')).toEqual({ scope: 'mine', path: 'models/', folder: true })
-    expect(parseTreeId('mine/models/a.sql')).toEqual({
-      scope: 'mine',
+  test('round-trips tree ids of workspaces, folders, and files', () => {
+    const workspace = 'c0ffee123456'
+    expect(treeId(workspace)).toBe('c0ffee123456/')
+    expect(parseTreeId('c0ffee123456/')).toEqual({ workspace, path: '', folder: true })
+    expect(parseTreeId('c0ffee123456/models/')).toEqual({ workspace, path: 'models/', folder: true })
+    expect(parseTreeId('c0ffee123456/models/a.sql')).toEqual({
+      workspace,
       path: 'models/a.sql',
       folder: false,
     })
-    expect(parseTreeId('other/a.sql')).toBeNull()
+    expect(parseTreeId('c0ffee123456')).toBeNull()
+    expect(parseTreeId('/a.sql')).toBeNull()
+  })
+
+  test("names the member's built-in workspace after them, and finds the project's", () => {
+    const mine = { id: 'a', display_name: 'Mine', private: true, builtin: true }
+    const drafts = { id: 'b', display_name: 'Drafts', private: true, builtin: false }
+    const finance = { id: 'c', display_name: 'Finance', private: false, builtin: false }
+    const shared = { id: 'd', display_name: 'Shared', private: false, builtin: true }
+    const all = [mine, drafts, finance, shared]
+    const me = { email: 'max@example.com', username: 'max' }
+    expect(all.map((workspace) => workspaceLabel(workspace, me))).toEqual([
+      'max@example.com (Me)',
+      'Drafts',
+      'Finance',
+      'Shared',
+    ])
+    expect(sharedWorkspaceId(all)).toBe('d')
   })
 
   test('computes parentOf, baseName, and foldersOf', () => {

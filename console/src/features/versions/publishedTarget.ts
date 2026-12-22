@@ -18,7 +18,7 @@ export type VersionOwner = {
   id: string
 }
 
-/** The workspace path of a target's main file, relative to the shared workspace root. */
+/** The path of a target's main file in its workspace. */
 export function mainFilePath(folder: string, main: string): string {
   return folder ? `${folder}/${main}` : main
 }
@@ -42,18 +42,22 @@ function accessOf({ run_as, use_permission }: TargetAccess): TargetAccess {
 }
 
 /**
- * Every published target whose workspace main file is `path`: transformations first, then
- * Python ingestions.
+ * Every published target whose main file is `path` of the workspace with this id:
+ * transformations first, then Python ingestions.
  */
 export function targetsForWorkspaceFile(
   project: string,
+  workspace: string,
   path: string,
   transformations: readonly Transformation[],
   ingestions: readonly Ingestion[],
 ): PublishedTarget[] {
   const matchedTransformations: PublishedTarget[] = []
   for (const transformation of transformations) {
-    if (transformation.code.kind !== 'workspace') {
+    if (
+      transformation.code.kind !== 'workspace' ||
+      transformation.code.workspace_id !== workspace
+    ) {
       continue
     }
     const mainFile = mainFilePath(transformation.code.folder, transformation.code.main)
@@ -72,7 +76,7 @@ export function targetsForWorkspaceFile(
 
   const matchedIngestions: PublishedTarget[] = []
   for (const ingestion of ingestions) {
-    if (ingestion.source.kind !== 'python') {
+    if (ingestion.source.kind !== 'python' || ingestion.source.workspace_id !== workspace) {
       continue
     }
     const mainFile = mainFilePath(ingestion.source.folder, ingestion.source.main)

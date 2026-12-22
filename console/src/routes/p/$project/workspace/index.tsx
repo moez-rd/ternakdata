@@ -1,12 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { meQuery } from '@/api/me'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/Menu'
 import { useWorkspaceExplorer } from '@/features/workspaces/workspaceExplorerContext'
-import { fileIcon, mineLabel, newFileLabel } from '@/features/workspaces/workspacePaths'
+import { fileIcon, newFileLabel } from '@/features/workspaces/workspacePaths'
 
 export const Route = createFileRoute('/p/$project/workspace/')({
   component: WorkspaceIndex,
@@ -14,7 +12,6 @@ export const Route = createFileRoute('/p/$project/workspace/')({
 
 function WorkspaceIndex() {
   const explorer = useWorkspaceExplorer()
-  const { data: me } = useQuery(meQuery())
 
   return (
     <>
@@ -49,16 +46,7 @@ function WorkspaceIndex() {
           </div>
         }
       >
-        {explorer.hasMine ? (
-          <>
-            Pick a file from <strong>Shared</strong> or <strong>{mineLabel(me)}</strong>, or create
-            one.
-          </>
-        ) : (
-          <>
-            Pick a file from <strong>Shared</strong>, or create one.
-          </>
-        )}
+        Pick a file in the panel, or create one.
       </EmptyState>
     </>
   )

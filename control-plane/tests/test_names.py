@@ -123,7 +123,8 @@ async def test_an_id_that_is_taken_is_made_again(
     first, second = uuid.uuid7(), uuid.uuid7()
     # Made at another moment, but with the same last segment.
     alike = uuid.UUID(int=first.int ^ (1 << 100))
-    made = iter([first, alike, second])
+    # Each project's shared workspace takes one too.
+    made = iter([first, uuid.uuid7(), alike, second, uuid.uuid7()])
     monkeypatch.setattr(ids, "uuid", SimpleNamespace(uuid7=lambda: next(made), UUID=uuid.UUID))
 
     sales = await create(client, PROJECTS, "Sales")

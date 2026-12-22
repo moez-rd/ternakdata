@@ -1,5 +1,5 @@
 import type { PythonIngestionSource } from '@/api/client'
-import { mainFilePath } from '@/features/versions/publishedTarget'
+import { mainFilePath } from '../versions/publishedTarget'
 
 /** A Python source as the forms edit it: without its kind. */
 export type PythonSource = Omit<PythonIngestionSource, 'kind'>
@@ -7,12 +7,12 @@ export type PythonSource = Omit<PythonIngestionSource, 'kind'>
 /** "No connection", in the connection select: no connection id is empty. */
 export const NO_CONNECTION = ''
 
-/** A new Python source: function source(), in a file still to pick. */
-export function newPythonSource(): PythonSource {
-  return { folder: '', main: '', function: 'source' }
+/** A new Python source: function source(), in a file of `workspace` still to pick. */
+export function newPythonSource(workspace: string): PythonSource {
+  return { workspace_id: workspace, folder: '', main: '', function: 'source' }
 }
 
-/** The workspace path of a Python source's main file. */
+/** The path of a Python source's main file in its workspace. */
 export function pythonMainPath(source: PythonSource): string {
   return mainFilePath(source.folder, source.main)
 }

@@ -87,7 +87,9 @@ function ChangeList({ changes }: { changes: VersionChanges }) {
           : `Changes since version ${changes.version}:`}
       </p>
       {changes.location_changed && (
-        <p className="text-muted">The folder or main file is not the one of the latest version.</p>
+        <p className="text-muted">
+          The workspace, folder or main file is not the one of the latest version.
+        </p>
       )}
       {changes.environment_failed && (
         <p className="text-muted">

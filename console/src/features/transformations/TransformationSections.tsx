@@ -17,6 +17,7 @@ import {
 } from '@/features/transformations/kinds'
 import type { TransformationForm } from '@/features/transformations/useTransformationForm'
 import { MainFilePicker } from '@/features/workspaces/MainFilePicker'
+import { SharedWorkspaceField } from '@/features/workspaces/SharedWorkspaceField'
 import type { JsonSchema } from '@/lib/jsonSchema'
 
 // What each kind of transformation runs.
@@ -30,7 +31,7 @@ const KIND_HINTS: Record<string, string> = {
 const SOURCE_HINTS: Record<string, string> = {
   git: 'A branch or tag of a Git repository: each run takes its latest commit.',
   workspace:
-    "A folder of the project's shared workspace: runs take the version published last.",
+    'A folder of a shared workspace of the project: runs take the version published last.',
 }
 
 /** The cards with what it runs and where the code is. Once saved, the kind and the kind of
@@ -71,25 +72,38 @@ export function CodeSection({ form }: { form: TransformationForm }) {
   )
 }
 
-/** The code source's settings, from its JSON Schema, and its secret, if it takes one. A
- * workspace folder's main file is picked on a tree, as the kind can run it. */
+/** The code source's settings, from its JSON Schema, and its secret, if it takes one. For
+ * code in a workspace, that is picked first, and its main file on a tree, as the kind can run
+ * it. */
 function CodeFields({ form }: { form: TransformationForm }) {
   const { values, kind, source } = form
   const { code } = values
-  const workspace = source.kind === 'workspace'
+  const workspace = source.kind === 'workspace' ? String(code.workspace_id ?? '') : null
   return (
     <>
+      {workspace !== null && (
+        <SharedWorkspaceField
+          project={form.project}
+          value={workspace}
+          // Another workspace has other files.
+          onChange={(workspace_id) =>
+            form.change({ code: { ...code, workspace_id, folder: '', main: '' } })
+          }
+        />
+      )}
       <SchemaForm
         // Another place starts with fields of its own.
         key={source.kind}
         schema={source.settings_schema as JsonSchema}
         value={code}
         onChange={(next) => form.change({ code: next })}
-        omit={workspace ? ['kind', 'main'] : ['kind']}
+        omit={workspace !== null ? ['kind', 'workspace_id', 'main'] : ['kind']}
       />
-      {workspace && (
+      {workspace !== null && (
         <MainFilePicker
+          key={workspace}
           project={form.project}
+          workspace={workspace}
           accepts={(path) => acceptsMain(kind.kind, path)}
           hint={mainHint(kind.kind)}
           folder={typeof code.folder === 'string' ? code.folder : ''}

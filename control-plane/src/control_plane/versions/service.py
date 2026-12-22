@@ -1,7 +1,7 @@
 """Published versions of a target whose code is in a workspace: a transformation of
 workspace code, or a Python ingestion.
 
-Publishing takes the code's folder of the project's shared workspace: its files' paths and
+Publishing takes the code's folder of the target's workspace: its files' paths and
 blob hashes become the next version, and its requirements.txt is resolved into the
 lockfile of the version's environment. A run runs the latest version when it starts, once
 its environment is built, and records which; editing the files changes nothing until the
@@ -26,8 +26,8 @@ from control_plane.targets.execution import RunCannotStart
 from control_plane.targets.models import Target
 from control_plane.versions.models import TargetVersion, TargetVersionFile
 from control_plane.workspaces import blobs
-from control_plane.workspaces.models import WorkspaceBlob, WorkspaceFile
-from control_plane.workspaces.service import shared_folder_files
+from control_plane.workspaces.models import Workspace, WorkspaceBlob, WorkspaceFile
+from control_plane.workspaces.service import folder_files
 
 # A version goes to each of its runs in the runner's spec.
 MAX_VERSION_SIZE = 50 * 1024**2
@@ -42,7 +42,7 @@ class Changes:
     added: list[str]
     changed: list[str]
     removed: list[str]
-    # The code's folder or main file is not the version's.
+    # The code's workspace, folder or main file is not the version's.
     location_changed: bool
     # The version's environment failed to build: publishing again builds it again.
     environment_failed: bool = False
@@ -113,6 +113,8 @@ async def publish(
     version = TargetVersion(
         target_id=target.id,
         number=(target.published_version or 0) + 1,
+        workspace_id=_workspace(target).id,
+        workspace_name=_workspace(target).display_name,
         folder=code.folder,
         main=code.main,
         file_count=len(files),
@@ -144,7 +146,7 @@ async def changes(session: AsyncSession, target: Target) -> Changes:
     latest = await _latest(session, target)
     if latest is None:
         return Changes(None, sorted(files), [], [], location_changed=False)
-    return _compare(code, files, *latest)
+    return _compare(target, code, files, *latest)
 
 
 async def list_versions(session: AsyncSession, target: Target) -> Sequence[TargetVersion]:
@@ -222,7 +224,7 @@ async def _folder_files(
 ) -> dict[str, WorkspaceFile]:
     """The folder's files, by path relative to it."""
     prefix = f"{code.folder}/" if code.folder else ""
-    files = await shared_folder_files(session, target.project_id, prefix, lock=lock)
+    files = await folder_files(session, _workspace(target), prefix, lock=lock)
     return {file.path.removeprefix(prefix): file for file in files}
 
 
@@ -237,7 +239,14 @@ async def _latest(
     return version, {file.path: file.hash for file in files}
 
 
+def _workspace(target: Target) -> Workspace:
+    """The workspace the target's code is in, for a target with workspace_code."""
+    assert target.workspace is not None, "workspace code is in a workspace"
+    return target.workspace
+
+
 def _compare(
+    target: Target,
     code: WorkspaceSettings,
     files: dict[str, WorkspaceFile],
     version: TargetVersion,
@@ -250,7 +259,8 @@ def _compare(
             path for path in files.keys() & published.keys() if files[path].hash != published[path]
         ),
         removed=sorted(published.keys() - files.keys()),
-        location_changed=(code.folder, code.main) != (version.folder, version.main),
+        location_changed=(target.workspace_id, code.folder, code.main)
+        != (version.workspace_id, version.folder, version.main),
         environment_failed=version.environment is not None
         and version.environment.status == EnvironmentStatus.FAILED,
     )
@@ -270,7 +280,8 @@ async def _publishable_files(
     if code.main not in files:
         where = f"folder {code.folder}" if code.folder else "the top folder"
         raise InvalidRequestError(
-            f"The main file {code.main} is not in {where} of the shared workspace"
+            f"The main file {code.main} is not in {where} of workspace "
+            f"'{_workspace(target).display_name}'"
         )
     size = sum(file.size for file in files.values())
     if size > MAX_VERSION_SIZE:
@@ -278,7 +289,7 @@ async def _publishable_files(
             f"A version holds at most {MAX_VERSION_SIZE} bytes; folder {code.folder} holds {size}"
         )
     latest = await _latest(session, target)
-    if latest is not None and not _compare(code, files, *latest).publishable:
+    if latest is not None and not _compare(target, code, files, *latest).publishable:
         raise ConflictError(f"Nothing changed since version {latest[0].number}")
     return files
 

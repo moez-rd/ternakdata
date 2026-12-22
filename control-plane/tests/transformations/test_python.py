@@ -105,7 +105,7 @@ async def test_the_catalogs_it_names_are_active_ones_of_the_project(
 async def test_a_workspace_main_file_is_the_one_its_settings_name(
     client: httpx.AsyncClient,
 ) -> None:
-    code = {"kind": "workspace", "folder": "jobs", "main": "other.py"}
+    code = {"kind": "workspace", "workspace_id": "@Shared", "folder": "jobs", "main": "other.py"}
 
     response = await client.post(TRANSFORMATIONS, json=DAILY | {"code": code, **settings()})
 

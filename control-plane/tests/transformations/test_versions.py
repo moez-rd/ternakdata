@@ -10,7 +10,8 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.environments import requirements
@@ -19,14 +20,19 @@ from control_plane.environments.service import delete_unused as delete_unused_en
 from control_plane.runs.models import RunStatus
 from control_plane.versions.models import TargetVersion, TargetVersionFile
 from control_plane.workspaces.blobs import delete_unused_blobs, git_hash
-from control_plane.workspaces.models import WorkspaceBlob
+from control_plane.workspaces.models import Workspace, WorkspaceBlob
 from tests.conftest import FakeOrchestrator
 
 pytestmark = pytest.mark.anyio
 
 PROJECT = "/api/v1/projects/@sales"
 SHOP = f"{PROJECT}/transformations/@shop"
-WORKSPACE_CODE = {"kind": "workspace", "folder": "dbt/shop", "main": "dbt_project.yml"}
+WORKSPACE_CODE = {
+    "kind": "workspace",
+    "workspace_id": "@Shared",
+    "folder": "dbt/shop",
+    "main": "dbt_project.yml",
+}
 DBT_PROJECT = "name: shop\nversion: '1.0'\nprofile: ternakdata\n"
 MODEL = "select 1 as id\n"
 
@@ -41,8 +47,7 @@ async def sales(client: httpx.AsyncClient) -> None:
 @pytest.fixture
 async def team(client: httpx.AsyncClient) -> str:
     """The shared workspace, holding a dbt project in dbt/shop."""
-    [shared] = (await client.get(f"{PROJECT}/workspaces")).json()
-    team = f"{PROJECT}/workspaces/{shared['id']}"
+    team = f"{PROJECT}/workspaces/@Shared"
     await write(client, team, "dbt/shop/dbt_project.yml", DBT_PROJECT)
     await write(client, team, "dbt/shop/models/a.sql", MODEL)
     await write(client, team, "dbt/other/models/b.sql", "select 2")
@@ -100,7 +105,8 @@ async def test_a_transformation_takes_code_from_a_workspace_folder(
 
     assert created.status_code == 201, created.text
     transformation = created.json()
-    assert transformation["code"] == WORKSPACE_CODE
+    shared = (await client.get(f"{PROJECT}/workspaces/@Shared")).json()
+    assert transformation["code"] == WORKSPACE_CODE | {"workspace_id": shared["id"]}
     assert transformation["code_location"] == "Shared/dbt/shop/dbt_project.yml"
     assert (transformation["published_version"], transformation["has_code_secret"]) == (None, False)
 
@@ -112,7 +118,8 @@ async def test_a_transformation_takes_code_from_a_workspace_folder(
         WORKSPACE_CODE | {"folder": "/dbt"},
         WORKSPACE_CODE | {"main": "models/"},
         WORKSPACE_CODE | {"main": "a/%2e%2e/b.yml"},
-        {"kind": "workspace", "folder": "dbt/shop"},
+        {"kind": "workspace", "workspace_id": "0" * 12, "folder": "dbt/shop"},
+        {"kind": "workspace", "folder": "dbt/shop", "main": "dbt_project.yml"},
     ],
 )
 async def test_invalid_workspace_code_is_rejected(client: httpx.AsyncClient, code: dict) -> None:
@@ -253,8 +260,126 @@ async def test_a_folder_without_its_main_file_is_not_published(
 
     assert response.status_code == 400
     assert response.json()["detail"] == (
-        "The main file dbt_project.yml is not in folder dbt/other of the shared workspace"
+        "The main file dbt_project.yml is not in folder dbt/other of workspace 'Shared'"
     )
+
+
+async def reports(client: httpx.AsyncClient) -> str:
+    """Shared workspace Reports, with the same dbt project at the same place."""
+    added = await client.post(
+        f"{PROJECT}/workspaces", json={"display_name": "Reports", "private": False}
+    )
+    assert added.status_code == 201, added.text
+    workspace = f"{PROJECT}/workspaces/{added.json()['id']}"
+    await write(client, workspace, "dbt/shop/dbt_project.yml", DBT_PROJECT)
+    await write(client, workspace, "dbt/shop/models/a.sql", MODEL)
+    return workspace
+
+
+async def test_another_workspace_is_a_change(client: httpx.AsyncClient, team: str) -> None:
+    await create(client)
+    first = await publish(client)
+    await reports(client)
+    moved = await client.patch(SHOP, json={"code": WORKSPACE_CODE | {"workspace_id": "@Reports"}})
+
+    changes = (await client.get(f"{SHOP}/changes")).json()
+    second = await publish(client)
+
+    assert moved.json()["code_location"] == "Reports/dbt/shop/dbt_project.yml"
+    assert (changes["added"], changes["changed"], changes["removed"]) == ([], [], [])
+    assert changes["location_changed"] is True
+    assert (first["workspace_name"], second["workspace_name"]) == ("Shared", "Reports")
+    assert second["workspace_id"] == moved.json()["code"]["workspace_id"]
+
+
+async def test_renaming_the_workspace_is_no_change(client: httpx.AsyncClient) -> None:
+    workspace = await reports(client)
+    await create(client, code=WORKSPACE_CODE | {"workspace_id": "@Reports"})
+    await publish(client)
+
+    renamed = await client.patch(workspace, json={"display_name": "Monthly"})
+
+    assert renamed.status_code == 200, renamed.text
+    assert (await client.get(f"{SHOP}/changes")).json()["location_changed"] is False
+    assert (await client.get(SHOP)).json()["code_location"].startswith("Monthly/")
+    # A version is as it was published.
+    assert (await client.get(f"{SHOP}/versions/1")).json()["workspace_name"] == "Reports"
+
+
+async def test_code_comes_from_a_shared_workspace_of_the_project(
+    client: httpx.AsyncClient, session: AsyncSession
+) -> None:
+    await client.post("/api/v1/projects", json={"display_name": "finance"})
+    [elsewhere] = (await client.get("/api/v1/projects/@finance/workspaces")).json()
+    private = await session.scalar(select(Workspace).where(Workspace.user_id.is_not(None)))
+    assert private is not None
+
+    # The same answer as for one that does not exist.
+    for id_ in (elsewhere["id"], private.short_id, "0" * 12):
+        code = WORKSPACE_CODE | {"workspace_id": id_}
+        refused = await create(client, code=code)
+        assert (refused.status_code, refused.json()["detail"]) == (
+            400,
+            f"Project 'sales' has no shared workspace '{id_}'",
+        )
+    await create(client)
+    assert (await client.patch(SHOP, json={"code": code})).status_code == 400
+
+
+async def test_a_workspace_with_the_code_of_a_target_stays(
+    client: httpx.AsyncClient, session: AsyncSession
+) -> None:
+    workspace = await reports(client)
+    code = WORKSPACE_CODE | {"workspace_id": "@Reports"}
+    await create(client, code=code)
+    await create(client, code=code, display_name="shop too")
+
+    refused = await client.delete(workspace)
+
+    assert (refused.status_code, refused.json()["detail"]) == (
+        409,
+        "Workspace 'Reports' holds the code of Transformation 'shop', Transformation "
+        "'shop too': give them code from elsewhere, or delete them, first",
+    )
+    # The database holds to it by itself.
+    with pytest.raises(IntegrityError):
+        async with session.begin_nested():
+            await session.execute(delete(Workspace).where(Workspace.display_name == "Reports"))
+    assert (await client.get(workspace)).status_code == 200
+
+
+async def test_a_version_outlives_its_workspace(
+    client: httpx.AsyncClient, team: str, orchestrator: FakeOrchestrator
+) -> None:
+    workspace = await reports(client)
+    await create(client, code=WORKSPACE_CODE | {"workspace_id": "@Reports"})
+    published = await publish(client)
+    await client.patch(SHOP, json={"code": WORKSPACE_CODE})
+
+    deleted = await client.delete(workspace)
+
+    assert deleted.status_code == 204, deleted.text
+    version = (await client.get(f"{SHOP}/versions/1")).json()
+    assert published["workspace_id"] is not None
+    assert (version["workspace_id"], version["workspace_name"]) == (None, "Reports")
+    assert (await client.get(f"{SHOP}/changes")).json()["location_changed"] is True
+    run = await queue(client)
+    spec = (await orchestrator.claimed_spec(run["id"]))["spec"]
+    assert spec["code"]["files"] == {"dbt_project.yml": DBT_PROJECT, "models/a.sql": MODEL}
+
+
+async def test_a_project_goes_with_workspaces_its_targets_used(
+    client: httpx.AsyncClient, session: AsyncSession
+) -> None:
+    await reports(client)
+    await create(client, code=WORKSPACE_CODE | {"workspace_id": "@Reports"})
+    await publish(client)
+
+    lab = await client.delete(f"{PROJECT}/catalogs/lab", params={"confirm_sql_name": "lab"})
+    gone = await client.delete(PROJECT, params={"confirm_name": "sales"})
+
+    assert (lab.status_code, gone.status_code) == (204, 204), (lab.text, gone.text)
+    assert await session.scalar(select(func.count()).select_from(Workspace)) == 0
 
 
 async def test_git_code_is_not_published(client: httpx.AsyncClient) -> None:

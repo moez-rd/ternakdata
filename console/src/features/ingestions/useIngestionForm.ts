@@ -22,6 +22,7 @@ import { newPythonSource, pythonSourceProblem } from '@/features/ingestions/pyth
 import { newSource, sourceProblem } from '@/features/ingestions/sources'
 import { serviceAccountsQuery } from '@/features/service-accounts/api'
 import { workspacesQuery } from '@/features/workspaces/api'
+import { sharedWorkspaceId } from '@/features/workspaces/workspacePaths'
 import { freeName, identifierOf, isIdentifier } from '@/lib/names'
 
 /** What a route loads before it shows the form. */
@@ -60,9 +61,15 @@ export function useIngestionForm(
   const { data: catalogs } = useSuspenseQuery(catalogsQuery(project))
   const { data: ingestions } = useSuspenseQuery(ingestionsQuery(project))
   const { data: accounts } = useSuspenseQuery(serviceAccountsQuery(project))
+  const { data: workspaces } = useSuspenseQuery(workspacesQuery(project))
   const volumeReader = volumeConnector(volumeSource)
   const [values, setValues] = useState(() =>
-    saved ? valuesOf(saved) : newValues(connections, connectors, catalogs, volumeReader, start),
+    saved
+      ? valuesOf(saved)
+      : {
+          ...newValues(connections, connectors, catalogs, volumeReader, start),
+          python: newPythonSource(sharedWorkspaceId(workspaces)),
+        },
   )
   const { from } = values
   const connection = connections.find((c) => c.id === values.connection)
@@ -180,6 +187,8 @@ export function useIngestionForm(
     readConnection,
     connector,
     connection,
+    /** The workspace its Python code is in. */
+    workspace: workspaces.find((w) => w.id === values.python.workspace_id),
     connectors,
     /** The connections it can read, or for Python code, that the code can get. */
     connections:
@@ -210,7 +219,7 @@ function newValues(
   catalogs: Catalog[],
   volumeReader: SourceConnector,
   start: IngestionStart,
-): IngestionValues {
+): Omit<IngestionValues, 'python'> {
   const first = readableOf(connections, connectors)[0]
   const reader = start.volume ? undefined : readerOf(first, connectors)
   return {
@@ -223,7 +232,6 @@ function newValues(
       : reader
         ? newSource(reader)
         : {},
-    python: newPythonSource(),
     catalog: catalogs.find((c) => c.status === 'active')?.sql_name ?? '',
     namespace: null,
     volume: '',

@@ -13,7 +13,7 @@ export interface AttentionItem {
 
 type PublishChanges = Parameters<typeof hasVersionChanges>[0] & Pick<VersionChanges, 'version'>
 
-/** A target whose code is published from the workspace, and what publishing it now would
+/** A target whose code is published from a workspace, and what publishing it now would
  * change; null until that is known. */
 export interface WorkspaceTarget {
   owner: VersionOwner

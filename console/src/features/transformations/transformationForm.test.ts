@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import type { Transformation } from '../../api/client'
-import { codeProblem, requestOf, settingsProblem, titleOf, valuesOf } from './transformationForm'
+import type { CodeSource, Transformation } from '../../api/client'
+import { codeProblem, newCode, requestOf, settingsProblem, titleOf, valuesOf } from './transformationForm'
 
 const TRANSFORMATION: Transformation = {
   id: 'a911c82a5bd9',
@@ -61,6 +61,19 @@ describe('what is missing', () => {
     expect(settingsProblem({ kind: 'python', code, settings: { main: 'a.py' } })).toBeNull()
     expect(settingsProblem({ kind: 'dbt', code, settings: { project_dir: '' } })).toBeNull()
   })
+})
+
+test('new code from a workspace starts in the one given', () => {
+  const source = (kind: string, property: string) =>
+    ({
+      kind,
+      settings_schema: { type: 'object', properties: { [property]: { type: 'string' } } },
+    }) as unknown as CodeSource
+  expect(newCode(source('workspace', 'workspace_id'), 'c0ffee123456')).toEqual({
+    kind: 'workspace',
+    workspace_id: 'c0ffee123456',
+  })
+  expect(newCode(source('git', 'url'), 'c0ffee123456')).toEqual({ kind: 'git', url: '' })
 })
 
 test('a name is suggested from the code', () => {

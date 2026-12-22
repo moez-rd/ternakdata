@@ -1,18 +1,38 @@
 from datetime import datetime
 from typing import Annotated
-from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from control_plane.ids import ShortId
+from control_plane.projects.schemas import DisplayName
 from control_plane.workspaces.file_types import Editor
 
 FilePath = Annotated[str, Field(description="The file's path in the workspace, such as a/b.sql")]
 FolderPath = Annotated[str, Field(description="The folder's path in the workspace, such as a/b")]
 
 
+class WorkspaceCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: DisplayName
+    private: bool = Field(
+        description="Only for the caller, or shared: every member reads and writes it"
+    )
+
+
+class WorkspaceUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: DisplayName
+
+
 class WorkspaceRead(BaseModel):
-    id: UUID
-    private: bool
+    id: ShortId
+    display_name: str
+    private: bool = Field(description="The caller's own, which nobody else sees")
+    builtin: bool = Field(description="Made by the system: it cannot be renamed or deleted")
+    can_manage: bool = Field(description="Whether the caller may rename and delete it")
+    file_count: int
     created_at: datetime
     updated_at: datetime
 

@@ -33,7 +33,7 @@ const READS: { value: ReadsFrom; title: string; hint: string }[] = [
   {
     value: 'python',
     title: 'Python code',
-    hint: 'A function in the shared workspace that yields the rows.',
+    hint: 'A function in a shared workspace that yields the rows.',
   },
 ]
 

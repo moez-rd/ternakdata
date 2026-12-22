@@ -6,6 +6,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 from control_plane.environments.models import EnvironmentStatus
+from control_plane.ids import ShortId
 from control_plane.versions.models import TargetVersion, TargetVersionFile
 
 
@@ -49,7 +50,11 @@ class VersionBase(BaseModel):
     model_config = ConfigDict(from_attributes=True, validate_by_name=True)
 
     number: int = Field(description="1 for the first, one more for each next")
-    folder: str = Field(description="The folder of the shared workspace it was published from")
+    workspace_id: ShortId | None = Field(
+        description="The shared workspace it was published from; null once deleted"
+    )
+    workspace_name: str = Field(description="That workspace's name when it was published")
+    folder: str = Field(description="The folder of the workspace it was published from")
     main: str = Field(description="Its main file, relative to the folder")
     file_count: int
     size: int = Field(description="Its files' sizes added up, in bytes")
@@ -92,7 +97,7 @@ class VersionChangesRead(BaseModel):
     changed: list[str]
     removed: list[str]
     location_changed: bool = Field(
-        description="The code's folder or main file is not the latest version's"
+        description="The code's workspace, folder or main file is not the latest version's"
     )
     environment_failed: bool = Field(
         description="The latest version's environment failed to build: publishing again builds "

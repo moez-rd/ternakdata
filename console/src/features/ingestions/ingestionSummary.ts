@@ -33,6 +33,7 @@ export function summaryOf(form: IngestionForm): SummaryPart[] {
         ...itemsByMode(form.items).map(({ label, names }) => ({ label, text: names.join(', ') })),
       ]
     : [
+        { label: 'Workspace', text: form.workspace?.display_name ?? '' },
         { label: 'Main file', text: pythonMainPath(values.python) },
         { label: 'Function', text: values.python.function },
       ]

@@ -18,14 +18,14 @@ from control_plane.users.service import find_or_register
 from control_plane.workspaces.service import private_workspace
 
 
-def join_project(
+async def join_project(
     session: AsyncSession, project_id: uuid.UUID, user_id: uuid.UUID, role: ProjectRole
 ) -> ProjectMember:
     """Makes a user a member, with a private workspace. Not committed."""
-    member = ProjectMember(project_id=project_id, user_id=user_id, role=role)
-    session.add(member)
     # Leaving the project takes it away again (a cascade from the membership).
-    session.add(private_workspace(project_id, user_id))
+    workspace = await private_workspace(session, project_id, user_id)
+    member = ProjectMember(project_id=project_id, user_id=user_id, role=role)
+    session.add_all([member, workspace])
     return member
 
 
@@ -57,7 +57,7 @@ class MemberService:
         await self.session.flush()
         if await self.session.get(ProjectMember, (project.id, user.id)) is not None:
             raise ConflictError(f"Already a member of project '{name}'")
-        member = join_project(self.session, project.id, user.id, data.role)
+        member = await join_project(self.session, project.id, user.id, data.role)
         try:
             await self.session.commit()
         except IntegrityError:

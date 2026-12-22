@@ -255,7 +255,7 @@ class FakeRunOutputStorage:
 
 # Small, so that tests upload files of several parts.
 UPLOAD_LIMITS = UploadLimits(max_file_size=100, part_size=10, max_uploads=2)
-WORKSPACE_LIMITS = WorkspaceLimits(max_file_size=2000, max_size=3000)
+WORKSPACE_LIMITS = WorkspaceLimits(max_file_size=2000, max_size=3000, max_per_member=3)
 
 
 class FakeVolumeStorage:

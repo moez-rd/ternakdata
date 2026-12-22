@@ -9,7 +9,8 @@ Three roles:
   query endpoints and collections (their endpoints and consumers);
 - project member: explores catalogs and tables, works with the files of volumes, runs SQL
   queries, calls the project's query endpoints, views definitions and service accounts,
-  starts runs with default parameters, runs jobs and cancels runs. A service account is
+  works with files of workspaces and adds some of their own, starts runs with default
+  parameters, runs jobs and cancels runs. A service account is
   always one, of its project.
 
 Use permission on a service account lets a member do more with the targets that run as it:
@@ -51,6 +52,14 @@ async def find_project(
     return project
 
 
+async def is_owner(session: AsyncSession, principal: Principal, project_id: uuid.UUID) -> bool:
+    """Whether the caller may do in the project what its owners may."""
+    return (
+        principal.is_platform_admin
+        or await _role(session, principal, project_id) == ProjectRole.OWNER
+    )
+
+
 async def _role(
     session: AsyncSession, principal: Principal, project_id: uuid.UUID
 ) -> ProjectRole | None:
@@ -75,9 +84,7 @@ class UsableAccounts:
 async def usable_accounts(
     session: AsyncSession, principal: Principal, project_id: uuid.UUID
 ) -> UsableAccounts:
-    if principal.is_platform_admin:
-        return UsableAccounts(every=True)
-    if await _role(session, principal, project_id) == ProjectRole.OWNER:
+    if await is_owner(session, principal, project_id):
         return UsableAccounts(every=True)
     given = await session.scalars(
         select(UsePermission.account_id).where(

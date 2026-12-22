@@ -8,6 +8,7 @@ import { catalogQuery } from '@/features/catalogs/api'
 import { catalogLink, namespaceLink } from '@/features/catalogs/paths'
 import { useCodeSource, useTransformationKind } from '@/features/transformations/api'
 import { mainFilePath } from '@/features/versions/publishedTarget'
+import { useWorkspaceName } from '@/features/workspaces/api'
 import { workspaceFileLink } from '@/features/workspaces/workspacePaths'
 import { schemaPairs, type JsonSchema, type Values } from '@/lib/jsonSchema'
 
@@ -55,12 +56,7 @@ function Code({ project, transformation }: { project: string; transformation: Tr
   const kind = useTransformationKind(transformation.kind)
   const source = useCodeSource(transformation.code.kind)
   if (transformation.code.kind === 'workspace') {
-    const path = mainFilePath(transformation.code.folder, transformation.code.main)
-    return (
-      <Property label="Main file">
-        <Link {...workspaceFileLink(project, 'shared', path)}>{path}</Link>
-      </Property>
-    )
+    return <WorkspaceCode project={project} code={transformation.code} />
   }
   const pairs = [
     ...schemaPairs(source.settings_schema as JsonSchema, transformation.code as Values, ['kind']),
@@ -81,6 +77,25 @@ function Code({ project, transformation }: { project: string; transformation: Tr
       {source.secret && transformation.has_code_secret && (
         <Property label={source.secret.label}>Saved</Property>
       )}
+    </>
+  )
+}
+
+function WorkspaceCode({
+  project,
+  code,
+}: {
+  project: string
+  code: Extract<Transformation['code'], { kind: 'workspace' }>
+}) {
+  const path = mainFilePath(code.folder, code.main)
+  const workspace = useWorkspaceName({ project, id: code.workspace_id })
+  return (
+    <>
+      <Property label="Workspace">{workspace}</Property>
+      <Property label="Main file">
+        <Link {...workspaceFileLink(project, code.workspace_id, path)}>{path}</Link>
+      </Property>
     </>
   )
 }

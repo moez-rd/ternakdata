@@ -1,7 +1,16 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, ForeignKeyConstraint, Integer, Text, func
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Integer,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from control_plane.db import Base
@@ -21,8 +30,12 @@ class TargetVersion(Base):
         ForeignKey("targets.id", ondelete="CASCADE"), primary_key=True
     )
     number: Mapped[int] = mapped_column(Integer, primary_key=True)
-    # Where it was published from, in the project's shared workspace, and its main file,
-    # relative to that folder.
+    # The workspace it was published from: null once deleted. Its name is as it was then.
+    workspace_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="SET NULL"), index=True
+    )
+    workspace_name: Mapped[str] = mapped_column(String(100))
+    # The folder of the workspace, and its main file, relative to that folder.
     folder: Mapped[str] = mapped_column(Text)
     main: Mapped[str] = mapped_column(Text)
     # How many files it holds, and their sizes added up.

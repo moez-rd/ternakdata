@@ -35,6 +35,7 @@ connection's `base_url` value.
    |---|---|
    | Reads from | Python code |
    | Connection | the custom connection |
+   | Workspace | **Shared** |
    | Folder | `ingest/shop` |
    | Main file | `shop.py` |
    | Function | `source` |

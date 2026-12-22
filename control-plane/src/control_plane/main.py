@@ -187,6 +187,7 @@ def create_app(
                     workspace_limits=WorkspaceLimits(
                         max_file_size=resolved_settings.workspace_max_file_size,
                         max_size=resolved_settings.workspace_max_size,
+                        max_per_member=resolved_settings.workspace_max_per_member,
                     ),
                     query_engine=SparkConnectEngine(
                         resolved_settings.spark_connect_url,

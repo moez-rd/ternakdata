@@ -16,11 +16,15 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+# Ingestion and Transformation join targets as soon as they are defined, which needs the
+# table of every foreign key of targets.
+import control_plane.projects.models  # noqa: F401
 from control_plane.catalogs.models import Catalog
 from control_plane.code_sources.workspace import WorkspaceSettings
 from control_plane.db import Base
 from control_plane.ids import short_id_column
 from control_plane.users.models import User
+from control_plane.workspaces.models import Workspace
 
 
 class TargetKind(StrEnum):
@@ -61,6 +65,13 @@ class Target(Base):
             ["users.project_id", "users.id"],
             ondelete="RESTRICT",
         ),
+        # NO ACTION: a workspace cannot be deleted while a target takes its code from it,
+        # yet a project deleted with both goes in one statement.
+        ForeignKeyConstraint(
+            ["project_id", "workspace_id"],
+            ["workspaces.project_id", "workspaces.id"],
+            ondelete="NO ACTION",
+        ),
     )
     __mapper_args__ = {
         "polymorphic_on": "kind",
@@ -85,6 +96,8 @@ class Target(Base):
     namespace: Mapped[str] = mapped_column(String(63))
     # The service account of the project its runs run as, whoever starts them.
     run_as_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    # The shared workspace its code is in; None for code that is not published.
+    workspace_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
     # The number of its latest TargetVersion, which runs run: None until its code
     # is published from a workspace, and for targets whose code is not published.
     published_version: Mapped[int | None] = mapped_column(Integer)
@@ -103,6 +116,11 @@ class Target(Base):
         foreign_keys=[run_as_id],
         primaryjoin="Target.run_as_id == User.id",
     )
+    workspace: Mapped[Workspace | None] = relationship(
+        lazy="joined",
+        foreign_keys=[workspace_id],
+        primaryjoin="Target.workspace_id == Workspace.id",
+    )
 
     @property
     def label(self) -> str:
@@ -110,8 +128,8 @@ class Target(Base):
         return f"{self.kind.value.capitalize()} '{self.display_name}'"
 
     def workspace_code(self) -> WorkspaceSettings | None:
-        """Where its code is in the shared workspace, for code that is published,
-        and that runs run published (versions.service). None for any other."""
+        """Where its code is in its workspace, for code that is published, and that runs run
+        published (versions.service). None for any other."""
         return None
 
     @property

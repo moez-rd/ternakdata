@@ -1,14 +1,13 @@
-import type { FileType, Me } from '@/api/client'
+import type { FileType, Me, Workspace } from '@/api/client'
 import type { IconName } from '@/components/Icon'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 
 // Paths in a workspace are relative; a folder's ends with "/" and "" is the top.
-// Tree item IDs prefix that path with the root ("mine/" or "shared/").
+// Tree item IDs prefix that path with the workspace's id, as a file's address does.
 
-export type WorkspaceScope = 'mine' | 'shared'
-
-export interface ScopedItem {
-  scope: WorkspaceScope
+export interface WorkspaceItem {
+  /** The workspace's id. */
+  workspace: string
   path: string
   folder: boolean
 }
@@ -80,40 +79,45 @@ export const mineLabel = (me?: NamedUser) => {
   return identity ? `${identity} (Me)` : 'Mine'
 }
 
-export const scopeLabel = (scope: WorkspaceScope, me?: NamedUser) =>
-  scope === 'mine' ? mineLabel(me) : 'Shared'
+/** A workspace's name as shown: the built-in private one carries the user's. */
+export const workspaceLabel = (
+  workspace: Pick<Workspace, 'display_name' | 'private' | 'builtin'>,
+  me?: NamedUser,
+) => (workspace.private && workspace.builtin ? mineLabel(me) : workspace.display_name)
 
-export const treeId = (scope: WorkspaceScope, path = '') => `${scope}/${path}`
+/** The id of the project's built-in shared workspace, where new code starts. */
+export const sharedWorkspaceId = (
+  workspaces: readonly Pick<Workspace, 'id' | 'private' | 'builtin'>[],
+) => workspaces.find((workspace) => !workspace.private && workspace.builtin)?.id ?? ''
 
-export function parseTreeId(id: string): ScopedItem | null {
-  for (const scope of ['mine', 'shared'] as const) {
-    const prefix = `${scope}/`
-    if (id.startsWith(prefix)) {
-      const path = id.slice(prefix.length)
-      return { scope, path, folder: path === '' || path.endsWith('/') }
-    }
+export const treeId = (workspace: string, path = '') => `${workspace}/${path}`
+
+export function parseTreeId(id: string): WorkspaceItem | null {
+  const slash = id.indexOf('/')
+  if (slash <= 0) {
+    return null
   }
-  return null
+  const path = id.slice(slash + 1)
+  return { workspace: id.slice(0, slash), path, folder: path === '' || path.endsWith('/') }
 }
 
 /** The router location for opening a workspace file in `/p/$project/workspace/...`. */
-export function workspaceFileLink(project: string, scope: WorkspaceScope, path: string) {
+export function workspaceFileLink(project: string, workspace: string, path: string) {
   return {
     to: '/p/$project/workspace/$',
-    params: { project, _splat: `${scope}/${path}` },
+    params: { project, _splat: treeId(workspace, path) },
   } as const
 }
 
-/** Breadcrumb segments for an open file: root, each folder, then the filename. */
+/** Breadcrumb segments for an open file: its workspace's label, each folder, then the filename. */
 export function workspaceBreadcrumb(
   project: string,
-  scope: WorkspaceScope,
+  workspace: string,
   path: string,
-  me?: NamedUser,
 ): BreadcrumbItem[] {
   const parts = path.split('/').filter(Boolean)
   return [
-    { label: scopeLabel(scope, me), to: '/p/$project/workspace', params: { project } },
+    { label: workspace, to: '/p/$project/workspace', params: { project } },
     ...parts.map((label, index): BreadcrumbItem => {
       if (index === parts.length - 1) {
         return { label }

@@ -27,7 +27,7 @@ class GitSettings(CodeSourceSettings):
         description="For a private repository, sent with the token; most Git servers take any",
     )
 
-    def location(self) -> str:
+    def location(self, workspace: str | None) -> str:
         return f"{self.url} @ {self.ref}"
 
     def keeps_secret(self, old: CodeSourceSettings) -> bool:

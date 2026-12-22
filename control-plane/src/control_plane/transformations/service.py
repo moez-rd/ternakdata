@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.access import UsableAccounts, find_project, require_use, usable_accounts
 from control_plane.auth.principal import Principal
 from control_plane.code_sources.base import CodeSourceSettings
-from control_plane.code_sources.registry import CODE_SOURCES, code_settings
+from control_plane.code_sources.registry import CODE_SOURCES
 from control_plane.code_sources.workspace import WorkspaceSettings
 from control_plane.errors import InvalidRequestError, NotFoundError
 from control_plane.ids import new_id
@@ -32,6 +32,8 @@ from control_plane.transformations.models import Transformation
 from control_plane.transformations.schemas import TransformationCreate, TransformationUpdate
 from control_plane.versions import service as versions
 from control_plane.versions.models import TargetVersion, TargetVersionFile
+from control_plane.workspaces.models import Workspace
+from control_plane.workspaces.service import find_code_workspace
 
 
 class TransformationService:
@@ -97,7 +99,8 @@ class TransformationService:
             display_name=data.display_name,
             transformation_kind=data.kind,
             settings=data.settings.model_dump(mode="json"),
-            code=data.code.model_dump(mode="json"),
+            code=_stored(data.code),
+            workspace=await self._workspace(project, data.code),
             catalog=await find_active_catalog(self.session, project, data.catalog),
             namespace=data.namespace,
             run_as=await find_run_as(self.session, project, data.run_as_id),
@@ -129,10 +132,11 @@ class TransformationService:
             transformation.settings = settings.model_dump(mode="json")
             await self._check_catalogs(project, kind.kind, transformation.settings)
         if data.code is not None:
-            if not data.code.keeps_secret(code_settings(transformation.code)):
+            if not data.code.keeps_secret(transformation.code_source()):
                 # The secret was given for other code: never send it there.
                 transformation.sealed_code_secret = None
-            transformation.code = data.code.model_dump(mode="json")
+            transformation.code = _stored(data.code)
+            transformation.workspace = await self._workspace(project, data.code)
         if data.code_secret is not None:
             self._set_secret(
                 transformation, transformation.code["kind"], data.code_secret.get_secret_value()
@@ -141,7 +145,7 @@ class TransformationService:
             _check_code(
                 transformation.transformation_kind,
                 transformation.settings,
-                code_settings(transformation.code),
+                transformation.code_source(),
             )
         if data.catalog is not None:
             transformation.catalog = await find_active_catalog(self.session, project, data.catalog)
@@ -213,6 +217,12 @@ class TransformationService:
             self.secret_box.seal({"secret": secret}, transformation.id.bytes) if secret else None
         )
 
+    async def _workspace(self, project: Project, code: CodeSourceSettings) -> Workspace | None:
+        """The workspace the code is in, for code from one."""
+        if not isinstance(code, WorkspaceSettings):
+            return None
+        return await find_code_workspace(self.session, project, code.workspace_id)
+
     async def _check_catalogs(
         self, project: Project, kind_name: str, settings: dict[str, Any]
     ) -> None:
@@ -224,6 +234,12 @@ class TransformationService:
 
     async def _project(self, project_id: str, *, owner: bool = False) -> Project:
         return await find_project(self.session, self.principal, project_id, owner=owner)
+
+
+def _stored(code: CodeSourceSettings) -> dict[str, Any]:
+    """The code as transformations.code keeps it: without the workspace, which
+    targets.workspace_id keeps."""
+    return code.model_dump(mode="json", exclude={"workspace_id"})
 
 
 def _check_code(kind_name: str, settings: dict[str, Any], code: CodeSourceSettings) -> None:

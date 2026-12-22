@@ -1,5 +1,5 @@
 """What a Python ingestion reads: the dlt source its own code gives, from a .py file of a
-published version of the project's shared workspace. Not a connector: it may use a
+published version of a shared workspace. Not a connector: it may use a
 connection of any kind, whose settings and secret the code gets, or none."""
 
 from typing import Annotated, ClassVar
@@ -34,9 +34,7 @@ class PythonSource(Source):
     # No items: the code gives its resources, which a run finds out.
     items_field: ClassVar[str] = ""
 
-    folder: Folder = Field(
-        default="", description="The folder of the project's shared workspace. Empty: its top"
-    )
+    folder: Folder = Field(default="", description="The folder of the workspace. Empty: its top")
     main: MainFile = Field(default="main.py", description="The .py file, relative to the folder")
     function: Identifier = Field(
         default="source", description="The function in it that gives the dlt source"

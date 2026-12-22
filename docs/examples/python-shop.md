@@ -31,7 +31,7 @@ How Python transformations run, and what the code gets: [Transformations](/trans
    | Field | Value |
    |---|---|
    | Kind | Python |
-   | Code | Workspace, folder `python/shop`, main file `daily_sales.py` |
+   | Code | Workspace **Shared**, folder `python/shop`, main file `daily_sales.py` |
    | Parameters | The three above |
    | Catalog / Default namespace | `mart` / `shop_daily` |
    | Run as | a service account; **New service account** creates one |
@@ -56,7 +56,7 @@ Upload `daily_report.ipynb` beside the others, then create a second transformati
 | Field | Value |
 |---|---|
 | Kind | Notebook |
-| Code | Workspace, folder `python/shop`, main file `daily_report.ipynb` |
+| Code | Workspace **Shared**, folder `python/shop`, main file `daily_report.ipynb` |
 | Parameters | `day`, `date` |
 | Catalog / Default namespace | `mart` / `shop_daily` |
 | Run as | The same account |

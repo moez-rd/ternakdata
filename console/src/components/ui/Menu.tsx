@@ -23,7 +23,7 @@ export function MenuContent({
       <BaseMenu.Positioner align={align} side={side} sideOffset={sideOffset} className="z-50 outline-none">
         <BaseMenu.Popup
           className={cn(
-            'flex max-h-72 min-w-[var(--anchor-width)] flex-col overflow-y-auto rounded-md border border-border bg-surface py-1 text-text shadow-lg outline-none',
+            'flex max-h-[min(24rem,var(--available-height))] min-w-[var(--anchor-width)] flex-col overflow-y-auto rounded-md border border-border bg-surface py-1 text-text shadow-lg outline-none',
             className,
           )}
           {...props}

@@ -1,5 +1,4 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { Workspace } from '@/api/client'
 import {
   createWorkspaceFile,
   deleteWorkspaceItem,
@@ -9,7 +8,6 @@ import {
   type WorkspaceRef,
 } from '@/features/workspaces/api'
 import type { WorkspaceStorage } from '@/features/workspaces/workspaceExplorer'
-import type { WorkspaceScope } from '@/features/workspaces/workspacePaths'
 
 /**
  * Production adapter at the `WorkspaceStorage` seam: delegates reads and mutations to
@@ -18,30 +16,18 @@ import type { WorkspaceScope } from '@/features/workspaces/workspacePaths'
 export function createQueryWorkspaceStorage({
   queryClient,
   project,
-  shared,
-  mine,
 }: {
   queryClient: QueryClient
   project: string
-  shared: Workspace
-  mine: Workspace | undefined
 }): WorkspaceStorage {
-  function refOf(scope: WorkspaceScope): WorkspaceRef {
-    if (scope === 'mine') {
-      if (!mine) {
-        throw new Error('Private workspace is unavailable.')
-      }
-      return { project, id: mine.id }
-    }
-    return { project, id: shared.id }
-  }
+  const refOf = (workspace: string): WorkspaceRef => ({ project, id: workspace })
 
   return {
-    async listFolder(scope, folder, options) {
+    async listFolder(workspace, folder, options) {
       if (options?.signal?.aborted) {
         throw new DOMException('Aborted', 'AbortError')
       }
-      const ref = refOf(scope)
+      const ref = refOf(workspace)
       const query = folderQuery(ref, folder)
       const result = options?.force
         ? await queryClient.fetchQuery({ ...query, staleTime: 0 })
@@ -49,21 +35,21 @@ export function createQueryWorkspaceStorage({
       return result.entries
     },
 
-    async createFile(scope, path, content) {
-      const ref = refOf(scope)
+    async createFile(workspace, path, content) {
+      const ref = refOf(workspace)
       const created = await createWorkspaceFile(ref, path, content)
       await queryClient.invalidateQueries({ queryKey: workspaceFoldersKey(ref) })
       return { path: created.path }
     },
 
-    async moveItem(scope, from, to, folder) {
-      const ref = refOf(scope)
+    async moveItem(workspace, from, to, folder) {
+      const ref = refOf(workspace)
       await moveWorkspaceItem(ref, from, to, folder)
       await queryClient.invalidateQueries({ queryKey: workspaceFoldersKey(ref) })
     },
 
-    async deleteItem(scope, path, folder) {
-      const ref = refOf(scope)
+    async deleteItem(workspace, path, folder) {
+      const ref = refOf(workspace)
       await deleteWorkspaceItem(ref, path, folder)
       await queryClient.invalidateQueries({ queryKey: workspaceFoldersKey(ref) })
     },

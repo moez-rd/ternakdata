@@ -74,6 +74,8 @@ class Settings(BaseSettings):
     # workspace's files may hold together.
     workspace_max_file_size: ByteSize = ByteSize(1024**2)
     workspace_max_size: ByteSize = ByteSize(500 * 1024**2)
+    # How many workspaces a member may add to a project, beside the ones the system makes.
+    workspace_max_per_member: PositiveInt = 20
 
     # The secret the orchestrator signs in to the internal API with, to get the specs of
     # the runs it starts. A long random string, the same as the orchestrator's. Unset:

@@ -3,13 +3,23 @@
 A **workspace** is a tree of code files in a project: SQL, Python, notebooks and dbt
 projects written in the platform. The project stays the top container; a workspace holds
 code, never data. A transformation or a [Python ingestion](./ingestion.md#python-ingestions)
-runs code of the shared workspace once it is
+runs code of a shared workspace once it is
 [published](./transformations.md#publishing-workspace-code).
 
-| Workspace | Who has it | Who sees it |
-|---|---|---|
-| Private | Every member of the project gets one on joining | Only that member; others, owners and platform admins included, get `404`. It goes, with its files, when the member leaves the project |
-| Shared | Every project gets one when created; deleted with the project | Every member reads and writes its files |
+| Workspace | Made by | Who sees it | Rename and delete |
+|---|---|---|---|
+| Built-in private | The system, one per member on joining the project | Only that member | Never |
+| Built-in shared | The system, one per project | Every member reads and writes it | Never |
+| Added private | Any member | Only that member | That member |
+| Added shared | Any member | Every member reads and writes it | Who added it, or an owner |
+
+| Rule | |
+|---|---|
+| Private | To anyone else, owners and platform admins included, it does not exist (`404`) |
+| Names | Unique among the project's shared workspaces, or among a member's private ones, ignoring case |
+| Number | A member adds at most `WORKSPACE_MAX_PER_MEMBER` to a project (20, [configurable](./configuration.md)); past it, `409` |
+| Leaving the project | The member's private workspaces go, with their files. Shared ones they added stay, and only owners rename or delete them |
+| Deleting | Takes every file in it. Refused with `409` while a transformation or an ingestion takes its code from it. Versions published from it stay, and keep running |
 
 ## Files
 
@@ -64,9 +74,10 @@ for the lockfile and the build log.
 ## In the console
 
 **Workspace** in a project's sidebar opens `/p/{project}/workspace` with the sidebar
-collapsed: a collapsible, resizable file panel on the left with two roots — **Mine** (the
-caller's private workspace) and **Shared** (the project's shared workspace) — beside one
-open file in the editor (`/p/{project}/workspace/mine/…` or `/p/{project}/workspace/shared/…`).
+collapsed: a collapsible, resizable file panel on the left with every workspace the caller
+sees, the shared ones first, beside one open file in the editor. The built-in private one is
+named after the caller, as `max@example.com (Me)`. A file's address,
+`/p/{project}/workspace/{workspace id}/{path}`, stays the same when its workspace is renamed.
 Each folder is read when first opened; the editor follows the file type's editor: code
 highlighted by its language, plain text, or a notebook's cells (code and markdown, edited
 but not run).
@@ -74,6 +85,8 @@ but not run).
 | To | Do |
 |---|---|
 | Open a file | Click it, or Enter on it in the tree |
+| Add a workspace | `+` › **New workspace**, then its name and who sees it |
+| Rename or delete a workspace | `⋯` on it, if you may. **Delete** says how many files go, and asks for the name |
 | Make a folder | `+` › **New folder** (or `⋯` on a root or folder), then its path. Lives only in the console until a file is saved in it |
 | Make a file | `+` › **New file** (or `⋯` on a root or folder), then its path. Folders in the path come with it |
 | Upload files | `+` › **Upload** (or `⋯` on a root or folder) to upload text files under `WORKSPACE_MAX_FILE_SIZE` |
@@ -83,9 +96,9 @@ but not run).
 
 The toolbar shows the file's breadcrumb path, its save state (`Saved`, `Unsaved changes`,
 `Saving…`), **Save** and `⋯`; the status bar shows the file type, who last saved it and
-when, and the cursor's line and column. A shared file that is the main file of a
-[transformation](./transformations.md#publishing-workspace-code) also gets **Run**, which
-runs its published version, and **Publish** for those who may.
+when, and the cursor's line and column. The main file of a
+[transformation](./transformations.md#publishing-workspace-code) or a Python ingestion also
+gets **Run**, which runs its published version, and **Publish** for those who may.
 
 The tree takes arrow keys: up and down move, right opens a folder, left closes it or goes
 to its parent. Tab indents in the editor; Esc, then Tab, leaves it. Leaving a file or the
@@ -98,8 +111,11 @@ Under `/api/v1/projects/{project}/workspaces`, with every parameter in the
 
 | Method and path | Does |
 |---|---|
-| `GET /` | The caller's private workspace, if any, then the project's shared one |
-| `GET /{id}` | Get a workspace |
+| `GET /` | The caller's private workspaces, then the project's shared ones |
+| `POST /` | Add one: `{"display_name": "Reports", "private": false}` |
+| `GET /{id}` | Get a workspace, with its `file_count` and whether the caller may rename and delete it (`can_manage`) |
+| `PATCH /{id}` | Rename it: `{"display_name": "Monthly reports"}` |
+| `DELETE /{id}` | Delete it, with its files |
 | `GET /{id}/folders?path=q` | One level of a folder: its folders, then its files |
 | `POST /{id}/folders/move` | Move or rename a folder: `{"path": "q", "to": "queries"}` |
 | `DELETE /{id}/folders?path=q` | Delete every file under a folder |

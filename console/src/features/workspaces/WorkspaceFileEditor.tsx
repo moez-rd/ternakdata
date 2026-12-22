@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ApiError, type FileType, type WorkspaceFile } from '@/api/client'
+import { ApiError, type FileType, type Workspace, type WorkspaceFile } from '@/api/client'
 import { meQuery } from '@/api/me'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
@@ -23,7 +23,6 @@ import {
   findFileType,
   useReloadFile,
   useSaveFile,
-  type WorkspaceRef,
 } from '@/features/workspaces/api'
 import { EditorFor } from '@/features/workspaces/editors/EditorFor'
 import type { CursorPosition } from '@/features/workspaces/editors/types'
@@ -32,8 +31,8 @@ import {
   fileTypeLabel,
   treeId,
   workspaceBreadcrumb,
-  type ScopedItem,
-  type WorkspaceScope,
+  workspaceLabel,
+  type WorkspaceItem,
 } from '@/features/workspaces/workspacePaths'
 import { formatDateTime, formatRelativeTime } from '@/lib/format'
 import { toast } from '@/lib/toast'
@@ -47,23 +46,21 @@ const SAVE_KEYS = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘S' : 'Ctrl+S
 export function WorkspaceFileEditor({
   project,
   workspace,
-  scope,
   path,
   actions: extraActions,
 }: {
   project: string
-  workspace: WorkspaceRef
-  scope: WorkspaceScope
+  workspace: Workspace
   path: string
   /** Extra toolbar actions before Save, such as a transformation's Run and Publish. */
   actions?: ReactNode
 }) {
-  const file = useQuery(fileQuery(workspace, path))
+  const file = useQuery(fileQuery({ project, id: workspace.id }, path))
   const { data: me } = useQuery(meQuery())
 
   if (file.isPending) {
     return (
-      <EditorPage path={workspaceBreadcrumb(project, scope, path, me)} saveState="saved">
+      <EditorPage path={workspaceBreadcrumb(project, workspaceLabel(workspace, me), path)} saveState="saved">
         <p className="p-6 text-muted">Opening {path}…</p>
       </EditorPage>
     )
@@ -83,7 +80,6 @@ export function WorkspaceFileEditor({
     <OpenFile
       project={project}
       workspace={workspace}
-      scope={scope}
       opened={file.data}
       extraActions={extraActions}
     />
@@ -97,13 +93,11 @@ function editorName(editor: WorkspaceFile['updated_by']): string | null {
 function OpenFile({
   project,
   workspace,
-  scope,
   opened,
   extraActions,
 }: {
   project: string
-  workspace: WorkspaceRef
-  scope: WorkspaceScope
+  workspace: Workspace
   opened: WorkspaceFile
   extraActions?: ReactNode
 }) {
@@ -118,8 +112,9 @@ function OpenFile({
   const [generation, setGeneration] = useState(0)
   const [conflict, setConflict] = useState(false)
   const [cursor, setCursor] = useState<CursorPosition>({ line: 1, column: 1 })
-  const save = useSaveFile(workspace)
-  const reloadFile = useReloadFile(workspace)
+  const ref = { project, id: workspace.id }
+  const save = useSaveFile(ref)
+  const reloadFile = useReloadFile(ref)
   const reload = useMutation({
     mutationFn: () => reloadFile(base.path),
     onSuccess: (latest) => {
@@ -131,7 +126,7 @@ function OpenFile({
     },
   })
   const unsaved = draft !== null && draft !== base.content
-  const fileId = treeId(scope, base.path)
+  const fileId = treeId(workspace.id, base.path)
 
   useEffect(() => {
     explorer.reportUnsaved(fileId, unsaved)
@@ -181,7 +176,7 @@ function OpenFile({
     language: null,
   }
   const saveState: SaveState = save.isPending ? 'saving' : unsaved ? 'unsaved' : 'saved'
-  const item: ScopedItem = { scope, path: base.path, folder: false }
+  const item: WorkspaceItem = { workspace: workspace.id, path: base.path, folder: false }
   const who = editorName(base.updated_by)
 
   const statusText = (
@@ -200,7 +195,7 @@ function OpenFile({
     <div className="h-full min-h-0" onKeyDown={onKeyDown}>
       <h1 className="sr-only">{base.path}</h1>
       <EditorPage
-        path={workspaceBreadcrumb(project, scope, base.path, me)}
+        path={workspaceBreadcrumb(project, workspaceLabel(workspace, me), base.path)}
         saveState={saveState}
         actions={
           <>

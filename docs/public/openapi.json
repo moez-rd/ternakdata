@@ -2164,7 +2164,7 @@
           "workspaces"
         ],
         "summary": "List Workspaces",
-        "description": "The caller's private workspace, if any, then the project's shared one.",
+        "description": "The caller's private workspaces, then the project's shared ones. The ones the system\nmade come first, then by name.",
         "operationId": "list_workspaces_api_v1_projects__project_id__workspaces_get",
         "parameters": [
           {
@@ -2188,6 +2188,57 @@
                     "$ref": "#/components/schemas/WorkspaceRead"
                   },
                   "title": "Response List Workspaces Api V1 Projects  Project Id  Workspaces Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Create Workspace",
+        "description": "Adds a workspace, private to the caller or shared.",
+        "operationId": "create_workspace_api_v1_projects__project_id__workspaces_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceRead"
                 }
               }
             }
@@ -2228,7 +2279,6 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid",
               "title": "Workspace Id"
             }
           }
@@ -2243,6 +2293,109 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Rename Workspace",
+        "description": "Renames an added workspace: a private one its member, a shared one who added it or an\nowner of the project.",
+        "operationId": "rename_workspace_api_v1_projects__project_id__workspaces__workspace_id__patch",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Delete Workspace",
+        "description": "Deletes an added workspace with every file in it, as who may rename it. Refused while\na transformation or an ingestion takes its code from it. Published versions stay.",
+        "operationId": "delete_workspace_api_v1_projects__project_id__workspaces__workspace_id__delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -2281,7 +2434,6 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid",
               "title": "Workspace Id"
             }
           },
@@ -2344,7 +2496,6 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid",
               "title": "Workspace Id"
             }
           },
@@ -2408,7 +2559,6 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid",
               "title": "Workspace Id"
             }
           }
@@ -2470,7 +2620,6 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid",
               "title": "Workspace Id"
             }
           },
@@ -2532,7 +2681,6 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid",
               "title": "Workspace Id"
             }
           }
@@ -2593,7 +2741,6 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid",
               "title": "Workspace Id"
             }
           },
@@ -2664,7 +2811,6 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid",
               "title": "Workspace Id"
             }
           },
@@ -2739,7 +2885,6 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid",
               "title": "Workspace Id"
             }
           }
@@ -11642,7 +11787,7 @@
             "type": "string",
             "maxLength": 900,
             "title": "Folder",
-            "description": "The folder of the project's shared workspace. Empty: its top",
+            "description": "The folder of the workspace. Empty: its top",
             "default": ""
           },
           "main": {
@@ -11665,15 +11810,21 @@
             "type": "string",
             "const": "python",
             "title": "Kind"
+          },
+          "workspace_id": {
+            "type": "string",
+            "title": "Workspace Id",
+            "description": "The shared workspace of the project its code is in"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "kind"
+          "kind",
+          "workspace_id"
         ],
         "title": "PythonIngestionSource",
-        "description": "A dlt source the ingestion's own code gives, from a published version of a folder of\nthe project's shared workspace. With a connection of any kind, or none."
+        "description": "A dlt source the ingestion's own code gives, from a published version of a folder of\na shared workspace of the project. With a connection of any kind, or none."
       },
       "PythonParameter": {
         "properties": {
@@ -14341,7 +14492,7 @@
           "location_changed": {
             "type": "boolean",
             "title": "Location Changed",
-            "description": "The code's folder or main file is not the latest version's"
+            "description": "The code's workspace, folder or main file is not the latest version's"
           },
           "environment_failed": {
             "type": "boolean",
@@ -14368,10 +14519,28 @@
             "title": "Number",
             "description": "1 for the first, one more for each next"
           },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Id",
+            "description": "The shared workspace it was published from; null once deleted"
+          },
+          "workspace_name": {
+            "type": "string",
+            "title": "Workspace Name",
+            "description": "That workspace's name when it was published"
+          },
           "folder": {
             "type": "string",
             "title": "Folder",
-            "description": "The folder of the shared workspace it was published from"
+            "description": "The folder of the workspace it was published from"
           },
           "main": {
             "type": "string",
@@ -14426,6 +14595,8 @@
         "type": "object",
         "required": [
           "number",
+          "workspace_id",
+          "workspace_name",
           "folder",
           "main",
           "file_count",
@@ -14469,10 +14640,28 @@
             "title": "Number",
             "description": "1 for the first, one more for each next"
           },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Id",
+            "description": "The shared workspace it was published from; null once deleted"
+          },
+          "workspace_name": {
+            "type": "string",
+            "title": "Workspace Name",
+            "description": "That workspace's name when it was published"
+          },
           "folder": {
             "type": "string",
             "title": "Folder",
-            "description": "The folder of the shared workspace it was published from"
+            "description": "The folder of the workspace it was published from"
           },
           "main": {
             "type": "string",
@@ -14519,6 +14708,8 @@
         "type": "object",
         "required": [
           "number",
+          "workspace_id",
+          "workspace_name",
           "folder",
           "main",
           "file_count",
@@ -14759,6 +14950,29 @@
           "name"
         ],
         "title": "VolumeUpdate"
+      },
+      "WorkspaceCreate": {
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
+          },
+          "private": {
+            "type": "boolean",
+            "title": "Private",
+            "description": "Only for the caller, or shared: every member reads and writes it"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "display_name",
+          "private"
+        ],
+        "title": "WorkspaceCreate"
       },
       "WorkspaceEditor": {
         "properties": {
@@ -15076,12 +15290,31 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid",
+            "pattern": "^[0-9a-f]{12}$",
             "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
           },
           "private": {
             "type": "boolean",
-            "title": "Private"
+            "title": "Private",
+            "description": "The caller's own, which nobody else sees"
+          },
+          "builtin": {
+            "type": "boolean",
+            "title": "Builtin",
+            "description": "Made by the system: it cannot be renamed or deleted"
+          },
+          "can_manage": {
+            "type": "boolean",
+            "title": "Can Manage",
+            "description": "Whether the caller may rename and delete it"
+          },
+          "file_count": {
+            "type": "integer",
+            "title": "File Count"
           },
           "created_at": {
             "type": "string",
@@ -15097,7 +15330,11 @@
         "type": "object",
         "required": [
           "id",
+          "display_name",
           "private",
+          "builtin",
+          "can_manage",
+          "file_count",
           "created_at",
           "updated_at"
         ],
@@ -15110,10 +15347,16 @@
             "const": "workspace",
             "title": "Kind"
           },
+          "workspace_id": {
+            "type": "string",
+            "title": "Workspace",
+            "description": "A shared workspace of the project"
+          },
           "folder": {
             "type": "string",
             "title": "Folder",
-            "description": "A folder of the project's shared workspace, such as dbt/shop; empty for its top. Runs get every file in it"
+            "description": "A folder of the workspace, such as dbt/shop; empty for its top. Runs get every file in it",
+            "default": ""
           },
           "main": {
             "type": "string",
@@ -15125,10 +15368,27 @@
         "type": "object",
         "required": [
           "kind",
-          "folder",
+          "workspace_id",
           "main"
         ],
         "title": "WorkspaceSettings"
+      },
+      "WorkspaceUpdate": {
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "display_name"
+        ],
+        "title": "WorkspaceUpdate"
       }
     }
   }
