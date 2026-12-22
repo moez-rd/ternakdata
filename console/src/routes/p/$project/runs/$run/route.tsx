@@ -71,7 +71,9 @@ function RunPage() {
           </Fact>
           <Fact label="Started">{run.started_at ? formatDateTime(run.started_at) : '-'}</Fact>
           <Fact label="Duration">{runDuration(run) || '-'}</Fact>
-          <Fact label="Mode">{runMode(run)}</Fact>
+          <Fact label="Mode">
+            {run.details_visible ? runMode(run) : <span className="text-muted">Hidden</span>}
+          </Fact>
           {run.code_version !== null && <Fact label="Code">Version {run.code_version}</Fact>}
           {filesSummary(run) && <Fact label="Files">{filesSummary(run)}</Fact>}
         </span>

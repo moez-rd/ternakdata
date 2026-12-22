@@ -126,7 +126,7 @@ collections or access grants.
 | `call_endpoint` | Consumer or member | Calls a query endpoint (`project`, `endpoint`) with typed JSON `parameters` and optional `max_rows`. For a consumer, a collection given to them must hold it and enable HTTP |
 | `list_ingestions` | Member | Lists ingestions in a project, their sources and target `catalog.namespace` |
 | `run_ingestion` | Member | Queues an ingestion run with the default parameters; returns the queued run ID immediately |
-| `list_runs` | Member | Lists an ingestion's latest runs (`queued`, `running`, `succeeded`, `failed`) and rows written |
+| `list_runs` | Member | Lists an ingestion's latest runs (`queued`, `running`, `succeeded`, `failed`), and to callers who see the [runs' details](./jobs-and-runs.md#run-details) the rows written and errors |
 
 ### Recommended agent patterns
 

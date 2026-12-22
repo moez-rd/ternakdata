@@ -22,19 +22,22 @@ async def list_runs(
 ) -> list[RunRead]:
     """The latest runs in the project first, optionally filtered by target kind or id."""
     runs = await service.list(project_id, kind=kind, target_id=target_id, limit=limit)
-    return [RunRead.model_validate(run) for run in runs]
+    usable = await service.usable_accounts(project_id)
+    return [RunRead.of(run, usable) for run in runs]
 
 
 @router.get("/{run_id}")
 async def get_run(project_id: str, run_id: UUID, service: RunServiceDep) -> RunRead:
-    return RunRead.model_validate(await service.get(project_id, run_id))
+    run = await service.get(project_id, run_id)
+    return RunRead.of(run, await service.usable_accounts(project_id))
 
 
 @router.post("/{run_id}/cancel")
 async def cancel_run(project_id: str, run_id: UUID, service: RunServiceDep) -> RunRead:
     """Cancels a queued run at once. A running one is asked to stop: it ends as cancelled
     once the orchestrator has stopped it."""
-    return RunRead.model_validate(await service.cancel(project_id, run_id))
+    run = await service.cancel(project_id, run_id)
+    return RunRead.of(run, await service.usable_accounts(project_id))
 
 
 @router.get(
@@ -45,6 +48,7 @@ async def cancel_run(project_id: str, run_id: UUID, service: RunServiceDep) -> R
             "description": "The executed notebook (nbformat 4), with its outputs",
             "content": {NOTEBOOK_TYPE: {"schema": {"type": "object"}}},
         },
+        403: {"description": "You may not use the account the run ran as"},
         404: {"description": "The run kept no output"},
     },
 )
@@ -72,7 +76,10 @@ def _file_name(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-") or "notebook"
 
 
-@router.get("/{run_id}/logs")
+@router.get(
+    "/{run_id}/logs",
+    responses={403: {"description": "You may not use the account the run runs as"}},
+)
 async def get_run_logs(
     project_id: str,
     run_id: UUID,

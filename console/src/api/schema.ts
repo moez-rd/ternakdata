@@ -4045,6 +4045,11 @@ export interface components {
              */
             not_before: string | null;
             /**
+             * Details Visible
+             * @description Whether you see its details, which can hold data: `parameters`, `result`, `error`, its log and its output. False without use permission on the account it runs as: they are empty then, whatever happened. Once that account is deleted, only owners see them
+             */
+            details_visible: boolean;
+            /**
              * Parameters
              * @description What the run was asked to do: an IngestionRunRequest, or the run request of the transformation's kind (DbtRunRequest, PythonRunRequest)
              */
@@ -8405,6 +8410,13 @@ export interface operations {
                     "application/x-ipynb+json": Record<string, never>;
                 };
             };
+            /** @description You may not use the account the run ran as */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description The run kept no output */
             404: {
                 headers: {
@@ -8447,6 +8459,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RunLogRead"][];
                 };
+            };
+            /** @description You may not use the account the run runs as */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

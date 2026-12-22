@@ -9,6 +9,8 @@ import { useSourceConnector } from '@/features/connections/api'
 import { overrideOf } from '@/features/connections/connectors'
 import type { ItemColumn } from '@/features/connections/connectors/types'
 import type { Item } from '@/features/connections/items'
+import { hiddenDetails } from '@/features/runs/details'
+import { DetailsHidden } from '@/features/runs/DetailsHidden'
 import { filesResult, ingestionResult } from '@/features/runs/runs'
 import {
   formatValue,
@@ -32,13 +34,14 @@ export function ItemsTable({
 }) {
   const files = ingestion.volume !== null
   const lastRun = runs?.find((run) => run.status === 'succeeded')
+  const hidden = lastRun && hiddenDetails(lastRun)
   const wrote = new Map<string, number>(
     lastRun &&
       (files
         ? filesResult(lastRun)?.files.map((item) => [item.name, item.copied])
         : ingestionResult(lastRun)?.tables.map((table) => [table.name, table.rows])),
   )
-  const last = (name: string) => wrote.get(name)?.toLocaleString() ?? '—'
+  const last = (name: string) => (hidden ? 'Hidden' : (wrote.get(name)?.toLocaleString() ?? '—'))
   const lastTitle = files ? 'Files in last run' : 'Rows in last run'
   const title = files ? 'Folders' : 'Tables'
 
@@ -46,7 +49,9 @@ export function ItemsTable({
     // Its code names the tables: only a run tells them.
     return (
       <Section title={title}>
-        {wrote.size === 0 ? (
+        {hidden ? (
+          <DetailsHidden reason={hidden} />
+        ) : wrote.size === 0 ? (
           <EmptyState title="No tables yet">
             Its code names the tables. They show here after the first run.
           </EmptyState>
@@ -71,6 +76,7 @@ export function ItemsTable({
         last={last}
         lastTitle={lastTitle}
       />
+      {hidden && <p className="m-0 text-sm text-muted">{hidden}</p>}
     </Section>
   )
 }

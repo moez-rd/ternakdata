@@ -120,9 +120,8 @@ async def start_transformation_run(
     parameter without a default, needs use permission on the run-as account. The orchestrator
     starts it; follow it with GET /projects/{project_id}/runs/{run_id}."""
     parameters = data.model_dump(exclude_unset=True) if data is not None else {}
-    return RunRead.model_validate(
-        await service.start_run(project_id, transformation_id, parameters)
-    )
+    run = await service.start_run(project_id, transformation_id, parameters)
+    return RunRead.of(run, await service.usable_accounts(project_id))
 
 
 @router.get("/{transformation_id}/runs")
@@ -133,7 +132,7 @@ async def list_transformation_runs(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> list[RunRead]:
     """The latest runs first."""
+    usable = await service.usable_accounts(project_id)
     return [
-        RunRead.model_validate(r)
-        for r in await service.list_runs(project_id, transformation_id, limit)
+        RunRead.of(r, usable) for r in await service.list_runs(project_id, transformation_id, limit)
     ]

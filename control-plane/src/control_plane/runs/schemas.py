@@ -1,12 +1,14 @@
 import logging
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-from control_plane.ids import ShortId
-from control_plane.runs.models import RunCause, RunStatus
+from control_plane.access import UsableAccounts
+from control_plane.ids import ShortId, short_id
+from control_plane.runs.details import details_visible
+from control_plane.runs.models import Run, RunCause, RunStatus
 from control_plane.targets.schemas import TargetRead
 from control_plane.users.schemas import RunAsRead
 from ternakdata_connectors.types import Identifier
@@ -112,8 +114,6 @@ class RunStarter(BaseModel):
 class RunRead(BaseModel):
     """A run of a target (an ingestion or a transformation)."""
 
-    model_config = ConfigDict(from_attributes=True)
-
     id: UUID
     target: TargetRead = Field(description="The target this run executes")
     status: RunStatus
@@ -136,6 +136,12 @@ class RunRead(BaseModel):
     )
     attempt: int = Field(description="1, then 2 for the first retry, and so on")
     not_before: datetime | None = Field(description="A retry waits in the queue until then")
+    details_visible: bool = Field(
+        description="Whether you see its details, which can hold data: `parameters`, `result`, "
+        "`error`, its log and its output. False without use permission on the account it runs "
+        "as: they are empty then, whatever happened. Once that account is deleted, only owners "
+        "see them"
+    )
     parameters: dict[str, Any] = Field(
         description="What the run was asked to do: an IngestionRunRequest, or the run request "
         "of the transformation's kind (DbtRunRequest, PythonRunRequest)"
@@ -157,10 +163,31 @@ class RunRead(BaseModel):
         description="When someone asked to stop the run while it was running"
     )
 
-    @field_validator("result", mode="before")
     @classmethod
-    def _known_result(cls, value: Any) -> RunResultRead | None:
-        return value if isinstance(value, BaseModel) else result_of(value)
+    def of(cls, run: Run, usable: UsableAccounts) -> Self:
+        """The run as a caller sees it who may use the accounts in `usable`."""
+        visible = details_visible(run, usable)
+        return cls(
+            id=run.id,
+            target=TargetRead.of(run.target),
+            status=run.status,
+            job_id=short_id(run.job_id) if run.job_id is not None else None,
+            cause=run.cause,
+            cause_run_id=run.cause_run_id,
+            started_by=RunStarter.model_validate(run.started_by) if run.started_by else None,
+            run_as=RunAsRead.model_validate(run.run_as) if run.run_as else None,
+            attempt=run.attempt,
+            not_before=run.not_before,
+            details_visible=visible,
+            parameters=run.parameters if visible else {},
+            code_version=run.code_version,
+            result=result_of(run.result) if visible else None,
+            error=run.error if visible else None,
+            created_at=run.created_at,
+            started_at=run.started_at,
+            finished_at=run.finished_at,
+            cancel_requested_at=run.cancel_requested_at,
+        )
 
 
 class RunLogRead(BaseModel):

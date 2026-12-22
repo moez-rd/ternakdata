@@ -114,7 +114,7 @@ class Run(Base):
         ForeignKey("users.id", ondelete="SET NULL")
     )
     # The service account it runs as: its target's when the run starts. NULL: it has not
-    # started, or the account was deleted since.
+    # started (nor has started_at), or the account was deleted since.
     run_as_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     # 1, then 2 for the first retry, and so on.
     attempt: Mapped[int] = mapped_column(Integer, default=1)

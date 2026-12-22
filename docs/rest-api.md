@@ -47,7 +47,7 @@ The [API reference](/api) lists every endpoint; this is who may call it.
 | Endpoints | Role |
 |---|---|
 | A project's own: reading it, queueing runs with default parameters, running jobs, cancelling runs, querying, uploading and deleting files of volumes, adding workspaces and writing files in the shared ones | Member |
-| Queueing a target's runs with other parameters, publishing a transformation | Member with [use permission](./jobs-and-runs.md#use-permission) on its run-as account |
+| Queueing a target's runs with other parameters, publishing a transformation, a run's log, output and other [details](./jobs-and-runs.md#run-details) | Member with [use permission](./jobs-and-runs.md#use-permission) on the run-as account |
 | A project's own: creating, changing and deleting anything in it; publishing a Python ingestion; its service accounts' tokens and who may use them; testing a connection and reading its source's objects or a sample | Owner |
 | Projects (create, delete), users, MCP clients, Lakekeeper tokens | Platform admin |
 | Renaming and deleting an added shared workspace | Who added it, or an owner |

@@ -49,6 +49,8 @@ its targets depends on **use permission** on that account:
 | Start a target with a [required parameter](./transformations.md#parameters) | `403` | Yes |
 | **Run** a job, with the parameters its owner set; cancel a run | Yes | Yes |
 | [Publish a transformation](./transformations.md#publishing-workspace-code) | `403` | Yes |
+| See a run's status, times, cause, who started it, attempt and code version | Yes | Yes |
+| See its [details](#run-details) | Hidden | Yes |
 
 Owners and platform admins have it on every account of the project, and an account on itself.
 Owners give it to members, people and service accounts alike, under **Who may use it** on the
@@ -59,6 +61,22 @@ the member leaves the project. In the API: `GET`, `PUT` and `DELETE` under
 
 Creating, changing and deleting targets, jobs, query endpoints and collections, and publishing
 a [Python ingestion](./ingestion.md#python-ingestions), stay with owners.
+
+### Run details
+
+A run's **details** can hold data: its parameters, error, result, log and
+[output](./transformations.md#notebooks). Only people with use permission on the account the run
+recorded see them, whatever its target runs as now. Whoever started the run gets no exception.
+
+| The run | Who sees its details |
+|---|---|
+| Has not started | People who may use its target's account |
+| Has started | People who may use the account it recorded |
+| Its account was deleted | Owners |
+
+To everyone else the console says who can see them. The API sets `details_visible` to `false` and
+leaves `parameters`, `error` and `result` empty, so an empty `error` does not mean that nothing
+failed: `status` tells. `/logs` and `/output` answer `403` and name the account.
 
 ## Concurrency and queueing rules
 

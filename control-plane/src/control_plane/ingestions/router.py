@@ -104,7 +104,8 @@ async def start_run(
     for anything but the default needs use permission on the run-as account. The orchestrator
     starts it; follow it with GET /projects/{project_id}/runs/{run_id}."""
     parameters = data.model_dump(exclude_none=True) if data is not None else {}
-    return RunRead.model_validate(await service.start_run(project_id, ingestion_id, parameters))
+    run = await service.start_run(project_id, ingestion_id, parameters)
+    return RunRead.of(run, await service.usable_accounts(project_id))
 
 
 @router.get("/{ingestion_id}/runs")
@@ -115,6 +116,5 @@ async def list_runs(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> list[RunRead]:
     """The latest runs first."""
-    return [
-        RunRead.model_validate(r) for r in await service.list_runs(project_id, ingestion_id, limit)
-    ]
+    usable = await service.usable_accounts(project_id)
+    return [RunRead.of(r, usable) for r in await service.list_runs(project_id, ingestion_id, limit)]

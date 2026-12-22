@@ -14,8 +14,9 @@ Three roles:
   always one, of its project.
 
 Use permission on a service account lets a member do more with the targets that run as it:
-publish a transformation's code, and start runs with any parameters. Owners have it on every
-account of the project, and give it to members; an account has it on itself.
+publish a transformation's code, start runs with any parameters, and see the details of runs
+(runs/details.py). Owners have it on every account of the project, and give it to members; an
+account has it on itself.
 
 A project someone is not a member of does not exist for them: they get "not found",
 so they cannot even learn which projects there are.

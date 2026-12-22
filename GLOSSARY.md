@@ -21,7 +21,7 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Principal | The person or service account an action runs as |
 | Service account | A non-human identity of one project, with its own tokens, for apps and jobs. Always a member, never an owner |
 | Run-as account | The service account a target or a query endpoint runs as, whoever starts it |
-| Use permission | Lets a member publish to, run with any parameters, and see the results of what runs as a service account. Owners have it for every service account of the project |
+| Use permission | Lets a member publish to, run with any parameters, and see the run details of what runs as a service account. Owners have it for every service account of the project |
 | Connected app | An AI agent a person let act as them on the MCP server, until they disconnect it |
 | MCP client | An AI agent's app as the MCP server knows it: by its client metadata document, or registered by a platform admin |
 
@@ -46,6 +46,7 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Target | What a job or run runs: an ingestion or a transformation |
 | Job | Runs a target on a schedule or after another target succeeds, with retries |
 | Run | One execution of a target |
+| Run details | What can hold data of a run: its parameters, error, result, log and output. Only people with use permission on the account it ran as see them |
 | Run output | What a run keeps besides its log and result: a notebook's executed notebook |
 | Runner | The program that does one kind of run, with only its spec: the dlt runner (ingestions), the dbt and Python runners (transformations) |
 | Run container | The container a run runs in, made from the runner image for that run alone and removed when it ends |

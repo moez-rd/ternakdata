@@ -6,7 +6,7 @@ from typing import Any
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_plane.access import find_project
+from control_plane.access import UsableAccounts, find_project, usable_accounts
 from control_plane.auth.principal import Principal
 from control_plane.errors import InvalidRequestError, NotFoundError
 from control_plane.ids import new_id
@@ -54,6 +54,10 @@ class JobService:
         if job is None:
             raise NotFoundError(f"Job '{job_id}' not found in project '{project_id}'")
         return job
+
+    async def usable_accounts(self, project_id: str) -> UsableAccounts:
+        project = await self._project(project_id)
+        return await usable_accounts(self.session, self.principal, project.id)
 
     async def create(self, project_id: str, data: JobCreate) -> Job:
         project = await self._project(project_id, owner=True)

@@ -29,6 +29,7 @@ function makeRun(change: Partial<Run>): Run {
     started_at: '2026-12-18T10:40:05Z',
     finished_at: '2026-12-18T10:42:15Z',
     cancel_requested_at: null,
+    details_visible: true,
     ...change,
   }
 }
@@ -134,6 +135,19 @@ export const JobRuns = meta.story({
   args: {
     kind: 'job',
     runs: [INGESTION_RUNS[1], TRANSFORMATION_RUNS[0]],
+  },
+})
+
+/** To a member who may not use the account the runs run as. */
+export const DetailsHidden = meta.story({
+  args: {
+    runs: INGESTION_RUNS.map((run) => ({
+      ...run,
+      details_visible: false,
+      parameters: {},
+      result: null,
+      error: null,
+    })),
   },
 })
 

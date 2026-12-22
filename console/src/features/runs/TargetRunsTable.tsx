@@ -12,6 +12,7 @@ import {
   TableRow,
   TableRowHeader,
 } from '@/components/ui/Table'
+import { hiddenInList } from '@/features/runs/details'
 import { RunStartedBy } from '@/features/runs/RunLinks'
 import { RunStatusCell } from '@/features/runs/RunStatusCell'
 import {
@@ -126,6 +127,11 @@ export function TargetRunsTable({
               </TableBody>
             </Table>
             <p className="m-0 text-sm text-muted">The latest 20 runs.</p>
+            {hiddenInList(runs).map((reason) => (
+              <p key={reason} className="m-0 text-sm text-muted">
+                {reason}
+              </p>
+            ))}
           </>
         )
       )}
@@ -168,6 +174,14 @@ function RunResultCell({ run }: { run: Run }) {
     parts.push(
       <span key="error" className="block text-danger">
         {run.error}
+      </span>,
+    )
+  }
+
+  if (!run.details_visible) {
+    parts.push(
+      <span key="hidden" className="block text-muted">
+        Details hidden
       </span>,
     )
   }

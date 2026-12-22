@@ -4,6 +4,8 @@ import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { isActive, runOutputQuery, runOutputUrl, runQuery } from '@/features/runs/api'
+import { hiddenDetails } from '@/features/runs/details'
+import { DetailsHidden } from '@/features/runs/DetailsHidden'
 import { NotebookView } from '@/features/runs/NotebookView'
 import { buttonStyles } from '@/lib/styles'
 
@@ -15,10 +17,13 @@ export const Route = createFileRoute('/p/$project/runs/$run/output')({
 function OutputTab() {
   const { project, run: runId } = Route.useParams()
   const { data: run } = useSuspenseQuery(runQuery(project, runId))
-  const output = useQuery({ ...runOutputQuery(project, run), enabled: !isActive(run) })
+  const hidden = hiddenDetails(run)
+  const output = useQuery({ ...runOutputQuery(project, run), enabled: !isActive(run) && !hidden })
 
   let body
-  if (isActive(run)) {
+  if (hidden) {
+    body = <DetailsHidden reason={hidden} />
+  } else if (isActive(run)) {
     body = (
       <EmptyState title="The run goes on">
         The executed notebook shows here once the run ends. The Log tab shows what its cells print

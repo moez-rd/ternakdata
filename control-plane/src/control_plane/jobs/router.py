@@ -42,7 +42,8 @@ async def delete_job(project_id: str, job_id: str, service: JobServiceDep) -> No
 async def start_job_run(project_id: str, job_id: str, service: JobServiceDep) -> RunRead:
     """Queues a run of the job's target with the job's parameters. A failed run is tried
     again as the job says. Follow it on its target's runs."""
-    return RunRead.model_validate(await service.start_run(project_id, job_id))
+    run = await service.start_run(project_id, job_id)
+    return RunRead.of(run, await service.usable_accounts(project_id))
 
 
 @router.get("/{job_id}/runs")
@@ -54,4 +55,5 @@ async def list_job_runs(
 ) -> list[RunRead]:
     """The job's runs, the latest first: those its triggers started, its retries, and
     those started with POST .../runs."""
-    return [RunRead.model_validate(r) for r in await service.list_runs(project_id, job_id, limit)]
+    usable = await service.usable_accounts(project_id)
+    return [RunRead.of(r, usable) for r in await service.list_runs(project_id, job_id, limit)]

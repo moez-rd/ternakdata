@@ -8,6 +8,7 @@ from pydantic import TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from control_plane.access import UsableAccounts
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Identity, Principal
 from control_plane.catalogs.schemas import CatalogCreate, CatalogUpdate
 from control_plane.catalogs.service import CatalogService
@@ -642,8 +643,8 @@ async def test_members_run_ingestions(actors: Actors, loader: str) -> None:
     assert [p.display_name for p in await max_.list(actors.sales)] == ["Shop"]
     assert [r.id for r in await max_.list_runs(actors.sales, ingestion.short_id, 5)] == [run.id]
     assert cancelled.status == RunStatus.CANCELLED
-    assert RunRead.model_validate(run).started_by == MAX
-    assert RunRead.model_validate(cancelled).started_by == MAX
+    assert RunRead.of(run, UsableAccounts()).started_by == MAX
+    assert RunRead.of(cancelled, UsableAccounts()).started_by == MAX
     nina = actors.ingestions(actors.users["nina"])
     nina_runs = actors.runs(actors.users["nina"])
     with pytest.raises(NotFoundError):
@@ -699,7 +700,7 @@ async def test_members_run_transformations(actors: Actors, loader: str) -> None:
         run.id
     ]
     assert cancelled.status == RunStatus.CANCELLED
-    assert RunRead.model_validate(run).started_by == MAX
+    assert RunRead.of(run, UsableAccounts()).started_by == MAX
     nina = actors.transformations(actors.users["nina"])
     nina_runs = actors.runs(actors.users["nina"])
     with pytest.raises(NotFoundError):
@@ -744,7 +745,7 @@ async def test_members_run_jobs(actors: Actors, loader: str) -> None:
 
     assert [j.display_name for j in await max_.list(actors.sales)] == ["Nightly"]
     assert [r.id for r in await max_.list_runs(actors.sales, job.short_id, 5)] == [run.id]
-    assert RunRead.model_validate(run).started_by == MAX
+    assert RunRead.of(run, UsableAccounts()).started_by == MAX
     with pytest.raises(NotFoundError):
         await actors.jobs(actors.users["nina"]).start_run(actors.sales, job.short_id)
 

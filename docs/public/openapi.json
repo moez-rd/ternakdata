@@ -5569,6 +5569,9 @@
               }
             }
           },
+          "403": {
+            "description": "You may not use the account the run ran as"
+          },
           "404": {
             "description": "The run kept no output"
           },
@@ -5653,6 +5656,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "You may not use the account the run runs as"
           },
           "422": {
             "description": "Validation Error",
@@ -12712,6 +12718,11 @@
             "title": "Not Before",
             "description": "A retry waits in the queue until then"
           },
+          "details_visible": {
+            "type": "boolean",
+            "title": "Details Visible",
+            "description": "Whether you see its details, which can hold data: `parameters`, `result`, `error`, its log and its output. False without use permission on the account it runs as: they are empty then, whatever happened. Once that account is deleted, only owners see them"
+          },
           "parameters": {
             "additionalProperties": true,
             "type": "object",
@@ -12815,6 +12826,7 @@
           "run_as",
           "attempt",
           "not_before",
+          "details_visible",
           "parameters",
           "code_version",
           "result",

@@ -40,12 +40,7 @@ from control_plane.projects.models import Project
 from control_plane.projects.service import ProjectService
 from control_plane.queries.schemas import MAX_ROWS
 from control_plane.queries.service import QueryService
-from control_plane.runs.models import Run
-from control_plane.runs.schemas import (
-    IngestionResultRead,
-    TableRowsRead,
-    result_of,
-)
+from control_plane.runs.schemas import IngestionResultRead, RunRead, TableRowsRead
 from control_plane.sharing.models import Collection
 from control_plane.sharing.objects.query_endpoint import EndpointParameter, EndpointRead
 from control_plane.sharing.service import SharingService
@@ -175,6 +170,10 @@ class IngestionSummary(BaseModel):
 class RunSummary(BaseModel):
     id: str
     status: str = Field(description="queued, running, succeeded or failed")
+    details_visible: bool = Field(
+        description="False: you may not use the service account it runs as, so tables and error "
+        "are left out, whatever happened"
+    )
     tables: list[TableRowsRead] | None = Field(description="Rows written, once succeeded")
     error: str | None
     created_at: datetime
@@ -347,7 +346,8 @@ def create_mcp_server(
         with _app_errors():
             async with open_services(caller(ctx)) as services:
                 run = await services.ingestions.start_run(project, ingestion)
-        return _run(run)
+                usable = await services.ingestions.usable_accounts(project)
+        return _run(RunRead.of(run, usable))
 
     @server.tool(annotations=READ_ONLY)
     async def list_runs(
@@ -361,7 +361,8 @@ def create_mcp_server(
         with _app_errors():
             async with open_services(caller(ctx)) as services:
                 runs = await services.ingestions.list_runs(project, ingestion, limit)
-        return [_run(r) for r in runs]
+                usable = await services.ingestions.usable_accounts(project)
+        return [_run(RunRead.of(r, usable)) for r in runs]
 
     return server
 
@@ -522,12 +523,12 @@ def _ingestion(ingestion: Ingestion) -> IngestionSummary:
     )
 
 
-def _run(run: Run) -> RunSummary:
-    result = result_of(run.result)
+def _run(run: RunRead) -> RunSummary:
     return RunSummary(
         id=str(run.id),
         status=run.status,
-        tables=result.tables if isinstance(result, IngestionResultRead) else None,
+        details_visible=run.details_visible,
+        tables=run.result.tables if isinstance(run.result, IngestionResultRead) else None,
         error=run.error,
         created_at=run.created_at,
         finished_at=run.finished_at,

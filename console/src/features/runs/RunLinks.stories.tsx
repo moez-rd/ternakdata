@@ -32,6 +32,7 @@ function run(change: Partial<Run>): Run {
     started_at: '2026-12-18T10:40:05Z',
     finished_at: '2026-12-18T10:42:15Z',
     cancel_requested_at: null,
+    details_visible: true,
     ...change,
   }
 }

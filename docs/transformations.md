@@ -251,7 +251,8 @@ console shows it on the run's **Output** tab:
 - HTML and JavaScript outputs, such as a pandas table, show only in a frame sandboxed to
   an origin of its own (`sandbox="allow-scripts"`): their scripts run, but reach nothing of
   the console, its storage or its cookies, and open nothing.
-- `GET /api/v1/projects/{project}/runs/{run}/output` gives the notebook to members, as a file
+- `GET /api/v1/projects/{project}/runs/{run}/output` gives the notebook to those who see the
+  [run's details](./jobs-and-runs.md#run-details), as a file
   to save (`Content-Disposition: attachment`, `Content-Security-Policy: sandbox`), or `404`
   when the run kept none.
 
