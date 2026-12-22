@@ -6562,7 +6562,7 @@
           "sharing"
         ],
         "summary": "Call Endpoint",
-        "description": "Runs the endpoint's query and returns its rows. Give each of its parameters in the\nquery string, by name: ?customer_id=42&since=2026-01-01. A CSV answer has a header\nrow, and says in X-Result-Truncated whether rows were left out. For the project's\nmembers, and the consumers of a collection that holds it and enables HTTP.",
+        "description": "Runs the endpoint's query and returns its rows. Give each of its parameters in the\nquery string, by name: ?customer_id=42&since=2026-01-01. A JSON answer has each row as\nan object, and is refused with 409 when two columns have the same name. A CSV answer\nhas a header row, and says in X-Result-Truncated whether rows were left out. For the\nproject's members, and the consumers of a collection that holds it and enables HTTP.",
         "operationId": "call_endpoint_api_v1_projects__project_id__endpoints__endpoint_id__data_get",
         "parameters": [
           {
@@ -6624,7 +6624,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/QueryResultRead"
+                  "$ref": "#/components/schemas/EndpointResultRead"
                 }
               },
               "text/csv": {}
@@ -9339,6 +9339,39 @@
           "updated_at"
         ],
         "title": "EndpointRead"
+      },
+      "EndpointResultRead": {
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ResultColumnRead"
+            },
+            "type": "array",
+            "title": "Columns",
+            "description": "In the query's order"
+          },
+          "rows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Rows",
+            "description": "Values by column name. Decimals, dates and times are strings, binary values base64."
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "description": "True when the query had more rows than were returned"
+          }
+        },
+        "type": "object",
+        "required": [
+          "columns",
+          "rows",
+          "truncated"
+        ],
+        "title": "EndpointResultRead"
       },
       "EndpointUpdate": {
         "properties": {

@@ -76,11 +76,13 @@ GET /api/v1/projects/{project}/endpoints/{endpoint}/data?<param>=<value>&limit=<
   ```json
   {
     "columns": [{"name": "id", "type": "bigint"}, {"name": "total", "type": "decimal(28,2)"}],
-    "rows": [[104, "148000.00"]],
+    "rows": [{"id": 104, "total": "148000.00"}],
     "truncated": false
   }
   ```
-  Decimals, dates and timestamps are strings; binary values are base64.
+  `columns` keeps the query's order. Decimals, dates and timestamps are strings; binary
+  values are base64. When two columns have the same name, the answer is `409`: give one an
+  alias (`AS`).
 - **CSV**: the header `X-Result-Truncated: true` says more rows existed beyond the limit.
 - A missing or invalid value returns `400`, naming the parameter and its type.
 

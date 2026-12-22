@@ -1,4 +1,10 @@
-import type { EndpointParameter, ParameterType, SharedCollection } from '@/api/client'
+import type {
+  EndpointParameter,
+  EndpointResult,
+  ParameterType,
+  QueryResult,
+  SharedCollection,
+} from '@/api/client'
 
 export const PARAMETER_TYPES: { value: ParameterType; label: string }[] = [
   { value: 'string', label: 'Text' },
@@ -47,6 +53,11 @@ export function parametersInSql(sql: string): string[] {
   const unquoted = sql.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`[^`]*`/g, "''")
   const names = [...unquoted.matchAll(/(?<![:\w]):([a-z_][a-z0-9_]*)/g)].map((m) => m[1])
   return [...new Set(names)]
+}
+
+/** An endpoint's result with each row as a list of values, in the order of its columns. */
+export function tableOf({ columns, rows, truncated }: EndpointResult): QueryResult {
+  return { columns, rows: rows.map((row) => columns.map(({ name }) => row[name])), truncated }
 }
 
 /** The names of the collections that hold an endpoint, in a sentence: "Finance and Partners". */

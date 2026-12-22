@@ -16,9 +16,11 @@ import {
   type ConsumerAdd,
   type Endpoint,
   type EndpointCreate,
+  type EndpointResult,
   type EndpointUpdate,
   type QueryResult,
 } from '@/api/client'
+import { tableOf } from '@/features/sharing/endpoints'
 
 // --- Query endpoints -----------------------------------------------------------------
 
@@ -366,7 +368,8 @@ export function endpointDataUrl(place: EndpointPlace, call: EndpointCall): strin
 
 /**
  * Calls an endpoint, as its consumers do. With fetch, not the typed client: the query
- * string holds the endpoint's own parameters, which the API schema cannot name.
+ * string holds the endpoint's own parameters, which the API schema cannot name. Gives the
+ * rows as a table shows them.
  */
 export function useCallEndpoint(place: EndpointPlace) {
   return useMutation({
@@ -379,7 +382,7 @@ export function useCallEndpoint(place: EndpointPlace) {
       if (!response.ok) {
         throw new ApiError(response.status, errorMessage(body, response))
       }
-      return body as QueryResult
+      return tableOf(body as EndpointResult)
     },
   })
 }

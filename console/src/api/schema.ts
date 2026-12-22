@@ -1412,9 +1412,10 @@ export interface paths {
         /**
          * Call Endpoint
          * @description Runs the endpoint's query and returns its rows. Give each of its parameters in the
-         *     query string, by name: ?customer_id=42&since=2026-01-01. A CSV answer has a header
-         *     row, and says in X-Result-Truncated whether rows were left out. For the project's
-         *     members, and the consumers of a collection that holds it and enables HTTP.
+         *     query string, by name: ?customer_id=42&since=2026-01-01. A JSON answer has each row as
+         *     an object, and is refused with 409 when two columns have the same name. A CSV answer
+         *     has a header row, and says in X-Result-Truncated whether rows were left out. For the
+         *     project's members, and the consumers of a collection that holds it and enables HTTP.
          */
         get: operations["call_endpoint_api_v1_projects__project_id__endpoints__endpoint_id__data_get"];
         put?: never;
@@ -2505,6 +2506,26 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** EndpointResultRead */
+        EndpointResultRead: {
+            /**
+             * Columns
+             * @description In the query's order
+             */
+            columns: components["schemas"]["ResultColumnRead"][];
+            /**
+             * Rows
+             * @description Values by column name. Decimals, dates and times are strings, binary values base64.
+             */
+            rows: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Truncated
+             * @description True when the query had more rows than were returned
+             */
+            truncated: boolean;
         };
         /**
          * EndpointUpdate
@@ -9037,7 +9058,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["QueryResultRead"];
+                    "application/json": components["schemas"]["EndpointResultRead"];
                     "text/csv": unknown;
                 };
             };

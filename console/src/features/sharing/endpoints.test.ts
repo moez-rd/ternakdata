@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { SharedCollection } from '@/api/client'
-import { collectionNames, sharedEndpoints } from './endpoints'
+import { collectionNames, sharedEndpoints, tableOf } from './endpoints'
 
 const project = { id: '000000000001', display_name: 'Sales' }
 const orders = { id: '00000000000a', display_name: 'Orders', description: '', parameters: [], max_rows: 10 }
@@ -13,6 +13,16 @@ function collection(
 ): SharedCollection {
   return { project, id: name, display_name: name, description: '', protocols, endpoints }
 }
+
+test('tableOf keeps the order of the columns, not of the keys', () => {
+  const columns = ['total', '1', 'id'].map((name) => ({ name, type: 'string' }))
+  const rows = [{ '1': 'b', id: 'c', total: 'a' }, { '1': null, id: 'f', total: 'd' }]
+  expect(tableOf({ columns, rows, truncated: true })).toEqual({
+    columns,
+    rows: [['a', 'b', 'c'], ['d', null, 'f']],
+    truncated: true,
+  })
+})
 
 describe('sharedEndpoints', () => {
   test('shows an endpoint once, with every collection that gives it', () => {

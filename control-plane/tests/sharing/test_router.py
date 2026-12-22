@@ -251,7 +251,7 @@ async def test_call(client: httpx.AsyncClient, query_engine: FakeQueryEngine) ->
     assert response.status_code == 200, response.text
     assert response.json() == {
         "columns": [{"name": "one", "type": "int"}],
-        "rows": [[1]],
+        "rows": [{"one": 1}],
         "truncated": False,
     }
     ((catalogs, sql, max_rows),) = query_engine.runs
@@ -320,6 +320,49 @@ async def test_wrong_values(
     assert response.status_code == 400
     assert message in response.json()["detail"]
     assert query_engine.runs == []
+
+
+async def test_json_rows_are_objects(
+    client: httpx.AsyncClient, query_engine: FakeQueryEngine
+) -> None:
+    await create(client)
+    query_engine.result = QueryResult(
+        columns=[ResultColumn("total", "decimal(28,2)"), ResultColumn("id", "bigint")],
+        rows=[["148000.00", 104], [None, 105]],
+        truncated=True,
+    )
+
+    response = await client.get(f"{ENDPOINTS}/@orders/data", params={"customer": "42"})
+
+    assert response.json() == {
+        "columns": [{"name": "total", "type": "decimal(28,2)"}, {"name": "id", "type": "bigint"}],
+        "rows": [{"total": "148000.00", "id": 104}, {"total": None, "id": 105}],
+        "truncated": True,
+    }
+
+
+async def test_two_columns_of_one_name_are_refused_as_json_only(
+    client: httpx.AsyncClient, query_engine: FakeQueryEngine
+) -> None:
+    await create(client)
+    query_engine.result = QueryResult(
+        columns=[ResultColumn(name, "bigint") for name in ("id", "total", "id")],
+        # No row either: the answer does not depend on the data.
+        rows=[],
+        truncated=False,
+    )
+
+    as_json = await client.get(f"{ENDPOINTS}/@orders/data", params={"customer": "42"})
+    as_csv = await client.get(
+        f"{ENDPOINTS}/@orders/data", params={"customer": "42", "format": "csv"}
+    )
+
+    assert (as_json.status_code, as_json.json()["detail"]) == (
+        409,
+        "The endpoint's query returns more than one column named id: "
+        "give each its own name with an alias (AS)",
+    )
+    assert (as_csv.status_code, as_csv.text) == (200, "id,total,id\r\n")
 
 
 async def test_csv(client: httpx.AsyncClient, query_engine: FakeQueryEngine) -> None:
