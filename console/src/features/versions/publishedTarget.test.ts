@@ -9,6 +9,11 @@ import {
   targetsForWorkspaceFile,
 } from './publishedTarget'
 
+const access = {
+  run_as: { id: 'a1', name: 'loader', enabled: true },
+  use_permission: false,
+}
+
 function makeEnv(status: Environment['status']): Environment {
   return {
     hash: 'abc',
@@ -42,6 +47,7 @@ function makeTransformation(overrides: {
     catalog: 'main',
     namespace: 'analytics',
     published_version: overrides.published_version ?? null,
+    ...access,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
   } as unknown as Transformation
@@ -63,6 +69,7 @@ function makeIngestion(overrides: {
     source: overrides.source,
     tables: [],
     published_version: overrides.published_version ?? null,
+    ...access,
     catalog: 'main',
     namespace: 'raw',
     volume: null,
@@ -140,6 +147,7 @@ describe('targetsForWorkspaceFile', () => {
         mainFile: 'etl/load.py',
         publishedVersion: 3,
         parameters: [param],
+        access,
       },
       {
         owner: { project: 'demo', family: 'ingestions', id: 'py-ingest' },
@@ -147,6 +155,7 @@ describe('targetsForWorkspaceFile', () => {
         mainFile: 'etl/load.py',
         publishedVersion: 1,
         parameters: [],
+        access,
       },
     ])
 
@@ -159,6 +168,7 @@ describe('targetsForWorkspaceFile', () => {
         mainFile: 'sales/dbt_project.yml',
         publishedVersion: 2,
         parameters: [],
+        access,
       },
     ])
 
@@ -259,6 +269,7 @@ describe('editorRunTitle', () => {
     mainFile: 'load.py',
     publishedVersion: 3,
     parameters: [],
+    access,
   }
 
   test('uses disabled reason when unrunnable and version label when ready', () => {
@@ -279,6 +290,7 @@ describe('editorRunTitle', () => {
       label: target.displayName,
     })
     expect(editorRunTitle(target, ready)).toBe('Run version 3 of Python Ingest')
+    expect(editorRunTitle(target, ready, 'Not yours')).toBe('Not yours')
   })
 })
 

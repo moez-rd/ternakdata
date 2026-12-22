@@ -3,8 +3,8 @@
 A **workspace** is a tree of code files in a project: SQL, Python, notebooks and dbt
 projects written in the platform. The project stays the top container; a workspace holds
 code, never data. A transformation or a [Python ingestion](./ingestion.md#python-ingestions)
-runs code of the shared workspace once an owner
-[publishes](./transformations.md#publishing-workspace-code) it.
+runs code of the shared workspace once it is
+[published](./transformations.md#publishing-workspace-code).
 
 | Workspace | Who has it | Who sees it |
 |---|---|---|
@@ -40,7 +40,7 @@ of a file, as `git hash-object` gives it).
 
 A `requirements.txt` in the folder of a transformation or a Python ingestion names the Python
 packages its runs get.
-When an owner [publishes](./transformations.md#publishing-workspace-code) the folder:
+When the folder is [published](./transformations.md#publishing-workspace-code):
 
 1. The control plane resolves it with `uv pip compile` into a **lockfile**: every package
    pinned, with the hashes of its wheels, for the runner image's Python (3.15 on Linux).
@@ -85,7 +85,7 @@ The toolbar shows the file's breadcrumb path, its save state (`Saved`, `Unsaved 
 `Saving…`), **Save** and `⋯`; the status bar shows the file type, who last saved it and
 when, and the cursor's line and column. A shared file that is the main file of a
 [transformation](./transformations.md#publishing-workspace-code) also gets **Run**, which
-runs its published version, and for owners **Publish**.
+runs its published version, and **Publish** for those who may.
 
 The tree takes arrow keys: up and down move, right opens a folder, left closes it or goes
 to its parent. Tab indents in the editor; Esc, then Tab, leaves it. Leaving a file or the

@@ -19,6 +19,7 @@ import { IngestionNotFound } from '@/features/ingestions/IngestionNotFound'
 import { useCanManageProject } from '@/features/projects/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { TargetAside } from '@/features/runs/TargetAside'
+import { canPublish, publisherOf } from '@/features/versions/permissions'
 import { TargetRunActions, TargetRunBanners } from '@/features/versions/TargetRunControls'
 import { usePublishedTarget } from '@/features/versions/usePublishedTarget'
 import { doneSearch } from '@/lib/done'
@@ -65,6 +66,7 @@ function IngestionPage() {
     runs: runs.data,
     isStarting: start.isPending,
   })
+  const publishable = python && canPublish('ingestions', ingestion, canManage)
   const [refreshing, setRefreshing] = useState<string[] | null>(null)
   const allNames = ingestion.tables
   const params = { project, ingestion: id }
@@ -102,8 +104,7 @@ function IngestionPage() {
       }
       action={
         <TargetRunActions
-          published={python}
-          canManage={canManage}
+          canPublish={publishable}
           waiting={target.waiting}
           disabled={target.runDisabled}
           title={target.code.why}
@@ -112,10 +113,12 @@ function IngestionPage() {
         />
       }
       menu={
-        <MenuItem disabled={target.runDisabled} onClick={() => setRefreshing(allNames)}>
-          <Icon name="refresh" />
-          Run full refresh
-        </MenuItem>
+        ingestion.use_permission && (
+          <MenuItem disabled={target.runDisabled} onClick={() => setRefreshing(allNames)}>
+            <Icon name="refresh" />
+            Run full refresh
+          </MenuItem>
+        )
       }
       remove={
         canManage
@@ -165,7 +168,8 @@ function IngestionPage() {
           startedRun={target.startedRun}
           onDismissStartedRun={() => target.setStartedRun(null)}
           code={target.code}
-          canManage={canManage}
+          canPublish={publishable}
+          publisher={publisherOf('ingestions', ingestion)}
           versions={
             <Link to="/p/$project/ingestions/$ingestion/versions" params={params}>
               Versions

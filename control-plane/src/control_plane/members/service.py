@@ -48,7 +48,7 @@ class MemberService:
             .where(ProjectMember.project_id == project.id)
             .order_by(ProjectMember.created_at, ProjectMember.user_id)
         )
-        return [_read(project, member, user) for member, user in rows]
+        return [member_read(project, member, user) for member, user in rows]
 
     async def add(self, project_id: str, data: MemberAdd) -> MemberRead:
         project = await find_project(self.session, self.principal, project_id, owner=True)
@@ -63,7 +63,7 @@ class MemberService:
         except IntegrityError:
             await self.session.rollback()
             raise ConflictError(f"Already a member of project '{name}'") from None
-        return _read(project, member, user)
+        return member_read(project, member, user)
 
     async def update(self, project_id: str, user_id: uuid.UUID, data: MemberUpdate) -> MemberRead:
         project, member, user = await self._get(project_id, user_id)
@@ -71,7 +71,7 @@ class MemberService:
             await self._keep_an_owner(project, member)
         member.role = data.role
         await self.session.commit()
-        return _read(project, member, user)
+        return member_read(project, member, user)
 
     async def remove(self, project_id: str, user_id: uuid.UUID) -> None:
         project, member, _ = await self._get(project_id, user_id)
@@ -112,7 +112,7 @@ class MemberService:
             raise ConflictError("A project needs an owner. Make someone else owner first.")
 
 
-def _read(project: Project, member: ProjectMember, user: User) -> MemberRead:
+def member_read(project: Project, member: ProjectMember, user: User) -> MemberRead:
     return MemberRead(
         user_id=user.id,
         email=user.email,

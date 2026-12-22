@@ -133,6 +133,91 @@ async def test_is_a_member_of_its_project_as_long_as_it_exists(client: httpx.Asy
     assert (await client.get(MEMBERS)).json() == []
 
 
+async def test_give_and_take_use_permission(client: httpx.AsyncClient) -> None:
+    """To people and service accounts of the project alike."""
+    loader, ci = await create_account(client, "loader"), await create_account(client, "ci-bot")
+    await client.post(MEMBERS, json={"email": "max@example.com"})
+    ids = {
+        m["email"] or m["service_account"]["id"]: m["user_id"]
+        for m in (await client.get(MEMBERS)).json()
+    }
+    users = f"{ACCOUNTS}/{loader}/users"
+
+    for member in ("max@example.com", ci):
+        assert (await client.put(f"{users}/{ids[member]}")).status_code == 204
+    listed = (await client.get(users)).json()
+    assert {m["email"] or m["service_account"]["name"] for m in listed} == {
+        "max@example.com",
+        "ci-bot",
+    }
+    assert (await client.get(f"{ACCOUNTS}/{ci}/users")).json() == []
+
+    assert (await client.delete(f"{users}/{ids['max@example.com']}")).status_code == 204
+    # Deleting an account ends what it was given, and what was given on it.
+    assert (await client.delete(f"{ACCOUNTS}/{ci}")).status_code == 204
+    assert (await client.get(users)).json() == []
+    assert (await client.put(f"{users}/{ids['max@example.com']}")).status_code == 204
+    assert (await client.delete(f"{ACCOUNTS}/{loader}")).status_code == 204
+    assert (await client.get(users)).status_code == 404
+
+
+async def test_use_permission_stays_in_the_project(client: httpx.AsyncClient) -> None:
+    loader = await create_account(client, "loader")
+    await create_account(client, "other", IN_FINANCE)
+    [other] = (await client.get("/api/v1/projects/@finance/members")).json()
+
+    refused = await client.put(f"{ACCOUNTS}/{loader}/users/{other['user_id']}")
+    assert refused.status_code == 404
+    assert (await client.get(f"{IN_FINANCE}/{loader}/users")).status_code == 404
+
+
+async def test_a_target_says_whether_its_caller_may_use_its_account(
+    client: httpx.AsyncClient,
+) -> None:
+    loader, ci = await create_account(client, "loader"), await create_account(client, "ci-bot")
+    await client.post(
+        "/api/v1/projects/@sales/catalogs", json={"display_name": "lab", "sql_name": "lab"}
+    )
+    transformations = "/api/v1/projects/@sales/transformations"
+    created = await client.post(
+        transformations,
+        json={
+            "display_name": "mart",
+            "kind": "dbt",
+            "code": {"kind": "git", "url": "https://git.example.com/analytics.git"},
+            "catalog": "lab",
+            "namespace": "mart",
+            "run_as_id": loader,
+        },
+    )
+    assert created.json()["use_permission"] is True
+    mart = f"{transformations}/{created.json()['id']}"
+    itself = bearer((await create_token(client, loader))["token"])
+    bot = bearer((await create_token(client, ci))["token"])
+    refresh = {"full_refresh": True}
+
+    async def says(headers: dict[str, str]) -> bool:
+        [listed] = (await client.get(transformations, headers=headers)).json()
+        read = (await client.get(mart, headers=headers)).json()
+        assert listed["use_permission"] is read["use_permission"]
+        return read["use_permission"]
+
+    assert await says(itself)
+    assert not await says(bot)
+    refused = await client.post(f"{mart}/runs", json=refresh, headers=bot)
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == (
+        "Only people who may use service account 'loader' can run Transformation 'mart' "
+        "with other parameters"
+    )
+    [user_id] = [
+        m["user_id"] for m in (await client.get(MEMBERS)).json() if m["service_account"]["id"] == ci
+    ]
+    await client.put(f"{ACCOUNTS}/{loader}/users/{user_id}")
+    assert await says(bot)
+    assert (await client.post(f"{mart}/runs", json=refresh, headers=bot)).status_code == 202
+
+
 async def test_deleting_a_project_deletes_its_accounts(
     client: httpx.AsyncClient, session: AsyncSession
 ) -> None:

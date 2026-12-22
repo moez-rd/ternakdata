@@ -40,7 +40,7 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Code source | Where a transformation's code lives: Git, or a folder of the project's shared workspace |
 | Main file | The file a target runs: a dbt project's `dbt_project.yml`, a Python transformation's or ingestion's `.py` file, or a notebook's `.ipynb` |
 | Run parameters | What one run is asked to do, by its target: an ingestion's tables, a dbt command, a Python or notebook transformation's own typed parameters |
-| Version | A target's workspace code as an owner published it (a transformation's, or a Python ingestion's): what its runs run, never the live files |
+| Version | A target's workspace code as it was published (a transformation's, or a Python ingestion's): what its runs run, never the live files |
 | Lockfile | What a version's `requirements.txt` resolved to at publish: every package pinned, with its hashes |
 | Environment | The packages of one lockfile, installed once and mounted read-only into the runs of every version with that lockfile |
 | Target | What a job or run runs: an ingestion or a transformation |

@@ -13,6 +13,7 @@ import { transformationsQuery } from '@/features/transformations/api'
 import { needsValues } from '@/features/transformations/parameters'
 import { RunParametersDialog } from '@/features/transformations/RunParametersDialog'
 import { versionsQuery } from '@/features/versions/api'
+import { canPublish, runRefusal } from '@/features/versions/permissions'
 import { PublishDialog } from '@/features/versions/PublishDialog'
 import {
   editorRunTitle,
@@ -40,6 +41,10 @@ export function TargetEditorActions({ project, path }: { project: string; path: 
     ingestions ?? [],
   )
 
+  const publishable = matches.filter((target) =>
+    canPublish(target.owner.family, target.access, canManage),
+  )
+
   if (matches.length === 0) {
     return null
   }
@@ -47,7 +52,7 @@ export function TargetEditorActions({ project, path }: { project: string; path: 
     <>
       {matches.length === 1 ? (
         <>
-          {canManage && (
+          {publishable.length > 0 && (
             <Button type="button" size="sm" variant="quiet" onClick={() => setPublishing(matches[0])}>
               <Icon name="upload" />
               Publish
@@ -69,16 +74,15 @@ export function TargetEditorActions({ project, path }: { project: string; path: 
                 onAsk={setAsking}
               />
             ))}
-            {canManage &&
-              matches.map((target) => (
-                <MenuItem
-                  key={`publish-${target.owner.family}:${target.owner.id}`}
-                  onClick={() => setPublishing(target)}
-                >
-                  <Icon name="upload" />
-                  Publish {target.displayName}
-                </MenuItem>
-              ))}
+            {publishable.map((target) => (
+              <MenuItem
+                key={`publish-${target.owner.family}:${target.owner.id}`}
+                onClick={() => setPublishing(target)}
+              >
+                <Icon name="upload" />
+                Publish {target.displayName}
+              </MenuItem>
+            ))}
           </MenuContent>
         </Menu>
       )}
@@ -109,10 +113,11 @@ function useEditorTargetRun(target: PublishedTarget, onAsk: Ask) {
     versions: versions.data,
     label: target.displayName,
   })
+  const refusal = runRefusal(target.access, target.parameters)
 
   return {
-    disabled: start.isPending || code.unrunnable,
-    title: editorRunTitle(target, code),
+    disabled: start.isPending || code.unrunnable || refusal !== undefined,
+    title: editorRunTitle(target, code, refusal),
     run: () =>
       needsValues([...target.parameters])
         ? onAsk(target)

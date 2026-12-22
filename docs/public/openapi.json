@@ -3941,7 +3941,7 @@
           "ingestions"
         ],
         "summary": "Start Run",
-        "description": "Queues a run, of all the ingestion's tables unless the body names some. The\norchestrator starts it; follow it with GET /projects/{project_id}/runs/{run_id}.",
+        "description": "Queues a run, of all the ingestion's tables unless the body names some. A body that asks\nfor anything but the default needs use permission on the run-as account. The orchestrator\nstarts it; follow it with GET /projects/{project_id}/runs/{run_id}.",
         "operationId": "start_run_api_v1_projects__project_id__ingestions__ingestion_id__runs_post",
         "parameters": [
           {
@@ -4419,7 +4419,7 @@
           "transformations"
         ],
         "summary": "Publish Transformation",
-        "description": "Publishes the code's workspace folder as the next version, for owners: runs run it\nfrom then on, once its environment is built. 400 when its requirements.txt cannot be\nresolved with wheels, 409 when nothing changed since the latest version.",
+        "description": "Publishes the code's workspace folder as the next version: runs run it from then on, once\nits environment is built. Needs use permission on the run-as account. 400 when its\nrequirements.txt cannot be resolved with wheels, 409 when nothing changed since the latest\nversion.",
         "operationId": "publish_transformation_api_v1_projects__project_id__transformations__transformation_id__versions_post",
         "parameters": [
           {
@@ -4637,7 +4637,7 @@
           "transformations"
         ],
         "summary": "Start Transformation Run",
-        "description": "Queues a run, as the transformation's kind takes it: for dbt, a build of every node\nunless the body says otherwise. The orchestrator starts it; follow it with\nGET /projects/{project_id}/runs/{run_id}.",
+        "description": "Queues a run, as the transformation's kind takes it: for dbt, a build of every node\nunless the body says otherwise. A body that asks for anything but the defaults, or a\nparameter without a default, needs use permission on the run-as account. The orchestrator\nstarts it; follow it with GET /projects/{project_id}/runs/{run_id}.",
         "operationId": "start_transformation_run_api_v1_projects__project_id__transformations__transformation_id__runs_post",
         "parameters": [
           {
@@ -7104,7 +7104,7 @@
           "service accounts"
         ],
         "summary": "Delete Service Account",
-        "description": "Deletes it, with its tokens and all it may reach. Refused with 409 while an ingestion\nor a transformation runs as it. Owners only.",
+        "description": "Deletes it, with its tokens and all it may reach. Refused with 409 while a target or\na query endpoint runs as it. Owners only.",
         "operationId": "delete_service_account_api_v1_projects__project_id__service_accounts__account_id__delete",
         "parameters": [
           {
@@ -7123,6 +7123,170 @@
             "schema": {
               "type": "string",
               "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/service-accounts/{account_id}/users": {
+      "get": {
+        "tags": [
+          "service accounts"
+        ],
+        "summary": "List Users",
+        "description": "The members given use permission on it. The project's owners have it too, and are not\nlisted unless it was given to them before.",
+        "operationId": "list_users_api_v1_projects__project_id__service_accounts__account_id__users_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MemberRead"
+                  },
+                  "title": "Response List Users Api V1 Projects  Project Id  Service Accounts  Account Id  Users Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/service-accounts/{account_id}/users/{user_id}": {
+      "put": {
+        "tags": [
+          "service accounts"
+        ],
+        "summary": "Add User",
+        "description": "Gives a member of the project, a person or a service account, use permission on it, until\nit is taken away or they leave the project. Owners only.",
+        "operationId": "add_user_api_v1_projects__project_id__service_accounts__account_id__users__user_id__put",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Account Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "service accounts"
+        ],
+        "summary": "Remove User",
+        "description": "Takes use permission on it away from a member at once. Owners only.",
+        "operationId": "remove_user_api_v1_projects__project_id__service_accounts__account_id__users__user_id__delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Account Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
             }
           }
         ],
@@ -7937,7 +8101,7 @@
           "published": {
             "type": "boolean",
             "title": "Published",
-            "description": "Runs run only the versions an owner publishes, never the live code"
+            "description": "Runs run only published versions, never the live code"
           }
         },
         "type": "object",
@@ -8778,6 +8942,11 @@
             "$ref": "#/components/schemas/RunAsRead",
             "description": "The service account its runs run as"
           },
+          "use_permission": {
+            "type": "boolean",
+            "title": "Use Permission",
+            "description": "Whether you have use permission on its run-as account: to start runs with other than the default parameters, and to publish a transformation"
+          },
           "published_version": {
             "anyOf": [
               {
@@ -8788,7 +8957,7 @@
               }
             ],
             "title": "Published Version",
-            "description": "The latest version, which runs run: code from a workspace only. Null until an owner publishes one"
+            "description": "The latest version, which runs run: code from a workspace only. Null until one is published"
           },
           "created_at": {
             "type": "string",
@@ -8813,6 +8982,7 @@
           "catalog",
           "namespace",
           "run_as",
+          "use_permission",
           "published_version",
           "created_at",
           "updated_at"
@@ -9714,6 +9884,11 @@
             "$ref": "#/components/schemas/RunAsRead",
             "description": "The service account its runs run as"
           },
+          "use_permission": {
+            "type": "boolean",
+            "title": "Use Permission",
+            "description": "Whether you have use permission on its run-as account: to start runs with other than the default parameters, and to publish a transformation"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -9738,6 +9913,7 @@
           "volume",
           "folder",
           "run_as",
+          "use_permission",
           "created_at",
           "updated_at"
         ],
@@ -10890,6 +11066,11 @@
             "$ref": "#/components/schemas/RunAsRead",
             "description": "The service account its runs run as"
           },
+          "use_permission": {
+            "type": "boolean",
+            "title": "Use Permission",
+            "description": "Whether you have use permission on its run-as account: to start runs with other than the default parameters, and to publish a transformation"
+          },
           "published_version": {
             "anyOf": [
               {
@@ -10900,7 +11081,7 @@
               }
             ],
             "title": "Published Version",
-            "description": "The latest version, which runs run: code from a workspace only. Null until an owner publishes one"
+            "description": "The latest version, which runs run: code from a workspace only. Null until one is published"
           },
           "created_at": {
             "type": "string",
@@ -10925,6 +11106,7 @@
           "catalog",
           "namespace",
           "run_as",
+          "use_permission",
           "published_version",
           "created_at",
           "updated_at"
@@ -11753,6 +11935,11 @@
             "$ref": "#/components/schemas/RunAsRead",
             "description": "The service account its runs run as"
           },
+          "use_permission": {
+            "type": "boolean",
+            "title": "Use Permission",
+            "description": "Whether you have use permission on its run-as account: to start runs with other than the default parameters, and to publish a transformation"
+          },
           "published_version": {
             "anyOf": [
               {
@@ -11763,7 +11950,7 @@
               }
             ],
             "title": "Published Version",
-            "description": "The latest version, which runs run: code from a workspace only. Null until an owner publishes one"
+            "description": "The latest version, which runs run: code from a workspace only. Null until one is published"
           },
           "created_at": {
             "type": "string",
@@ -11788,6 +11975,7 @@
           "catalog",
           "namespace",
           "run_as",
+          "use_permission",
           "published_version",
           "created_at",
           "updated_at"

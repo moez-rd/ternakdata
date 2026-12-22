@@ -80,7 +80,8 @@ accounts** page. It is a member of its project for as long as it exists, never a
 may read the [collections](./data-sharing.md#consumers) given to it. [Ingestions and
 transformations](./jobs-and-runs.md#run-as-account) and
 [query endpoints](./data-sharing.md#run-as-account) run as one; its page lists those that run
-as it, and until they run as another it cannot be deleted.
+as it, and until they run as another it cannot be deleted. Its page also shows who has
+[use permission](./jobs-and-runs.md#use-permission) on it.
 
 It also calls `/api/v1` and `/mcp`, with tokens (`tdk_…`) the owners create on its page:
 
@@ -124,7 +125,7 @@ collections or access grants.
 | `list_shared_with_me` | Consumer | Lists the collections given to the caller, in any project, with their query endpoints |
 | `call_endpoint` | Consumer or member | Calls a query endpoint (`project`, `endpoint`) with typed JSON `parameters` and optional `max_rows`. For a consumer, a collection given to them must hold it and enable HTTP |
 | `list_ingestions` | Member | Lists ingestions in a project, their sources and target `catalog.namespace` |
-| `run_ingestion` | Member | Queues an ingestion run to refresh its tables; returns the queued run ID immediately |
+| `run_ingestion` | Member | Queues an ingestion run with the default parameters; returns the queued run ID immediately |
 | `list_runs` | Member | Lists an ingestion's latest runs (`queued`, `running`, `succeeded`, `failed`) and rows written |
 
 ### Recommended agent patterns

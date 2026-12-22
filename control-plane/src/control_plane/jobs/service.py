@@ -30,8 +30,9 @@ def _names(project: Project) -> Names:
 class JobService:
     """A project's jobs, as the caller (`principal`) may use them.
 
-    Owners define jobs. Every member may see them and run one now, as they may run their
-    targets. The orchestrator fires their triggers and retries their failed runs.
+    Owners define jobs. Every member may see them and run one now: its parameters are the
+    owner's, so it needs no use permission. The orchestrator fires their triggers and
+    retries their failed runs.
     """
 
     def __init__(self, session: AsyncSession, principal: Principal) -> None:

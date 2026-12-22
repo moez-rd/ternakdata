@@ -85,8 +85,8 @@ class Target(Base):
     namespace: Mapped[str] = mapped_column(String(63))
     # The service account of the project its runs run as, whoever starts them.
     run_as_id: Mapped[uuid.UUID] = mapped_column(index=True)
-    # The number of its latest TargetVersion, which runs run: None until an owner publishes
-    # its code from a workspace, and for targets whose code is not published.
+    # The number of its latest TargetVersion, which runs run: None until its code
+    # is published from a workspace, and for targets whose code is not published.
     published_version: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -110,8 +110,8 @@ class Target(Base):
         return f"{self.kind.value.capitalize()} '{self.display_name}'"
 
     def workspace_code(self) -> WorkspaceSettings | None:
-        """Where its code is in the shared workspace, for code that an owner publishes and
-        runs run published (versions.service). None for any other."""
+        """Where its code is in the shared workspace, for code that is published,
+        and that runs run published (versions.service). None for any other."""
         return None
 
     @property

@@ -3,7 +3,9 @@ from typing import Annotated
 from fastapi import APIRouter, Query, status
 
 from control_plane.deps import IngestionServiceDep
+from control_plane.ingestions.models import Ingestion
 from control_plane.ingestions.schemas import IngestionCreate, IngestionRead, IngestionUpdate
+from control_plane.ingestions.service import IngestionService
 from control_plane.runs.schemas import IngestionRunRequest, RunRead
 from control_plane.versions.schemas import (
     VersionChangesRead,
@@ -15,30 +17,35 @@ from control_plane.versions.schemas import (
 router = APIRouter(prefix="/projects/{project_id}/ingestions", tags=["ingestions"])
 
 
+async def _read(service: IngestionService, project_id: str, ingestion: Ingestion) -> IngestionRead:
+    return IngestionRead.of(ingestion, await service.usable_accounts(project_id))
+
+
 @router.get("")
 async def list_ingestions(project_id: str, service: IngestionServiceDep) -> list[IngestionRead]:
-    return [IngestionRead.of(p) for p in await service.list(project_id)]
+    usable = await service.usable_accounts(project_id)
+    return [IngestionRead.of(p, usable) for p in await service.list(project_id)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_ingestion(
     project_id: str, data: IngestionCreate, service: IngestionServiceDep
 ) -> IngestionRead:
-    return IngestionRead.of(await service.create(project_id, data))
+    return await _read(service, project_id, await service.create(project_id, data))
 
 
 @router.get("/{ingestion_id}")
 async def get_ingestion(
     project_id: str, ingestion_id: str, service: IngestionServiceDep
 ) -> IngestionRead:
-    return IngestionRead.of(await service.get(project_id, ingestion_id))
+    return await _read(service, project_id, await service.get(project_id, ingestion_id))
 
 
 @router.patch("/{ingestion_id}")
 async def update_ingestion(
     project_id: str, ingestion_id: str, data: IngestionUpdate, service: IngestionServiceDep
 ) -> IngestionRead:
-    return IngestionRead.of(await service.update(project_id, ingestion_id, data))
+    return await _read(service, project_id, await service.update(project_id, ingestion_id, data))
 
 
 @router.delete("/{ingestion_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -93,8 +100,9 @@ async def start_run(
     service: IngestionServiceDep,
     data: IngestionRunRequest | None = None,
 ) -> RunRead:
-    """Queues a run, of all the ingestion's tables unless the body names some. The
-    orchestrator starts it; follow it with GET /projects/{project_id}/runs/{run_id}."""
+    """Queues a run, of all the ingestion's tables unless the body names some. A body that asks
+    for anything but the default needs use permission on the run-as account. The orchestrator
+    starts it; follow it with GET /projects/{project_id}/runs/{run_id}."""
     parameters = data.model_dump(exclude_none=True) if data is not None else {}
     return RunRead.model_validate(await service.start_run(project_id, ingestion_id, parameters))
 

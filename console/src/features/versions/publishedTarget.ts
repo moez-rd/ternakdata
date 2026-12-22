@@ -6,6 +6,7 @@ import type {
   Version,
   VersionChanges,
 } from '@/api/client'
+import type { TargetAccess } from '@/features/versions/permissions'
 
 /**
  * A target whose code is published in versions: a transformation, or a Python ingestion,
@@ -33,6 +34,11 @@ export interface PublishedTarget {
   readonly mainFile: string
   readonly publishedVersion: number | null
   readonly parameters: readonly PythonParameter[]
+  readonly access: TargetAccess
+}
+
+function accessOf({ run_as, use_permission }: TargetAccess): TargetAccess {
+  return { run_as, use_permission }
 }
 
 /**
@@ -60,6 +66,7 @@ export function targetsForWorkspaceFile(
       mainFile,
       publishedVersion: transformation.published_version,
       parameters: transformation.kind === 'dbt' ? [] : transformation.settings.parameters,
+      access: accessOf(transformation),
     })
   }
 
@@ -78,6 +85,7 @@ export function targetsForWorkspaceFile(
       mainFile,
       publishedVersion: ingestion.published_version,
       parameters: [],
+      access: accessOf(ingestion),
     })
   }
 
@@ -173,7 +181,14 @@ export function evaluatePublishedCode({
 }
 
 /** Tooltip title for the workspace editor's Run control. */
-export function editorRunTitle(target: PublishedTarget, code: PublishedCodeState): string {
+export function editorRunTitle(
+  target: PublishedTarget,
+  code: PublishedCodeState,
+  refusal?: string,
+): string {
+  if (refusal) {
+    return refusal
+  }
   if (code.unrunnable && code.why) {
     return code.why
   }

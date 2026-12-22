@@ -2,7 +2,8 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,10 +11,11 @@ from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.errors import ConflictError, NameTakenError, NotFoundError
 from control_plane.ids import NamedRef, new_id
-from control_plane.members.models import ProjectRole
-from control_plane.members.service import join_project
+from control_plane.members.models import ProjectMember, ProjectRole
+from control_plane.members.schemas import MemberRead
+from control_plane.members.service import join_project, member_read
 from control_plane.projects.models import Project
-from control_plane.service_accounts.models import ServiceAccountToken
+from control_plane.service_accounts.models import ServiceAccountToken, UsePermission
 from control_plane.service_accounts.schemas import (
     CollectionAccess,
     ServiceAccountCreate,
@@ -32,7 +34,8 @@ from control_plane.users.models import User
 class ServiceAccountService:
     """A project's service accounts and the tokens Ternakdata issues them.
 
-    Every member sees the accounts; only owners change them, and see their tokens. An
+    Every member sees the accounts and who has use permission on them; only owners change
+    them, give and take use permission, and see their tokens. An
     account is a member of its project for as long as it exists, never an owner. Owners of
     any project may give it a collection, by its id.
     """
@@ -116,6 +119,50 @@ class ServiceAccountService:
             raise ConflictError(
                 "Something was set to run as it meanwhile: pick another account for it first"
             ) from None
+
+    async def list_users(self, project_id: str, account_id: str) -> Sequence[MemberRead]:
+        """The members given use permission on it. Owners have it without being listed."""
+        account = await self._get(project_id, account_id)
+        project = await self.session.get_one(Project, account.project_id)
+        rows = await self.session.execute(
+            select(ProjectMember, User)
+            .join(User, User.id == ProjectMember.user_id)
+            .join(
+                UsePermission,
+                (UsePermission.user_id == ProjectMember.user_id)
+                & (UsePermission.project_id == ProjectMember.project_id),
+            )
+            .where(UsePermission.account_id == account.id)
+            .order_by(UsePermission.created_at, UsePermission.user_id)
+        )
+        return [member_read(project, member, user) for member, user in rows]
+
+    async def add_user(self, project_id: str, account_id: str, user_id: uuid.UUID) -> None:
+        """Gives a member use permission on it. Again changes nothing."""
+        account = await self._get(project_id, account_id, owner=True)
+        member = await self.session.get(ProjectMember, (account.project_id, user_id))
+        if member is None:
+            raise NotFoundError(f"User '{user_id}' is not a member of project '{project_id}'")
+        if member.role == ProjectRole.OWNER:
+            raise ConflictError("Owners may use every service account of the project already")
+        if user_id == account.id:
+            raise ConflictError("A service account may use itself already")
+        await self.session.execute(
+            insert(UsePermission)
+            .values(account_id=account.id, user_id=user_id, project_id=account.project_id)
+            .on_conflict_do_nothing()
+        )
+        await self.session.commit()
+
+    async def remove_user(self, project_id: str, account_id: str, user_id: uuid.UUID) -> None:
+        """Takes it away again, at once."""
+        account = await self._get(project_id, account_id, owner=True)
+        await self.session.execute(
+            delete(UsePermission).where(
+                UsePermission.account_id == account.id, UsePermission.user_id == user_id
+            )
+        )
+        await self.session.commit()
 
     async def list_tokens(self, project_id: str, account_id: str) -> Sequence[ServiceAccountToken]:
         user = await self._get(project_id, account_id, owner=True)

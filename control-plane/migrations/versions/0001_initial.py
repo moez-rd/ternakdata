@@ -482,6 +482,34 @@ def upgrade() -> None:
         op.f("ix_project_members_user_id"), "project_members", ["user_id"], unique=False
     )
     op.create_table(
+        "use_permissions",
+        sa.Column("account_id", sa.Uuid(), nullable=False),
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.Column("project_id", sa.Uuid(), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.ForeignKeyConstraint(
+            ["project_id", "account_id"],
+            ["users.project_id", "users.id"],
+            name=op.f("fk_use_permissions_project_id_users"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["project_id", "user_id"],
+            ["project_members.project_id", "project_members.user_id"],
+            name=op.f("fk_use_permissions_project_id_project_members"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("account_id", "user_id", name=op.f("pk_use_permissions")),
+    )
+    op.create_index(
+        op.f("ix_use_permissions_user_id"), "use_permissions", ["user_id"], unique=False
+    )
+    op.create_table(
         "workspace_blobs",
         sa.Column("hash", sa.String(length=64), nullable=False),
         sa.Column("content", sa.LargeBinary(), nullable=False),
@@ -1321,6 +1349,8 @@ def downgrade() -> None:
     op.drop_table("workspace_files")
     op.drop_table("workspaces")
     op.drop_table("workspace_blobs")
+    op.drop_index(op.f("ix_use_permissions_user_id"), table_name="use_permissions")
+    op.drop_table("use_permissions")
     op.drop_index(op.f("ix_project_members_user_id"), table_name="project_members")
     op.drop_table("project_members")
     op.drop_index(op.f("ix_volume_uploads_expires_at"), table_name="volume_uploads")

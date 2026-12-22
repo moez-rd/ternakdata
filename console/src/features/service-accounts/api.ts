@@ -104,6 +104,51 @@ export function useDeleteServiceAccount(project: string, id: string) {
   })
 }
 
+/** Who was given use permission on it, for every member to see. */
+export const accountUsersQuery = (project: string, id: string) =>
+  queryOptions({
+    queryKey: ['projects', project, 'service-accounts', id, 'users'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/projects/{project_id}/service-accounts/{account_id}/users', {
+          params: { path: { project_id: project, account_id: id } },
+        }),
+      ),
+  })
+
+function useRefreshUsers(project: string, id: string) {
+  const queryClient = useQueryClient()
+  return () => queryClient.invalidateQueries({ queryKey: accountUsersQuery(project, id).queryKey })
+}
+
+/** Gives a member use permission on it. */
+export function useGiveUse(project: string, id: string) {
+  const refresh = useRefreshUsers(project, id)
+  return useMutation({
+    mutationFn: (userId: string) =>
+      unwrap(
+        api.PUT('/api/v1/projects/{project_id}/service-accounts/{account_id}/users/{user_id}', {
+          params: { path: { project_id: project, account_id: id, user_id: userId } },
+        }),
+      ),
+    onSuccess: refresh,
+  })
+}
+
+/** Takes it away from a member. */
+export function useTakeUse(project: string, id: string) {
+  const refresh = useRefreshUsers(project, id)
+  return useMutation({
+    mutationFn: (userId: string) =>
+      unwrap(
+        api.DELETE('/api/v1/projects/{project_id}/service-accounts/{account_id}/users/{user_id}', {
+          params: { path: { project_id: project, account_id: id, user_id: userId } },
+        }),
+      ),
+    onSuccess: refresh,
+  })
+}
+
 function useRefreshTokens(project: string, id: string) {
   const queryClient = useQueryClient()
   return () => queryClient.invalidateQueries({ queryKey: tokensQuery(project, id).queryKey })

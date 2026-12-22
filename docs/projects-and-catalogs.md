@@ -74,8 +74,8 @@ except for the endpoints of the collections given to them as a consumer.
 | Role | Scope | Permissions |
 |---|---|---|
 | **Platform admin** | Whole platform | Register and remove people, create and delete projects, full owner access to every project |
-| **Project owner** | One project | Add and remove project members, manage service accounts and their tokens, update project settings, create, update and delete catalogs, namespaces, volumes, connections, ingestions, transformations, jobs, query endpoints and collections, test and browse connections, give collections to consumers, plus everything a member can do |
-| **Project member** | One project | Browse catalogs and table schemas, list, read and delete the files of volumes, run SQL queries, view connections, ingestions, transformations, jobs, collections and service accounts (not their tokens), view and call the project's query endpoints, start and cancel runs |
+| **Project owner** | One project | Add and remove project members, manage service accounts, their tokens and who may use them, update project settings, create, update and delete catalogs, namespaces, volumes, connections, ingestions, transformations, jobs, query endpoints and collections, test and browse connections, give collections to consumers, plus everything a member can do |
+| **Project member** | One project | Browse catalogs and table schemas, list, read and delete the files of volumes, run SQL queries, view connections, ingestions, transformations, jobs, collections and service accounts (not their tokens), view and call the project's query endpoints, start runs with default parameters, run jobs, cancel runs. With [use permission](./jobs-and-runs.md#use-permission) on a service account, also publish the transformations that run as it and start its targets with any parameters |
 | **Consumer** | Specific collections | List the collections given to them and call their query endpoints—cannot see an endpoint's SQL query or anything else in the project |
 
 ## Adding members

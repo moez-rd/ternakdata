@@ -113,7 +113,7 @@ written in Python, from a folder of the project's shared [workspace](./workspace
 |---|---|
 | The code | `function` in `main`, a `.py` file of `folder`. It returns a `@dlt.source`, a `@dlt.resource` or a list of resources. Its resources name the tables, and their write modes, incremental cursors and schema evolution work as dlt says, as for connectors |
 | What it gets | `settings` and `secret`, if the function takes them: its `connection`'s settings (a [custom](./connectors/custom.md) one's values by name) and secret. The connection may be of any kind, or none |
-| Versions | It runs the version an owner published last, as a transformation does ([Publishing workspace code](./transformations.md#publishing-workspace-code)): `POST`, `GET /versions`, `GET /versions/{number}` and `GET /changes` under `/api/v1/projects/{project}/ingestions/{ingestion}`. A `requirements.txt` in the folder gives it packages |
+| Versions | It runs the version published last, as a transformation does ([Publishing workspace code](./transformations.md#publishing-workspace-code)). Only owners publish it, as its code gets the connection's secret: `POST`, `GET /versions`, `GET /versions/{number}` and `GET /changes` under `/api/v1/projects/{project}/ingestions/{ingestion}`. A `requirements.txt` in the folder gives it packages |
 | Runs | Reach the internet for the whole run, as every ingestion does. stdout and stderr go to the run's log, without the secret. A run takes no `tables`: it loads every resource the code gives; a full refresh starts them all over |
 
 In the console: **Create ingestion** → **Python code**, then the file on a tree. **Publish** and **Versions** are on the ingestion's page. Try it with the
@@ -129,7 +129,8 @@ over: the next run copies everything again there, and what it wrote before stays
 ## Running an ingestion
 
 When starting a manual run (**Run**, or **Run full refresh** in the **⋯** menu) or configuring a [job](./jobs-and-runs.md), two
-optional parameters customize the run:
+optional parameters customize the run. A manual run that sets one needs
+[use permission](./jobs-and-runs.md#use-permission):
 
 - **Table selection** (`tables`): Run only a subset of the ingestion's tables or resources.
   When a child resource is selected, its parent resource is still read to supply path IDs.

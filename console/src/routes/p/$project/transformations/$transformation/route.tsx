@@ -21,6 +21,7 @@ import { TargetAside } from '@/features/runs/TargetAside'
 import { needsValues, parametersOf } from '@/features/transformations/parameters'
 import { RunParametersDialog } from '@/features/transformations/RunParametersDialog'
 import { TransformationNotFound } from '@/features/transformations/TransformationNotFound'
+import { canPublish, publisherOf, runRefusal } from '@/features/versions/permissions'
 import { TargetRunActions, TargetRunBanners } from '@/features/versions/TargetRunControls'
 import { usePublishedTarget } from '@/features/versions/usePublishedTarget'
 import { doneSearch } from '@/lib/done'
@@ -59,7 +60,7 @@ function TransformationPage() {
   const navigate = useNavigate()
   const canManage = useCanManageProject(project)
   const source = useCodeSource(transformation.code.kind)
-  // Code from a workspace runs only once an owner publishes a version of it, and its
+  // Code from a workspace runs only once a version of it is published, and its
   // packages are installed.
   const owner = { project, family: 'transformations' as const, id }
   const target = usePublishedTarget({
@@ -72,6 +73,8 @@ function TransformationPage() {
   const [confirmingRefresh, setConfirmingRefresh] = useState(false)
   // A Python transformation's parameters, asked for before a run that sets them.
   const parameters = parametersOf(transformation)
+  const refusal = runRefusal(transformation, parameters)
+  const publishable = source.published && canPublish('transformations', transformation, canManage)
   const [askingValues, setAskingValues] = useState(false)
   const params = { project, transformation: id }
   const onOverview = Boolean(
@@ -94,11 +97,10 @@ function TransformationPage() {
       }
       action={
         <TargetRunActions
-          published={source.published}
-          canManage={canManage}
+          canPublish={publishable}
           waiting={target.waiting}
-          disabled={target.runDisabled}
-          title={target.code.why}
+          disabled={target.runDisabled || refusal !== undefined}
+          title={refusal ?? target.code.why}
           onPublish={() => target.setPublishing(true)}
           onRun={() =>
             needsValues(parameters)
@@ -108,7 +110,8 @@ function TransformationPage() {
         />
       }
       menu={
-        transformation.kind === 'dbt' ? (
+        // Neither runs with the default parameters.
+        !transformation.use_permission ? undefined : transformation.kind === 'dbt' ? (
           <MenuItem disabled={target.runDisabled} onClick={() => setConfirmingRefresh(true)}>
             <Icon name="refresh" />
             Run full refresh
@@ -167,7 +170,9 @@ function TransformationPage() {
           startedRun={target.startedRun}
           onDismissStartedRun={() => target.setStartedRun(null)}
           code={target.code}
-          canManage={canManage}
+          refusal={refusal}
+          canPublish={publishable}
+          publisher={publisherOf('transformations', transformation)}
           versions={
             <Link to="/p/$project/transformations/$transformation/versions" params={params}>
               Versions

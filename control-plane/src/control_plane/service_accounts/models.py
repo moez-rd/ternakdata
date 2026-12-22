@@ -1,10 +1,43 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, LargeBinary, String, func
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    LargeBinary,
+    String,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from control_plane.db import Base
+
+
+class UsePermission(Base):
+    """Use permission on a service account, which an owner gave to a member of its project:
+    a person, or another service account. Owners have it without a row here (access.py)."""
+
+    __tablename__ = "use_permissions"
+    __table_args__ = (
+        # Both CASCADE: it goes with the account, and with the membership.
+        ForeignKeyConstraint(
+            ["project_id", "account_id"],
+            ["users.project_id", "users.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["project_id", "user_id"],
+            ["project_members.project_id", "project_members.user_id"],
+            ondelete="CASCADE",
+        ),
+    )
+    __mapper_args__ = {"eager_defaults": True}
+
+    account_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(primary_key=True, index=True)
+    project_id: Mapped[uuid.UUID]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class ServiceAccountToken(Base):

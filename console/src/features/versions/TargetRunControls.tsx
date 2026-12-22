@@ -15,16 +15,15 @@ import type {
 
 /** Header Publish and Run controls for a target detail route. */
 export function TargetRunActions({
-  published,
-  canManage,
+  canPublish,
   waiting,
   disabled,
   title,
   onPublish,
   onRun,
 }: {
-  published: boolean
-  canManage: boolean
+  /** It has workspace code, and the caller may publish it. */
+  canPublish: boolean
   waiting: boolean
   disabled: boolean
   title?: string
@@ -33,7 +32,7 @@ export function TargetRunActions({
 }) {
   return (
     <>
-      {published && canManage && (
+      {canPublish && (
         <Button type="button" variant="quiet" onClick={onPublish}>
           <Icon name="upload" />
           Publish
@@ -59,7 +58,9 @@ export function TargetRunBanners({
   startedRun,
   onDismissStartedRun,
   code,
-  canManage,
+  refusal,
+  canPublish,
+  publisher,
   versions,
   error,
   needsOrchestrator,
@@ -77,7 +78,11 @@ export function TargetRunBanners({
   startedRun: Run | null
   onDismissStartedRun: () => void
   code: PublishedCodeState
-  canManage: boolean
+  /** Why the caller may not run it, whatever its code. */
+  refusal?: string
+  canPublish: boolean
+  /** Who to ask to publish it, when the caller may not. */
+  publisher: string
   versions: ReactNode
   error: Error | null
   needsOrchestrator: boolean
@@ -107,8 +112,8 @@ export function TargetRunBanners({
       )}
       {code.status === 'unpublished' && (
         <Banner tone="info" className="mb-0">
-          Runs run the version an owner published last, and none is published yet.{' '}
-          {canManage ? 'Publish the folder to run it.' : 'Ask a project owner to publish the folder.'}
+          Runs run the version published last, and none is published yet.{' '}
+          {canPublish ? 'Publish the folder to run it.' : `Ask ${publisher} to publish the folder.`}
         </Banner>
       )}
       {code.status === 'installing' && (
@@ -120,9 +125,14 @@ export function TargetRunBanners({
         <Banner tone="fail" role="status" className="mb-0">
           The packages of version {code.current} could not be installed, so it cannot run. Its build
           log in {versions} says why.{' '}
-          {canManage
+          {canPublish
             ? 'Publish again to install them again.'
-            : 'Ask a project owner to publish again.'}
+            : `Ask ${publisher} to publish again.`}
+        </Banner>
+      )}
+      {refusal && (
+        <Banner tone="info" className="mb-0">
+          {refusal}
         </Banner>
       )}
       <ErrorMessage error={error} />

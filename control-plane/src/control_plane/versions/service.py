@@ -1,8 +1,8 @@
 """Published versions of a target whose code is in a workspace: a transformation of
 workspace code, or a Python ingestion.
 
-An owner publishes the code's folder of the project's shared workspace: its files' paths
-and blob hashes become the next version, and its requirements.txt is resolved into the
+Publishing takes the code's folder of the project's shared workspace: its files' paths and
+blob hashes become the next version, and its requirements.txt is resolved into the
 lockfile of the version's environment. A run runs the latest version when it starts, once
 its environment is built, and records which; editing the files changes nothing until the
 next publish.
@@ -57,7 +57,7 @@ class Changes:
 
 
 def no_version(target: Target) -> str:
-    return f"{target.label} has no published version: an owner publishes its code first"
+    return f"{target.label} has no published version: publish its code first"
 
 
 async def check_runnable(session: AsyncSession, target: Target) -> None:

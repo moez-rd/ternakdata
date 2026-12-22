@@ -60,7 +60,7 @@ class GitCode(Strict):
 
 
 class WorkspaceCode(Strict):
-    """Code an owner published from a workspace: one version of a folder's files."""
+    """Code published from a workspace: one version of a folder's files."""
 
     kind: Literal["workspace"]
     version: int = Field(ge=1)

@@ -825,8 +825,9 @@ export interface paths {
         put?: never;
         /**
          * Start Run
-         * @description Queues a run, of all the ingestion's tables unless the body names some. The
-         *     orchestrator starts it; follow it with GET /projects/{project_id}/runs/{run_id}.
+         * @description Queues a run, of all the ingestion's tables unless the body names some. A body that asks
+         *     for anything but the default needs use permission on the run-as account. The orchestrator
+         *     starts it; follow it with GET /projects/{project_id}/runs/{run_id}.
          */
         post: operations["start_run_api_v1_projects__project_id__ingestions__ingestion_id__runs_post"];
         delete?: never;
@@ -890,9 +891,10 @@ export interface paths {
         put?: never;
         /**
          * Publish Transformation
-         * @description Publishes the code's workspace folder as the next version, for owners: runs run it
-         *     from then on, once its environment is built. 400 when its requirements.txt cannot be
-         *     resolved with wheels, 409 when nothing changed since the latest version.
+         * @description Publishes the code's workspace folder as the next version: runs run it from then on, once
+         *     its environment is built. Needs use permission on the run-as account. 400 when its
+         *     requirements.txt cannot be resolved with wheels, 409 when nothing changed since the latest
+         *     version.
          */
         post: operations["publish_transformation_api_v1_projects__project_id__transformations__transformation_id__versions_post"];
         delete?: never;
@@ -955,8 +957,9 @@ export interface paths {
         /**
          * Start Transformation Run
          * @description Queues a run, as the transformation's kind takes it: for dbt, a build of every node
-         *     unless the body says otherwise. The orchestrator starts it; follow it with
-         *     GET /projects/{project_id}/runs/{run_id}.
+         *     unless the body says otherwise. A body that asks for anything but the defaults, or a
+         *     parameter without a default, needs use permission on the run-as account. The orchestrator
+         *     starts it; follow it with GET /projects/{project_id}/runs/{run_id}.
          */
         post: operations["start_transformation_run_api_v1_projects__project_id__transformations__transformation_id__runs_post"];
         delete?: never;
@@ -1555,8 +1558,8 @@ export interface paths {
         post?: never;
         /**
          * Delete Service Account
-         * @description Deletes it, with its tokens and all it may reach. Refused with 409 while an ingestion
-         *     or a transformation runs as it. Owners only.
+         * @description Deletes it, with its tokens and all it may reach. Refused with 409 while a target or
+         *     a query endpoint runs as it. Owners only.
          */
         delete: operations["delete_service_account_api_v1_projects__project_id__service_accounts__account_id__delete"];
         options?: never;
@@ -1566,6 +1569,52 @@ export interface paths {
          * @description Renames, disables or enables it; what it may reach stays. Owners only.
          */
         patch: operations["update_service_account_api_v1_projects__project_id__service_accounts__account_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/service-accounts/{account_id}/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Users
+         * @description The members given use permission on it. The project's owners have it too, and are not
+         *     listed unless it was given to them before.
+         */
+        get: operations["list_users_api_v1_projects__project_id__service_accounts__account_id__users_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/service-accounts/{account_id}/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add User
+         * @description Gives a member of the project, a person or a service account, use permission on it, until
+         *     it is taken away or they leave the project. Owners only.
+         */
+        put: operations["add_user_api_v1_projects__project_id__service_accounts__account_id__users__user_id__put"];
+        post?: never;
+        /**
+         * Remove User
+         * @description Takes use permission on it away from a member at once. Owners only.
+         */
+        delete: operations["remove_user_api_v1_projects__project_id__service_accounts__account_id__users__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/projects/{project_id}/service-accounts/{account_id}/tokens": {
@@ -1918,7 +1967,7 @@ export interface components {
             secret: components["schemas"]["CodeSecretRead"] | null;
             /**
              * Published
-             * @description Runs run only the versions an owner publishes, never the live code
+             * @description Runs run only published versions, never the live code
              */
             published: boolean;
         };
@@ -2315,8 +2364,13 @@ export interface components {
             /** @description The service account its runs run as */
             run_as: components["schemas"]["RunAsRead"];
             /**
+             * Use Permission
+             * @description Whether you have use permission on its run-as account: to start runs with other than the default parameters, and to publish a transformation
+             */
+            use_permission: boolean;
+            /**
              * Published Version
-             * @description The latest version, which runs run: code from a workspace only. Null until an owner publishes one
+             * @description The latest version, which runs run: code from a workspace only. Null until one is published
              */
             published_version: number | null;
             /**
@@ -2737,6 +2791,11 @@ export interface components {
             folder: string;
             /** @description The service account its runs run as */
             run_as: components["schemas"]["RunAsRead"];
+            /**
+             * Use Permission
+             * @description Whether you have use permission on its run-as account: to start runs with other than the default parameters, and to publish a transformation
+             */
+            use_permission: boolean;
             /**
              * Created At
              * Format: date-time
@@ -3232,8 +3291,13 @@ export interface components {
             /** @description The service account its runs run as */
             run_as: components["schemas"]["RunAsRead"];
             /**
+             * Use Permission
+             * @description Whether you have use permission on its run-as account: to start runs with other than the default parameters, and to publish a transformation
+             */
+            use_permission: boolean;
+            /**
              * Published Version
-             * @description The latest version, which runs run: code from a workspace only. Null until an owner publishes one
+             * @description The latest version, which runs run: code from a workspace only. Null until one is published
              */
             published_version: number | null;
             /**
@@ -3680,8 +3744,13 @@ export interface components {
             /** @description The service account its runs run as */
             run_as: components["schemas"]["RunAsRead"];
             /**
+             * Use Permission
+             * @description Whether you have use permission on its run-as account: to start runs with other than the default parameters, and to publish a transformation
+             */
+            use_permission: boolean;
+            /**
              * Published Version
-             * @description The latest version, which runs run: code from a workspace only. Null until an owner publishes one
+             * @description The latest version, which runs run: code from a workspace only. Null until one is published
              */
             published_version: number | null;
             /**
@@ -9247,6 +9316,100 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ServiceAccountRead"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_users_api_v1_projects__project_id__service_accounts__account_id__users_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_user_api_v1_projects__project_id__service_accounts__account_id__users__user_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                account_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_user_api_v1_projects__project_id__service_accounts__account_id__users__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                account_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

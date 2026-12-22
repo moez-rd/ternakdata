@@ -169,8 +169,9 @@ deletes the environments no version uses every 15 minutes.
 | Who | May |
 |---|---|
 | Platform admin | Register people, register MCP clients, create and delete projects, everything in every project |
-| Project owner | Manage members, service accounts and their tokens, settings, catalogs, volumes, connections, ingestions, transformations, jobs, query endpoints and collections (their endpoints and consumers) |
-| Project member | Explore catalogs and tables, work with the files of volumes and workspaces, run SQL queries, call the project's query endpoints, view definitions and service accounts (not their tokens), and start and cancel runs |
+| Project owner | Manage members, service accounts, their tokens and who may use them, settings, catalogs, volumes, connections, ingestions, transformations, jobs, query endpoints and collections (their endpoints and consumers) |
+| Project member | Explore catalogs and tables, work with the files of volumes and workspaces, run SQL queries, call the project's query endpoints, view definitions and service accounts (not their tokens), start runs with default parameters, run jobs and cancel runs |
+| Project member with [use permission](/jobs-and-runs#use-permission) on a service account | Also publish the transformations that run as it, and start its targets with any parameters |
 | Consumer | Call the endpoints of the collections given to them, nothing else |
 
 To anyone who is not a member, a project does not exist (404).

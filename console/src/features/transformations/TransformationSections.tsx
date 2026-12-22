@@ -30,7 +30,7 @@ const KIND_HINTS: Record<string, string> = {
 const SOURCE_HINTS: Record<string, string> = {
   git: 'A branch or tag of a Git repository: each run takes its latest commit.',
   workspace:
-    "A folder of the project's shared workspace: runs take the version an owner published last.",
+    "A folder of the project's shared workspace: runs take the version published last.",
 }
 
 /** The cards with what it runs and where the code is. Once saved, the kind and the kind of

@@ -44,7 +44,7 @@ class EnvironmentDetail(EnvironmentRead):
 
 
 class VersionBase(BaseModel):
-    """Code an owner published from a workspace folder: what runs run."""
+    """Code published from a workspace folder: what runs run."""
 
     model_config = ConfigDict(from_attributes=True, validate_by_name=True)
 

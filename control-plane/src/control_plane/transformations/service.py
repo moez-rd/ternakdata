@@ -5,7 +5,7 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_plane.access import find_project
+from control_plane.access import UsableAccounts, find_project, require_use, usable_accounts
 from control_plane.auth.principal import Principal
 from control_plane.code_sources.base import CodeSourceSettings
 from control_plane.code_sources.registry import CODE_SOURCES, code_settings
@@ -38,9 +38,9 @@ class TransformationService:
     """A project's transformations and starting their runs, as the caller (`principal`)
     may use them.
 
-    Owners define transformations and publish code from a workspace. Every member may see
-    them and start runs: a run only builds what the code source holds (for a workspace, the
-    latest version an owner published), where its owner chose.
+    Owners define transformations. Every member may see them and start runs with the default
+    parameters. Others, and publishing code from a workspace, need use permission on the
+    run-as account.
     """
 
     def __init__(
@@ -79,6 +79,10 @@ class TransformationService:
                 f"Transformation '{transformation_id}' not found in project '{project_id}'"
             )
         return transformation
+
+    async def usable_accounts(self, project_id: str) -> UsableAccounts:
+        project = await self._project(project_id)
+        return await usable_accounts(self.session, self.principal, project.id)
 
     async def create(self, project_id: str, data: TransformationCreate) -> Transformation:
         project = await self._project(project_id, owner=True)
@@ -167,9 +171,7 @@ class TransformationService:
         transformation = await self.get(project_id, transformation_id)
         if transformation.workspace_code() is not None:
             await versions.check_runnable(self.session, transformation)
-        return await start_run(
-            self.session, transformation, parameters, started_by_id=self.principal.user_id
-        )
+        return await start_run(self.session, transformation, parameters, principal=self.principal)
 
     async def list_runs(self, project_id: str, transformation_id: str, limit: int) -> Sequence[Run]:
         """The latest runs first."""
@@ -179,7 +181,10 @@ class TransformationService:
     async def publish(self, project_id: str, transformation_id: str) -> TargetVersion:
         """Publishes the code's workspace folder as the next version, which runs run from
         then on."""
-        transformation = await self.get(project_id, transformation_id, owner=True)
+        transformation = await self.get(project_id, transformation_id)
+        await require_use(
+            self.session, self.principal, transformation.run_as, f"publish {transformation.label}"
+        )
         return await versions.publish(self.session, transformation, self.principal.user_id)
 
     async def changes(self, project_id: str, transformation_id: str) -> versions.Changes:

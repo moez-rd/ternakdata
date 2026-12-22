@@ -3,10 +3,11 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+from control_plane.access import UsableAccounts
 from control_plane.ids import NamedRef, ShortId, short_id
 from control_plane.ingestions.models import Ingestion
 from control_plane.projects.schemas import DisplayName
-from control_plane.targets.schemas import RUN_AS, RUN_AS_ID, CatalogName
+from control_plane.targets.schemas import RUN_AS, RUN_AS_ID, USE_PERMISSION, CatalogName
 from control_plane.users.schemas import RunAsRead
 from control_plane.volumes.paths import logical_path
 from control_plane.volumes.schemas import VolumeName
@@ -142,11 +143,12 @@ class IngestionRead(BaseModel):
     volume: str | None = Field(description=VOLUME)
     folder: str = Field(description=FOLDER)
     run_as: RunAsRead = Field(description=RUN_AS)
+    use_permission: bool = Field(description=USE_PERMISSION)
     created_at: datetime
     updated_at: datetime
 
     @classmethod
-    def of(cls, ingestion: Ingestion) -> Self:
+    def of(cls, ingestion: Ingestion, usable: UsableAccounts) -> Self:
         source = source_of(ingestion)
         return cls(
             id=short_id(ingestion.id),
@@ -164,6 +166,7 @@ class IngestionRead(BaseModel):
             volume=ingestion.volume.name if ingestion.volume is not None else None,
             folder=ingestion.folder,
             run_as=RunAsRead.model_validate(ingestion.run_as),
+            use_permission=ingestion.run_as_id in usable,
             created_at=ingestion.created_at,
             updated_at=ingestion.updated_at,
         )

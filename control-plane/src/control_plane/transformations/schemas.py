@@ -3,11 +3,12 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter
 
+from control_plane.access import UsableAccounts
 from control_plane.code_sources.registry import Code, code_settings
 from control_plane.ids import ShortId
 from control_plane.ingestions.schemas import Identifier
 from control_plane.projects.schemas import DisplayName
-from control_plane.targets.schemas import RUN_AS, RUN_AS_ID, CatalogName
+from control_plane.targets.schemas import RUN_AS, RUN_AS_ID, USE_PERMISSION, CatalogName
 from control_plane.transformations.kinds.registry import variants
 from control_plane.transformations.models import Transformation
 from control_plane.users.schemas import RunAsRead
@@ -47,9 +48,10 @@ class TransformationReadBase(BaseModel):
     catalog: str
     namespace: str
     run_as: RunAsRead = Field(description=RUN_AS)
+    use_permission: bool = Field(description=USE_PERMISSION)
     published_version: int | None = Field(
         description="The latest version, which runs run: code from a workspace only. Null "
-        "until an owner publishes one"
+        "until one is published"
     )
     created_at: datetime
     updated_at: datetime
@@ -74,7 +76,9 @@ else:
 _read: TypeAdapter[TransformationReadBase] = TypeAdapter(TransformationRead)
 
 
-def transformation_read(transformation: Transformation) -> TransformationReadBase:
+def transformation_read(
+    transformation: Transformation, usable: UsableAccounts
+) -> TransformationReadBase:
     return _read.validate_python(
         {
             "id": transformation.id,
@@ -87,6 +91,7 @@ def transformation_read(transformation: Transformation) -> TransformationReadBas
             "catalog": transformation.catalog.sql_name,
             "namespace": transformation.namespace,
             "run_as": transformation.run_as,
+            "use_permission": transformation.run_as_id in usable,
             "published_version": transformation.published_version
             if code_settings(transformation.code).published
             else None,

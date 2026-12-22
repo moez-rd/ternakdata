@@ -288,7 +288,7 @@ async def test_no_run_before_a_version_is_published(client: httpx.AsyncClient, t
 
     assert (response.status_code, response.json()["detail"]) == (
         400,
-        "Transformation 'shop' has no published version: an owner publishes its code first",
+        "Transformation 'shop' has no published version: publish its code first",
     )
 
 
@@ -305,7 +305,7 @@ async def test_the_spec_refuses_code_never_published(
 
     assert response.status_code == 422
     assert response.json()["detail"] == (
-        "Transformation 'shop' has no published version: an owner publishes its code first"
+        "Transformation 'shop' has no published version: publish its code first"
     )
 
 

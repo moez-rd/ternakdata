@@ -13,7 +13,7 @@ says what the code is:
 | Code source | Runs take |
 |---|---|
 | `git` | The latest commit of a branch or tag of a Git repository |
-| `workspace` | The **version** an owner published last from a folder of the project's shared [workspace](./workspaces.md), never the files as they are now |
+| `workspace` | The **version** published last from a folder of the project's shared [workspace](./workspaces.md), never the files as they are now |
 
 ## Configuring a transformation
 
@@ -40,7 +40,8 @@ wrote before stays.
 
 ## Publishing workspace code
 
-An owner **publishes** the code's folder: its files as saved become the transformation's
+Whoever has [use permission](./jobs-and-runs.md#use-permission) on the run-as account
+**publishes** the code's folder: its files as saved become the transformation's
 next **version**, numbered 1, 2, … Versions are kept. A run takes the latest one when it
 starts and records its number (`code_version`); editing the files changes no run until
 the next publish. Until a first version, the transformation cannot run: **Run** is off,
@@ -54,7 +55,7 @@ installed).
 | Method and path, under `/api/v1/projects/{project}/transformations/{transformation}` | Does |
 |---|---|
 | `GET /changes` | The paths `added`, `changed` and `removed` since the latest version, `location_changed` if the folder or main file moved, and `environment_failed` if its packages could not be installed |
-| `POST /versions` | Publish, for owners. `400` without the main file or when `requirements.txt` cannot be resolved, `413` past 50 MiB, `409` when nothing changed or `requirements.txt` changed while it was resolved |
+| `POST /versions` | Publish. `403` without use permission, `400` without the main file or when `requirements.txt` cannot be resolved, `413` past 50 MiB, `409` when nothing changed or `requirements.txt` changed while it was resolved |
 | `GET /versions` | The versions, the latest first, each with its `environment`'s status |
 | `GET /versions/{number}` | One version, with its files' paths, hashes and sizes, and its environment's lockfile and build log |
 
@@ -203,7 +204,8 @@ A default is text that fits its type (`"100"`, `"false"`, `"2026-01-01"`); witho
 parameter is required. A run request is `{"parameters": {"day": "2026-12-31"}}` (a
 `PythonRunRequest`): unknown names, missing required values and values of the wrong type are
 refused with `400`. In the console, **Run** uses the defaults, and asks for values when a
-parameter has none; **⋯** → **Run with parameters…** always asks. A
+parameter has none; **⋯** → **Run with parameters…** always asks. Giving
+values needs [use permission](./jobs-and-runs.md#use-permission). A
 [job](./jobs-and-runs.md#jobs) sets them for each of its runs.
 
 ### How a Python run executes

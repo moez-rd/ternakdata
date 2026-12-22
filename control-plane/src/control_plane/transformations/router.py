@@ -5,12 +5,14 @@ from fastapi import APIRouter, Query, status
 from control_plane.deps import TransformationServiceDep
 from control_plane.runs.schemas import RunRead
 from control_plane.transformations.kinds.registry import TransformationRunRequest
+from control_plane.transformations.models import Transformation
 from control_plane.transformations.schemas import (
     TransformationCreate,
     TransformationRead,
     TransformationUpdate,
     transformation_read,
 )
+from control_plane.transformations.service import TransformationService
 from control_plane.versions.schemas import (
     VersionChangesRead,
     VersionDetail,
@@ -21,25 +23,32 @@ from control_plane.versions.schemas import (
 router = APIRouter(prefix="/projects/{project_id}/transformations", tags=["transformations"])
 
 
+async def _read(
+    service: TransformationService, project_id: str, transformation: Transformation
+) -> TransformationRead:
+    return transformation_read(transformation, await service.usable_accounts(project_id))
+
+
 @router.get("")
 async def list_transformations(
     project_id: str, service: TransformationServiceDep
 ) -> list[TransformationRead]:
-    return [transformation_read(t) for t in await service.list(project_id)]
+    usable = await service.usable_accounts(project_id)
+    return [transformation_read(t, usable) for t in await service.list(project_id)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_transformation(
     project_id: str, data: TransformationCreate, service: TransformationServiceDep
 ) -> TransformationRead:
-    return transformation_read(await service.create(project_id, data))
+    return await _read(service, project_id, await service.create(project_id, data))
 
 
 @router.get("/{transformation_id}")
 async def get_transformation(
     project_id: str, transformation_id: str, service: TransformationServiceDep
 ) -> TransformationRead:
-    return transformation_read(await service.get(project_id, transformation_id))
+    return await _read(service, project_id, await service.get(project_id, transformation_id))
 
 
 @router.patch("/{transformation_id}")
@@ -49,7 +58,8 @@ async def update_transformation(
     data: TransformationUpdate,
     service: TransformationServiceDep,
 ) -> TransformationRead:
-    return transformation_read(await service.update(project_id, transformation_id, data))
+    transformation = await service.update(project_id, transformation_id, data)
+    return await _read(service, project_id, transformation)
 
 
 @router.delete("/{transformation_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -64,9 +74,10 @@ async def delete_transformation(
 async def publish_transformation(
     project_id: str, transformation_id: str, service: TransformationServiceDep
 ) -> VersionRead:
-    """Publishes the code's workspace folder as the next version, for owners: runs run it
-    from then on, once its environment is built. 400 when its requirements.txt cannot be
-    resolved with wheels, 409 when nothing changed since the latest version."""
+    """Publishes the code's workspace folder as the next version: runs run it from then on, once
+    its environment is built. Needs use permission on the run-as account. 400 when its
+    requirements.txt cannot be resolved with wheels, 409 when nothing changed since the latest
+    version."""
     return VersionRead.model_validate(await service.publish(project_id, transformation_id))
 
 
@@ -105,8 +116,9 @@ async def start_transformation_run(
     data: TransformationRunRequest | None = None,
 ) -> RunRead:
     """Queues a run, as the transformation's kind takes it: for dbt, a build of every node
-    unless the body says otherwise. The orchestrator starts it; follow it with
-    GET /projects/{project_id}/runs/{run_id}."""
+    unless the body says otherwise. A body that asks for anything but the defaults, or a
+    parameter without a default, needs use permission on the run-as account. The orchestrator
+    starts it; follow it with GET /projects/{project_id}/runs/{run_id}."""
     parameters = data.model_dump(exclude_unset=True) if data is not None else {}
     return RunRead.model_validate(
         await service.start_run(project_id, transformation_id, parameters)

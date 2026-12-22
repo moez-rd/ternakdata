@@ -24,7 +24,9 @@ import {
 import { copyPath } from '@/features/catalogs/copyPath'
 import { canManageProject, membersQuery, useCanManageProject } from '@/features/projects/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
+import { AccountUsers } from '@/features/service-accounts/AccountUsers'
 import {
+  accountUsersQuery,
   serviceAccountQuery,
   tokensQuery,
   useDeleteServiceAccount,
@@ -45,6 +47,7 @@ export const Route = createFileRoute('/p/$project/service-accounts/$account')({
         queryClient.ensureQueryData(meQuery()),
         queryClient.ensureQueryData(membersQuery(project)),
         queryClient.ensureQueryData(serviceAccountQuery(project, account)),
+        queryClient.ensureQueryData(accountUsersQuery(project, account)),
       ])
       if (canManageProject(me, members)) {
         await queryClient.ensureQueryData(tokensQuery(project, account))
@@ -176,6 +179,7 @@ function ServiceAccountPage() {
       }
     >
       {canManage && <Tokens project={project} account={id} />}
+      <AccountUsers project={project} account={id} canManage={canManage} />
       <Targets project={project} targets={account.targets} />
       <Endpoints project={project} endpoints={account.endpoints} />
       <Collections project={project} collections={account.collections} />

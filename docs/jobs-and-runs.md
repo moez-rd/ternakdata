@@ -37,6 +37,29 @@ The API takes it as `run_as_id` and shows it as `run_as`, on a run unset until i
 once the account is deleted. The account does not decide what a run may read or write: its
 [run tokens](#run-tokens) do.
 
+### Use permission
+
+What runs as an account may reach data that a member does not, so what a member may do with
+its targets depends on **use permission** on that account:
+
+| | Any member | With use permission |
+|---|---|---|
+| Start a run with the default parameters | Yes | Yes |
+| Start a run with others: a full refresh, some tables, a dbt selection, a Python parameter's value | `403` | Yes |
+| Start a target with a [required parameter](./transformations.md#parameters) | `403` | Yes |
+| **Run** a job, with the parameters its owner set; cancel a run | Yes | Yes |
+| [Publish a transformation](./transformations.md#publishing-workspace-code) | `403` | Yes |
+
+Owners and platform admins have it on every account of the project, and an account on itself.
+Owners give it to members, people and service accounts alike, under **Who may use it** on the
+account's page, where every member sees who has it. It ends when an owner takes it away or
+the member leaves the project. In the API: `GET`, `PUT` and `DELETE` under
+`/api/v1/projects/{project}/service-accounts/{account}/users`; a target tells its caller in
+`use_permission`.
+
+Creating, changing and deleting targets, jobs, query endpoints and collections, and publishing
+a [Python ingestion](./ingestion.md#python-ingestions), stay with owners.
+
 ## Concurrency and queueing rules
 
 - **One active run per target**: An ingestion or transformation never runs twice at the same

@@ -3,6 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, status
 
 from control_plane.deps import ServiceAccountServiceDep
+from control_plane.members.schemas import MemberRead
 from control_plane.service_accounts.schemas import (
     ServiceAccountCreate,
     ServiceAccountDetail,
@@ -53,9 +54,35 @@ async def update_service_account(
 async def delete_service_account(
     project_id: str, account_id: str, service: ServiceAccountServiceDep
 ) -> None:
-    """Deletes it, with its tokens and all it may reach. Refused with 409 while an ingestion
-    or a transformation runs as it. Owners only."""
+    """Deletes it, with its tokens and all it may reach. Refused with 409 while a target or
+    a query endpoint runs as it. Owners only."""
     await service.delete(project_id, account_id)
+
+
+@router.get("/{account_id}/users")
+async def list_users(
+    project_id: str, account_id: str, service: ServiceAccountServiceDep
+) -> list[MemberRead]:
+    """The members given use permission on it. The project's owners have it too, and are not
+    listed unless it was given to them before."""
+    return list(await service.list_users(project_id, account_id))
+
+
+@router.put("/{account_id}/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def add_user(
+    project_id: str, account_id: str, user_id: UUID, service: ServiceAccountServiceDep
+) -> None:
+    """Gives a member of the project, a person or a service account, use permission on it, until
+    it is taken away or they leave the project. Owners only."""
+    await service.add_user(project_id, account_id, user_id)
+
+
+@router.delete("/{account_id}/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_user(
+    project_id: str, account_id: str, user_id: UUID, service: ServiceAccountServiceDep
+) -> None:
+    """Takes use permission on it away from a member at once. Owners only."""
+    await service.remove_user(project_id, account_id, user_id)
 
 
 @router.get("/{account_id}/tokens")

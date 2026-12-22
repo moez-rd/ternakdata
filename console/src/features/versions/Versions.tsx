@@ -32,7 +32,7 @@ export function Versions({ owner, current }: { owner: VersionOwner; current: num
         <p className="m-0 text-muted">Loading…</p>
       ) : versions.data && versions.data.length === 0 ? (
         <EmptyState title="No version published yet">
-          Runs run the version an owner published last. Publish the folder to run it.
+          Runs run the version published last. Publish the folder to run it.
         </EmptyState>
       ) : (
         versions.data && (

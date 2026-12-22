@@ -1,6 +1,6 @@
 """The access rules (control_plane.access), as every service applies them."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Coroutine
 from typing import Any
 
 import pytest
@@ -10,11 +10,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Identity, Principal
 from control_plane.catalogs.schemas import CatalogCreate, CatalogUpdate
 from control_plane.catalogs.service import CatalogService
-from control_plane.code_sources.registry import code_settings
 from control_plane.connections.models import Connection
 from control_plane.connections.schemas import ConnectionCreate, ConnectionUpdate
 from control_plane.connections.service import ConnectionService
-from control_plane.errors import ConflictError, ForbiddenError, NotFoundError
+from control_plane.errors import (
+    ConflictError,
+    ForbiddenError,
+    InvalidRequestError,
+    NotFoundError,
+)
 from control_plane.ingestions.schemas import IngestionCreate, IngestionUpdate
 from control_plane.ingestions.service import IngestionService
 from control_plane.jobs.schemas import JobCreate, JobUpdate
@@ -545,43 +549,6 @@ async def test_members_run_transformations(actors: Actors, loader: str) -> None:
         await nina_runs.cancel(actors.sales, run.id)
 
 
-async def test_only_owners_publish_workspace_code(actors: Actors, loader: str) -> None:
-    olivia, max_ = actors.users["olivia"], actors.users["max"]
-    [_, shared] = await actors.workspaces(max_).list(actors.sales)
-    await actors.workspaces(max_).create_file(
-        actors.sales,
-        shared.id,
-        WorkspaceFileCreate(path="shop/dbt_project.yml", content="name: shop"),
-    )
-    code = {"kind": "workspace", "folder": "shop", "main": "dbt_project.yml"}
-    transformation = await actors.transformations(olivia).create(
-        actors.sales, shop_transformation(loader).model_copy(update={"code": code_settings(code)})
-    )
-    max_transformations = actors.transformations(max_)
-
-    with pytest.raises(ForbiddenError):
-        await max_transformations.publish(actors.sales, transformation.short_id)
-    version = await actors.transformations(olivia).publish(actors.sales, transformation.short_id)
-
-    # Members see the versions and what publishing would change, and run the latest.
-    assert [
-        v.number
-        for v in await max_transformations.list_versions(actors.sales, transformation.short_id)
-    ] == [1]
-    assert (await max_transformations.changes(actors.sales, transformation.short_id)).version == 1
-    await max_transformations.start_run(actors.sales, transformation.short_id, {})
-    assert (version.number, version.published_by) == (1, olivia.user_id)
-    nina = actors.transformations(actors.users["nina"])
-    for call in (
-        nina.publish(actors.sales, transformation.short_id),
-        nina.list_versions(actors.sales, transformation.short_id),
-        nina.get_version(actors.sales, transformation.short_id, 1),
-        nina.changes(actors.sales, transformation.short_id),
-    ):
-        with pytest.raises(NotFoundError):
-            await call
-
-
 # --- Jobs -------------------------------------------------------------------------------
 
 
@@ -621,6 +588,259 @@ async def test_members_run_jobs(actors: Actors, loader: str) -> None:
     assert RunRead.model_validate(run).started_by == MAX
     with pytest.raises(NotFoundError):
         await actors.jobs(actors.users["nina"]).start_run(actors.sales, job.short_id)
+
+
+# --- Use permission ---------------------------------------------------------------------
+
+# Who has use permission on service account loader, in project sales.
+WITH = ("owner", "admin", "given", "itself", "given account")
+WITHOUT = ("member", "account")
+DAILY = {
+    "display_name": "Daily",
+    "kind": "python",
+    "code": {"kind": "workspace", "folder": "daily", "main": "main.py"},
+    "catalog": "prod",
+    "namespace": "analytics",
+}
+
+
+async def use_loader(actors: Actors, loader: str, who: str) -> Principal:
+    """The caller `who` names, given use permission on loader where it says so."""
+    people = {"owner": "olivia", "given": "max", "member": "max"}
+    if who == "admin":
+        return LOCAL_PRINCIPAL
+    if who in people:
+        principal = actors.users[people[who]]
+    else:
+        accounts = actors.service_accounts(LOCAL_PRINCIPAL)
+        if who != "itself":
+            await accounts.create(actors.sales, ServiceAccountCreate(name="ci-bot"))
+        name = "loader" if who == "itself" else "ci-bot"
+        [account] = [a for a in await accounts.list(actors.sales) if a.name == name]
+        principal = principal_of(account, ())
+    if who.startswith("given"):
+        assert principal.user_id is not None
+        await actors.service_accounts(actors.users["olivia"]).add_user(
+            actors.sales, loader, principal.user_id
+        )
+    return principal
+
+
+async def daily(actors: Actors, loader: str, *parameters: dict[str, Any]) -> str:
+    """A Python transformation of shared workspace code that runs as loader. Its id."""
+    [shared] = await actors.workspaces(LOCAL_PRINCIPAL).list(actors.sales)
+    await actors.workspaces(LOCAL_PRINCIPAL).create_file(
+        actors.sales, shared.id, WorkspaceFileCreate(path="daily/main.py", content="print(1)")
+    )
+    data = DAILY | {"run_as_id": loader, "settings": {"parameters": list(parameters)}}
+    created = await actors.transformations(actors.users["olivia"]).create(
+        actors.sales, TypeAdapter[Any](TransformationCreate).validate_python(data)
+    )
+    return created.short_id
+
+
+async def allowed(call: Coroutine[Any, Any, Any]) -> bool:
+    try:
+        await call
+    except ForbiddenError as error:
+        assert "Only people who may use service account 'loader' can" in str(error)
+        return False
+    return True
+
+
+@pytest.mark.parametrize("who", [*WITH, *WITHOUT])
+async def test_publishing_a_transformation_needs_use_permission(
+    actors: Actors, loader: str, who: str
+) -> None:
+    target = await daily(actors, loader)
+    caller = await use_loader(actors, loader, who)
+    transformations = actors.transformations(caller)
+
+    assert await allowed(transformations.publish(actors.sales, target)) is (who in WITH)
+
+    # Every member sees the versions and what publishing would change.
+    versions = await transformations.list_versions(actors.sales, target)
+    assert [v.published_by for v in versions] == ([caller.user_id] if who in WITH else [])
+    changes = await transformations.changes(actors.sales, target)
+    assert changes.version == (1 if who in WITH else None)
+
+
+@pytest.mark.parametrize("who", [*WITH, *WITHOUT])
+async def test_starting_a_run_with_other_parameters_needs_use_permission(
+    actors: Actors, loader: str, who: str
+) -> None:
+    olivia = actors.users["olivia"]
+    target = await daily(actors, loader, {"name": "limit", "type": "integer", "default": "100"})
+    await actors.transformations(olivia).publish(actors.sales, target)
+    connection = await actors.connections(olivia).create(actors.sales, SHOP)
+    shop = (
+        await actors.ingestions(olivia).create(actors.sales, shop_ingestion(connection, loader))
+    ).short_id
+    caller = await use_loader(actors, loader, who)
+
+    async def starts(
+        service: IngestionService | TransformationService, id_: str, **asked: Any
+    ) -> bool:
+        call = service.start_run(actors.sales, id_, asked)
+        if not await allowed(call):
+            return False
+        [run] = await service.list_runs(actors.sales, id_, 1)
+        assert run.started_by_id == caller.user_id
+        await actors.runs(caller).cancel(actors.sales, run.id)
+        return True
+
+    transformations, ingestions = actors.transformations(caller), actors.ingestions(caller)
+    # A request that spells out the defaults asks for nothing else.
+    assert await starts(transformations, target)
+    assert await starts(transformations, target, parameters={"limit": 100})
+    assert await starts(transformations, target, parameters={"limit": 5}) is (who in WITH)
+    assert await starts(ingestions, shop)
+    assert await starts(ingestions, shop, full_refresh=False)
+    assert await starts(ingestions, shop, full_refresh=True) is (who in WITH)
+    assert await starts(ingestions, shop, tables=["orders"]) is (who in WITH)
+
+
+@pytest.mark.parametrize("who", [*WITH, *WITHOUT])
+async def test_a_target_without_defaults_needs_use_permission(
+    actors: Actors, loader: str, who: str
+) -> None:
+    olivia = actors.users["olivia"]
+    target = await daily(actors, loader, {"name": "day", "type": "date"})
+    await actors.transformations(olivia).publish(actors.sales, target)
+    job = await actors.jobs(olivia).create(
+        actors.sales,
+        JobCreate(
+            display_name="Nightly",
+            target=TargetRef(kind=TargetKind.TRANSFORMATION, id=target),
+            parameters={"parameters": {"day": "2026-12-01"}},
+        ),
+    )
+    caller = await use_loader(actors, loader, who)
+    transformations = actors.transformations(caller)
+
+    day = {"parameters": {"day": "2026-12-31"}}
+    assert await allowed(transformations.start_run(actors.sales, target, day)) is (who in WITH)
+    if who in WITH:
+        [run] = await transformations.list_runs(actors.sales, target, 1)
+        await actors.runs(caller).cancel(actors.sales, run.id)
+        with pytest.raises(InvalidRequestError, match="day: a value is needed"):
+            await transformations.start_run(actors.sales, target)
+    else:
+        # Told what they lack, not to give a value they may not give.
+        assert not await allowed(transformations.start_run(actors.sales, target))
+    # A job's parameters are its owner's.
+    run = await actors.jobs(caller).start_run(actors.sales, job.short_id)
+    assert (await actors.runs(caller).cancel(actors.sales, run.id)).status == RunStatus.CANCELLED
+
+
+@pytest.mark.parametrize("who", ["given", "itself", "given account", "member", "account"])
+async def test_use_permission_does_not_make_an_owner(actors: Actors, loader: str, who: str) -> None:
+    olivia = actors.users["olivia"]
+    connection = await actors.connections(olivia).create(actors.sales, SHOP)
+    code = {
+        "display_name": "Orders",
+        "connection_id": connection.short_id,
+        "catalog": "prod",
+        "namespace": "shop_raw",
+        "run_as_id": loader,
+        "source": {"kind": "python", "folder": "", "main": "main.py", "function": "shop"},
+    }
+    python = await actors.ingestions(olivia).create(
+        actors.sales, IngestionCreate.model_validate(code)
+    )
+    target = await daily(actors, loader)
+    orders = (await actors.sharing(olivia).create_endpoint(actors.sales, endpoint(loader))).id
+    partners = (await actors.sharing(olivia).create_collection(actors.sales, PARTNERS)).short_id
+    caller = await use_loader(actors, loader, who)
+    assert caller.user_id is not None
+
+    for call in (
+        # Its code gets the connection's secret.
+        actors.ingestions(caller).publish(actors.sales, python.short_id),
+        actors.ingestions(caller).update(actors.sales, python.short_id, IngestionUpdate()),
+        actors.transformations(caller).create(actors.sales, shop_transformation(loader)),
+        actors.transformations(caller).update(actors.sales, target, TransformationUpdate()),
+        actors.transformations(caller).delete(actors.sales, target),
+        actors.jobs(caller).create(
+            actors.sales,
+            JobCreate(
+                display_name="Mine", target=TargetRef(kind=TargetKind.TRANSFORMATION, id=target)
+            ),
+        ),
+        actors.sharing(caller).update_endpoint(actors.sales, orders, EndpointUpdate()),
+        actors.sharing(caller).delete_collection(actors.sales, partners),
+        actors.service_accounts(caller).add_user(actors.sales, loader, caller.user_id),
+        actors.service_accounts(caller).remove_user(actors.sales, loader, caller.user_id),
+        actors.service_accounts(caller).list_tokens(actors.sales, loader),
+    ):
+        with pytest.raises(ForbiddenError, match="Only owners"):
+            await call
+
+
+async def test_an_outsider_learns_nothing_of_use_permission(actors: Actors, loader: str) -> None:
+    target = await daily(actors, loader)
+    nina = actors.users["nina"]
+    assert nina.user_id is not None
+
+    for call in (
+        actors.transformations(nina).publish(actors.sales, target),
+        actors.transformations(nina).list_versions(actors.sales, target),
+        actors.transformations(nina).get_version(actors.sales, target, 1),
+        actors.transformations(nina).changes(actors.sales, target),
+        actors.transformations(nina).start_run(actors.sales, target, {"parameters": {"x": 1}}),
+        actors.transformations(nina).usable_accounts(actors.sales),
+        actors.service_accounts(nina).list_users(actors.sales, loader),
+        actors.service_accounts(nina).add_user(actors.sales, loader, nina.user_id),
+        # Nor can an owner let her in this way.
+        actors.service_accounts(actors.users["olivia"]).add_user(
+            actors.sales, loader, nina.user_id
+        ),
+    ):
+        with pytest.raises(NotFoundError):
+            await call
+
+
+async def test_use_permission_ends_when_taken_or_when_the_member_leaves(
+    actors: Actors, loader: str
+) -> None:
+    olivia, max_ = actors.users["olivia"], actors.users["max"]
+    assert max_.user_id is not None
+    accounts = actors.service_accounts(olivia)
+    other = (await accounts.create(actors.sales, ServiceAccountCreate(name="other"))).id
+
+    async def usable() -> list[bool]:
+        """Whether Max may use loader, and other."""
+        [account] = [a for a in await accounts.list(actors.sales) if a.short_id == loader]
+        found = await actors.transformations(max_).usable_accounts(actors.sales)
+        return [account.id in found, other in found]
+
+    assert await usable() == [False, False]
+    # Twice is once.
+    for _ in range(2):
+        await accounts.add_user(actors.sales, loader, max_.user_id)
+    listed = await actors.service_accounts(max_).list_users(actors.sales, loader)
+    assert [m.email for m in listed] == ["max@example.com"]
+    assert await usable() == [True, False]
+    for _ in range(2):
+        await accounts.remove_user(actors.sales, loader, max_.user_id)
+    assert await usable() == [False, False]
+
+    await accounts.add_user(actors.sales, loader, max_.user_id)
+    await actors.members(olivia).remove(actors.sales, max_.user_id)
+    await actors.members(olivia).add(actors.sales, MemberAdd(email="max@example.com"))
+    assert await usable() == [False, False]
+    assert await accounts.list_users(actors.sales, loader) == []
+
+
+async def test_who_has_it_already_is_not_given_use_permission(actors: Actors, loader: str) -> None:
+    olivia = actors.users["olivia"]
+    accounts = actors.service_accounts(olivia)
+    itself = await use_loader(actors, loader, "itself")
+    assert olivia.user_id is not None and itself.user_id is not None
+
+    for user_id in (olivia.user_id, itself.user_id):
+        with pytest.raises(ConflictError, match="already"):
+            await accounts.add_user(actors.sales, loader, user_id)
 
 
 # --- Data sharing -----------------------------------------------------------------------

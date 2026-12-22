@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_plane.access import find_project
+from control_plane.access import UsableAccounts, find_project, usable_accounts
 from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog
 from control_plane.code_sources.workspace import WorkspaceSettings
@@ -51,9 +51,9 @@ from ternakdata_connectors.registry import connector
 class IngestionService:
     """A project's ingestions and starting their runs, as the caller (`principal`) may use them.
 
-    Owners define ingestions and publish the code of Python ones. Every member may see them
-    and start runs: a run only refreshes the tables its owner chose, from the connection or
-    volume its owner set, or runs the latest version of the code an owner published.
+    Owners define ingestions and publish the code of Python ones, which gets the connection's
+    secret. Every member may see them and start runs with the default parameters; others need
+    use permission on the run-as account.
     """
 
     def __init__(self, session: AsyncSession, principal: Principal) -> None:
@@ -79,6 +79,10 @@ class IngestionService:
         if ingestion is None:
             raise NotFoundError(f"Ingestion '{ingestion_id}' not found in project '{project_id}'")
         return ingestion
+
+    async def usable_accounts(self, project_id: str) -> UsableAccounts:
+        project = await self._project(project_id)
+        return await usable_accounts(self.session, self.principal, project.id)
 
     async def create(self, project_id: str, data: IngestionCreate) -> Ingestion:
         project = await self._project(project_id, owner=True)
@@ -168,9 +172,7 @@ class IngestionService:
         ingestion = await self.get(project_id, ingestion_id)
         if ingestion.workspace_code() is not None:
             await versions.check_runnable(self.session, ingestion)
-        return await start_run(
-            self.session, ingestion, parameters, started_by_id=self.principal.user_id
-        )
+        return await start_run(self.session, ingestion, parameters, principal=self.principal)
 
     async def list_runs(self, project_id: str, ingestion_id: str, limit: int) -> Sequence[Run]:
         """The latest runs first."""

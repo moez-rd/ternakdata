@@ -1,4 +1,4 @@
-"""A folder of the project's shared workspace. Runs run the version an owner published
+"""A folder of the project's shared workspace. Runs run the version published
 last (transformations.versions), never the live files."""
 
 from typing import Annotated, Any, ClassVar, Literal

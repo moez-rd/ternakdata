@@ -9,7 +9,7 @@ import { toast } from '@/lib/toast'
 
 /**
  * Publishes a target's workspace folder as its next version, after showing the paths added,
- * changed and removed since the latest one. For owners.
+ * changed and removed since the latest one.
  */
 export function PublishDialog({
   owner,

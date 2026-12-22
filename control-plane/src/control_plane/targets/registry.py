@@ -1,11 +1,12 @@
 """Single dispatch seam for runnable targets: parameter checks, queueing, and run specs."""
 
-import uuid
 from collections.abc import Mapping
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from control_plane.access import require_use
+from control_plane.auth.principal import Principal
 from control_plane.errors import InvalidRequestError, UnreadableSecretError
 from control_plane.ingestions.execution import INGESTION_EXECUTOR
 from control_plane.issuer.service import Issuer
@@ -45,11 +46,29 @@ async def start_run(
     target: Target,
     parameters: Mapping[str, Any] | None = None,
     *,
-    started_by_id: uuid.UUID | None,
+    principal: Principal,
 ) -> Run:
-    """Validates `parameters` for `target` and queues a manual run."""
+    """Validates `parameters` for `target` and queues a manual run for a member of its project.
+    Any but the default ones need use permission on the account it runs as."""
+    defaults = _default_parameters(target)
+    if defaults is None:
+        await require_use(
+            session, principal, target.run_as, f"run {target.label}, which needs parameter values"
+        )
     checked = validate_parameters(target, parameters)
-    return await enqueue_run(session, target, checked, started_by_id=started_by_id)
+    if defaults is not None and checked != defaults:
+        await require_use(
+            session, principal, target.run_as, f"run {target.label} with other parameters"
+        )
+    return await enqueue_run(session, target, checked, started_by_id=principal.user_id)
+
+
+def _default_parameters(target: Target) -> dict[str, Any] | None:
+    """The checked parameters of an empty request; None when a parameter has no default."""
+    try:
+        return validate_parameters(target)
+    except InvalidRequestError:
+        return None
 
 
 async def build_spec(

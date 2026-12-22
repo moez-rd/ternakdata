@@ -10,7 +10,7 @@ from control_plane.users.models import User
 
 
 class TargetVersion(Base):
-    """A target's code as an owner published it from a workspace folder: what its runs run,
+    """A target's code as published from a workspace folder: what its runs run,
     never the live files. Kept once published, numbered 1, 2, … per target: a transformation
     whose code is in a workspace, or a Python ingestion."""
 

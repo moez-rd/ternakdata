@@ -31,9 +31,7 @@ class CodeSourceRead(BaseModel):
     title: str
     settings_schema: dict[str, Any] = Field(description="The JSON Schema of its settings")
     secret: CodeSecretRead | None = Field(description="Null: it takes no secret")
-    published: bool = Field(
-        description="Runs run only the versions an owner publishes, never the live code"
-    )
+    published: bool = Field(description="Runs run only published versions, never the live code")
 
 
 @router.get("/transformation-kinds")
