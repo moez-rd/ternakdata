@@ -53,7 +53,8 @@ async def update_service_account(
 async def delete_service_account(
     project_id: str, account_id: str, service: ServiceAccountServiceDep
 ) -> None:
-    """Deletes it, with its tokens and all it may reach. Owners only."""
+    """Deletes it, with its tokens and all it may reach. Refused with 409 while an ingestion
+    or a transformation runs as it. Owners only."""
     await service.delete(project_id, account_id)
 
 

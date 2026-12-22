@@ -46,7 +46,8 @@ Use **Check connection** and **Show tables** (its folders). In a new ingestion, 
 with prefix `invoices` and glob `**/*.pdf`: it lists the three invoices.
 
 To copy them, first create a volume (**Catalog** → a namespace's ⋯ → **Create volume**), then
-pick it as the ingestion's volume and **Run**. The run copies the three invoices into
+pick it as the ingestion's volume, pick the service account it
+[runs as](/jobs-and-runs#run-as-account), create it and **Run**. The run copies the three invoices into
 `<volume>/invoices/`; a second run finds them up to date and copies none.
 
 ## Start over

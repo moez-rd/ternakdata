@@ -22,6 +22,7 @@ async def sales(client: httpx.AsyncClient) -> None:
     """Project sales with catalog lab, custom connection api, and ingest/events.py in the
     shared workspace."""
     await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "etl"})
     await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
     response = await client.post(
         f"{PROJECT}/connections",
@@ -48,6 +49,7 @@ async def create(client: httpx.AsyncClient, **change: Any) -> httpx.Response:
             "connection_id": "@api",
             "catalog": "lab",
             "namespace": "events_raw",
+            "run_as_id": "@etl",
             "source": SOURCE,
         }
         | change,

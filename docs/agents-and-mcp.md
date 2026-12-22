@@ -72,13 +72,16 @@ There is no Dynamic Client Registration. An agent is one of:
 - The console's **Connected apps** page lists a person's agents; **Disconnect** revokes
   their tokens, and the next sign-in asks again. Removing a user removes their agents.
 
-## Service account tokens (`tdk_…`)
+## Service accounts
 
 A **service account** is a non-human user of one project, with a lowercase name unique in it
 (for example `finance-dashboard`). Project owners create it on the project's **Service
 accounts** page. It is a member of its project for as long as it exists, never an owner, and
-may read the [shares](./data-sharing.md#consumers) given to it. It calls `/api/v1` and
-`/mcp` with tokens the owners create on its page:
+may read the [shares](./data-sharing.md#consumers) given to it. Ingestions and
+transformations [run as one](./jobs-and-runs.md#run-as-account); its page lists those that
+run as it, and until they run as another it cannot be deleted.
+
+It also calls `/api/v1` and `/mcp`, with tokens (`tdk_…`) the owners create on its page:
 
 - Shown **only once**. Ternakdata stores only the token's SHA-256 hash and checks it on
   every request, so revoking a token takes effect immediately.
@@ -86,7 +89,7 @@ may read the [shares](./data-sharing.md#consumers) given to it. It calls `/api/v
 - Works without an IdP too.
 - Issue one token per app so you can revoke one without the others.
 - After a leak, owners can **disable** the account in its ⋯ menu: all its tokens are refused
-  from the next request, and nothing is deleted. Once it is enabled again, those not revoked
+  from the next request, nothing runs as it, and nothing is deleted. Once it is enabled again, those not revoked
   or expired work again.
 
 ```json

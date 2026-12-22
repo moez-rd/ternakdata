@@ -92,21 +92,6 @@ export function useUpdateTransformation(project: string, id: string) {
   })
 }
 
-/** For DisplayNameForm: an update of the display name alone. */
-export function useRenameTransformation(project: string, id: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (displayName: string) =>
-      unwrap(
-        api.PATCH('/api/v1/projects/{project_id}/transformations/{transformation_id}', {
-          params: { path: { project_id: project, transformation_id: id } },
-          body: { display_name: displayName },
-        }),
-      ),
-    onSuccess: (transformation) => saved(queryClient, project, transformation),
-  })
-}
-
 export function useDeleteTransformation(project: string, id: string) {
   const queryClient = useQueryClient()
   // Takes the typed name, as DeleteForm passes it, but the API asks for no confirmation.

@@ -83,7 +83,7 @@ Project owners add people on the project's **Members** page, by **email address*
 unregistered email registers that person automatically; their account binds to their identity
 provider subject on their first login.
 
-The project's [service accounts](./agents-and-mcp.md#service-account-tokens-tdk_) are listed
+The project's [service accounts](./agents-and-mcp.md#service-accounts) are listed
 there too. Each is a member from the moment it is created until it is deleted: its role cannot
 be changed, nor can it be removed.
 

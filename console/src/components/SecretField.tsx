@@ -16,10 +16,7 @@ export function SecretField({
   hint: string
 }) {
   return (
-    <Field
-      label={label}
-      hint={hint}
-    >
+    <Field label={label} hint={hint} optional={!required}>
       <Input
         required={required}
         type="password"

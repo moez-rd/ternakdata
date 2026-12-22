@@ -12,9 +12,6 @@ import {
 import type { Item } from '@/features/connections/items'
 import { ingestionsQuery } from '@/features/ingestions/api'
 import {
-  freeName,
-  identifierOf,
-  isIdentifier,
   loadedFolder,
   requestOf,
   valuesOf,
@@ -23,7 +20,9 @@ import {
 } from '@/features/ingestions/ingestionForm'
 import { newPythonSource, pythonSourceProblem } from '@/features/ingestions/pythonSource'
 import { newSource, sourceProblem } from '@/features/ingestions/sources'
+import { serviceAccountsQuery } from '@/features/service-accounts/api'
 import { workspacesQuery } from '@/features/workspaces/api'
+import { freeName, identifierOf, isIdentifier } from '@/lib/names'
 
 /** What a route loads before it shows the form. */
 export function loadIngestionForm(queryClient: QueryClient, project: string) {
@@ -32,6 +31,7 @@ export function loadIngestionForm(queryClient: QueryClient, project: string) {
     queryClient.ensureQueryData(workspacesQuery(project)),
     queryClient.ensureQueryData(catalogsQuery(project)),
     queryClient.ensureQueryData(ingestionsQuery(project)),
+    queryClient.ensureQueryData(serviceAccountsQuery(project)),
     queryClient.ensureQueryData(connectorsQuery),
     queryClient.ensureQueryData(volumeSourceQuery),
   ])
@@ -59,6 +59,7 @@ export function useIngestionForm(
   const { data: volumeSource } = useSuspenseQuery(volumeSourceQuery)
   const { data: catalogs } = useSuspenseQuery(catalogsQuery(project))
   const { data: ingestions } = useSuspenseQuery(ingestionsQuery(project))
+  const { data: accounts } = useSuspenseQuery(serviceAccountsQuery(project))
   const volumeReader = volumeConnector(volumeSource)
   const [values, setValues] = useState(() =>
     saved ? valuesOf(saved) : newValues(connections, connectors, catalogs, volumeReader, start),
@@ -116,6 +117,16 @@ export function useIngestionForm(
     namespace: values.namespace ?? identifierOf(title),
   }
 
+  const placeProblem = files
+    ? filled.volume
+      ? null
+      : loadingVolumes.destination
+        ? 'wait for the volumes to load'
+        : 'pick a catalog that has a volume, or create one'
+    : isIdentifier(filled.namespace)
+      ? null
+      : 'name the namespace with letters, digits and underscores'
+
   const problems = {
     source:
       from === 'connection' && !connector
@@ -131,15 +142,7 @@ export function useIngestionForm(
         : connector
           ? sourceProblem(connector, values.source)
           : null,
-    destination: files
-      ? filled.volume
-        ? null
-        : loadingVolumes.destination
-          ? 'wait for the volumes to load'
-          : 'pick a catalog that has a volume, or create one'
-      : isIdentifier(filled.namespace)
-        ? null
-        : 'name the namespace with letters, digits and underscores',
+    destination: placeProblem ?? (values.runAs ? null : 'pick the service account it runs as'),
   }
 
   function change(changed: Partial<IngestionValues>) {
@@ -187,6 +190,8 @@ export function useIngestionForm(
     sourceVolumes,
     volumes,
     loadingVolumes,
+    /** The service account it runs as, once picked. */
+    runAs: accounts.find((account) => account.id === values.runAs),
     files,
     /** The tables, resources or sets of files it copies; unknown for Python code. */
     items: connector ? ((values.source[connector.source_items] ?? []) as Item[]) : [],
@@ -223,6 +228,7 @@ function newValues(
     namespace: null,
     volume: '',
     folder: '',
+    runAs: '',
   }
 }
 

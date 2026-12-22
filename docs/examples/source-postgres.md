@@ -36,7 +36,7 @@ Or add `examples/source-postgres/compose.yaml` to `COMPOSE_FILE` in the root `.e
 In a project with an active catalog (for example `lab`):
 
 1. **Connections** → create a PostgreSQL connection (host `source-postgres`, port `5432`, database `shop`, user `shop_reader`, password `shop-reader-example`). Both the control plane (**Check connection**, **Show tables**) and ingestion runs (**Run**) run inside compose and reach `source-postgres:5432` directly.
-2. **Ingestions** → new ingestion into namespace `shop_raw`:
+2. **Ingestions** → new ingestion into namespace `shop_raw`, [run as](/jobs-and-runs#run-as-account) a service account:
 
    | Table | Mode | Primary key | Cursor |
    |---|---|---|---|

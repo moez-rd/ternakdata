@@ -48,6 +48,7 @@ class Setup:
 async def setup(client: httpx.AsyncClient, orchestrator: FakeOrchestrator) -> Setup:
     """Catalogs prod and lab, each with a volume files.landing, and a running run."""
     await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "etl"})
     catalogs = {}
     for name in ("prod", "lab"):
         await client.post(f"{PROJECT}/catalogs", json={"display_name": name, "sql_name": name})
@@ -72,6 +73,7 @@ async def setup(client: httpx.AsyncClient, orchestrator: FakeOrchestrator) -> Se
             "connection_id": "@shop",
             "catalog": "prod",
             "namespace": "shop_raw",
+            "run_as_id": "@etl",
             "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "replace"}]},
         },
     )

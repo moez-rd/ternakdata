@@ -12,13 +12,30 @@ targets succeed, and retrying failed runs.
 status, start, duration and who started them; filter and sort them there. Each ingestion,
 transformation and job page also has a **Runs** tab listing its latest 20 runs, and each
 run has its own page: its status (refreshed while it goes on), target, who started it (a
-person with **Run**, a job's trigger or retry, or both for **Run** on a job), start, duration
-and mode (the tables, dbt command or Python parameters it was asked for). **Cancel run** stops it while it is
+person with **Run**, a job's trigger or retry, or both for **Run** on a job), the
+[service account it runs as](#run-as-account), start, duration and mode (the tables, dbt command or Python parameters it was asked for). **Cancel run** stops it while it is
 queued or running. The **Log** tab follows the log while the run goes on; **Download log**
 saves it. A notebook's run also has an **Output** tab: the executed notebook, once the run
 has ended ([Run outputs](./transformations.md#run-outputs)).
 
 The API names who started a run in `started_by`, unset for a job's trigger or retry.
+
+## Run-as account
+
+Every target names a [service account](./agents-and-mcp.md#service-accounts) of its project,
+its **run-as account**. All its runs run as that account, whoever or whatever starts them.
+Owners pick it in the target's form, under **Destination**, or create one there; members see
+it on the target's page.
+
+| When | What happens |
+|---|---|
+| A run starts | It records the target's account of that moment, and keeps it. A queued run or a retry takes the one the target has when it starts |
+| The account is disabled | **Run** is refused with `409`, on the target and on its jobs. A run that a trigger or a retry starts, or that was already queued, fails with the reason |
+| The account is to be deleted | Refused with `409` while targets run as it, naming them |
+
+The API takes it as `run_as_id` and shows it as `run_as`, on a run unset until it starts and
+once the account is deleted. The account does not decide what a run may read or write: its
+[run tokens](#run-tokens) do.
 
 ## Concurrency and queueing rules
 
@@ -37,7 +54,7 @@ The API names who started a run in `started_by`, unset for a job's trigger or re
 | `queued` | Waiting for an orchestrator slot and for its target to be free (and past `not_before` on a retry) |
 | `running` | Claimed by an orchestrator with a 60-second lease, renewed every 20 seconds. Live `stderr` streams into the run log (up to 5 MB) |
 | `succeeded` | Completed with exit code `0`. Records the runner's `result`: row counts per table (ingestions) or commit and node results (transformations). The API leaves out fields it does not know, and shows a result of no known shape as unset |
-| `failed` | Exited non-zero, could not start (for example an undecryptable secret), went over `RUN_MEMORY`, hit `RUN_TIMEOUT_SECONDS`, or lost its orchestrator lease |
+| `failed` | Exited non-zero, could not start (for example an undecryptable secret or a disabled [run-as account](#run-as-account)), went over `RUN_MEMORY`, hit `RUN_TIMEOUT_SECONDS`, or lost its orchestrator lease |
 | `cancelled` | Stopped by a user before or during execution |
 
 ### Cancelling and timeouts

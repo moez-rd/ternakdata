@@ -2,16 +2,16 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { fieldError } from '@/api/client'
 import { FormNotice, FormPage, type FormStep } from '@/components/templates/FormPage'
+import { NameSection, SummarySection } from '@/components/templates/FormReview'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { useCreateIngestion } from '@/features/ingestions/api'
 import { placeOf } from '@/features/ingestions/ingestionForm'
 import {
   DataSection,
   DestinationSection,
-  NameSection,
   SourceSection,
-  SummarySection,
 } from '@/features/ingestions/IngestionSections'
+import { summaryOf } from '@/features/ingestions/ingestionSummary'
 import {
   loadIngestionForm,
   useIngestionForm,
@@ -136,14 +136,15 @@ function CreateIngestion({
       {current === 3 && (
         <>
           <NameSection
-            form={form}
+            value={form.values.displayName}
+            hint="Suggested from what it reads. You can change it later."
             error={nameError}
             onChange={(displayName) => {
               create.reset()
               form.change({ displayName })
             }}
           />
-          <SummarySection form={form} onEdit={go} />
+          <SummarySection parts={summaryOf(form)} onEdit={go} />
         </>
       )}
     </FormPage>

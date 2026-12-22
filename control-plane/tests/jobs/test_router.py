@@ -32,6 +32,7 @@ async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) ->
     """Project sales with catalog lab, ingestion shop (tables orders and customers) and
     transformation mart."""
     await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "etl"})
     await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
     await client.post(
         f"{PROJECT}/connections",
@@ -49,6 +50,7 @@ async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) ->
             "connection_id": "@shop",
             "catalog": "lab",
             "namespace": "shop_raw",
+            "run_as_id": "@etl",
             "source": {
                 "kind": "postgres",
                 "tables": [
@@ -67,6 +69,7 @@ async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) ->
             "code": {"kind": "git", "url": "https://git.example.com/analytics.git"},
             "catalog": "lab",
             "namespace": "mart",
+            "run_as_id": "@etl",
         },
     )
     assert response.status_code == 201, response.text

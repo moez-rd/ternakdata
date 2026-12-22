@@ -22,6 +22,7 @@ SHOP = {
     "code": GIT,
     "catalog": "lab",
     "namespace": "analytics",
+    "run_as_id": "@etl",
 }
 
 
@@ -33,6 +34,7 @@ def code(**change: Any) -> dict[str, Any]:
 async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) -> None:
     """Project sales with catalogs lab and raw (active) and broken (failed)."""
     await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "etl"})
     for name in ("raw", "lab"):
         await client.post(
             "/api/v1/projects/@sales/catalogs", json={"display_name": name, "sql_name": name}

@@ -34,6 +34,7 @@ MODEL = "select 1 as id\n"
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient) -> None:
     await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "etl"})
     await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
 
 
@@ -71,6 +72,7 @@ async def create(client: httpx.AsyncClient, **change: Any) -> httpx.Response:
             "code": WORKSPACE_CODE,
             "catalog": "lab",
             "namespace": "analytics",
+            "run_as_id": "@etl",
         }
         | change,
     )

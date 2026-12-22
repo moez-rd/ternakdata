@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from control_plane.ids import NamedRef, ShortId
 from control_plane.users.models import NAME_PATTERN
@@ -22,6 +22,16 @@ class ServiceAccountRef(BaseModel):
     id: ShortId
     name: str
     project: NamedRef
+
+
+class RunAsRead(BaseModel):
+    """The service account a target or a run runs as, as it is now."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: ShortId
+    name: str
+    enabled: bool = Field(description="False: its targets cannot run")
 
 
 class UserCreate(BaseModel):

@@ -25,6 +25,7 @@ SHOP = {
     "connection_id": "@shop-api",
     "catalog": "lab",
     "namespace": "shop_raw",
+    "run_as_id": "@etl",
     "source": {"kind": "rest_api", "resources": [ORDERS, ITEMS]},
 }
 
@@ -33,6 +34,7 @@ SHOP = {
 async def sales(client: httpx.AsyncClient) -> None:
     """Project sales with catalog lab, REST connection shop-api and PostgreSQL one db."""
     await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "etl"})
     await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
     await client.post(
         f"{PROJECT}/connections",

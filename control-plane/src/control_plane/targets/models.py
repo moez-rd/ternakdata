@@ -20,6 +20,7 @@ from control_plane.catalogs.models import Catalog
 from control_plane.code_sources.workspace import WorkspaceSettings
 from control_plane.db import Base
 from control_plane.ids import short_id_column
+from control_plane.users.models import User
 
 
 class TargetKind(StrEnum):
@@ -53,6 +54,13 @@ class Target(Base):
             ["catalogs.project_id", "catalogs.id"],
             ondelete="CASCADE",
         ),
+        # RESTRICT: a service account cannot be deleted while a target runs as it. A project
+        # never is: its catalogs go first, with their targets.
+        ForeignKeyConstraint(
+            ["project_id", "run_as_id"],
+            ["users.project_id", "users.id"],
+            ondelete="RESTRICT",
+        ),
     )
     __mapper_args__ = {
         "polymorphic_on": "kind",
@@ -75,6 +83,8 @@ class Target(Base):
     display_name: Mapped[str] = mapped_column(String(100))
     catalog_id: Mapped[uuid.UUID] = mapped_column(index=True)
     namespace: Mapped[str] = mapped_column(String(63))
+    # The service account of the project its runs run as, whoever starts them.
+    run_as_id: Mapped[uuid.UUID] = mapped_column(index=True)
     # The number of its latest TargetVersion, which runs run: None until an owner publishes
     # its code from a workspace, and for targets whose code is not published.
     published_version: Mapped[int | None] = mapped_column(Integer)
@@ -87,6 +97,11 @@ class Target(Base):
         lazy="joined",
         foreign_keys=[catalog_id],
         primaryjoin="Target.catalog_id == Catalog.id",
+    )
+    run_as: Mapped[User] = relationship(
+        lazy="joined",
+        foreign_keys=[run_as_id],
+        primaryjoin="Target.run_as_id == User.id",
     )
 
     @property

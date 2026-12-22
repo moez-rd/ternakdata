@@ -174,6 +174,13 @@ async def actors(
     return actors
 
 
+@pytest.fixture
+async def loader(actors: Actors) -> str:
+    """A service account of project sales for targets to run as. Its id."""
+    accounts = actors.service_accounts(LOCAL_PRINCIPAL)
+    return (await accounts.create(actors.sales, ServiceAccountCreate(name="loader"))).short_id
+
+
 # --- Projects ---------------------------------------------------------------------------
 
 
@@ -426,26 +433,27 @@ async def test_members_see_connections_but_cannot_use_them(actors: Actors) -> No
 # --- Ingestions --------------------------------------------------------------------------
 
 
-def shop_ingestion(connection: Connection) -> IngestionCreate:
+def shop_ingestion(connection: Connection, loader: str) -> IngestionCreate:
     return IngestionCreate.model_validate(
         {
             "display_name": "Shop",
             "connection_id": connection.short_id,
             "catalog": "prod",
             "namespace": "shop_raw",
+            "run_as_id": loader,
             "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "replace"}]},
         }
     )
 
 
-async def test_only_owners_define_ingestions(actors: Actors) -> None:
+async def test_only_owners_define_ingestions(actors: Actors, loader: str) -> None:
     connection = await actors.connections(actors.users["olivia"]).create(actors.sales, SHOP)
     max_ = actors.ingestions(actors.users["max"])
 
     with pytest.raises(ForbiddenError):
-        await max_.create(actors.sales, shop_ingestion(connection))
+        await max_.create(actors.sales, shop_ingestion(connection, loader))
     ingestion = await actors.ingestions(actors.users["olivia"]).create(
-        actors.sales, shop_ingestion(connection)
+        actors.sales, shop_ingestion(connection, loader)
     )
     with pytest.raises(ForbiddenError):
         await max_.update(actors.sales, ingestion.short_id, IngestionUpdate(namespace="other"))
@@ -457,10 +465,10 @@ async def test_only_owners_define_ingestions(actors: Actors) -> None:
 MAX = RunStarter(display_name="Max", email="max@example.com", name=None)
 
 
-async def test_members_run_ingestions(actors: Actors) -> None:
+async def test_members_run_ingestions(actors: Actors, loader: str) -> None:
     connection = await actors.connections(actors.users["olivia"]).create(actors.sales, SHOP)
     ingestion = await actors.ingestions(actors.users["olivia"]).create(
-        actors.sales, shop_ingestion(connection)
+        actors.sales, shop_ingestion(connection, loader)
     )
     max_ = actors.ingestions(actors.users["max"])
     max_runs = actors.runs(actors.users["max"])
@@ -483,24 +491,27 @@ async def test_members_run_ingestions(actors: Actors) -> None:
 
 # --- Transformations --------------------------------------------------------------------
 
-SHOP_TRANSFORMATION = TypeAdapter[Any](TransformationCreate).validate_python(
-    {
-        "display_name": "Shop",
-        "kind": "dbt",
-        "code": {"kind": "git", "url": "https://git.example.com/analytics.git"},
-        "catalog": "prod",
-        "namespace": "analytics",
-    }
-)
+
+def shop_transformation(loader: str) -> Any:
+    return TypeAdapter[Any](TransformationCreate).validate_python(
+        {
+            "display_name": "Shop",
+            "kind": "dbt",
+            "code": {"kind": "git", "url": "https://git.example.com/analytics.git"},
+            "catalog": "prod",
+            "namespace": "analytics",
+            "run_as_id": loader,
+        }
+    )
 
 
-async def test_only_owners_define_transformations(actors: Actors) -> None:
+async def test_only_owners_define_transformations(actors: Actors, loader: str) -> None:
     max_ = actors.transformations(actors.users["max"])
 
     with pytest.raises(ForbiddenError):
-        await max_.create(actors.sales, SHOP_TRANSFORMATION)
+        await max_.create(actors.sales, shop_transformation(loader))
     transformation = await actors.transformations(actors.users["olivia"]).create(
-        actors.sales, SHOP_TRANSFORMATION
+        actors.sales, shop_transformation(loader)
     )
     with pytest.raises(ForbiddenError):
         await max_.update(
@@ -510,9 +521,9 @@ async def test_only_owners_define_transformations(actors: Actors) -> None:
         await max_.delete(actors.sales, transformation.short_id)
 
 
-async def test_members_run_transformations(actors: Actors) -> None:
+async def test_members_run_transformations(actors: Actors, loader: str) -> None:
     transformation = await actors.transformations(actors.users["olivia"]).create(
-        actors.sales, SHOP_TRANSFORMATION
+        actors.sales, shop_transformation(loader)
     )
     max_ = actors.transformations(actors.users["max"])
     max_runs = actors.runs(actors.users["max"])
@@ -534,7 +545,7 @@ async def test_members_run_transformations(actors: Actors) -> None:
         await nina_runs.cancel(actors.sales, run.id)
 
 
-async def test_only_owners_publish_workspace_code(actors: Actors) -> None:
+async def test_only_owners_publish_workspace_code(actors: Actors, loader: str) -> None:
     olivia, max_ = actors.users["olivia"], actors.users["max"]
     [_, shared] = await actors.workspaces(max_).list(actors.sales)
     await actors.workspaces(max_).create_file(
@@ -544,7 +555,7 @@ async def test_only_owners_publish_workspace_code(actors: Actors) -> None:
     )
     code = {"kind": "workspace", "folder": "shop", "main": "dbt_project.yml"}
     transformation = await actors.transformations(olivia).create(
-        actors.sales, SHOP_TRANSFORMATION.model_copy(update={"code": code_settings(code)})
+        actors.sales, shop_transformation(loader).model_copy(update={"code": code_settings(code)})
     )
     max_transformations = actors.transformations(max_)
 
@@ -581,9 +592,9 @@ def nightly(transformation: Transformation) -> JobCreate:
     )
 
 
-async def test_only_owners_define_jobs(actors: Actors) -> None:
+async def test_only_owners_define_jobs(actors: Actors, loader: str) -> None:
     transformation = await actors.transformations(actors.users["olivia"]).create(
-        actors.sales, SHOP_TRANSFORMATION
+        actors.sales, shop_transformation(loader)
     )
     max_ = actors.jobs(actors.users["max"])
 
@@ -596,9 +607,9 @@ async def test_only_owners_define_jobs(actors: Actors) -> None:
         await max_.delete(actors.sales, job.short_id)
 
 
-async def test_members_run_jobs(actors: Actors) -> None:
+async def test_members_run_jobs(actors: Actors, loader: str) -> None:
     transformation = await actors.transformations(actors.users["olivia"]).create(
-        actors.sales, SHOP_TRANSFORMATION
+        actors.sales, shop_transformation(loader)
     )
     job = await actors.jobs(actors.users["olivia"]).create(actors.sales, nightly(transformation))
     max_ = actors.jobs(actors.users["max"])

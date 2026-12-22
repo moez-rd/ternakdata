@@ -113,6 +113,9 @@ class Run(Base):
     started_by_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
+    # The service account it runs as: its target's when the run starts. NULL: it has not
+    # started, or the account was deleted since.
+    run_as_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     # 1, then 2 for the first retry, and so on.
     attempt: Mapped[int] = mapped_column(Integer, default=1)
     # A retry waits in the queue until then.
@@ -150,7 +153,8 @@ class Run(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     target: Mapped[Target] = relationship(lazy="joined")
-    started_by: Mapped[User | None] = relationship(lazy="joined")
+    started_by: Mapped[User | None] = relationship(lazy="joined", foreign_keys=[started_by_id])
+    run_as: Mapped[User | None] = relationship(lazy="joined", foreign_keys=[run_as_id])
 
 
 class RunLog(Base):

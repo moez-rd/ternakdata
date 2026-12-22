@@ -10,7 +10,7 @@ from control_plane.ids import short_id
 
 PROJECTS = "/api/v1/projects"
 SALES = f"{PROJECTS}/@Sales"
-TARGET = {"catalog": "lab", "namespace": "raw"}
+TARGET = {"catalog": "lab", "namespace": "raw", "run_as_id": "@etl"}
 INGESTION = TARGET | {
     "connection_id": "@Shop",
     "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "replace"}]},
@@ -51,6 +51,7 @@ async def sales(client: httpx.AsyncClient) -> None:
     """Project Sales with what the kinds need: a catalog, a connection, an ingestion and a
     share."""
     await create(client, PROJECTS, "Sales")
+    await client.post(f"{SALES}/service-accounts", json={"name": "etl"})
     await create(client, f"{SALES}/catalogs", "Lab", sql_name="lab")
     await create(client, f"{SALES}/connections", "Shop", **CONNECTION)
     await create(client, f"{SALES}/ingestions", "Shop", **INGESTION)

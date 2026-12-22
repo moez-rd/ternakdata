@@ -1,4 +1,4 @@
-import type { ServiceAccountRef } from '@/api/client'
+import type { RunAs, ServiceAccountRef } from '@/api/client'
 
 /**
  * The control plane's NAME_PATTERN for service accounts. Hyphen escaped for the `v` flag of
@@ -16,4 +16,9 @@ export function accountLabel(account: ServiceAccountRef, project: string): strin
   return account.project.id === project
     ? account.name
     : `${account.project.display_name} / ${account.name}`
+}
+
+/** A run-as account by name, in a list or a summary. */
+export function runAsText(account: Pick<RunAs, 'name' | 'enabled'>): string {
+  return account.enabled ? account.name : `${account.name} (disabled)`
 }

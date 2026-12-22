@@ -6,7 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from control_plane.ids import NamedRef, ShortId, short_id
 from control_plane.ingestions.models import Ingestion
 from control_plane.projects.schemas import DisplayName
-from control_plane.targets.schemas import CatalogName
+from control_plane.targets.schemas import RUN_AS, RUN_AS_ID, CatalogName
+from control_plane.users.schemas import RunAsRead
 from control_plane.volumes.paths import logical_path
 from control_plane.volumes.schemas import VolumeName
 from ternakdata_connectors.base import Source
@@ -102,6 +103,7 @@ class IngestionCreate(BaseModel):
     )
     volume: VolumeName | None = Field(default=None, description=VOLUME)
     folder: Folder = Field(default="", description=FOLDER)
+    run_as_id: ShortId = Field(description=RUN_AS_ID)
 
 
 class IngestionUpdate(BaseModel):
@@ -119,6 +121,7 @@ class IngestionUpdate(BaseModel):
     namespace: Identifier | None = None
     volume: VolumeName | None = None
     folder: Folder | None = None
+    run_as_id: ShortId | None = None
 
 
 class IngestionRead(BaseModel):
@@ -138,6 +141,7 @@ class IngestionRead(BaseModel):
     namespace: str
     volume: str | None = Field(description=VOLUME)
     folder: str = Field(description=FOLDER)
+    run_as: RunAsRead = Field(description=RUN_AS)
     created_at: datetime
     updated_at: datetime
 
@@ -159,6 +163,7 @@ class IngestionRead(BaseModel):
             namespace=ingestion.namespace,
             volume=ingestion.volume.name if ingestion.volume is not None else None,
             folder=ingestion.folder,
+            run_as=RunAsRead.model_validate(ingestion.run_as),
             created_at=ingestion.created_at,
             updated_at=ingestion.updated_at,
         )

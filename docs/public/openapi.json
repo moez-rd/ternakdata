@@ -6994,7 +6994,7 @@
           "service accounts"
         ],
         "summary": "Delete Service Account",
-        "description": "Deletes it, with its tokens and all it may reach. Owners only.",
+        "description": "Deletes it, with its tokens and all it may reach. Refused with 409 while an ingestion\nor a transformation runs as it. Owners only.",
         "operationId": "delete_service_account_api_v1_projects__project_id__service_accounts__account_id__delete",
         "parameters": [
           {
@@ -8444,6 +8444,11 @@
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "title": "Namespace",
             "description": "Where tables are written when the code names no namespace of its own"
+          },
+          "run_as_id": {
+            "type": "string",
+            "title": "Run As Id",
+            "description": "The service account of the project its runs run as, whoever starts them"
           }
         },
         "additionalProperties": false,
@@ -8453,7 +8458,8 @@
           "kind",
           "code",
           "catalog",
-          "namespace"
+          "namespace",
+          "run_as_id"
         ],
         "title": "DbtTransformationCreate"
       },
@@ -8512,6 +8518,10 @@
             "type": "string",
             "title": "Namespace"
           },
+          "run_as": {
+            "$ref": "#/components/schemas/RunAsRead",
+            "description": "The service account its runs run as"
+          },
           "published_version": {
             "anyOf": [
               {
@@ -8546,6 +8556,7 @@
           "has_code_secret",
           "catalog",
           "namespace",
+          "run_as",
           "published_version",
           "created_at",
           "updated_at"
@@ -9293,6 +9304,11 @@
             "title": "Folder",
             "description": "The folder in the volume they go below, such as landing/shop. Empty: the volume",
             "default": ""
+          },
+          "run_as_id": {
+            "type": "string",
+            "title": "Run As Id",
+            "description": "The service account of the project its runs run as, whoever starts them"
           }
         },
         "additionalProperties": false,
@@ -9301,7 +9317,8 @@
           "display_name",
           "source",
           "catalog",
-          "namespace"
+          "namespace",
+          "run_as_id"
         ],
         "title": "IngestionCreate"
       },
@@ -9406,6 +9423,10 @@
             "title": "Folder",
             "description": "The folder in the volume they go below, such as landing/shop. Empty: the volume"
           },
+          "run_as": {
+            "$ref": "#/components/schemas/RunAsRead",
+            "description": "The service account its runs run as"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -9429,6 +9450,7 @@
           "namespace",
           "volume",
           "folder",
+          "run_as",
           "created_at",
           "updated_at"
         ],
@@ -9600,6 +9622,17 @@
               }
             ],
             "title": "Folder"
+          },
+          "run_as_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run As Id"
           }
         },
         "additionalProperties": false,
@@ -10492,6 +10525,11 @@
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "title": "Namespace",
             "description": "Where tables are written when the code names no namespace of its own"
+          },
+          "run_as_id": {
+            "type": "string",
+            "title": "Run As Id",
+            "description": "The service account of the project its runs run as, whoever starts them"
           }
         },
         "additionalProperties": false,
@@ -10501,7 +10539,8 @@
           "kind",
           "code",
           "catalog",
-          "namespace"
+          "namespace",
+          "run_as_id"
         ],
         "title": "NotebookTransformationCreate"
       },
@@ -10560,6 +10599,10 @@
             "type": "string",
             "title": "Namespace"
           },
+          "run_as": {
+            "$ref": "#/components/schemas/RunAsRead",
+            "description": "The service account its runs run as"
+          },
           "published_version": {
             "anyOf": [
               {
@@ -10594,6 +10637,7 @@
           "has_code_secret",
           "catalog",
           "namespace",
+          "run_as",
           "published_version",
           "created_at",
           "updated_at"
@@ -11344,6 +11388,11 @@
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "title": "Namespace",
             "description": "Where tables are written when the code names no namespace of its own"
+          },
+          "run_as_id": {
+            "type": "string",
+            "title": "Run As Id",
+            "description": "The service account of the project its runs run as, whoever starts them"
           }
         },
         "additionalProperties": false,
@@ -11353,7 +11402,8 @@
           "kind",
           "code",
           "catalog",
-          "namespace"
+          "namespace",
+          "run_as_id"
         ],
         "title": "PythonTransformationCreate"
       },
@@ -11412,6 +11462,10 @@
             "type": "string",
             "title": "Namespace"
           },
+          "run_as": {
+            "$ref": "#/components/schemas/RunAsRead",
+            "description": "The service account its runs run as"
+          },
           "published_version": {
             "anyOf": [
               {
@@ -11446,6 +11500,7 @@
           "has_code_secret",
           "catalog",
           "namespace",
+          "run_as",
           "published_version",
           "created_at",
           "updated_at"
@@ -11885,6 +11940,32 @@
         ],
         "title": "ResultColumnRead"
       },
+      "RunAsRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{12}$",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "False: its targets cannot run"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "enabled"
+        ],
+        "title": "RunAsRead",
+        "description": "The service account a target or a run runs as, as it is now."
+      },
       "RunCause": {
         "type": "string",
         "enum": [
@@ -11975,6 +12056,17 @@
               }
             ],
             "description": "Who asked for it with Run now, of the target or of a job. Unset for a job's trigger or retry"
+          },
+          "run_as": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunAsRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The service account it runs as: its target's when the run started, kept when the target changes. Unset until then, and once the account is deleted"
           },
           "attempt": {
             "type": "integer",
@@ -12094,6 +12186,7 @@
           "cause",
           "cause_run_id",
           "started_by",
+          "run_as",
           "attempt",
           "not_before",
           "parameters",
@@ -12531,12 +12624,20 @@
           "enabled": {
             "type": "boolean",
             "title": "Enabled",
-            "description": "False: all its tokens are refused"
+            "description": "False: all its tokens are refused, and nothing runs as it"
           },
           "created_at": {
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/TargetRead"
+            },
+            "type": "array",
+            "title": "Targets",
+            "description": "The ingestions and transformations of its project that run as it"
           },
           "shares": {
             "items": {
@@ -12553,10 +12654,11 @@
           "name",
           "enabled",
           "created_at",
+          "targets",
           "shares"
         ],
         "title": "ServiceAccountDetail",
-        "description": "A service account, with what it may reach besides its project."
+        "description": "A service account, with what runs as it and what it may reach besides its project."
       },
       "ServiceAccountRead": {
         "properties": {
@@ -12572,7 +12674,7 @@
           "enabled": {
             "type": "boolean",
             "title": "Enabled",
-            "description": "False: all its tokens are refused"
+            "description": "False: all its tokens are refused, and nothing runs as it"
           },
           "created_at": {
             "type": "string",
@@ -12637,7 +12739,7 @@
               }
             ],
             "title": "Enabled",
-            "description": "Disabling an account refuses all its tokens at once. Enabling it makes those that are not revoked or expired work again"
+            "description": "Disabling an account refuses all its tokens at once, and runs of the targets that run as it cannot start. Enabling it makes both work again, but for tokens revoked or expired"
           }
         },
         "additionalProperties": false,
@@ -13511,6 +13613,17 @@
               }
             ],
             "title": "Namespace"
+          },
+          "run_as_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run As Id"
           }
         },
         "additionalProperties": false,

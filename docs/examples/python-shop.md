@@ -32,10 +32,10 @@ How Python transformations run, and what the code gets: [Transformations](/trans
    |---|---|
    | Kind | Python |
    | Code | Workspace, folder `python/shop`, main file `daily_sales.py` |
-   | Other catalogs | `lab`: Reads |
    | Parameters | The three above |
-   | Into catalog | `mart` |
-   | Default namespace | `shop_daily` |
+   | Catalog / Default namespace | `mart` / `shop_daily` |
+   | Run as | a service account; **New service account** creates one |
+   | Other catalogs | `lab`: Reads |
 
 4. **Publish**, then **⋯** → **Run with parameters…**, with a day of the shop's orders.
    Then query:
@@ -58,8 +58,8 @@ Upload `daily_report.ipynb` beside the others, then create a second transformati
 | Kind | Notebook |
 | Code | Workspace, folder `python/shop`, main file `daily_report.ipynb` |
 | Parameters | `day`, `date` |
-| Into catalog | `mart` |
-| Default namespace | `shop_daily` |
+| Catalog / Default namespace | `mart` / `shop_daily` |
+| Run as | The same account |
 
 Publish, run it for a day `daily_sales.py` has written, and open the run's **Output** tab.
 For a day with no sales, its last cell fails the run; the Output tab shows the notebook up

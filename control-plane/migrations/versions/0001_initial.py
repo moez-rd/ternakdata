@@ -253,6 +253,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_users")),
         sa.UniqueConstraint("email", name=op.f("uq_users_email")),
         sa.UniqueConstraint("issuer", "subject", name=op.f("uq_users_issuer_subject")),
+        sa.UniqueConstraint("project_id", "id", name=op.f("uq_users_project_id_id")),
         sa.UniqueConstraint("project_id", "name", name=op.f("uq_users_project_id_name")),
         sa.UniqueConstraint("short_id", name=op.f("uq_users_short_id")),
     )
@@ -632,6 +633,7 @@ def upgrade() -> None:
         sa.Column("display_name", sa.String(length=100), nullable=False),
         sa.Column("catalog_id", sa.Uuid(), nullable=False),
         sa.Column("namespace", sa.String(length=63), nullable=False),
+        sa.Column("run_as_id", sa.Uuid(), nullable=False),
         sa.Column("published_version", sa.Integer(), nullable=True),
         sa.Column(
             "created_at",
@@ -657,6 +659,12 @@ def upgrade() -> None:
             name=op.f("fk_targets_project_id_projects"),
             ondelete="CASCADE",
         ),
+        sa.ForeignKeyConstraint(
+            ["project_id", "run_as_id"],
+            ["users.project_id", "users.id"],
+            name=op.f("fk_targets_project_id_users"),
+            ondelete="RESTRICT",
+        ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_targets")),
         sa.UniqueConstraint("project_id", "id", name=op.f("uq_targets_project_id_id")),
         sa.UniqueConstraint("short_id", name=op.f("uq_targets_short_id")),
@@ -668,6 +676,7 @@ def upgrade() -> None:
         unique=True,
     )
     op.create_index(op.f("ix_targets_catalog_id"), "targets", ["catalog_id"], unique=False)
+    op.create_index(op.f("ix_targets_run_as_id"), "targets", ["run_as_id"], unique=False)
     op.create_table(
         "ingestions",
         sa.Column("id", sa.Uuid(), nullable=False),
@@ -977,6 +986,7 @@ def upgrade() -> None:
         ),
         sa.Column("cause_run_id", sa.Uuid(), nullable=True),
         sa.Column("started_by_id", sa.Uuid(), nullable=True),
+        sa.Column("run_as_id", sa.Uuid(), nullable=True),
         sa.Column("attempt", sa.Integer(), nullable=False),
         sa.Column("not_before", sa.DateTime(timezone=True), nullable=True),
         sa.Column(
@@ -1019,6 +1029,12 @@ def upgrade() -> None:
             ["job_id"],
             ["jobs.id"],
             name=op.f("fk_runs_job_id_jobs"),
+            ondelete="SET NULL",
+        ),
+        sa.ForeignKeyConstraint(
+            ["run_as_id"],
+            ["users.id"],
+            name=op.f("fk_runs_run_as_id_users"),
             ondelete="SET NULL",
         ),
         sa.ForeignKeyConstraint(
@@ -1241,6 +1257,7 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_ingestions_volume_id"), table_name="ingestions")
     op.drop_index(op.f("ix_ingestions_connection_id"), table_name="ingestions")
     op.drop_table("ingestions")
+    op.drop_index(op.f("ix_targets_run_as_id"), table_name="targets")
     op.drop_index(op.f("ix_targets_catalog_id"), table_name="targets")
     op.drop_index("uq_targets_project_id_kind_name", table_name="targets")
     op.drop_table("targets")

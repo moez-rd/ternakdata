@@ -24,6 +24,8 @@ export function DialogForm({
 }) {
   function handle(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    // The dialog may open from another form, whose submit this is not.
+    event.stopPropagation()
     onSubmit()
   }
   return (

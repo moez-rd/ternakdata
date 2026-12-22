@@ -24,6 +24,7 @@ from control_plane.runs.models import ACTIVE_STATUSES, Run, RunCause
 from control_plane.runs.tokens import issue_run_token
 from control_plane.sealing import SecretBox
 from control_plane.targets.models import Target, TargetKind
+from control_plane.users.models import User
 
 
 class RunCannotStart(Exception):
@@ -115,6 +116,25 @@ async def find_active_catalog(session: AsyncSession, project: Project, name: str
     return catalog
 
 
+async def find_run_as(session: AsyncSession, project: Project, account_id: str) -> User:
+    """The service account of the project a target is to run as."""
+    account = await session.scalar(
+        select(User).where(User.project_id == project.id, User.short_id == account_id)
+    )
+    if account is None:
+        raise InvalidRequestError(
+            f"Project '{project.display_name}' has no service account '{account_id}'"
+        )
+    return account
+
+
+def account_disabled(target: Target, account: User) -> str:
+    return (
+        f"{target.label} runs as service account '{account.name}', which is disabled: an owner "
+        "enables it or picks another one"
+    )
+
+
 async def ensure_no_active_run(session: AsyncSession, target: Target) -> None:
     active = await session.scalar(
         select(Run.id).where(Run.target_id == target.id, Run.status.in_(ACTIVE_STATUSES))
@@ -167,7 +187,10 @@ async def enqueue_run(
     job_id: uuid.UUID | None = None,
     cause: RunCause = RunCause.MANUAL,
 ) -> Run:
-    """Queues a run of `target` with validated `parameters`."""
+    """Queues a run of `target` with validated `parameters`. Refused while the account it
+    would run as is disabled."""
+    if not target.run_as.enabled:
+        raise ConflictError(account_disabled(target, target.run_as))
     run = Run(
         target=target,
         job_id=job_id,

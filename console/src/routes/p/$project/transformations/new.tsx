@@ -1,37 +1,39 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useState, type FormEvent } from 'react'
-import type { TransformationCreate } from '@/api/client'
-import { FormPage, FormSection } from '@/components/templates/FormPage'
-import { TemplateHeader } from '@/components/templates/TemplateHeader'
-import { Banner } from '@/components/ui/Banner'
+import { useState } from 'react'
+import { fieldError, type TransformationCreate } from '@/api/client'
+import { FormNotice, FormPage, type FormStep } from '@/components/templates/FormPage'
+import { NameSection, SummarySection } from '@/components/templates/FormReview'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
-import { Field } from '@/components/ui/Field'
-import { Input } from '@/components/ui/Input'
-import { RadioGroup, RadioItem } from '@/components/ui/RadioGroup'
-import { Select } from '@/components/ui/Select'
-import { catalogsQuery } from '@/features/catalogs/api'
 import { useCanManageProject } from '@/features/projects/api'
-import {
-  codeSourcesQuery,
-  transformationKindsQuery,
-  useCreateTransformation,
-} from '@/features/transformations/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
-import { acceptsMain, settingsToSave } from '@/features/transformations/kinds'
-import { CodeFields, KindFields } from '@/features/transformations/TransformationFields'
-import { newCode, newSettings } from '@/features/transformations/transformations'
+import { useCreateTransformation } from '@/features/transformations/api'
+import {
+  CodeSection,
+  DestinationSection,
+  SettingsSection,
+} from '@/features/transformations/TransformationSections'
+import { summaryOf } from '@/features/transformations/transformationSummary'
+import {
+  loadTransformationForm,
+  useTransformationForm,
+  type TransformationForm,
+} from '@/features/transformations/useTransformationForm'
+import { useDirty } from '@/lib/useDirty'
+
+const STEPS = ['code', 'settings', 'destination', 'review'] as const
 
 export const Route = createFileRoute('/p/$project/transformations/new')({
   staticData: { template: true },
-  loader: ({ context, params }) =>
-    Promise.all([
-      context.queryClient.ensureQueryData(catalogsQuery(params.project)),
-      context.queryClient.ensureQueryData(transformationKindsQuery),
-      context.queryClient.ensureQueryData(codeSourcesQuery),
-    ]),
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { /** The step shown; none for the first. */ step?: (typeof STEPS)[number] } => ({
+    step: STEPS.find((step) => step === search.step),
+  }),
+  loader: ({ context, params }) => loadTransformationForm(context.queryClient, params.project),
   component: NewTransformationPage,
 })
+
+const TITLE = 'Create transformation'
 
 function NewTransformationPage() {
   const { project } = Route.useParams()
@@ -42,38 +44,17 @@ function NewTransformationPage() {
     { label: 'Transformations', to: '/p/$project/transformations', params: { project } },
     { label: 'Create' },
   ]
-
   if (!canManage) {
     return (
-      <div className="flex max-w-[640px] flex-col gap-5 px-8 pt-6 pb-12 max-md:px-4">
-        <TemplateHeader breadcrumb={breadcrumb} title="Create transformation" />
+      <FormNotice breadcrumb={breadcrumb} title={TITLE}>
         <p className="m-0 text-muted">Only the project owners create transformations.</p>
-      </div>
+      </FormNotice>
     )
   }
-
-  return <CreateTransformationForm project={project} breadcrumb={breadcrumb} />
+  return <CreateTransformation project={project} breadcrumb={breadcrumb} />
 }
 
-// What each kind of transformation runs.
-const KIND_HINTS: Record<string, string> = {
-  dbt: 'A dbt project: its models, built on a Spark of each run’s own.',
-  python: 'A Python file, run with a Spark of each run’s own on the catalogs it names.',
-  notebook:
-    'A notebook, its cells run in order as a Python file is; each run keeps the executed notebook.',
-}
-
-// What each code source means for runs.
-const SOURCE_HINTS: Record<string, string> = {
-  git: 'A branch or tag of a Git repository: each run takes its latest commit.',
-  workspace:
-    "A folder of the project's shared workspace: runs take the version an owner published last.",
-}
-
-/** A SQL identifier, as the API accepts for namespaces. */
-const IDENTIFIER_PATTERN = '[A-Za-z_][A-Za-z0-9_]*'
-
-function CreateTransformationForm({
+function CreateTransformation({
   project,
   breadcrumb,
 }: {
@@ -81,176 +62,91 @@ function CreateTransformationForm({
   breadcrumb: BreadcrumbItem[]
 }) {
   const navigate = useNavigate()
-  const { data: catalogs } = useSuspenseQuery(catalogsQuery(project))
-  const activeCatalogs = catalogs.filter((catalog) => catalog.status === 'active')
-  const createTransformation = useCreateTransformation(project)
-  const [displayName, setDisplayName] = useState('')
-  const { data: kinds } = useSuspenseQuery(transformationKindsQuery)
-  const { data: sources } = useSuspenseQuery(codeSourcesQuery)
-  const [kindName, setKindName] = useState(kinds[0].kind)
-  const kind = kinds.find((k) => k.kind === kindName) ?? kinds[0]
-  const [sourceKind, setSourceKind] = useState(sources[0].kind)
-  const source = sources.find((s) => s.kind === sourceKind) ?? sources[0]
-  const [settings, setSettings] = useState(() => newSettings(kind))
-  const [code, setCode] = useState(() => newCode(source))
-  const [secret, setSecret] = useState('')
-  const [catalog, setCatalog] = useState(activeCatalogs[0]?.sql_name ?? '')
-  const [namespace, setNamespace] = useState('analytics')
+  const { step } = Route.useSearch()
+  const form = useTransformationForm(project, null)
+  const create = useCreateTransformation(project)
+  const dirty = useDirty(form.typed)
+  // The furthest step reached. A reload empties the form, so it starts again at the first.
+  const [reached, setReached] = useState(0)
+  const current = Math.min(step ? STEPS.indexOf(step) : 0, reached)
+  const { problems } = form
+  const nameError = fieldError(create.error, 'display_name')
 
-  if (activeCatalogs.length === 0) {
+  if (form.catalogs.length === 0) {
     return (
-      <div className="flex max-w-[640px] flex-col gap-5 px-8 pt-6 pb-12 max-md:px-4">
-        <TemplateHeader breadcrumb={breadcrumb} title="Create transformation" />
-        <Banner tone="info" className="mb-0">
-          A transformation needs an active{' '}
+      <FormNotice breadcrumb={breadcrumb} title={TITLE}>
+        <p className="inline-links m-0 text-muted">
+          A transformation writes to a catalog, and this project has no active one. Create it in
+          the{' '}
           <Link to="/p/$project/catalog" params={{ project }}>
-            catalog
+            catalog explorer
           </Link>{' '}
-          to write to. Create one first.
-        </Banner>
-      </div>
+          first.
+        </p>
+      </FormNotice>
     )
   }
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    createTransformation.mutate(
-      {
-        display_name: displayName,
-        kind: kind.kind,
-        settings: settingsToSave(kind.kind, settings, code, catalog),
-        code,
-        code_secret: source.secret ? secret || null : null,
-        catalog,
-        namespace,
-      } as TransformationCreate,
-      {
-        onSuccess: (transformation) =>
-          navigate({
-            to: '/p/$project/transformations/$transformation',
-            params: { project, transformation: transformation.id },
-            search: { created: true },
-          }),
-      },
-    )
+  function go(index: number) {
+    setReached(Math.max(reached, index))
+    void navigate({
+      to: '/p/$project/transformations/new',
+      params: { project },
+      search: { step: index === 0 ? undefined : STEPS[index] },
+    })
+  }
+
+  function onSubmit() {
+    create.mutate({ ...form.request, kind: form.kind.kind } as TransformationCreate, {
+      onSuccess: (transformation) =>
+        navigate({
+          to: '/p/$project/transformations/$transformation',
+          params: { project, transformation: transformation.id },
+          search: { created: true },
+          ignoreBlocker: true,
+        }),
+    })
   }
 
   return (
     <FormPage
       breadcrumb={breadcrumb}
-      title="Create transformation"
-      submitLabel={createTransformation.isPending ? 'Creating…' : 'Create transformation'}
-      pending={createTransformation.isPending}
-      error={createTransformation.error}
+      title={TITLE}
+      submitLabel={create.isPending ? 'Creating…' : TITLE}
+      pending={create.isPending}
+      problem={[problems.code, problems.settings, problems.destination, form.problem][current]}
+      error={nameError ? null : create.error}
       cancel={{ to: '/p/$project/transformations', params: { project } }}
+      dirty={dirty}
+      steps={{ items: stepsOf(form), current, onGo: go }}
       onSubmit={onSubmit}
     >
-      <FormSection title="General">
-        <Field label="Display name">
-          <Input
-            required
-            maxLength={100}
-            value={displayName}
-            onChange={(event) => setDisplayName(event.target.value)}
+      {current === 0 && <CodeSection form={form} />}
+      {current === 1 && <SettingsSection form={form} />}
+      {current === 2 && <DestinationSection form={form} />}
+      {current === 3 && (
+        <>
+          <NameSection
+            value={form.values.displayName}
+            hint="Suggested from its code. You can change it later."
+            error={nameError}
+            onChange={(displayName) => {
+              create.reset()
+              form.change({ displayName })
+            }}
           />
-        </Field>
-      </FormSection>
-      <FormSection title="Kind">
-        <RadioGroup
-          value={kind.kind}
-          onValueChange={(next) => {
-            setKindName(next)
-            setSettings(newSettings(kinds.find((k) => k.kind === next) ?? kinds[0]))
-            // A main file the new kind cannot run is picked again.
-            if (typeof code.main === 'string' && code.main && !acceptsMain(next, code.main)) {
-              setCode({ ...code, main: '' })
-            }
-          }}
-        >
-          {kinds.map((k) => (
-            <RadioItem key={k.kind} value={k.kind}>
-              {k.title}
-              <span className="block text-sm font-normal text-muted">{KIND_HINTS[k.kind]}</span>
-            </RadioItem>
-          ))}
-        </RadioGroup>
-      </FormSection>
-      <FormSection title="Code">
-        <RadioGroup
-          value={sourceKind}
-          onValueChange={(next) => {
-            setSourceKind(next)
-            setCode(newCode(sources.find((s) => s.kind === next) ?? sources[0]))
-          }}
-        >
-          {sources.map((s) => (
-            <RadioItem key={s.kind} value={s.kind}>
-              {s.title}
-              <span className="block text-sm font-normal text-muted">{SOURCE_HINTS[s.kind]}</span>
-            </RadioItem>
-          ))}
-        </RadioGroup>
-        <CodeFields
-          project={project}
-          kind={kind.kind}
-          source={source}
-          code={code}
-          onChange={setCode}
-          secret={secret}
-          onSecretChange={setSecret}
-          savedSecret={false}
-        />
-      </FormSection>
-      <FormSection title={kind.title}>
-        <KindFields
-          project={project}
-          kind={kind}
-          settings={settings}
-          onChange={setSettings}
-          catalog={catalog}
-          workspace={source.kind === 'workspace'}
-        />
-      </FormSection>
-      <FormSection title="Target">
-        <Field label="Into catalog">
-          <Select
-            value={catalog}
-            onValueChange={setCatalog}
-            options={activeCatalogs.map((c) => ({
-              value: c.sql_name,
-              label: c.sql_name,
-            }))}
-          />
-        </Field>
-        <Field
-          label="Default namespace"
-          hint={
-            kind.kind === 'dbt' ? (
-              <>
-                Models without a schema of their own land as{' '}
-                <code>
-                  {catalog}.{namespace || 'namespace'}.model
-                </code>
-                ; a model with <code>schema: shop_mart</code> lands in{' '}
-                <code>{catalog}.shop_mart</code>.
-              </>
-            ) : (
-              <>
-                A table named without a catalog and namespace, as <code>spark.table(&quot;orders&quot;)</code>,
-                is <code>{catalog}.{namespace || 'namespace'}.orders</code>.
-              </>
-            )
-          }
-        >
-          <Input
-            required
-            pattern={IDENTIFIER_PATTERN}
-            maxLength={63}
-            value={namespace}
-            onChange={(event) => setNamespace(event.target.value)}
-          />
-        </Field>
-      </FormSection>
+          <SummarySection parts={summaryOf(form)} onEdit={go} />
+        </>
+      )}
     </FormPage>
   )
+}
+
+function stepsOf({ values, kind, source }: TransformationForm): FormStep[] {
+  return [
+    { label: 'Code', value: `${kind.title}, ${source.title}` },
+    { label: 'Settings', value: 'Done' },
+    { label: 'Destination', value: `${values.catalog}.${values.namespace}` },
+    { label: 'Review' },
+  ]
 }

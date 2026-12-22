@@ -1504,7 +1504,8 @@ export interface paths {
         post?: never;
         /**
          * Delete Service Account
-         * @description Deletes it, with its tokens and all it may reach. Owners only.
+         * @description Deletes it, with its tokens and all it may reach. Refused with 409 while an ingestion
+         *     or a transformation runs as it. Owners only.
          */
         delete: operations["delete_service_account_api_v1_projects__project_id__service_accounts__account_id__delete"];
         options?: never;
@@ -2167,6 +2168,11 @@ export interface components {
              * @description Where tables are written when the code names no namespace of its own
              */
             namespace: string;
+            /**
+             * Run As Id
+             * @description The service account of the project its runs run as, whoever starts them
+             */
+            run_as_id: string;
         };
         /** DbtTransformationRead */
         DbtTransformationRead: {
@@ -2196,6 +2202,8 @@ export interface components {
             catalog: string;
             /** Namespace */
             namespace: string;
+            /** @description The service account its runs run as */
+            run_as: components["schemas"]["RunAsRead"];
             /**
              * Published Version
              * @description The latest version, which runs run: code from a workspace only. Null until an owner publishes one
@@ -2563,6 +2571,11 @@ export interface components {
              * @default
              */
             folder: string;
+            /**
+             * Run As Id
+             * @description The service account of the project its runs run as, whoever starts them
+             */
+            run_as_id: string;
         };
         /** IngestionRead */
         IngestionRead: {
@@ -2598,6 +2611,8 @@ export interface components {
              * @description The folder in the volume they go below, such as landing/shop. Empty: the volume
              */
             folder: string;
+            /** @description The service account its runs run as */
+            run_as: components["schemas"]["RunAsRead"];
             /**
              * Created At
              * Format: date-time
@@ -2656,6 +2671,8 @@ export interface components {
             volume?: string | null;
             /** Folder */
             folder?: string | null;
+            /** Run As Id */
+            run_as_id?: string | null;
         };
         /** JobCreate */
         JobCreate: {
@@ -3054,6 +3071,11 @@ export interface components {
              * @description Where tables are written when the code names no namespace of its own
              */
             namespace: string;
+            /**
+             * Run As Id
+             * @description The service account of the project its runs run as, whoever starts them
+             */
+            run_as_id: string;
         };
         /** NotebookTransformationRead */
         NotebookTransformationRead: {
@@ -3083,6 +3105,8 @@ export interface components {
             catalog: string;
             /** Namespace */
             namespace: string;
+            /** @description The service account its runs run as */
+            run_as: components["schemas"]["RunAsRead"];
             /**
              * Published Version
              * @description The latest version, which runs run: code from a workspace only. Null until an owner publishes one
@@ -3495,6 +3519,11 @@ export interface components {
              * @description Where tables are written when the code names no namespace of its own
              */
             namespace: string;
+            /**
+             * Run As Id
+             * @description The service account of the project its runs run as, whoever starts them
+             */
+            run_as_id: string;
         };
         /** PythonTransformationRead */
         PythonTransformationRead: {
@@ -3524,6 +3553,8 @@ export interface components {
             catalog: string;
             /** Namespace */
             namespace: string;
+            /** @description The service account its runs run as */
+            run_as: components["schemas"]["RunAsRead"];
             /**
              * Published Version
              * @description The latest version, which runs run: code from a workspace only. Null until an owner publishes one
@@ -3724,6 +3755,21 @@ export interface components {
             type: string;
         };
         /**
+         * RunAsRead
+         * @description The service account a target or a run runs as, as it is now.
+         */
+        RunAsRead: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Enabled
+             * @description False: its targets cannot run
+             */
+            enabled: boolean;
+        };
+        /**
          * RunCause
          * @enum {string}
          */
@@ -3773,6 +3819,8 @@ export interface components {
             cause_run_id: string | null;
             /** @description Who asked for it with Run now, of the target or of a job. Unset for a job's trigger or retry */
             started_by: components["schemas"]["RunStarter"] | null;
+            /** @description The service account it runs as: its target's when the run started, kept when the target changes. Unset until then, and once the account is deleted */
+            run_as: components["schemas"]["RunAsRead"] | null;
             /**
              * Attempt
              * @description 1, then 2 for the first retry, and so on
@@ -4039,7 +4087,7 @@ export interface components {
         };
         /**
          * ServiceAccountDetail
-         * @description A service account, with what it may reach besides its project.
+         * @description A service account, with what runs as it and what it may reach besides its project.
          */
         ServiceAccountDetail: {
             /** Id */
@@ -4048,7 +4096,7 @@ export interface components {
             name: string;
             /**
              * Enabled
-             * @description False: all its tokens are refused
+             * @description False: all its tokens are refused, and nothing runs as it
              */
             enabled: boolean;
             /**
@@ -4056,6 +4104,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Targets
+             * @description The ingestions and transformations of its project that run as it
+             */
+            targets: components["schemas"]["TargetRead"][];
             /**
              * Shares
              * @description The shares given to it, of this project or another
@@ -4070,7 +4123,7 @@ export interface components {
             name: string;
             /**
              * Enabled
-             * @description False: all its tokens are refused
+             * @description False: all its tokens are refused, and nothing runs as it
              */
             enabled: boolean;
             /**
@@ -4099,7 +4152,7 @@ export interface components {
             name?: string | null;
             /**
              * Enabled
-             * @description Disabling an account refuses all its tokens at once. Enabling it makes those that are not revoked or expired work again
+             * @description Disabling an account refuses all its tokens at once, and runs of the targets that run as it cannot start. Enabling it makes both work again, but for tokens revoked or expired
              */
             enabled?: boolean | null;
         };
@@ -4461,6 +4514,8 @@ export interface components {
             catalog?: string | null;
             /** Namespace */
             namespace?: string | null;
+            /** Run As Id */
+            run_as_id?: string | null;
         };
         /**
          * TriggerKind

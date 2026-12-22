@@ -25,6 +25,7 @@ ACCESS_TOKEN = "urn:ietf:params:oauth:token-type:access_token"
 async def sales(client: httpx.AsyncClient) -> None:
     """Project sales with catalog lab and ingestion shop."""
     await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "etl"})
     await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
     await client.post(
         f"{PROJECT}/connections",
@@ -42,6 +43,7 @@ async def sales(client: httpx.AsyncClient) -> None:
             "connection_id": "@shop",
             "catalog": "lab",
             "namespace": "shop_raw",
+            "run_as_id": "@etl",
             "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "replace"}]},
         },
     )

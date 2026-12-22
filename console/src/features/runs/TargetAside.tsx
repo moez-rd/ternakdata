@@ -1,28 +1,33 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import type { Ingestion, Run } from '@/api/client'
+import type { Ingestion, Run, TargetKind, Transformation } from '@/api/client'
 import { StatusBadge } from '@/components/StatusBadge'
 import { AsideSection } from '@/components/templates/DetailPage'
 import { Properties, Property } from '@/components/ui/Properties'
 import { jobsQuery } from '@/features/jobs/api'
 import { describeTrigger, nextRunAt } from '@/features/jobs/jobs'
 import { runDuration } from '@/features/runs/runs'
+import { RunAsLink } from '@/features/service-accounts/RunAs'
 import { formatDateTime, formatRelativeTime } from '@/lib/format'
 
-/** The bar beside an ingestion's overview: how its runs go, and its dates. */
-export function IngestionAside({
+/** The bar beside a target's overview: how its runs go, the account they run as, and its
+ * dates. */
+export function TargetAside({
   project,
-  ingestion,
+  kind,
+  target,
+  published,
   latestRun,
 }: {
   project: string
-  ingestion: Ingestion
+  kind: TargetKind
+  target: Ingestion | Transformation
+  /** Whether its runs take a published version of its code. */
+  published: boolean
   latestRun: Run | undefined
 }) {
   const { data: all = [] } = useQuery(jobsQuery(project))
-  const jobs = all.filter(
-    ({ target }) => target.kind === 'ingestion' && target.id === ingestion.id,
-  )
+  const jobs = all.filter((job) => job.target.kind === kind && job.target.id === target.id)
   const next = jobs
     .flatMap((job) => {
       const at = nextRunAt(job)
@@ -67,15 +72,18 @@ export function IngestionAside({
                   </div>
                 ))}
           </Property>
-          {ingestion.source.kind === 'python' && (
-            <Property label="Published version">{ingestion.published_version ?? 'None yet'}</Property>
+          {published && (
+            <Property label="Published version">{target.published_version ?? 'None yet'}</Property>
           )}
         </Properties>
       </AsideSection>
       <AsideSection title="About">
         <Properties>
-          <Property label="Created">{formatDateTime(ingestion.created_at)}</Property>
-          <Property label="Updated">{formatDateTime(ingestion.updated_at)}</Property>
+          <Property label="Runs as">
+            <RunAsLink project={project} account={target.run_as} />
+          </Property>
+          <Property label="Created">{formatDateTime(target.created_at)}</Property>
+          <Property label="Updated">{formatDateTime(target.updated_at)}</Property>
         </Properties>
       </AsideSection>
     </>

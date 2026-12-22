@@ -27,6 +27,7 @@ SHOP = {
     "connection_id": "@shop",
     "catalog": "lab",
     "namespace": "shop_raw",
+    "run_as_id": "@etl",
     "source": {"kind": "postgres", "tables": TABLES},
 }
 
@@ -35,6 +36,7 @@ SHOP = {
 async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) -> None:
     """Project sales with catalogs lab (active) and broken (failed), and connection shop."""
     await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "etl"})
     await client.post(
         "/api/v1/projects/@sales/catalogs", json={"display_name": "lab", "sql_name": "lab"}
     )

@@ -24,6 +24,7 @@ DAILY: dict[str, Any] = {
     "code": {"kind": "git", "url": "https://git.example.com/jobs.git"},
     "catalog": "lab",
     "namespace": "analytics",
+    "run_as_id": "@etl",
 }
 
 
@@ -37,6 +38,7 @@ def executed(text: str = "42\n") -> bytes:
 async def sales(client: httpx.AsyncClient) -> None:
     """Project sales with catalogs lab and raw."""
     await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "etl"})
     for name in ("raw", "lab"):
         await client.post(
             "/api/v1/projects/@sales/catalogs", json={"display_name": name, "sql_name": name}

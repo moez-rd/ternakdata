@@ -38,7 +38,8 @@ connection's `base_url` value.
    | Folder | `ingest/shop` |
    | Main file | `shop.py` |
    | Function | `source` |
-   | Namespace | `shop_py_raw` |
+   | Catalog / Namespace | `lab` / `shop_py_raw` |
+   | Run as | a service account; **New service account** creates one |
 
 5. **Publish**, then **Run**. The first run loads 50 customers and 200 orders; the next
    loads again only the orders changed since. Then query:

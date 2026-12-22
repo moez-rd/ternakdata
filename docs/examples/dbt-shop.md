@@ -26,8 +26,8 @@ Tests in `_staging.yml` and `_marts.yml` check primary keys, order statuses and 
    | Repository URL | `https://github.com/<you>/ternakdata.git` |
    | Branch or tag | `main` |
    | Project folder | `examples/dbt-shop` |
-   | Into catalog | `lab` |
-   | Default namespace | `analytics` |
+   | Catalog / Default namespace | `lab` / `analytics` |
+   | Run as | a service account; **New service account** creates one |
 
 4. Click **Run**, then query:
 

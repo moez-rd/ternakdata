@@ -33,6 +33,7 @@ from control_plane.targets.execution import (
     check_starts_no_job,
     ensure_no_active_run,
     find_active_catalog,
+    find_run_as,
     list_target_runs,
     target_names,
 )
@@ -99,6 +100,7 @@ class IngestionService:
             namespace=place.namespace,
             volume=place.volume,
             folder=place.folder,
+            run_as=await find_run_as(self.session, project, data.run_as_id),
         )
         self.session.add(ingestion)
         await commit_named(self.session)
@@ -145,6 +147,8 @@ class IngestionService:
             ingestion.namespace = place.namespace
             ingestion.volume = place.volume
             ingestion.folder = place.folder
+        if data.run_as_id is not None:
+            ingestion.run_as = await find_run_as(self.session, project, data.run_as_id)
         ingestion.updated_at = func.now()
         await commit_named(self.session)
         return ingestion

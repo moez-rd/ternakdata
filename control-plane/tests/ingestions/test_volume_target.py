@@ -20,6 +20,7 @@ INVOICES = {
     "connection_id": "@files",
     "catalog": "lab",
     "namespace": "landing",
+    "run_as_id": "@etl",
     "volume": "files",
     "folder": "shop",
     "source": {"kind": "s3", "files": [{"name": "pdfs", "prefix": "invoices", "glob": "**/*.pdf"}]},
@@ -31,6 +32,7 @@ async def files(client: httpx.AsyncClient) -> None:
     """Project sales with catalog lab, holding volume landing.files, and connections shop
     to a database and files to a bucket."""
     await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "etl"})
     await client.post(
         "/api/v1/projects/@sales/catalogs", json={"display_name": "lab", "sql_name": "lab"}
     )

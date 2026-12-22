@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from control_plane.ids import NamedRef, ShortId
+from control_plane.targets.schemas import TargetRead
 from control_plane.users.schemas import ServiceAccountName
 
 TokenName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -24,8 +25,9 @@ class ServiceAccountUpdate(BaseModel):
     name: ServiceAccountName | None = None
     enabled: bool | None = Field(
         default=None,
-        description="Disabling an account refuses all its tokens at once. Enabling it makes "
-        "those that are not revoked or expired work again",
+        description="Disabling an account refuses all its tokens at once, and runs of the targets "
+        "that run as it cannot start. Enabling it makes both work again, but for tokens "
+        "revoked or expired",
     )
 
 
@@ -34,7 +36,7 @@ class ServiceAccountRead(BaseModel):
 
     id: ShortId
     name: str
-    enabled: bool = Field(description="False: all its tokens are refused")
+    enabled: bool = Field(description="False: all its tokens are refused, and nothing runs as it")
     created_at: datetime
 
 
@@ -44,7 +46,11 @@ class ShareAccess(BaseModel):
 
 
 class ServiceAccountDetail(ServiceAccountRead):
-    """A service account, with what it may reach besides its project."""
+    """A service account, with what runs as it and what it may reach besides its project."""
+
+    targets: list[TargetRead] = Field(
+        description="The ingestions and transformations of its project that run as it"
+    )
 
     shares: list[ShareAccess] = Field(
         description="The shares given to it, of this project or another"

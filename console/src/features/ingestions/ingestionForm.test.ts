@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { Ingestion } from '../../api/client'
-import { freeName, identifierOf, itemsByMode, placeOf, requestOf, valuesOf } from './ingestionForm'
+import { itemsByMode, placeOf, requestOf, valuesOf } from './ingestionForm'
 
 const INGESTION: Ingestion = {
   id: 'a911c82a5bd9',
@@ -17,6 +17,7 @@ const INGESTION: Ingestion = {
   namespace: 'shop',
   volume: null,
   folder: '',
+  run_as: { id: '9a2342696cb8', name: 'etl', enabled: true },
   created_at: '2026-12-01T00:00:00Z',
   updated_at: '2026-12-01T00:00:00Z',
 }
@@ -31,7 +32,7 @@ function roundTrip(ingestion: Ingestion, files = false) {
 }
 
 describe('an ingestion opened and saved unchanged', () => {
-  test('keeps its connection, source and place', () => {
+  test('keeps its connection, source, place and account', () => {
     expect(roundTrip(INGESTION)).toEqual({
       display_name: 'Shop DB',
       connection_id: 'b11c2f189d25',
@@ -40,6 +41,7 @@ describe('an ingestion opened and saved unchanged', () => {
       namespace: 'shop',
       volume: null,
       folder: '',
+      run_as_id: '9a2342696cb8',
     })
   })
 
@@ -69,17 +71,6 @@ describe('an ingestion opened and saved unchanged', () => {
     expect(request.source).toEqual(source)
     expect(placeOf(request)).toBe('raw.shop')
   })
-})
-
-test('a namespace is suggested from a title', () => {
-  expect(identifierOf('Shop DB')).toBe('shop_db')
-  expect(identifierOf('2026 sales (EU)')).toBe('_2026_sales_eu')
-  expect(identifierOf('!')).toBe('')
-})
-
-test('a suggested name is one no other ingestion has, in any case', () => {
-  expect(freeName('Shop DB', [])).toBe('Shop DB')
-  expect(freeName('Shop DB', ['shop db', 'Shop DB 2'])).toBe('Shop DB 3')
 })
 
 test('items are grouped by how they are copied', () => {

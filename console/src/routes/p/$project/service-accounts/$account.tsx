@@ -120,7 +120,8 @@ function ServiceAccountPage() {
               children: (
                 <p>
                   This deletes the service account: its tokens stop working at once, and it leaves
-                  the project and every share given to it.
+                  the project and every share given to it. While targets run as it, it cannot be
+                  deleted.
                 </p>
               ),
             }
@@ -132,8 +133,8 @@ function ServiceAccountPage() {
             <ErrorMessage error={update.error} />
             {!account.enabled && (
               <Banner tone="warn" className="mb-0">
-                This service account is disabled: all its tokens are refused. Once it is enabled,
-                those not revoked or expired work again.
+                This service account is disabled: all its tokens are refused, and what runs as it
+                does not run. Once it is enabled, tokens not revoked or expired work again.
               </Banner>
             )}
             {created && (
@@ -175,6 +176,7 @@ function ServiceAccountPage() {
       }
     >
       {canManage && <Tokens project={project} account={id} />}
+      <Targets project={project} targets={account.targets} />
       <Shares project={project} shares={account.shares} />
       {canManage && (
         <>
@@ -194,6 +196,57 @@ function ServiceAccountPage() {
         </>
       )}
     </DetailPage>
+  )
+}
+
+/** The ingestions and transformations that run as it. */
+function Targets({
+  project,
+  targets,
+}: {
+  project: string
+  targets: ServiceAccountDetail['targets']
+}) {
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="m-0">Targets</h2>
+      <p className="m-0 text-muted">The ingestions and transformations that run as it.</p>
+      {targets.length === 0 ? (
+        <EmptyState title="No targets yet">
+          An owner picks it as the account of an ingestion or a transformation.
+        </EmptyState>
+      ) : (
+        <Table>
+          <TableHead>
+            <TableRow>
+              <TableColumnHeader>Target</TableColumnHeader>
+              <TableColumnHeader>Kind</TableColumnHeader>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {targets.map(({ kind, id, display_name: name }) => (
+              <TableRow key={id}>
+                <TableRowHeader>
+                  {kind === 'ingestion' ? (
+                    <Link to="/p/$project/ingestions/$ingestion" params={{ project, ingestion: id }}>
+                      {name}
+                    </Link>
+                  ) : (
+                    <Link
+                      to="/p/$project/transformations/$transformation"
+                      params={{ project, transformation: id }}
+                    >
+                      {name}
+                    </Link>
+                  )}
+                </TableRowHeader>
+                <TableCell>{kind}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </section>
   )
 }
 

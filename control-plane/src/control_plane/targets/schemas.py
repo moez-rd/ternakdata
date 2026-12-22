@@ -5,6 +5,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from control_plane.ids import NamedRef, ShortId
 from control_plane.targets.models import Target, TargetKind
 
+RUN_AS_ID = "The service account of the project its runs run as, whoever starts them"
+RUN_AS = "The service account its runs run as"
 # Of a catalog: its name in SQL.
 CatalogName = Annotated[str, Field(min_length=1, max_length=40)]
 

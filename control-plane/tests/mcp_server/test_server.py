@@ -18,6 +18,7 @@ from control_plane.mcp_server.server import Services, create_mcp_server
 from control_plane.projects.schemas import ProjectCreate
 from control_plane.runs.models import Run, RunStatus
 from control_plane.runtime import Runtime
+from control_plane.service_accounts.schemas import ServiceAccountCreate
 from control_plane.sharing.objects.query_endpoint import EndpointCreate
 from control_plane.sharing.schemas import ShareCreate
 from tests.conftest import (
@@ -248,6 +249,8 @@ async def shop(services: Services, session: AsyncSession, runtime: Runtime, sale
             }
         ),
     )
+    accounts = runtime.service_accounts(session, LOCAL_PRINCIPAL)
+    account = await accounts.create(sales, ServiceAccountCreate(name="etl"))
     ingestion = await services.ingestions.create(
         sales,
         IngestionCreate.model_validate(
@@ -256,6 +259,7 @@ async def shop(services: Services, session: AsyncSession, runtime: Runtime, sale
                 "connection_id": connection.short_id,
                 "catalog": "prod",
                 "namespace": "shop_raw",
+                "run_as_id": account.short_id,
                 "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "replace"}]},
             }
         ),

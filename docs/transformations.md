@@ -25,6 +25,7 @@ says what the code is:
 | `code_secret` | The code source's secret, such as a Git access token for a private repository. Encrypted at rest and write-only. A new `code.url` removes it. `workspace` takes none |
 | `catalog` | The catalog it writes to, and Spark's default (`spark.sql.defaultCatalog`) |
 | `namespace` | The default Iceberg namespace: of dbt models that do not set `+schema`, and of tables Python code names without one |
+| `run_as_id` | The service account its runs run as ([Run-as account](./jobs-and-runs.md#run-as-account)) |
 
 Git URLs are `https://` (or `http://`). A run fetches the repository (and dbt packages)
 online, then runs without the internet ([Run containers](./architecture.md#run-containers)).
@@ -32,6 +33,10 @@ Creating or changing a transformation refuses a catalog that is not active.
 `GET /api/v1/transformation-kinds` and
 `GET /api/v1/code-sources` give the JSON Schemas of each kind's settings and run requests
 and each code source's settings; the console builds its forms from them.
+
+**Edit**, on the transformation's page (owners), changes all of it but its kind and code
+source. A new catalog or namespace moves nothing: the next run writes there, and what it
+wrote before stays.
 
 ## Publishing workspace code
 

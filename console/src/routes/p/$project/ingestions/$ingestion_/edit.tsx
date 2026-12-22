@@ -2,13 +2,13 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, notFound, useNavigate } from '@tanstack/react-router'
 import { ApiError, fieldError, type Ingestion } from '@/api/client'
 import { FormNotice, FormPage } from '@/components/templates/FormPage'
+import { NameSection } from '@/components/templates/FormReview'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { ingestionQuery, useUpdateIngestion } from '@/features/ingestions/api'
 import { IngestionNotFound } from '@/features/ingestions/IngestionNotFound'
 import {
   DataSection,
   DestinationSection,
-  NameSection,
   SourceSection,
 } from '@/features/ingestions/IngestionSections'
 import { loadIngestionForm, useIngestionForm } from '@/features/ingestions/useIngestionForm'
@@ -104,7 +104,7 @@ function EditIngestion({
       onSubmit={onSubmit}
     >
       <NameSection
-        form={form}
+        value={form.values.displayName}
         error={nameError}
         onChange={(displayName) => {
           update.reset()

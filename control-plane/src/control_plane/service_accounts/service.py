@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
-from control_plane.errors import NameTakenError, NotFoundError
+from control_plane.errors import ConflictError, NameTakenError, NotFoundError
 from control_plane.ids import NamedRef, new_id
 from control_plane.members.models import ProjectRole
 from control_plane.members.service import join_project
@@ -24,6 +24,8 @@ from control_plane.service_accounts.schemas import (
 )
 from control_plane.service_accounts.tokens import new_token, token_hash
 from control_plane.sharing.models import Share, ShareConsumer
+from control_plane.targets.models import Target
+from control_plane.targets.schemas import TargetRead
 from control_plane.users.models import User
 
 
@@ -71,6 +73,7 @@ class ServiceAccountService:
             name=user.name or "",
             enabled=user.enabled,
             created_at=user.created_at,
+            targets=[TargetRead.of(target) for target in await self._targets(user)],
             shares=[
                 ShareAccess(
                     project=NamedRef.model_validate(project), share=NamedRef.model_validate(share)
@@ -94,10 +97,22 @@ class ServiceAccountService:
 
     async def delete(self, project_id: str, account_id: str) -> None:
         """Deletes it: its tokens, its membership and the shares given to it go with it at
-        once (CASCADE)."""
+        once (CASCADE). Refused while a target runs as it."""
         user = await self._get(project_id, account_id, owner=True)
+        if targets := await self._targets(user):
+            names = ", ".join(f"{t.kind.value} '{t.display_name}'" for t in targets)
+            raise ConflictError(
+                f"Service account '{user.name}' cannot be deleted while these run as it: {names}. "
+                "Pick another account for them first"
+            )
         await self.session.delete(user)
-        await self.session.commit()
+        try:
+            await self.session.commit()
+        except IntegrityError:
+            await self.session.rollback()
+            raise ConflictError(
+                "A target was set to run as it meanwhile: pick another account for it first"
+            ) from None
 
     async def list_tokens(self, project_id: str, account_id: str) -> Sequence[ServiceAccountToken]:
         user = await self._get(project_id, account_id, owner=True)
@@ -158,6 +173,16 @@ class ServiceAccountService:
         if user is None:
             raise NotFoundError(f"Service account '{account_id}' not found")
         return user
+
+    async def _targets(self, user: User) -> Sequence[Target]:
+        """What runs as it, by name."""
+        return (
+            await self.session.scalars(
+                select(Target)
+                .where(Target.run_as_id == user.id)
+                .order_by(func.lower(Target.display_name), Target.kind)
+            )
+        ).all()
 
     async def _check_free(self, project_id: uuid.UUID | None, name: str) -> None:
         taken = select(User.id).where(User.project_id == project_id, User.name == name)

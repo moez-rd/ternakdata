@@ -15,10 +15,10 @@ import {
   useStartRun,
 } from '@/features/ingestions/api'
 import { FullRefreshNotice } from '@/features/ingestions/FullRefreshNotice'
-import { IngestionAside } from '@/features/ingestions/IngestionAside'
 import { IngestionNotFound } from '@/features/ingestions/IngestionNotFound'
 import { useCanManageProject } from '@/features/projects/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
+import { TargetAside } from '@/features/runs/TargetAside'
 import { TargetRunActions, TargetRunBanners } from '@/features/versions/TargetRunControls'
 import { usePublishedTarget } from '@/features/versions/usePublishedTarget'
 import { doneSearch } from '@/lib/done'
@@ -179,7 +179,13 @@ function IngestionPage() {
       }
       aside={
         onOverview && (
-          <IngestionAside project={project} ingestion={ingestion} latestRun={target.latestRun} />
+          <TargetAside
+            project={project}
+            kind="ingestion"
+            target={ingestion}
+            published={python}
+            latestRun={target.latestRun}
+          />
         )
       }
     >

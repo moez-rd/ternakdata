@@ -37,7 +37,8 @@ one, see [Adding a connector](https://github.com/moez-rd/ternakdata/blob/main/CO
 ## Ingestions
 
 An ingestion writes into one target **catalog** and **namespace**: tables, or for a
-connector that reads files, a [folder of a volume](#files-into-a-volume). Table files are written
+connector that reads files, a [folder of a volume](#files-into-a-volume). Its runs run as
+its [run-as account](./jobs-and-runs.md#run-as-account). Table files are written
 through Lakekeeper (remote signing) into the catalog's RustFS bucket, while dlt stores its
 incremental cursor state beside the tables, under the namespace, with
 [keys limited to that namespace](./jobs-and-runs.md#storage-keys). Nothing is kept on the
@@ -121,7 +122,7 @@ In the console: **Create ingestion** → **Python code**, then the file on a tre
 ## Changing an ingestion
 
 **Edit**, on the ingestion's page (owners), changes its name, its connection to another of the
-same kind, what it copies and where. A table that changes mode keeps what it holds; the next run
+same kind, what it copies, where, and the account it runs as. A table that changes mode keeps what it holds; the next run
 writes to it in the new way. A new catalog, namespace, volume or folder starts the ingestion
 over: the next run copies everything again there, and what it wrote before stays.
 

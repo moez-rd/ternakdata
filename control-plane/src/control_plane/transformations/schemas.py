@@ -7,9 +7,10 @@ from control_plane.code_sources.registry import Code, code_settings
 from control_plane.ids import ShortId
 from control_plane.ingestions.schemas import Identifier
 from control_plane.projects.schemas import DisplayName
-from control_plane.targets.schemas import CatalogName
+from control_plane.targets.schemas import RUN_AS, RUN_AS_ID, CatalogName
 from control_plane.transformations.kinds.registry import variants
 from control_plane.transformations.models import Transformation
+from control_plane.users.schemas import RunAsRead
 
 CodeSecret = Annotated[SecretStr, Field(max_length=1000)]
 
@@ -32,6 +33,7 @@ class TransformationCreateBase(BaseModel):
     namespace: Identifier = Field(
         description="Where tables are written when the code names no namespace of its own"
     )
+    run_as_id: ShortId = Field(description=RUN_AS_ID)
 
 
 class TransformationReadBase(BaseModel):
@@ -44,6 +46,7 @@ class TransformationReadBase(BaseModel):
     has_code_secret: bool = Field(description="Whether a secret is saved; it is never shown")
     catalog: str
     namespace: str
+    run_as: RunAsRead = Field(description=RUN_AS)
     published_version: int | None = Field(
         description="The latest version, which runs run: code from a workspace only. Null "
         "until an owner publishes one"
@@ -83,6 +86,7 @@ def transformation_read(transformation: Transformation) -> TransformationReadBas
             "has_code_secret": transformation.sealed_code_secret is not None,
             "catalog": transformation.catalog.sql_name,
             "namespace": transformation.namespace,
+            "run_as": transformation.run_as,
             "published_version": transformation.published_version
             if code_settings(transformation.code).published
             else None,
@@ -107,3 +111,4 @@ class TransformationUpdate(BaseModel):
     code_secret: CodeSecret | None = Field(default=None, description="Empty to remove it")
     catalog: CatalogName | None = None
     namespace: Identifier | None = None
+    run_as_id: ShortId | None = None

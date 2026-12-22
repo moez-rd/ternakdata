@@ -1,11 +1,9 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, notFound, Outlet, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, notFound, Outlet, useMatchRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { ApiError } from '@/api/client'
 import { Icon } from '@/components/Icon'
-import { StatusBadge } from '@/components/StatusBadge'
 import { DetailPage } from '@/components/templates/DetailPage'
-import { EmptyState } from '@/components/ui/EmptyState'
 import { MenuItem } from '@/components/ui/Menu'
 import { FullRefreshNotice } from '@/features/ingestions/FullRefreshNotice'
 import { useCanManageProject } from '@/features/projects/api'
@@ -17,11 +15,12 @@ import {
   useCodeSource,
   useDeleteTransformation,
   useStartTransformationRun,
-  useTransformationKind,
 } from '@/features/transformations/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
+import { TargetAside } from '@/features/runs/TargetAside'
 import { needsValues, parametersOf } from '@/features/transformations/parameters'
 import { RunParametersDialog } from '@/features/transformations/RunParametersDialog'
+import { TransformationNotFound } from '@/features/transformations/TransformationNotFound'
 import { TargetRunActions, TargetRunBanners } from '@/features/versions/TargetRunControls'
 import { usePublishedTarget } from '@/features/versions/usePublishedTarget'
 import { doneSearch } from '@/lib/done'
@@ -45,21 +44,20 @@ export const Route = createFileRoute('/p/$project/transformations/$transformatio
       throw error
     }
   },
-  notFoundComponent: TransformationNotFound,
+  notFoundComponent: NotFound,
   component: TransformationPage,
 })
 
 function TransformationPage() {
   const { project, transformation: id } = Route.useParams()
   const projectCrumb = useProjectCrumb(project)
-  const { created } = Route.useSearch()
+  const { created, saved } = Route.useSearch()
   const { data: transformation } = useSuspenseQuery(transformationQuery(project, id))
   const runs = useQuery(transformationRunsQuery(project, id))
   const start = useStartTransformationRun(project, id)
   const remove = useDeleteTransformation(project, id)
   const navigate = useNavigate()
   const canManage = useCanManageProject(project)
-  const kind = useTransformationKind(transformation.kind)
   const source = useCodeSource(transformation.code.kind)
   // Code from a workspace runs only once an owner publishes a version of it, and its
   // packages are installed.
@@ -76,6 +74,9 @@ function TransformationPage() {
   const parameters = parametersOf(transformation)
   const [askingValues, setAskingValues] = useState(false)
   const params = { project, transformation: id }
+  const onOverview = Boolean(
+    useMatchRoute()({ to: '/p/$project/transformations/$transformation', params }),
+  )
 
   return (
     <DetailPage
@@ -86,14 +87,10 @@ function TransformationPage() {
         { label: transformation.display_name },
       ]}
       title={transformation.display_name}
-      badge={target.latestRun && <StatusBadge status={target.latestRun.status} />}
-      summary={
-        <>
-          {kind.title} from <code>{transformation.code_location}</code> into{' '}
-          <code>
-            {transformation.catalog}.{transformation.namespace}
-          </code>
-        </>
+      edit={
+        canManage
+          ? { to: '/p/$project/transformations/$transformation/edit', params }
+          : undefined
       }
       action={
         <TargetRunActions
@@ -157,38 +154,43 @@ function TransformationPage() {
               },
             ]
           : []),
-        ...(canManage
-          ? [
-              {
-                label: 'Settings',
-                to: '/p/$project/transformations/$transformation/settings' as const,
-                params,
-              },
-            ]
-          : []),
       ]}
+      banner={
+        <TargetRunBanners
+          project={project}
+          owner={owner}
+          noun="transformation"
+          label={transformation.display_name}
+          created={created}
+          saved={saved}
+          onDismissDone={() => void navigate({ to: '.', search: {}, replace: true })}
+          startedRun={target.startedRun}
+          onDismissStartedRun={() => target.setStartedRun(null)}
+          code={target.code}
+          canManage={canManage}
+          versions={
+            <Link to="/p/$project/transformations/$transformation/versions" params={params}>
+              Versions
+            </Link>
+          }
+          error={askingValues ? null : start.error}
+          needsOrchestrator={target.needsOrchestrator}
+          publishing={target.publishing}
+          onPublishingChange={target.setPublishing}
+        />
+      }
+      aside={
+        onOverview && (
+          <TargetAside
+            project={project}
+            kind="transformation"
+            target={transformation}
+            published={source.published}
+            latestRun={target.latestRun}
+          />
+        )
+      }
     >
-      <TargetRunBanners
-        project={project}
-        owner={owner}
-        noun="transformation"
-        label={transformation.display_name}
-        created={created}
-        onDismissDone={() => void navigate({ to: '.', search: {}, replace: true })}
-        startedRun={target.startedRun}
-        onDismissStartedRun={() => target.setStartedRun(null)}
-        code={target.code}
-        canManage={canManage}
-        versions={
-          <Link to="/p/$project/transformations/$transformation/versions" params={params}>
-            Versions
-          </Link>
-        }
-        error={askingValues ? null : start.error}
-        needsOrchestrator={target.needsOrchestrator}
-        publishing={target.publishing}
-        onPublishingChange={target.setPublishing}
-      />
       <Outlet />
       <RunParametersDialog
         label={transformation.display_name}
@@ -238,14 +240,6 @@ function TransformationPage() {
   )
 }
 
-function TransformationNotFound() {
-  const { transformation: id } = Route.useParams()
-  return (
-    <>
-      <h1 className="sr-only">Transformation</h1>
-      <EmptyState title="Transformation not found" className="m-8">
-        There is no transformation with the id <code>{id}</code> in this project.
-      </EmptyState>
-    </>
-  )
+function NotFound() {
+  return <TransformationNotFound id={Route.useParams().transformation} />
 }

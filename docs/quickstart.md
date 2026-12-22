@@ -87,7 +87,8 @@ for its schema details and how to simulate incremental changes.
    | `orders` | `merge` | `id` | `updated_at` |
    | `order_items` | `merge` | `order_id`, `line_no` | `updated_at` |
 
-   - **Destination**: catalog `Lab`, namespace `shop_raw`
+   - **Destination**: catalog `Lab`, namespace `shop_raw`. For **Run as**, click
+     **New service account** and name it `etl`: the ingestion's runs run as it
 
 3. Click **Run**. Once the run finishes (`succeeded`), the four Iceberg tables appear
    in the **Catalog** tree under `lab` → `shop_raw`.

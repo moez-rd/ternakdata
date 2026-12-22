@@ -19,6 +19,7 @@ SALES: dict[str, Any] = {
     "display_name": "sales",
     "catalog": "lab",
     "namespace": "sales_raw",
+    "run_as_id": "@etl",
     "source": {
         "kind": "volume",
         "volume": "raw.landing.uploads",
@@ -32,6 +33,7 @@ async def uploads(client: httpx.AsyncClient) -> None:
     """Project sales with catalogs lab and raw, volume raw.landing.uploads, and connection
     shop to a database."""
     await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "etl"})
     for name in ("lab", "raw"):
         await client.post(
             "/api/v1/projects/@sales/catalogs", json={"display_name": name, "sql_name": name}

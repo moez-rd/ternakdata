@@ -12,6 +12,7 @@ import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { isActive, runQuery, useCancelRun } from '@/features/runs/api'
 import { RunStartedBy, RunTarget } from '@/features/runs/RunLinks'
 import { filesSummary, runDuration, runMode, runName } from '@/features/runs/runs'
+import { RunAsLink } from '@/features/service-accounts/RunAs'
 import { transformationQuery } from '@/features/transformations/api'
 import { formatDateTime } from '@/lib/format'
 
@@ -64,6 +65,9 @@ function RunPage() {
           </Fact>
           <Fact label="Started by">
             <RunStartedBy project={project} run={run} />
+          </Fact>
+          <Fact label="Runs as">
+            {run.run_as ? <RunAsLink project={project} account={run.run_as} /> : '-'}
           </Fact>
           <Fact label="Started">{run.started_at ? formatDateTime(run.started_at) : '-'}</Fact>
           <Fact label="Duration">{runDuration(run) || '-'}</Fact>

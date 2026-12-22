@@ -1,6 +1,7 @@
 import type { Ingestion, IngestionCreate, IngestionSource } from '@/api/client'
 import type { Item } from '../connections/items'
 import type { Values } from '../../lib/jsonSchema'
+import { identifierOf } from '../../lib/names'
 import type { PythonSource } from './pythonSource'
 
 /** What an ingestion reads. */
@@ -24,29 +25,8 @@ export interface IngestionValues {
   /** For files: the volume, as namespace.volume, and the folder in it. */
   volume: string
   folder: string
-}
-
-const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/
-
-/** Whether `text` is a SQL identifier, as the API takes for a namespace. */
-export function isIdentifier(text: string): boolean {
-  return IDENTIFIER.test(text) && text.length <= 63
-}
-
-/** A name for SQL from a title: "Shop DB" becomes "shop_db". */
-export function identifierOf(title: string): string {
-  const name = title.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '')
-  return (/^[0-9]/.test(name) ? `_${name}` : name).slice(0, 63)
-}
-
-/** `title`, or if another ingestion has it, with the first free number after it. */
-export function freeName(title: string, taken: readonly string[]): string {
-  const used = new Set(taken.map((name) => name.toLowerCase()))
-  let name = title
-  for (let number = 2; used.has(name.toLowerCase()); number++) {
-    name = `${title} ${number}`
-  }
-  return name
+  /** The id of the service account its runs run as; '' until picked. */
+  runAs: string
 }
 
 /** An ingestion as the edit form opens with it. */
@@ -72,6 +52,7 @@ export function valuesOf(ingestion: Ingestion): IngestionValues {
     namespace: ingestion.namespace,
     volume: ingestion.volume ? `${ingestion.namespace}.${ingestion.volume}` : '',
     folder: ingestion.folder.replace(/\/$/, ''),
+    runAs: ingestion.run_as.id,
   }
 }
 
@@ -96,6 +77,7 @@ export function requestOf(
     namespace: files ? namespace : values.namespace,
     volume: files ? volume : null,
     folder: files ? values.folder : '',
+    run_as_id: values.runAs,
   }
 }
 

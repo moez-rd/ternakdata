@@ -42,6 +42,7 @@ def _load_runner_spec(module_name: str, relative_path: str) -> ModuleType:
 async def sales(client: httpx.AsyncClient) -> None:
     """Project sales with catalog lab, ingestion shop and transformation shop."""
     await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "etl"})
     await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
     await client.post(
         f"{PROJECT}/connections",
@@ -59,6 +60,7 @@ async def sales(client: httpx.AsyncClient) -> None:
             "connection_id": "@shop",
             "catalog": "lab",
             "namespace": "shop_raw",
+            "run_as_id": "@etl",
             "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "replace"}]},
         },
     )
@@ -71,6 +73,7 @@ async def sales(client: httpx.AsyncClient) -> None:
             "code_secret": "glpat-s3cret",
             "catalog": "lab",
             "namespace": "analytics",
+            "run_as_id": "@etl",
         },
     )
 
@@ -294,6 +297,7 @@ async def test_rest_api_ingestion_spec_matches_dlt_runner_contract(
             "connection_id": "@shop-api",
             "catalog": "lab",
             "namespace": "shop_api_raw",
+            "run_as_id": "@etl",
             "source": {
                 "kind": "rest_api",
                 "resources": [
@@ -408,6 +412,7 @@ async def test_python_spec_matches_python_runner_contract(
             "code": {"kind": "git", "url": "https://git.example.com/jobs.git"},
             "catalog": "lab",
             "namespace": "analytics",
+            "run_as_id": "@etl",
         },
     )
     queued = await client.post(
@@ -446,6 +451,7 @@ async def test_notebook_spec_matches_python_runner_contract(
             "code": {"kind": "git", "url": "https://git.example.com/jobs.git"},
             "catalog": "lab",
             "namespace": "analytics",
+            "run_as_id": "@etl",
         },
     )
     queued = await client.post(f"{PROJECT}/transformations/@daily/runs", json={})

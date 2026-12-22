@@ -154,8 +154,9 @@ deletes the environments no version uses every 15 minutes.
 - A person's **AI agent** signs in through the control plane, the authorization server of
   `/mcp` (`control_plane/oauth/`): the person consents, and the agent acts as them with
   `tdo_` tokens, listed as a **connected app** ([AI Agents & MCP](/agents-and-mcp#signing-an-agent-in)).
-- A **service account** is a user for an app or a job. It belongs to one project, with a
-  name unique there, and is always a member of it, never an owner. It calls the API and the
+- A **service account** is a user for apps, ingestions and transformations. It belongs to
+  one project, with a name unique there, and is always a member of it, never an owner. Each
+  target names the one [its runs run as](/jobs-and-runs#run-as-account). It calls the API and the
   MCP server with **Ternakdata tokens** (`tdk_…`), each acting as its account with all the
   account's access.
 - Ternakdata keeps only a token's SHA-256 hash and checks it in the database at every

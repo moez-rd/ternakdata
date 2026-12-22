@@ -27,8 +27,8 @@ async def enqueue(session: AsyncSession, run: Run, *, already_queued: str) -> Ru
     # Sent when the transaction commits, so the orchestrator finds the run.
     await session.execute(select(func.pg_notify(QUEUED_CHANNEL, str(run.id))))
     await session.commit()
-    # Who started it, read now: the API shows it, and nothing may be read lazily later.
-    await session.refresh(run, ["started_by"])
+    # Its accounts, read now: the API shows them, and nothing may be read lazily later.
+    await session.refresh(run, ["started_by", "run_as"])
     return run
 
 

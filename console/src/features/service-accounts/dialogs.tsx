@@ -1,4 +1,3 @@
-import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { fieldError, type ServiceAccount, type TokenCreate } from '@/api/client'
 import { DialogForm } from '@/components/DialogForm'
@@ -48,8 +47,12 @@ function otherError(error: Error | null): Error | null {
   return fieldError(error, 'name') === null ? error : null
 }
 
-export function CreateServiceAccountDialog({ project, open, onOpenChange }: DialogProps) {
-  const navigate = useNavigate()
+export function CreateServiceAccountDialog({
+  project,
+  open,
+  onOpenChange,
+  onCreated,
+}: DialogProps & { onCreated: (account: ServiceAccount) => void }) {
   const create = useCreateServiceAccount(project)
   const [name, setName] = useState('')
 
@@ -65,7 +68,7 @@ export function CreateServiceAccountDialog({ project, open, onOpenChange }: Dial
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         title="Create service account"
-        description="It becomes a member of this project. Next, give it a token to call the API and MCP server."
+        description="It becomes a member of this project. Ingestions and transformations run as it, and with a token it calls the API and MCP server."
       >
         <DialogForm
           submit="Create service account"
@@ -78,11 +81,7 @@ export function CreateServiceAccountDialog({ project, open, onOpenChange }: Dial
               {
                 onSuccess: (account) => {
                   handleOpenChange(false)
-                  void navigate({
-                    to: '/p/$project/service-accounts/$account',
-                    params: { project, account: account.id },
-                    search: { created: true },
-                  })
+                  onCreated(account)
                 },
               },
             )

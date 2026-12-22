@@ -2,21 +2,22 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { FormSection } from '@/components/templates/FormPage'
 import { Banner } from '@/components/ui/Banner'
-import { Button } from '@/components/ui/Button'
 import { Field, FieldRow } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
 import { PATH_PART, PathControl } from '@/components/ui/PathControl'
 import { Properties, Property } from '@/components/ui/Properties'
 import { RadioCards } from '@/components/ui/RadioCards'
 import { Select } from '@/components/ui/Select'
+import { CatalogPart, NamespaceField } from '@/features/catalogs/NamespaceField'
 import { can } from '@/features/connections/api'
-import { itemsByMode, placeOf, type ReadsFrom } from '@/features/ingestions/ingestionForm'
+import { placeOf, type ReadsFrom } from '@/features/ingestions/ingestionForm'
 import { PythonSourceFields } from '@/features/ingestions/PythonSourceFields'
-import { NO_CONNECTION, pythonMainPath } from '@/features/ingestions/pythonSource'
+import { NO_CONNECTION } from '@/features/ingestions/pythonSource'
 import { SourceFields } from '@/features/ingestions/SourceFields'
 import type { IngestionForm } from '@/features/ingestions/useIngestionForm'
+import { RunAsField } from '@/features/service-accounts/RunAs'
 import { cn } from '@/lib/cn'
-import { schemaPairs, titleOf, type JsonSchema } from '@/lib/jsonSchema'
+import { titleOf, type JsonSchema } from '@/lib/jsonSchema'
 
 const READS: { value: ReadsFrom; title: string; hint: string }[] = [
   {
@@ -35,35 +36,6 @@ const READS: { value: ReadsFrom; title: string; hint: string }[] = [
     hint: 'A function in the shared workspace that yields the rows.',
   },
 ]
-
-/** The card with the ingestion's name. */
-export function NameSection({
-  form,
-  error,
-  onChange,
-}: {
-  form: IngestionForm
-  /** What the API said about the name. */
-  error: string | null
-  onChange: (name: string) => void
-}) {
-  return (
-    <FormSection title="General">
-      <Field
-        label="Display name"
-        error={error}
-        hint={!form.saved && 'Suggested from what it reads. You can change it later.'}
-      >
-        <Input
-          required
-          maxLength={100}
-          value={form.values.displayName}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      </Field>
-    </FormSection>
-  )
-}
 
 /** The card with what it reads. Once saved, only which connection or volume can change. */
 export function SourceSection({ form }: { form: IngestionForm }) {
@@ -221,22 +193,18 @@ export function DestinationSection({ form }: { form: IngestionForm }) {
   const { values, files, saved, volumes } = form
   const place = placeOf(form.request)
   const before = saved && placeOf(saved)
-  const catalog = (
-    <Select
-      aria-label="Catalog"
-      className={PATH_PART}
-      value={values.catalog}
-      onValueChange={(next) => form.change({ catalog: next, volume: '' })}
-      options={form.catalogs.map((c) => ({ value: c.sql_name, label: c.display_name }))}
-    />
-  )
+  const pickCatalog = (catalog: string) => form.change({ catalog, volume: '' })
   return (
     <FormSection title="Destination">
       {files ? (
         <>
           <Field label="Catalog / Volume" hint="Files are copied into it, keeping their paths.">
             <PathControl>
-              {catalog}
+              <CatalogPart
+                catalogs={form.catalogs}
+                value={values.catalog}
+                onChange={pickCatalog}
+              />
               <Select
                 className={cn(PATH_PART, 'w-full')}
                 disabled={volumes.length === 0}
@@ -262,22 +230,15 @@ export function DestinationSection({ form }: { form: IngestionForm }) {
           </Field>
         </>
       ) : (
-        <Field label="Catalog / Namespace" hint="A new namespace is created on the first run.">
-          <PathControl>
-            {catalog}
-            <Input
-              className={cn(PATH_PART, 'w-full')}
-              required
-              pattern="[A-Za-z_][A-Za-z0-9_]*"
-              title="Use letters, digits and underscores, and start with a letter."
-              maxLength={63}
-              autoComplete="off"
-              spellCheck={false}
-              value={values.namespace}
-              onChange={(event) => form.change({ namespace: event.target.value })}
-            />
-          </PathControl>
-        </Field>
+        <NamespaceField
+          hint="A new namespace is created on the first run."
+          catalogs={form.catalogs}
+          catalog={values.catalog}
+          namespace={values.namespace}
+          onChange={({ catalog, namespace }) =>
+            catalog === undefined ? form.change({ namespace }) : pickCatalog(catalog)
+          }
+        />
       )}
       <WhatItWrites form={form} place={place} />
       {before && before.replace(/\/$/, '') !== place.replace(/\/$/, '') && (
@@ -286,6 +247,11 @@ export function DestinationSection({ form }: { form: IngestionForm }) {
           {files ? 'files' : 'tables'} in {before} stay.
         </Banner>
       )}
+      <RunAsField
+        project={form.project}
+        value={values.runAs}
+        onChange={(runAs) => form.change({ runAs })}
+      />
     </FormSection>
   )
 }
@@ -316,95 +282,4 @@ function WhatItWrites({ form, place }: { form: IngestionForm; place: string }) {
       </ul>
     </div>
   )
-}
-
-type Pairs = { label: string; text: string }[]
-
-/** The card with all that was chosen, and a way back to each step. */
-export function SummarySection({
-  form,
-  onEdit,
-}: {
-  form: IngestionForm
-  /** Goes to the step of that index. */
-  onEdit: (step: number) => void
-}) {
-  const parts = summaryOf(form)
-  return (
-    <FormSection title="Summary">
-      {parts.map(({ title, pairs }, index) => (
-        <div
-          key={title}
-          className={cn(
-            'flex items-start justify-between gap-4',
-            index > 0 && 'border-t border-border pt-4',
-          )}
-        >
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <h3 className="m-0">{title}</h3>
-            <Properties columns={2}>
-              {pairs.map(({ label, text }) => (
-                <Property key={label} label={label}>
-                  {text}
-                </Property>
-              ))}
-            </Properties>
-          </div>
-          <Button
-            type="button"
-            variant="link"
-            aria-label={`Edit ${title.toLowerCase()}`}
-            onClick={() => onEdit(index)}
-          >
-            Edit
-          </Button>
-        </div>
-      ))}
-    </FormSection>
-  )
-}
-
-function summaryOf(form: IngestionForm): { title: string; pairs: Pairs }[] {
-  const { values, connector, connection, connectors } = form
-  const read: Pairs = connection
-    ? [
-        { label: 'Connection', text: connection.display_name },
-        {
-          label: 'Type',
-          text: connectors.find((k) => k.kind === connection.kind)?.title ?? connection.kind,
-        },
-      ]
-    : []
-  const source: Pairs =
-    values.from === 'volume'
-      ? [{ label: 'Volume', text: values.sourceVolume }]
-      : values.from === 'python'
-        ? [{ label: 'Reads from', text: 'Python code' }, ...read]
-        : read
-  const data: Pairs = connector
-    ? [
-        ...schemaPairs(connector.source_schema as JsonSchema, values.source, [
-          connector.source_items,
-        ]),
-        ...itemsByMode(form.items).map(({ label, names }) => ({ label, text: names.join(', ') })),
-      ]
-    : [
-        { label: 'Main file', text: pythonMainPath(values.python) },
-        { label: 'Function', text: values.python.function },
-      ]
-  const catalog = form.catalogs.find((c) => c.sql_name === values.catalog)
-  const destination: Pairs = [
-    { label: 'Catalog', text: catalog?.display_name ?? values.catalog },
-    ...(form.files
-      ? [
-          { label: 'Volume', text: values.volume },
-          { label: 'Folder', text: values.folder || 'None' },
-        ]
-      : [{ label: 'Namespace', text: values.namespace }]),
-  ]
-  return [
-    { title: 'Source', pairs: source },
-    { title: connector ? 'Data' : 'Code', pairs: data },
-    { title: 'Destination', pairs: destination },
-  ]
 }

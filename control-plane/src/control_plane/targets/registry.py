@@ -18,6 +18,7 @@ from control_plane.targets.execution import (
     RunContext,
     RunnerSpec,
     TargetExecutor,
+    account_disabled,
     enqueue_run,
 )
 from control_plane.targets.models import Target, TargetKind
@@ -59,7 +60,8 @@ async def build_spec(
     issuer: Issuer,
     object_storage: ObjectStorage,
 ) -> RunnerSpec:
-    """The runner for the run, and its spec.
+    """The runner for the run, and its spec. Records on the run the account it runs as, the
+    target's when it starts: commit after.
 
     Raises RunCannotStart when the target cannot be run, saying why.
     """
@@ -67,6 +69,10 @@ async def build_spec(
     executor = EXECUTORS.get(target.kind) if target is not None else None
     if target is None or executor is None:
         raise RunCannotStart("The run belongs to no runnable target")
+    account = run.run_as or target.run_as
+    if not account.enabled:
+        raise RunCannotStart(account_disabled(target, account))
+    run.run_as = account
     context = RunContext(
         session=session,
         run=run,

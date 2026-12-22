@@ -1,13 +1,17 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { Details } from '@/components/ui/Details'
+import { createFileRoute } from '@tanstack/react-router'
 import {
-  transformationQuery,
-  useCodeSource,
-  useTransformationKind,
-} from '@/features/transformations/api'
-import { TransformationDetails } from '@/features/transformations/TransformationFields'
-import { formatDateTime } from '@/lib/format'
+  Table,
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHead,
+  TableRow,
+  TableRowHeader,
+} from '@/components/ui/Table'
+import { transformationQuery } from '@/features/transformations/api'
+import { parametersOf } from '@/features/transformations/parameters'
+import { TransformationFlow } from '@/features/transformations/TransformationFlow'
 
 export const Route = createFileRoute('/p/$project/transformations/$transformation/')({
   component: TransformationOverview,
@@ -16,54 +20,38 @@ export const Route = createFileRoute('/p/$project/transformations/$transformatio
 function TransformationOverview() {
   const { project, transformation: id } = Route.useParams()
   const { data: transformation } = useSuspenseQuery(transformationQuery(project, id))
-  const kind = useTransformationKind(transformation.kind)
-  const source = useCodeSource(transformation.code.kind)
+  const parameters = parametersOf(transformation)
 
   return (
-    <Details>
-      <dt>Kind</dt>
-      <dd>{kind.title}</dd>
-      <dt>Code</dt>
-      <dd>
-        {source.title}
-        {transformation.has_code_secret && source.secret && (
-          <span className="text-muted"> (with a {source.secret.label.toLowerCase()})</span>
-        )}
-      </dd>
-      {source.published && (
-        <>
-          <dt>Published version</dt>
-          <dd>
-            {transformation.published_version === null ? (
-              <span className="text-muted">None yet: an owner publishes the folder first</span>
-            ) : (
-              <Link
-                to="/p/$project/transformations/$transformation/versions"
-                params={{ project, transformation: id }}
-              >
-                Version {transformation.published_version}
-              </Link>
-            )}
-          </dd>
-        </>
+    <>
+      <TransformationFlow project={project} transformation={transformation} />
+      {parameters.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="m-0">Parameters</h2>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableColumnHeader>Name</TableColumnHeader>
+                <TableColumnHeader>Type</TableColumnHeader>
+                <TableColumnHeader>Default</TableColumnHeader>
+                <TableColumnHeader>Description</TableColumnHeader>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {parameters.map((parameter) => (
+                <TableRow key={parameter.name}>
+                  <TableRowHeader>{parameter.name}</TableRowHeader>
+                  <TableCell>{parameter.type}</TableCell>
+                  <TableCell>
+                    {parameter.default ?? <span className="text-muted">Set by every run</span>}
+                  </TableCell>
+                  <TableCell>{parameter.description}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </section>
       )}
-      <TransformationDetails
-        source={source}
-        kind={kind}
-        code={transformation.code}
-        settings={transformation.settings}
-      />
-      <dt>Into</dt>
-      <dd>
-        <code>
-          {transformation.catalog}.{transformation.namespace}
-        </code>
-        , and the schemas its models name, in catalog <code>{transformation.catalog}</code>
-      </dd>
-      <dt>Created</dt>
-      <dd>{formatDateTime(transformation.created_at)}</dd>
-      <dt>Updated</dt>
-      <dd>{formatDateTime(transformation.updated_at)}</dd>
-    </Details>
+    </>
   )
 }

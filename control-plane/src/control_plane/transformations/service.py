@@ -21,6 +21,7 @@ from control_plane.targets.execution import (
     check_starts_no_job,
     ensure_no_active_run,
     find_active_catalog,
+    find_run_as,
     list_target_runs,
     target_names,
 )
@@ -95,6 +96,7 @@ class TransformationService:
             code=data.code.model_dump(mode="json"),
             catalog=await find_active_catalog(self.session, project, data.catalog),
             namespace=data.namespace,
+            run_as=await find_run_as(self.session, project, data.run_as_id),
         )
         if data.code_secret is not None:
             self._set_secret(
@@ -141,6 +143,8 @@ class TransformationService:
             transformation.catalog = await find_active_catalog(self.session, project, data.catalog)
         if data.namespace is not None:
             transformation.namespace = data.namespace
+        if data.run_as_id is not None:
+            transformation.run_as = await find_run_as(self.session, project, data.run_as_id)
         transformation.updated_at = func.now()
         await commit_named(self.session)
         return transformation

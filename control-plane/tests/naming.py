@@ -18,6 +18,7 @@ from control_plane.projects.models import Project
 from control_plane.sharing.models import QueryEndpoint, Share
 from control_plane.targets.models import Target
 from control_plane.transformations.models import Transformation
+from control_plane.users.models import User
 
 UNKNOWN = "0" * 12
 
@@ -77,6 +78,9 @@ async def _resolved(session: AsyncSession, request: httpx.Request) -> httpx.Requ
             return await body(value)
         if key == "connection_id":
             query = select(Connection.short_id).where(Connection.display_name == value[1:])
+        elif key == "run_as_id":
+            query = select(User.short_id).where(User.name == value[1:])
+            query = query.where(User.project_id == (project.id if project else None))
         elif key in ("id", "target_id"):
             query = select(Target.short_id).where(Target.display_name == value[1:])
             if "kind" in owner:

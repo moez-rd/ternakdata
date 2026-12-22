@@ -37,9 +37,11 @@ export function mainHint(kind: string): string {
   return MAIN_FILES[kind]?.hint ?? ''
 }
 
-/** The setting a workspace main file decides, which the kind's form leaves out. */
-export function mainSetting(kind: string): string | undefined {
-  return MAIN_FILES[kind]?.setting
+/** The settings the code's main file decides, which the kind's form leaves out: none in a
+ * repository. */
+export function derivedSettings(kind: string, code: Values): string[] {
+  const main = MAIN_FILES[kind]
+  return main && code.kind === 'workspace' ? [main.setting] : []
 }
 
 /**

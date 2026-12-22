@@ -45,7 +45,7 @@ In the console, in a project with an active catalog:
 
    **Check connection** should answer "Connected."
 
-2. **Ingestions** → new ingestion from that connection, into a namespace such as `shop_api_raw`, with these resources. **Try** on each card shows its first page.
+2. **Ingestions** → new ingestion from that connection, into a namespace such as `shop_api_raw`, [run as](/jobs-and-runs#run-as-account) a service account, with these resources. **Try** on each card shows its first page.
 
    | Name | Path | Data selector | Mode | Primary key | Pages | Incremental |
    |---|---|---|---|---|---|---|

@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import type { ServiceAccount } from '@/api/client'
 import { Icon } from '@/components/Icon'
@@ -25,6 +25,7 @@ function ServiceAccountsPage() {
   const projectCrumb = useProjectCrumb(project)
   const { data: accounts } = useSuspenseQuery(serviceAccountsQuery(project))
   const canManage = useCanManageProject(project)
+  const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
 
   const columns: ListColumn<ServiceAccount>[] = [
@@ -99,7 +100,18 @@ function ServiceAccountsPage() {
         }
       />
       {canManage && (
-        <CreateServiceAccountDialog project={project} open={creating} onOpenChange={setCreating} />
+        <CreateServiceAccountDialog
+          project={project}
+          open={creating}
+          onOpenChange={setCreating}
+          onCreated={(account) =>
+            void navigate({
+              to: '/p/$project/service-accounts/$account',
+              params: { project, account: account.id },
+              search: { created: true },
+            })
+          }
+        />
       )}
     </>
   )

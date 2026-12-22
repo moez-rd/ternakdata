@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError,
 from control_plane.ids import ShortId
 from control_plane.runs.models import RunCause, RunStatus
 from control_plane.targets.schemas import TargetRead
+from control_plane.users.schemas import RunAsRead
 from ternakdata_connectors.types import Identifier
 
 
@@ -128,6 +129,10 @@ class RunRead(BaseModel):
     started_by: RunStarter | None = Field(
         description="Who asked for it with Run now, of the target or of a job. Unset for a "
         "job's trigger or retry"
+    )
+    run_as: RunAsRead | None = Field(
+        description="The service account it runs as: its target's when the run started, kept "
+        "when the target changes. Unset until then, and once the account is deleted"
     )
     attempt: int = Field(description="1, then 2 for the first retry, and so on")
     not_before: datetime | None = Field(description="A retry waits in the queue until then")
