@@ -120,8 +120,8 @@ function ServiceAccountPage() {
               children: (
                 <p>
                   This deletes the service account: its tokens stop working at once, and it leaves
-                  the project and every collection given to it. While targets run as it, it cannot be
-                  deleted.
+                  the project and every collection given to it. While targets or query endpoints
+                  run as it, it cannot be deleted.
                 </p>
               ),
             }
@@ -177,6 +177,7 @@ function ServiceAccountPage() {
     >
       {canManage && <Tokens project={project} account={id} />}
       <Targets project={project} targets={account.targets} />
+      <Endpoints project={project} endpoints={account.endpoints} />
       <Collections project={project} collections={account.collections} />
       {canManage && (
         <>
@@ -241,6 +242,49 @@ function Targets({
                   )}
                 </TableRowHeader>
                 <TableCell>{kind}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </section>
+  )
+}
+
+/** The query endpoints that run as it. */
+function Endpoints({
+  project,
+  endpoints,
+}: {
+  project: string
+  endpoints: ServiceAccountDetail['endpoints']
+}) {
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="m-0">Query endpoints</h2>
+      <p className="m-0 text-muted">The query endpoints whose calls run as it.</p>
+      {endpoints.length === 0 ? (
+        <EmptyState title="No query endpoints yet">
+          An owner picks it as the account of a query endpoint.
+        </EmptyState>
+      ) : (
+        <Table>
+          <TableHead>
+            <TableRow>
+              <TableColumnHeader>Query endpoint</TableColumnHeader>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {endpoints.map(({ id, display_name: name }) => (
+              <TableRow key={id}>
+                <TableRowHeader>
+                  <Link
+                    to="/p/$project/sharing/endpoints/$endpoint"
+                    params={{ project, endpoint: id }}
+                  >
+                    {name}
+                  </Link>
+                </TableRowHeader>
               </TableRow>
             ))}
           </TableBody>

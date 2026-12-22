@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/Button'
 import { Field, Fieldset } from '@/components/ui/Field'
 import { Input, Textarea } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
+import { RunAsField } from '@/features/service-accounts/RunAs'
 import { PARAMETER_TYPES } from '@/features/sharing/endpoints'
 import type { EndpointFormState } from '@/features/sharing/useEndpointForm'
 
@@ -10,12 +11,14 @@ const MAX_ROWS = 10_000
 
 /**
  * The FormSection cards for creating or editing a query endpoint. Its display name has a form
- * of its own, so edit mode leaves it out.
+ * of its own, so edit mode leaves it out. Load serviceAccountsQuery in the loader first.
  */
 export function EndpointFormSections({
+  project,
   form,
   catalogs,
 }: {
+  project: string
   form: EndpointFormState
   /** The project's active catalogs, to show how to name tables. */
   catalogs: string[]
@@ -26,6 +29,8 @@ export function EndpointFormSections({
     setDisplayName,
     description,
     setDescription,
+    runAs,
+    setRunAs,
     sql,
     setSql,
     parameters,
@@ -173,6 +178,12 @@ export function EndpointFormSections({
             )}
           </div>
         </Fieldset>
+        <RunAsField
+          project={project}
+          value={runAs}
+          onChange={setRunAs}
+          hint="The service account every call runs as, whoever makes it."
+        />
         <Field
           label="Most rows per call"
           hint={

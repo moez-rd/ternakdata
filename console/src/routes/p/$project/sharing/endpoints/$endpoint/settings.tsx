@@ -58,6 +58,7 @@ function SettingsForm({ project, endpoint }: { project: string; endpoint: Endpoi
         update.mutate(
           {
             description: values.description,
+            run_as_id: values.run_as_id,
             sql: values.sql,
             parameters: values.parameters,
             max_rows: values.max_rows,
@@ -69,7 +70,7 @@ function SettingsForm({ project, endpoint }: { project: string; endpoint: Endpoi
       }}
       className="flex flex-col gap-4"
     >
-      <EndpointFormSections form={form} catalogs={activeCatalogs} />
+      <EndpointFormSections project={project} form={form} catalogs={activeCatalogs} />
       {update.isSuccess && !update.isPending && (
         <Banner tone="ok" role="status" className="mb-0" onDismiss={() => update.reset()}>
           Settings saved.

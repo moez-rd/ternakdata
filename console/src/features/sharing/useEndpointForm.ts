@@ -10,6 +10,7 @@ import {
 export type EndpointValues = {
   display_name: string
   description: string
+  run_as_id: string
   sql: string
   parameters: EndpointParameter[]
   max_rows: number
@@ -22,6 +23,7 @@ export type EndpointValues = {
 export function useEndpointForm(endpoint?: Endpoint) {
   const [displayName, setDisplayName] = useState('')
   const [description, setDescription] = useState(endpoint?.description ?? '')
+  const [runAs, setRunAs] = useState(endpoint?.run_as.id ?? '')
   const [sql, setSql] = useState(endpoint?.sql ?? '')
   const [parameters, setParameters] = useState<ParameterDraft[]>(
     endpoint?.parameters.map(toDraft) ?? [],
@@ -39,6 +41,7 @@ export function useEndpointForm(endpoint?: Endpoint) {
     return {
       display_name: displayName,
       description,
+      run_as_id: runAs,
       sql,
       parameters: parameters.map(fromDraft),
       max_rows: maxRows,
@@ -47,6 +50,7 @@ export function useEndpointForm(endpoint?: Endpoint) {
 
   function syncFrom(updated: Endpoint) {
     setDescription(updated.description)
+    setRunAs(updated.run_as.id)
     setSql(updated.sql)
     setParameters(updated.parameters.map(toDraft))
     setMaxRows(updated.max_rows)
@@ -58,6 +62,8 @@ export function useEndpointForm(endpoint?: Endpoint) {
     setDisplayName,
     description,
     setDescription,
+    runAs,
+    setRunAs,
     sql,
     setSql,
     parameters,
@@ -65,6 +71,8 @@ export function useEndpointForm(endpoint?: Endpoint) {
     maxRows,
     setMaxRows,
     missing,
+    /** Why it cannot be saved yet, when no field says so. */
+    problem: runAs ? null : 'pick the service account it runs as',
     change,
     buildValues,
     syncFrom,

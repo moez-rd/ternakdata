@@ -24,7 +24,7 @@ CONNECTION = {
     "settings": {"host": "db.internal", "database": "shop", "user": "reader"},
     "secret": "s3cret",
 }
-ENDPOINT = {"sql": "SELECT * FROM lab.shop.orders", "parameters": []}
+ENDPOINT = {"run_as_id": "@etl", "sql": "SELECT * FROM lab.shop.orders", "parameters": []}
 
 # Where each kind of thing is created, and what it takes besides its name.
 KINDS = [

@@ -212,7 +212,12 @@ async def test_token_calls_an_endpoint_of_another_projects_collection(
     collection = "/api/v1/projects/@sales/collections/@partners"
     orders = "/api/v1/projects/@sales/endpoints/@orders"
     await client.post("/api/v1/projects/@sales/collections", json={"display_name": "partners"})
-    endpoint = {"display_name": "orders", "sql": "SELECT 1 FROM lab.s.t"}
+    reader = await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "reader"})
+    endpoint = {
+        "display_name": "orders",
+        "run_as_id": reader.json()["id"],
+        "sql": "SELECT 1 FROM lab.s.t",
+    }
     await client.post("/api/v1/projects/@sales/endpoints", json=endpoint)
     await client.put(f"{collection}/endpoints/@orders")
     added = await client.post(f"{collection}/consumers", json={"service_account": account_id})

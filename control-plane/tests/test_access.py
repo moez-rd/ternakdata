@@ -626,16 +626,21 @@ async def test_members_run_jobs(actors: Actors, loader: str) -> None:
 # --- Data sharing -----------------------------------------------------------------------
 
 PARTNERS = CollectionCreate(display_name="Partners")
-ORDERS = EndpointCreate(display_name="Orders", sql="SELECT * FROM prod.bronze.orders")
 
 
-async def test_only_owners_define_endpoints_and_collections(actors: Actors) -> None:
+def endpoint(run_as_id: str, name: str = "Orders") -> EndpointCreate:
+    return EndpointCreate(
+        display_name=name, run_as_id=run_as_id, sql="SELECT * FROM prod.bronze.orders"
+    )
+
+
+async def test_only_owners_define_endpoints_and_collections(actors: Actors, loader: str) -> None:
     max_ = actors.sharing(actors.users["max"])
     olivia = actors.sharing(actors.users["olivia"])
 
     with pytest.raises(ForbiddenError):
-        await max_.create_endpoint(actors.sales, ORDERS)
-    orders = (await olivia.create_endpoint(actors.sales, ORDERS)).id
+        await max_.create_endpoint(actors.sales, endpoint(loader))
+    orders = (await olivia.create_endpoint(actors.sales, endpoint(loader))).id
     with pytest.raises(ForbiddenError):
         await max_.update_endpoint(actors.sales, orders, EndpointUpdate(display_name="All orders"))
     with pytest.raises(ForbiddenError):
@@ -656,15 +661,15 @@ async def test_only_owners_define_endpoints_and_collections(actors: Actors) -> N
     assert [c.display_name for c in await max_.list_collections(actors.sales)] == ["Partners"]
     assert [e.id for e in await max_.list_collection_endpoints(actors.sales, partners)] == [orders]
     assert [e.id for e in await max_.list_endpoints(actors.sales)] == [orders]
-    assert (await max_.get_endpoint(actors.sales, orders)).sql == ORDERS.sql
+    assert (await max_.get_endpoint(actors.sales, orders)).sql == endpoint(loader).sql
     with pytest.raises(NotFoundError):
-        await actors.sharing(actors.users["nina"]).create_endpoint(actors.sales, ORDERS)
+        await actors.sharing(actors.users["nina"]).create_endpoint(actors.sales, endpoint(loader))
 
 
-async def test_members_call_every_endpoint(actors: Actors) -> None:
+async def test_members_call_every_endpoint(actors: Actors, loader: str) -> None:
     """Whatever collection holds it, if any, and the protocols it enables."""
     olivia = actors.sharing(actors.users["olivia"])
-    orders = (await olivia.create_endpoint(actors.sales, ORDERS)).id
+    orders = (await olivia.create_endpoint(actors.sales, endpoint(loader))).id
     max_ = actors.sharing(actors.users["max"])
 
     await max_.call(actors.sales, orders, [], protocol="http")
@@ -695,19 +700,19 @@ async def test_only_owners_give_collections(actors: Actors) -> None:
 
 
 async def test_consumers_call_what_is_given_to_them_and_see_nothing_else(
-    actors: Actors,
+    actors: Actors, loader: str
 ) -> None:
     olivia = actors.sharing(actors.users["olivia"])
     partners = (await olivia.create_collection(actors.sales, PARTNERS)).short_id
-    orders = (await olivia.create_endpoint(actors.sales, ORDERS)).id
+    orders = (await olivia.create_endpoint(actors.sales, endpoint(loader))).id
     await olivia.add_to_collection(actors.sales, partners, orders)
     # One in a collection that is not given to them, and one in none.
     secret = CollectionCreate(display_name="Secret")
     secret_id = (await olivia.create_collection(actors.sales, secret)).short_id
-    salaries = EndpointCreate(display_name="Salaries", sql=ORDERS.sql)
+    salaries = endpoint(loader, "Salaries")
     salaries_id = (await olivia.create_endpoint(actors.sales, salaries)).id
     await olivia.add_to_collection(actors.sales, secret_id, salaries_id)
-    draft = EndpointCreate(display_name="Draft", sql=ORDERS.sql)
+    draft = endpoint(loader, "Draft")
     draft_id = (await olivia.create_endpoint(actors.sales, draft)).id
     nina = actors.sharing(actors.users["nina"])
     unknown = f"Project '{actors.sales}' not found"
@@ -726,7 +731,7 @@ async def test_consumers_call_what_is_given_to_them_and_see_nothing_else(
         "Partners",
     )
     assert [e.display_name for e in shared.endpoints] == ["Orders"]
-    assert "sql" not in shared.endpoints[0].model_dump()
+    assert not {"sql", "run_as"} & shared.endpoints[0].model_dump().keys()
     # What they may not call answers as what does not exist.
     for other in (salaries_id, draft_id, "missing"):
         with pytest.raises(NotFoundError, match=unknown):
@@ -750,9 +755,11 @@ async def test_consumers_call_what_is_given_to_them_and_see_nothing_else(
     assert len(actors.query_engine.runs) == 1
 
 
-async def test_a_consumer_needs_one_collection_that_allows_the_call(actors: Actors) -> None:
+async def test_a_consumer_needs_one_collection_that_allows_the_call(
+    actors: Actors, loader: str
+) -> None:
     olivia = actors.sharing(actors.users["olivia"])
-    orders = (await olivia.create_endpoint(actors.sales, ORDERS)).id
+    orders = (await olivia.create_endpoint(actors.sales, endpoint(loader))).id
     nina = actors.sharing(actors.users["nina"])
 
     async def give(name: str, protocols: list[Any]) -> str:
@@ -783,6 +790,35 @@ async def test_a_consumer_needs_one_collection_that_allows_the_call(actors: Acto
     assert await may_call()
     await olivia.update_collection(actors.sales, finance, CollectionUpdate(protocols=[]))
     assert not await may_call()
+
+
+async def test_only_members_learn_why_an_endpoint_is_unavailable(
+    actors: Actors, loader: str
+) -> None:
+    olivia, max_, nina = (actors.sharing(actors.users[n]) for n in ("olivia", "max", "nina"))
+    accounts = actors.service_accounts(actors.users["olivia"])
+    orders = (await olivia.create_endpoint(actors.sales, endpoint(loader))).id
+    partners = (await olivia.create_collection(actors.sales, PARTNERS)).short_id
+    await olivia.add_to_collection(actors.sales, partners, orders)
+    await accounts.update(actors.sales, loader, ServiceAccountUpdate(enabled=False))
+
+    # Not given to her yet, so it does not exist for her.
+    with pytest.raises(NotFoundError):
+        await nina.call(actors.sales, orders, [], protocol="http")
+    await olivia.add_consumer(actors.sales, partners, ConsumerAdd(email="nina@example.com"))
+    with pytest.raises(ConflictError) as told:
+        await nina.call(actors.sales, orders, [], protocol="http")
+    assert str(told.value) == (
+        "Endpoint 'Orders' is unavailable now: ask the owners of its project"
+    )
+    for member in (olivia, max_):
+        with pytest.raises(ConflictError, match="service account 'loader', which is disabled"):
+            await member.call(actors.sales, orders, [], protocol="http")
+        assert not (await member.get_endpoint(actors.sales, orders)).run_as.enabled
+    assert actors.query_engine.runs == []
+
+    await accounts.update(actors.sales, loader, ServiceAccountUpdate(enabled=True))
+    await nina.call(actors.sales, orders, [], protocol="http")
 
 
 # --- Service accounts -------------------------------------------------------------------

@@ -13,12 +13,12 @@ from control_plane.ports import ObjectStorage
 from control_plane.runs.environment import RunEnvironment
 from control_plane.runs.models import Run
 from control_plane.sealing import SecretBox
+from control_plane.service_accounts.run_as import account_disabled
 from control_plane.targets.execution import (
     RunCannotStart,
     RunContext,
     RunnerSpec,
     TargetExecutor,
-    account_disabled,
     enqueue_run,
 )
 from control_plane.targets.models import Target, TargetKind
@@ -71,7 +71,7 @@ async def build_spec(
         raise RunCannotStart("The run belongs to no runnable target")
     account = run.run_as or target.run_as
     if not account.enabled:
-        raise RunCannotStart(account_disabled(target, account))
+        raise RunCannotStart(account_disabled(target.label, account))
     run.run_as = account
     context = RunContext(
         session=session,

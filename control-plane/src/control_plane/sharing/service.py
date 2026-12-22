@@ -18,6 +18,7 @@ from control_plane.queries.service import (
     check_project_query,
     run_project_query,
 )
+from control_plane.service_accounts.run_as import account_disabled, find_run_as
 from control_plane.sharing.models import (
     Collection,
     CollectionConsumer,
@@ -42,7 +43,7 @@ from control_plane.sharing.schemas import (
     SharedCollectionRead,
 )
 from control_plane.users.models import User
-from control_plane.users.schemas import ServiceAccountRef
+from control_plane.users.schemas import RunAsRead, ServiceAccountRef
 from control_plane.users.service import find_or_register
 
 
@@ -97,6 +98,7 @@ class SharingService:
             project_id=project.id,
             display_name=data.display_name,
             description=data.description,
+            run_as=await find_run_as(self.session, project, data.run_as_id),
             sql=data.sql,
             parameters=stored(data.parameters),
             max_rows=data.max_rows,
@@ -127,6 +129,8 @@ class SharingService:
             endpoint.display_name = data.display_name
         if data.description is not None:
             endpoint.description = data.description
+        if data.run_as_id is not None:
+            endpoint.run_as = await find_run_as(self.session, project, data.run_as_id)
         if data.max_rows is not None:
             endpoint.max_rows = data.max_rows
         endpoint.updated_at = func.now()
@@ -358,7 +362,7 @@ class SharingService:
         """Runs the endpoint's query with the caller's values for its parameters, as text
         (a query string), and returns at most `limit` rows, and never more than the
         endpoint's max_rows. For the project's members, and the consumers of a collection that
-        holds it and enables the protocol."""
+        holds it and enables the protocol. Refused while the account it runs as is disabled."""
         endpoint = await self._callable(project_id, endpoint_id, protocol)
         try:
             args = call_args(parameters_of(endpoint.parameters), values)
@@ -379,7 +383,8 @@ class SharingService:
         return await find_project(self.session, self.principal, project_id, owner=owner)
 
     async def _callable(self, project_id: str, endpoint_id: str, protocol: str) -> QueryEndpoint:
-        """The endpoint, if the caller may call it over the protocol."""
+        """The endpoint, if the caller may call it over the protocol and the account it runs as
+        is enabled. Only the project's members are told about the account."""
         try:
             project = await self._project(project_id)
         except NotFoundError:
@@ -388,8 +393,15 @@ class SharingService:
             # them.
             if endpoint is None:
                 raise
+            if not endpoint.run_as.enabled:
+                raise ConflictError(
+                    f"{endpoint.label} is unavailable now: ask the owners of its project"
+                ) from None
             return endpoint
-        return await self._endpoint(project, endpoint_id)
+        endpoint = await self._endpoint(project, endpoint_id)
+        if not endpoint.run_as.enabled:
+            raise ConflictError(account_disabled(endpoint.label, endpoint.run_as))
+        return endpoint
 
     async def _given(
         self, project_id: str, endpoint_id: str, protocol: str
@@ -461,6 +473,7 @@ class SharingService:
                 id=short_id(endpoint.id),
                 display_name=endpoint.display_name,
                 description=endpoint.description,
+                run_as=RunAsRead.model_validate(endpoint.run_as),
                 sql=endpoint.sql,
                 parameters=parameters_of(endpoint.parameters),
                 max_rows=endpoint.max_rows,

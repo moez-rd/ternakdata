@@ -15,6 +15,21 @@ Project owners create both under **Data sharing**, each in a list of its own. An
 be in several collections: changing it changes it in all of them, and deleting it takes it
 out of them. Deleting a collection keeps its endpoints.
 
+## Run-as account
+
+Every endpoint names a [service account](./agents-and-mcp.md#service-accounts) of its project,
+its **run-as account**: every call runs as it, whoever makes the call. Owners pick it, or
+create one, in the endpoint's form; members see it on the endpoint's page. The API takes it
+as `run_as_id` and shows it as `run_as`.
+
+| When the account | What happens |
+|---|---|
+| Is disabled | Every call answers `409`. Members are told why; a consumer only that the endpoint is unavailable |
+| Is to be deleted | Refused with `409` while endpoints run as it, naming them |
+
+The account does not decide yet what the query may read: that is every catalog of the
+project.
+
 ## Defining parameters
 
 Write placeholders as `:name` in the endpoint's SQL (`lowercase_letters_digits_underscores`,

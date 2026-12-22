@@ -149,11 +149,16 @@ async def test_run_query(sales: str, client: Client, query_engine: FakeQueryEngi
 
 
 @pytest.fixture
-async def orders(services: Services, sales: str) -> tuple[str, str]:
+async def orders(
+    services: Services, sales: str, runtime: Runtime, session: AsyncSession
+) -> tuple[str, str]:
     """Collection Partners, with endpoint Orders: a customer's orders since a day, by default
     2026-01-01. The ids of both."""
     collection = await services.sharing.create_collection(
         sales, CollectionCreate(display_name="Partners")
+    )
+    account = await runtime.service_accounts(session, LOCAL_PRINCIPAL).create(
+        sales, ServiceAccountCreate(name="reader")
     )
     endpoint = await services.sharing.create_endpoint(
         sales,
@@ -161,6 +166,7 @@ async def orders(services: Services, sales: str) -> tuple[str, str]:
             {
                 "display_name": "Orders",
                 "description": "A customer's orders",
+                "run_as_id": account.short_id,
                 "sql": "SELECT * FROM prod.bronze.orders WHERE customer_id = :customer "
                 "AND day >= :since AND paid = :paid AND total >= :min_total",
                 "parameters": [

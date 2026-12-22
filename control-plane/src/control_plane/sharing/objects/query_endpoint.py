@@ -22,6 +22,7 @@ from control_plane.ids import NamedRef, ShortId
 from control_plane.ports import QueryArg
 from control_plane.projects.schemas import DisplayName
 from control_plane.queries.schemas import MAX_ROWS
+from control_plane.users.schemas import RunAsRead
 
 
 class ParameterType(StrEnum):
@@ -122,11 +123,15 @@ Description = Annotated[str, Field(max_length=2000)]
 MaxRows = Annotated[int, Field(ge=1, le=MAX_ROWS, description="The most rows one call returns")]
 
 
+RUN_AS = "The service account of the project its calls run as, whoever makes them"
+
+
 class EndpointCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     display_name: DisplayName
     description: Description = ""
+    run_as_id: ShortId = Field(description=RUN_AS)
     sql: Sql = Field(
         description="One query that reads the project's catalogs, naming tables in full "
         "(catalog.namespace.table), with a named parameter (:name) for each value the "
@@ -143,6 +148,7 @@ class EndpointUpdate(BaseModel):
 
     display_name: DisplayName | None = None
     description: Description | None = None
+    run_as_id: ShortId | None = None
     sql: Sql | None = None
     parameters: Parameters | None = None
     max_rows: MaxRows | None = None
@@ -152,6 +158,7 @@ class EndpointRead(BaseModel):
     id: ShortId
     display_name: str
     description: str
+    run_as: RunAsRead = Field(description=RUN_AS)
     sql: str
     parameters: list[EndpointParameter]
     max_rows: int

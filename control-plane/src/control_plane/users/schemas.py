@@ -25,13 +25,13 @@ class ServiceAccountRef(BaseModel):
 
 
 class RunAsRead(BaseModel):
-    """The service account a target or a run runs as, as it is now."""
+    """The service account a target, a run or a query endpoint runs as, as it is now."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: ShortId
     name: str
-    enabled: bool = Field(description="False: its targets cannot run")
+    enabled: bool = Field(description="False: nothing runs as it")
 
 
 class UserCreate(BaseModel):

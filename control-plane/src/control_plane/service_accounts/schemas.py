@@ -25,9 +25,9 @@ class ServiceAccountUpdate(BaseModel):
     name: ServiceAccountName | None = None
     enabled: bool | None = Field(
         default=None,
-        description="Disabling an account refuses all its tokens at once, and runs of the targets "
-        "that run as it cannot start. Enabling it makes both work again, but for tokens "
-        "revoked or expired",
+        description="Disabling an account refuses all its tokens at once, and what runs as it, "
+        "targets and query endpoints, cannot run. Enabling it makes both work again, but for "
+        "tokens revoked or expired",
     )
 
 
@@ -51,7 +51,9 @@ class ServiceAccountDetail(ServiceAccountRead):
     targets: list[TargetRead] = Field(
         description="The ingestions and transformations of its project that run as it"
     )
-
+    endpoints: list[NamedRef] = Field(
+        description="The query endpoints of its project that run as it"
+    )
     collections: list[CollectionAccess] = Field(
         description="The collections given to it, of this project or another"
     )

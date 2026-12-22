@@ -2361,6 +2361,11 @@ export interface components {
              */
             description: string;
             /**
+             * Run As Id
+             * @description The service account of the project its calls run as, whoever makes them
+             */
+            run_as_id: string;
+            /**
              * Sql
              * @description One query that reads the project's catalogs, naming tables in full (catalog.namespace.table), with a named parameter (:name) for each value the caller gives
              */
@@ -2408,6 +2413,8 @@ export interface components {
             display_name: string;
             /** Description */
             description: string;
+            /** @description The service account of the project its calls run as, whoever makes them */
+            run_as: components["schemas"]["RunAsRead"];
             /** Sql */
             sql: string;
             /** Parameters */
@@ -2439,6 +2446,8 @@ export interface components {
             display_name?: string | null;
             /** Description */
             description?: string | null;
+            /** Run As Id */
+            run_as_id?: string | null;
             /** Sql */
             sql?: string | null;
             /** Parameters */
@@ -3871,7 +3880,7 @@ export interface components {
         };
         /**
          * RunAsRead
-         * @description The service account a target or a run runs as, as it is now.
+         * @description The service account a target, a run or a query endpoint runs as, as it is now.
          */
         RunAsRead: {
             /** Id */
@@ -3880,7 +3889,7 @@ export interface components {
             name: string;
             /**
              * Enabled
-             * @description False: its targets cannot run
+             * @description False: nothing runs as it
              */
             enabled: boolean;
         };
@@ -4225,6 +4234,11 @@ export interface components {
              */
             targets: components["schemas"]["TargetRead"][];
             /**
+             * Endpoints
+             * @description The query endpoints of its project that run as it
+             */
+            endpoints: components["schemas"]["NamedRef"][];
+            /**
              * Collections
              * @description The collections given to it, of this project or another
              */
@@ -4267,7 +4281,7 @@ export interface components {
             name?: string | null;
             /**
              * Enabled
-             * @description Disabling an account refuses all its tokens at once, and runs of the targets that run as it cannot start. Enabling it makes both work again, but for tokens revoked or expired
+             * @description Disabling an account refuses all its tokens at once, and what runs as it, targets and query endpoints, cannot run. Enabling it makes both work again, but for tokens revoked or expired
              */
             enabled?: boolean | null;
         };

@@ -31,7 +31,7 @@ it on the target's page.
 |---|---|
 | A run starts | It records the target's account of that moment, and keeps it. A queued run or a retry takes the one the target has when it starts |
 | The account is disabled | **Run** is refused with `409`, on the target and on its jobs. A run that a trigger or a retry starts, or that was already queued, fails with the reason |
-| The account is to be deleted | Refused with `409` while targets run as it, naming them |
+| The account is to be deleted | Refused with `409` while targets or [query endpoints](./data-sharing.md#run-as-account) run as it, naming them |
 
 The API takes it as `run_as_id` and shows it as `run_as`, on a run unset until it starts and
 once the account is deleted. The account does not decide what a run may read or write: its

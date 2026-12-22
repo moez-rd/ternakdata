@@ -8872,6 +8872,11 @@
             "title": "Description",
             "default": ""
           },
+          "run_as_id": {
+            "type": "string",
+            "title": "Run As Id",
+            "description": "The service account of the project its calls run as, whoever makes them"
+          },
           "sql": {
             "type": "string",
             "maxLength": 100000,
@@ -8901,6 +8906,7 @@
         "type": "object",
         "required": [
           "display_name",
+          "run_as_id",
           "sql"
         ],
         "title": "EndpointCreate"
@@ -8960,6 +8966,10 @@
             "type": "string",
             "title": "Description"
           },
+          "run_as": {
+            "$ref": "#/components/schemas/RunAsRead",
+            "description": "The service account of the project its calls run as, whoever makes them"
+          },
           "sql": {
             "type": "string",
             "title": "Sql"
@@ -8999,6 +9009,7 @@
           "id",
           "display_name",
           "description",
+          "run_as",
           "sql",
           "parameters",
           "max_rows",
@@ -9035,6 +9046,17 @@
               }
             ],
             "title": "Description"
+          },
+          "run_as_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run As Id"
           },
           "sql": {
             "anyOf": [
@@ -12219,7 +12241,7 @@
           "enabled": {
             "type": "boolean",
             "title": "Enabled",
-            "description": "False: its targets cannot run"
+            "description": "False: nothing runs as it"
           }
         },
         "type": "object",
@@ -12229,7 +12251,7 @@
           "enabled"
         ],
         "title": "RunAsRead",
-        "description": "The service account a target or a run runs as, as it is now."
+        "description": "The service account a target, a run or a query endpoint runs as, as it is now."
       },
       "RunCause": {
         "type": "string",
@@ -12904,6 +12926,14 @@
             "title": "Targets",
             "description": "The ingestions and transformations of its project that run as it"
           },
+          "endpoints": {
+            "items": {
+              "$ref": "#/components/schemas/NamedRef"
+            },
+            "type": "array",
+            "title": "Endpoints",
+            "description": "The query endpoints of its project that run as it"
+          },
           "collections": {
             "items": {
               "$ref": "#/components/schemas/CollectionAccess"
@@ -12920,6 +12950,7 @@
           "enabled",
           "created_at",
           "targets",
+          "endpoints",
           "collections"
         ],
         "title": "ServiceAccountDetail",
@@ -13004,7 +13035,7 @@
               }
             ],
             "title": "Enabled",
-            "description": "Disabling an account refuses all its tokens at once, and runs of the targets that run as it cannot start. Enabling it makes both work again, but for tokens revoked or expired"
+            "description": "Disabling an account refuses all its tokens at once, and what runs as it, targets and query endpoints, cannot run. Enabling it makes both work again, but for tokens revoked or expired"
           }
         },
         "additionalProperties": false,

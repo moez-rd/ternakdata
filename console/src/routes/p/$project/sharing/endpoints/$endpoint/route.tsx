@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { catalogsQuery } from '@/features/catalogs/api'
 import { useCanManageProject } from '@/features/projects/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
+import { serviceAccountsQuery } from '@/features/service-accounts/api'
 import { endpointQuery, useDeleteEndpoint } from '@/features/sharing/api'
 import { collectionNames } from '@/features/sharing/endpoints'
 import { doneSearch } from '@/lib/done'
@@ -19,6 +20,7 @@ export const Route = createFileRoute('/p/$project/sharing/endpoints/$endpoint')(
       await Promise.all([
         context.queryClient.ensureQueryData(endpointQuery(params.project, params.endpoint)),
         context.queryClient.ensureQueryData(catalogsQuery(params.project)),
+        context.queryClient.ensureQueryData(serviceAccountsQuery(params.project)),
       ])
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
@@ -100,6 +102,12 @@ function EndpointPage() {
           onDismiss={() => void navigate({ to: '.', search: {}, replace: true })}
         >
           Created endpoint <strong>{endpoint.display_name}</strong>.
+        </Banner>
+      )}
+      {!endpoint.run_as.enabled && (
+        <Banner tone="warn" className="mb-0">
+          Every call is refused: service account <strong>{endpoint.run_as.name}</strong>, which it
+          runs as, is disabled. An owner enables it or picks another one.
         </Banner>
       )}
       <Outlet />

@@ -16,10 +16,11 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from control_plane.db import Base
 from control_plane.ids import short_id_column
+from control_plane.users.models import User
 
 
 class QueryEndpoint(Base):
@@ -39,6 +40,9 @@ class QueryEndpoint(Base):
             unique=True,
         ),
         UniqueConstraint("project_id", "id"),
+        # NO ACTION: a service account cannot be deleted while an endpoint runs as it. Unlike
+        # RESTRICT, it is checked last, so a project is still deleted with both.
+        ForeignKeyConstraint(["project_id", "run_as_id"], ["users.project_id", "users.id"]),
     )
     __mapper_args__ = {"eager_defaults": True}
 
@@ -47,6 +51,8 @@ class QueryEndpoint(Base):
     short_id: Mapped[str] = short_id_column()
     display_name: Mapped[str] = mapped_column(String(100))
     description: Mapped[str] = mapped_column(Text, default="")
+    # The service account of the project its calls run as, whoever makes them.
+    run_as_id: Mapped[uuid.UUID] = mapped_column(index=True)
     # One query that reads the project's catalogs, with named parameters (:name).
     sql: Mapped[str] = mapped_column(Text)
     # The parameters, as EndpointParameter says: name, type, default, description.
@@ -57,6 +63,16 @@ class QueryEndpoint(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    run_as: Mapped[User] = relationship(
+        lazy="joined",
+        foreign_keys=[run_as_id],
+        primaryjoin="QueryEndpoint.run_as_id == User.id",
+    )
+
+    @property
+    def label(self) -> str:
+        return f"Endpoint '{self.display_name}'"
 
 
 class Collection(Base):

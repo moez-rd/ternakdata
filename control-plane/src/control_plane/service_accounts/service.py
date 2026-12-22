@@ -23,7 +23,7 @@ from control_plane.service_accounts.schemas import (
     TokenCreated,
 )
 from control_plane.service_accounts.tokens import new_token, token_hash
-from control_plane.sharing.models import Collection, CollectionConsumer
+from control_plane.sharing.models import Collection, CollectionConsumer, QueryEndpoint
 from control_plane.targets.models import Target
 from control_plane.targets.schemas import TargetRead
 from control_plane.users.models import User
@@ -74,6 +74,7 @@ class ServiceAccountService:
             enabled=user.enabled,
             created_at=user.created_at,
             targets=[TargetRead.of(target) for target in await self._targets(user)],
+            endpoints=[NamedRef.model_validate(e) for e in await self._endpoints(user)],
             collections=[
                 CollectionAccess(
                     project=NamedRef.model_validate(project),
@@ -98,13 +99,14 @@ class ServiceAccountService:
 
     async def delete(self, project_id: str, account_id: str) -> None:
         """Deletes it: its tokens, its membership and the collections given to it go with it at
-        once (CASCADE). Refused while a target runs as it."""
+        once (CASCADE). Refused while a target or a query endpoint runs as it."""
         user = await self._get(project_id, account_id, owner=True)
-        if targets := await self._targets(user):
-            names = ", ".join(f"{t.kind.value} '{t.display_name}'" for t in targets)
+        uses = [f"{t.kind.value} '{t.display_name}'" for t in await self._targets(user)]
+        uses += [f"query endpoint '{e.display_name}'" for e in await self._endpoints(user)]
+        if uses:
             raise ConflictError(
-                f"Service account '{user.name}' cannot be deleted while these run as it: {names}. "
-                "Pick another account for them first"
+                f"Service account '{user.name}' cannot be deleted while these run as it: "
+                f"{', '.join(uses)}. Pick another account for them first"
             )
         await self.session.delete(user)
         try:
@@ -112,7 +114,7 @@ class ServiceAccountService:
         except IntegrityError:
             await self.session.rollback()
             raise ConflictError(
-                "A target was set to run as it meanwhile: pick another account for it first"
+                "Something was set to run as it meanwhile: pick another account for it first"
             ) from None
 
     async def list_tokens(self, project_id: str, account_id: str) -> Sequence[ServiceAccountToken]:
@@ -176,12 +178,22 @@ class ServiceAccountService:
         return user
 
     async def _targets(self, user: User) -> Sequence[Target]:
-        """What runs as it, by name."""
+        """The targets that run as it, by name."""
         return (
             await self.session.scalars(
                 select(Target)
                 .where(Target.run_as_id == user.id)
                 .order_by(func.lower(Target.display_name), Target.kind)
+            )
+        ).all()
+
+    async def _endpoints(self, user: User) -> Sequence[QueryEndpoint]:
+        """The query endpoints that run as it, by name."""
+        return (
+            await self.session.scalars(
+                select(QueryEndpoint)
+                .where(QueryEndpoint.run_as_id == user.id)
+                .order_by(func.lower(QueryEndpoint.display_name))
             )
         ).all()
 

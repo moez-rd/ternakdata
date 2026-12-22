@@ -21,6 +21,7 @@ SQL = "SELECT * FROM lab.shop.orders WHERE customer_id = :customer AND day >= :s
 ORDERS: dict[str, Any] = {
     "display_name": "orders",
     "description": "A customer's orders",
+    "run_as_id": "@reader",
     "sql": SQL,
     "parameters": [
         {"name": "customer", "type": "integer"},
@@ -32,8 +33,9 @@ ORDERS: dict[str, Any] = {
 
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient) -> None:
-    """Project sales with catalog lab and collection partners."""
+    """Project sales with catalog lab, service account reader and collection partners."""
     await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post(f"{PROJECT}/service-accounts", json={"name": "reader"})
     await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
     response = await client.post(COLLECTIONS, json={"display_name": "partners"})
     assert response.status_code == 201, response.text

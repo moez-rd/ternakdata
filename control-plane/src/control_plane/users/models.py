@@ -48,7 +48,8 @@ class User(Base):
         CheckConstraint("email = lower(email)", name="email_lowercase"),
         UniqueConstraint("issuer", "subject"),
         UniqueConstraint("project_id", "name"),
-        # What a target refers to, so that it runs as a service account of its own project.
+        # What targets and query endpoints refer to, so that they run as a service account of
+        # their own project.
         UniqueConstraint("project_id", "id"),
     )
     __mapper_args__ = {"eager_defaults": True}

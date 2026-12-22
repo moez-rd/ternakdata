@@ -1117,6 +1117,7 @@ def upgrade() -> None:
         ),
         sa.Column("display_name", sa.String(length=100), nullable=False),
         sa.Column("description", sa.Text(), nullable=False),
+        sa.Column("run_as_id", sa.Uuid(), nullable=False),
         sa.Column("sql", sa.Text(), nullable=False),
         sa.Column("parameters", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("max_rows", sa.Integer(), nullable=False),
@@ -1141,6 +1142,11 @@ def upgrade() -> None:
             name=op.f("fk_query_endpoints_project_id_projects"),
             ondelete="CASCADE",
         ),
+        sa.ForeignKeyConstraint(
+            ["project_id", "run_as_id"],
+            ["users.project_id", "users.id"],
+            name=op.f("fk_query_endpoints_project_id_users"),
+        ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_query_endpoints")),
         sa.UniqueConstraint("project_id", "id", name=op.f("uq_query_endpoints_project_id_id")),
         sa.UniqueConstraint("short_id", name=op.f("uq_query_endpoints_short_id")),
@@ -1150,6 +1156,9 @@ def upgrade() -> None:
         "query_endpoints",
         ["project_id", sa.text("lower(display_name)")],
         unique=True,
+    )
+    op.create_index(
+        op.f("ix_query_endpoints_run_as_id"), "query_endpoints", ["run_as_id"], unique=False
     )
     op.create_table(
         "collections",
@@ -1257,6 +1266,7 @@ def downgrade() -> None:
     op.drop_table("collection_endpoints")
     op.drop_index("uq_collections_project_id_name", table_name="collections")
     op.drop_table("collections")
+    op.drop_index(op.f("ix_query_endpoints_run_as_id"), table_name="query_endpoints")
     op.drop_index("uq_query_endpoints_project_id_name", table_name="query_endpoints")
     op.drop_table("query_endpoints")
     op.drop_table("orchestrators")

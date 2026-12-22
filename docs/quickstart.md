@@ -128,14 +128,16 @@ Tables are always addressed in full: `catalog.namespace.table`.
    | `customer` | Whole number (`integer`) | *(required)* |
    | `since` | Date (`date`) | `2000-01-01` |
 
-3. Create the endpoint and test it on its page (**Call it** with `customer = 7`), or call it
+3. For **Run as**, pick or create a service account, such as `reader`: every call runs as it.
+
+4. Create the endpoint and test it on its page (**Call it** with `customer = 7`), or call it
    over HTTP. Its page shows the address, with the ids in it:
 
    ```sh
    curl "http://localhost:8000/api/v1/projects/<project>/endpoints/<endpoint>/data?customer=7&format=csv"
    ```
 
-4. To give it to someone outside the project, create a collection `Partners` under
+5. To give it to someone outside the project, create a collection `Partners` under
    **Data sharing** → **Collections**. On its page, click **Add endpoints** and pick
    `Customer orders`, then add the person under **Consumers**. See
    [Data sharing](./data-sharing.md).

@@ -11,17 +11,19 @@ import { runAsText } from '@/features/service-accounts/accountName'
 import { serviceAccountsQuery } from '@/features/service-accounts/api'
 import { CreateServiceAccountDialog } from '@/features/service-accounts/dialogs'
 
-/** Picks the service account a target runs as, or creates one. Load serviceAccountsQuery in
+/** Picks the service account a target or a query endpoint runs as, or creates one. Load serviceAccountsQuery in
  * the loader first. */
 export function RunAsField({
   project,
   value,
   onChange,
+  hint = 'The service account every run runs as, whoever or whatever starts it.',
 }: {
   project: string
   /** The account's id; '' until picked. */
   value: string
   onChange: (id: string) => void
+  hint?: string
 }) {
   const { data: accounts } = useSuspenseQuery(serviceAccountsQuery(project))
   const [creating, setCreating] = useState(false)
@@ -29,10 +31,7 @@ export function RunAsField({
 
   return (
     <>
-      <Field
-        label="Run as"
-        hint="The service account every run runs as, whoever or whatever starts it."
-      >
+      <Field label="Run as" hint={hint}>
         <div className="flex flex-wrap gap-2">
           <Select
             className="min-w-0 flex-1"
@@ -62,7 +61,7 @@ export function RunAsField({
   )
 }
 
-/** The service account a target or a run runs as, as a link to it. */
+/** The service account a target, a run or a query endpoint runs as, as a link to it. */
 export function RunAsLink({ project, account }: { project: string; account: RunAs }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-2">

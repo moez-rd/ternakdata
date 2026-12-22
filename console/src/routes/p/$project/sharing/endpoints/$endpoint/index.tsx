@@ -10,6 +10,7 @@ import {
   TableRow,
   TableRowHeader,
 } from '@/components/ui/Table'
+import { RunAsLink } from '@/features/service-accounts/RunAs'
 import { endpointQuery } from '@/features/sharing/api'
 import { CollectionLinks } from '@/features/sharing/CollectionLinks'
 import { EndpointCall } from '@/features/sharing/EndpointCall'
@@ -36,6 +37,10 @@ function EndpointOverview() {
           ) : (
             <CollectionLinks project={project} collections={endpoint.collections} />
           )}
+        </dd>
+        <dt>Runs as</dt>
+        <dd>
+          <RunAsLink project={project} account={endpoint.run_as} />
         </dd>
         <dt>Most rows</dt>
         <dd>{endpoint.max_rows.toLocaleString()} per call</dd>

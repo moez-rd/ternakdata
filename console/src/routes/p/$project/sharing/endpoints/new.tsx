@@ -6,15 +6,19 @@ import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { catalogsQuery } from '@/features/catalogs/api'
 import { useCanManageProject } from '@/features/projects/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
+import { serviceAccountsQuery } from '@/features/service-accounts/api'
 import { useCreateEndpoint } from '@/features/sharing/api'
 import { EndpointFormSections } from '@/features/sharing/EndpointForm'
 import { useEndpointForm } from '@/features/sharing/useEndpointForm'
 
 export const Route = createFileRoute('/p/$project/sharing/endpoints/new')({
   staticData: { template: true },
-  // The catalogs its query may read.
-  loader: ({ context, params }) =>
-    context.queryClient.ensureQueryData(catalogsQuery(params.project)),
+  // The catalogs its query may read, and the accounts it may run as.
+  loader: ({ context: { queryClient }, params: { project } }) =>
+    Promise.all([
+      queryClient.ensureQueryData(catalogsQuery(project)),
+      queryClient.ensureQueryData(serviceAccountsQuery(project)),
+    ]),
   component: NewEndpointPage,
 })
 
@@ -59,6 +63,7 @@ function CreateEndpointForm({
       title="Create endpoint"
       submitLabel={create.isPending ? 'Creating…' : 'Create endpoint'}
       pending={create.isPending}
+      problem={form.problem}
       error={create.error}
       cancel={{ to: '/p/$project/sharing/endpoints', params: { project } }}
       onSubmit={(event) => {
@@ -73,7 +78,7 @@ function CreateEndpointForm({
         })
       }}
     >
-      <EndpointFormSections form={form} catalogs={activeCatalogs} />
+      <EndpointFormSections project={project} form={form} catalogs={activeCatalogs} />
     </FormPage>
   )
 }

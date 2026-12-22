@@ -17,11 +17,11 @@ from control_plane.ports import RunOutputStorage
 from control_plane.projects.models import Project
 from control_plane.runs.models import Run
 from control_plane.sealing import SecretBox
+from control_plane.service_accounts.run_as import find_run_as
 from control_plane.targets.execution import (
     check_starts_no_job,
     ensure_no_active_run,
     find_active_catalog,
-    find_run_as,
     list_target_runs,
     target_names,
 )
