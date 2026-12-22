@@ -29,8 +29,9 @@ NO_FRAMES = {"Content-Security-Policy": "frame-ancestors 'none'", "X-Frame-Optio
 class ConsoleFiles(StaticFiles):
     """Static files with a single-page-app fallback.
 
-    A path that is not a file and has no extension, such as /console/p/sales/catalogs, is a
-    route of the console's router, so it gets index.html. A missing file with an extension
+    A path that is not a file, such as /console/p/sales/catalogs, is a route of the console's
+    router, so it gets index.html. A route may end like a file, as a workspace file's page does.
+    A missing file where the build has its own, in assets/ or at the top with an extension,
     stays a 404, so a broken asset link fails visibly instead of returning HTML.
     """
 
@@ -42,13 +43,14 @@ class ConsoleFiles(StaticFiles):
     async def get_response(self, path: str, scope: Scope) -> Response:
         # `path` uses the OS separator (backslashes on Windows), so read it with PurePath.
         file = PurePath(path)
+        is_asset = len(file.parts) > 1 and file.parts[0] == "assets"
+        of_build = is_asset or (len(file.parts) == 1 and "." in file.name)
         try:
             response = await super().get_response(path, scope)
         except HTTPException as exc:
-            if exc.status_code != 404 or "." in file.name:
+            if exc.status_code != 404 or of_build:
                 raise
             response = await super().get_response("index.html", scope)
-        is_asset = len(file.parts) > 1 and file.parts[0] == "assets"
         response.headers["Cache-Control"] = IMMUTABLE if is_asset else REVALIDATE
         response.headers.update(NO_FRAMES)
         return response

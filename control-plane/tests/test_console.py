@@ -48,7 +48,15 @@ async def test_index(client: httpx.AsyncClient) -> None:
     assert response.headers["content-security-policy"] == "frame-ancestors 'none'"
 
 
-@pytest.mark.parametrize("path", ["/console/projects", "/console/p/sales/catalogs/prod"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/console/projects",
+        "/console/p/sales/catalogs/prod",
+        # A workspace file's page.
+        "/console/p/sales/workspace/shared/load/main.py",
+    ],
+)
 async def test_router_paths_get_index(client: httpx.AsyncClient, path: str) -> None:
     response = await client.get(path)
 
