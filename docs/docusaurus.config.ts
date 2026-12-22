@@ -26,7 +26,7 @@ const config: Config = {
           path: ".",
           routeBasePath: "/",
           sidebarPath: "./sidebars.ts",
-          exclude: ["node_modules/**", "build/**", "src/**", "public/**", ".docusaurus/**"],
+          exclude: ["node_modules/**", "build/**", "src/**", "public/**", ".docusaurus/**", "agents/**"],
           editUrl: `${repo}/edit/main/docs/`,
           showLastUpdateTime: true,
         },
