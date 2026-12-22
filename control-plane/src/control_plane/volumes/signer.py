@@ -10,10 +10,11 @@ What is signed, RustFS enforces: it refuses `x-amz-*` headers that were not sign
 query changed after signing, and a body that does not match `x-amz-content-sha256`. So
 checking the method, the URL and the headers here decides what the request can do.
 
-A request is signed only when everything it reaches lies in volumes of the token's
-catalog (`volumes/<id>/…` in the catalog's bucket), its path passes volumes/paths.py,
-and a reader token asks only to read. Bucket-level operations are refused, except a list
-whose prefix lies in a volume and a DeleteObjects whose every key does.
+A request is signed only when everything it reaches lies in volumes of one catalog that the
+token reaches (`volumes/<id>/…` in the catalog's bucket), its path passes volumes/paths.py,
+and a token that may only read asks only to read. A run's token reaches one catalog, a
+query session's every active one of its project. Bucket-level operations are refused, except
+a list whose prefix lies in a volume and a DeleteObjects whose every key does.
 """
 
 import hashlib
@@ -28,12 +29,12 @@ from xml.etree import ElementTree
 from botocore.auth import S3SigV4Auth
 from botocore.awsrequest import AWSRequest
 from botocore.credentials import Credentials
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_plane.catalogs.models import Catalog
+from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.issuer.service import Issuer
-from control_plane.issuer.subjects import Access
+from control_plane.issuer.subjects import Access, CatalogSubject, ProjectSubject
 from control_plane.paths import InvalidPathError
 from control_plane.runs.tokens import verify_catalog_token
 from control_plane.volumes.models import Volume
@@ -110,7 +111,7 @@ class SignInvalid(SignRefused):
 
 
 class VolumeUnknown(Exception):
-    """No volume of the token's catalog has the name asked for."""
+    """The catalog has no volume with the name asked for."""
 
 
 @dataclass(frozen=True)
@@ -198,22 +199,31 @@ def _reach_of(request: S3Request, endpoint: str) -> _Reach:
     raise SignRefused("Bucket-level operations are not signed, except a list with a prefix")
 
 
+def _catalogs_of(subject: CatalogSubject | ProjectSubject) -> ColumnElement[bool]:
+    """The condition on Catalog for those that `subject` reaches."""
+    if isinstance(subject, CatalogSubject):
+        return Catalog.id == subject.catalog_id
+    return and_(Catalog.project_id == subject.project_id, Catalog.status == CatalogStatus.ACTIVE)
+
+
 async def _check_reach(
-    session: AsyncSession, reach: _Reach, catalog_id: uuid.UUID, access: Access
+    session: AsyncSession, reach: _Reach, subject: CatalogSubject | ProjectSubject
 ) -> None:
-    """Refuses `reach` unless a token for `catalog_id` with `access` may have it."""
-    if reach.write and access != Access.WRITER:
+    """Refuses `reach` unless a token of `subject` may have it."""
+    if reach.write and subject.access != Access.WRITE:
         raise SignRefused("A reader token signs reads only")
-    bucket = await session.scalar(select(Catalog.bucket).where(Catalog.id == catalog_id))
-    if bucket is None or reach.bucket != bucket:
-        raise SignRefused("The bucket is not the token's catalog's")
+    catalog_id = await session.scalar(
+        select(Catalog.id).where(Catalog.bucket == reach.bucket, _catalogs_of(subject))
+    )
+    if catalog_id is None:
+        raise SignRefused("The token reaches no catalog with this bucket")
     found = set(
         await session.scalars(
             select(Volume.id).where(Volume.id.in_(reach.volumes), Volume.catalog_id == catalog_id)
         )
     )
     if missing := reach.volumes - found:
-        raise SignRefused(f"No volume of the token's catalog has id {min(missing)}")
+        raise SignRefused(f"No volume of the bucket's catalog has id {min(missing)}")
 
 
 class _ClientPayloadHash(S3SigV4Auth):
@@ -226,7 +236,7 @@ class _ClientPayloadHash(S3SigV4Auth):
 
 class VolumeSigner:
     """Signs requests to the object storage at `endpoint`, as runs reach it, with the
-    control plane's key, only after verifying the run token and what the request reaches."""
+    control plane's key, only after verifying the token and what the request reaches."""
 
     def __init__(
         self, endpoint: str, region: str, access_key: str, secret_key: str, issuer: Issuer
@@ -239,7 +249,7 @@ class VolumeSigner:
     async def sign(
         self, session: AsyncSession, token: str, request: S3Request
     ) -> dict[str, list[str]]:
-        """Verifies `token`, checks `request` against its catalog and access, and returns
+        """Verifies `token`, checks `request` against its catalogs and access, and returns
         the headers to send `request` with. Raises TokenRefused, SignInvalid or
         SignRefused."""
         verified = await verify_catalog_token(session, self._issuer, token)
@@ -251,7 +261,7 @@ class VolumeSigner:
                 body=request.body,
             )
             reach = _reach_of(normalized, self._endpoint)
-            await _check_reach(session, reach, verified.catalog_id, verified.access)
+            await _check_reach(session, reach, verified.subject)
         except SignRefused as exc:
             logger.info("%s: %s %s not signed: %s", verified, request.method, request.uri, exc)
             raise
@@ -260,19 +270,21 @@ class VolumeSigner:
     async def locate(
         self, session: AsyncSession, token: str, catalog: str, namespace: str, volume: str
     ) -> VolumeLocation:
-        """Where the files of `catalog.namespace.volume` are, for a token of that catalog.
-        Raises TokenRefused, SignRefused (a token of another catalog) or VolumeUnknown."""
+        """Where the files of `catalog.namespace.volume` are, for a token that reaches that
+        catalog. Raises TokenRefused, SignRefused (it does not) or VolumeUnknown."""
         verified = await verify_catalog_token(session, self._issuer, token)
         row = (
             await session.execute(
-                select(Catalog.sql_name, Catalog.bucket).where(Catalog.id == verified.catalog_id)
+                select(Catalog.id, Catalog.bucket).where(
+                    Catalog.sql_name == catalog, _catalogs_of(verified.subject)
+                )
             )
         ).one_or_none()
-        if row is None or row.sql_name != catalog:
-            raise SignRefused(f"The token is not one of catalog '{catalog}'")
+        if row is None:
+            raise SignRefused(f"The token reaches no catalog '{catalog}'")
         volume_id = await session.scalar(
             select(Volume.id).where(
-                Volume.catalog_id == verified.catalog_id,
+                Volume.catalog_id == row.id,
                 Volume.namespace == namespace,
                 Volume.name == volume,
             )

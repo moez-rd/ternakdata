@@ -49,7 +49,7 @@
   <text class="b" x="378" y="366">• Authorization server of /mcp: an agent</text>
   <text class="b" x="378" y="384">   signs in as its person, with consent.</text>
   <text class="b" x="378" y="412">• Issuer of every machine identity: its</text>
-  <text class="b" x="378" y="430">   own token, and the runs' run tokens.</text>
+  <text class="b" x="378" y="430">   own token, and those of runs and queries.</text>
 
   <!-- Right: what the control plane calls -->
   <rect class="svc" x="760" y="150" width="200" height="100" rx="10"/>

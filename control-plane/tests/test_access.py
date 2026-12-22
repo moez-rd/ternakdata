@@ -524,14 +524,68 @@ async def test_a_private_workspace_is_no_code_source(actors: Actors, loader: str
             assert str(refused.value) == f"Project 'Sales' has no shared workspace '{id_}'"
 
 
-async def test_members_query_their_projects_only(actors: Actors) -> None:
-    sql = "SELECT * FROM prod.bronze.orders"
+SQL = "SELECT * FROM prod.bronze.orders"
 
-    await actors.queries(actors.users["max"]).run(actors.sales, sql, 10)
+
+async def test_members_query_their_projects_only(actors: Actors) -> None:
+    await actors.queries(actors.users["max"]).run(actors.sales, SQL, 10)
     with pytest.raises(NotFoundError):
-        await actors.queries(actors.users["nina"]).run(actors.sales, sql, 10)
+        await actors.queries(actors.users["nina"]).run(actors.sales, SQL, 10)
 
     assert len(actors.query_engine.runs) == 1
+
+
+async def test_each_query_runs_as_who_asks_for_it(actors: Actors, loader: str) -> None:
+    ada = await admit(actors.session, identity("ada"), frozenset({"ada@example.com"}))
+    account = await actors.session.scalar(select(User).where(User.short_id == loader))
+    assert ada is not None and account is not None
+    max_ = actors.users["max"]
+    callers = (
+        max_,
+        # A platform admin, who is not a member of the project.
+        principal_of(ada, ()),
+        principal_of(account, ()),
+        LOCAL_PRINCIPAL,
+    )
+
+    for caller in callers:
+        await actors.queries(caller).run(actors.sales, SQL, 10)
+
+    assert [str(subject) for subject in actors.query_engine.subjects] == [
+        f"project:{account.project_id}:{who}:read"
+        for who in (f"user:{max_.user_id}", f"user:{ada.id}", f"sa:{account.id}", "user:local")
+    ]
+
+
+async def test_a_removed_member_queries_no_more(actors: Actors) -> None:
+    max_ = actors.users["max"]
+    assert max_.user_id is not None
+    await actors.queries(max_).run(actors.sales, SQL, 10)
+    await actors.members(actors.users["olivia"]).remove(actors.sales, max_.user_id)
+
+    with pytest.raises(NotFoundError):
+        await actors.queries(max_).run(actors.sales, SQL, 10)
+
+    assert len(actors.query_engine.runs) == 1
+
+
+async def test_an_endpoint_runs_as_its_account_whoever_calls_it(
+    actors: Actors, loader: str
+) -> None:
+    olivia = actors.sharing(actors.users["olivia"])
+    orders = (await olivia.create_endpoint(actors.sales, endpoint(loader))).id
+    partners = (await olivia.create_collection(actors.sales, PARTNERS)).short_id
+    await olivia.add_to_collection(actors.sales, partners, orders)
+    await olivia.add_consumer(actors.sales, partners, ConsumerAdd(email="nina@example.com"))
+    account = await actors.session.scalar(select(User).where(User.short_id == loader))
+    assert account is not None
+
+    for caller in (actors.users["max"], actors.users["nina"], LOCAL_PRINCIPAL):
+        await actors.sharing(caller).call(actors.sales, orders, [], protocol="http")
+
+    subjects = {str(subject) for subject in actors.query_engine.subjects}
+    assert subjects == {f"project:{account.project_id}:sa:{account.id}:read"}
+    assert len(actors.query_engine.runs) == 3
 
 
 async def test_only_owners_manage_catalogs(actors: Actors) -> None:

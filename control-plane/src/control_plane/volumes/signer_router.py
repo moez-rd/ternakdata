@@ -67,7 +67,7 @@ async def sign(
     session: SessionDep,
     runtime: RuntimeDep,
 ) -> JSONResponse:
-    """The headers of an S3 request on a volume of the run token's catalog."""
+    """The headers of an S3 request on a volume of a catalog the token reaches."""
     if credentials is None:
         return _unauthorized()
     request = S3Request(
@@ -100,7 +100,7 @@ async def locate(
     session: SessionDep,
     runtime: RuntimeDep,
 ) -> JSONResponse:
-    """Where the files of a volume of the token's catalog are, to sign requests for them."""
+    """Where the files of a volume are, to sign requests for them."""
     if credentials is None:
         return _unauthorized()
     try:

@@ -10,6 +10,7 @@ import pytest
 from joserfc import jwt
 
 from control_plane.issuer.service import Issuer
+from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.runs.models import RunStatus
 from control_plane.runs.tokens import issue_query_token
 from tests.conftest import ISSUER_URL, FakeOrchestrator
@@ -191,7 +192,8 @@ async def test_a_query_sessions_token_is_not_renewed(
 ) -> None:
     """It lasts as long as one query may, no longer."""
     await running_run(client, orchestrator)
-    session = issue_query_token(issuer, uuid.uuid7(), timedelta(minutes=5)).value
+    max_ = ProjectSubject(uuid.uuid7(), uuid.uuid7(), Access.READ)
+    session = issue_query_token(issuer, max_, timedelta(minutes=5)).value
 
     response = await exchange(client, exchange_form(session))
 

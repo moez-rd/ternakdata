@@ -1,10 +1,11 @@
 """QueryEngine backed by a Spark Connect server, with Iceberg catalogs on Lakekeeper.
 
 Every run opens its own Spark Connect session and sets up only the catalogs it is
-given, so one caller's session never holds another project's catalogs. Each catalog
-signs in as its reader: Lakekeeper refuses a write, and any catalog not given. The same
-token reads the catalog's volumes through Spark's `volume://` file system, which asks the
-volume signer. The Spark Connect client blocks, so it runs in worker threads.
+given, so one caller's session never holds another project's catalogs. It signs in to
+Lakekeeper with one token, as the person or service account the query runs as: Lakekeeper
+refuses a write, and any catalog not granted to them. The same token reads the catalogs'
+volumes through Spark's `volume://` file system, which asks the volume signer. The Spark
+Connect client blocks, so it runs in worker threads.
 """
 
 import base64
@@ -20,6 +21,7 @@ from anyio import to_thread
 from pyspark.errors import PySparkException
 from pyspark.sql.connect.session import SparkSession
 
+from control_plane.issuer.subjects import ProjectSubject
 from control_plane.ports import (
     JsonValue,
     QueryArg,
@@ -30,9 +32,9 @@ from control_plane.ports import (
     ResultColumn,
 )
 
-# Returns a token to read one catalog (by id) on the catalog server, valid for at least
-# the given seconds.
-CatalogToken = Callable[[uuid.UUID, float], str]
+# Returns a token of the subject for the catalog server, valid for at least the given
+# seconds.
+QueryTokenIssuer = Callable[[ProjectSubject, float], str]
 
 # Where Spark's `volume://` file system finds the volume signer.
 VOLUME_SIGNER_URI = "spark.ternakdata.volume-signer.uri"
@@ -55,7 +57,7 @@ class SparkConnectEngine:
         catalog_uri: str,
         volume_signer_uri: str,
         timeout: float,
-        catalog_token: CatalogToken,
+        query_token: QueryTokenIssuer,
         *,
         open_session: SessionOpener | None = None,
     ) -> None:
@@ -66,17 +68,18 @@ class SparkConnectEngine:
         self._catalog_uri = catalog_uri
         self._volume_signer_uri = volume_signer_uri
         self._timeout = timeout
-        self._catalog_token = catalog_token
+        self._query_token = query_token
         self._open_session: SessionOpener = open_session or self._connect
 
     async def run(
         self,
+        subject: ProjectSubject,
         catalogs: Sequence[QueryCatalog],
         sql: str,
         max_rows: int,
         args: Mapping[str, QueryArg] | None = None,
     ) -> QueryResult:
-        conf = self._session_conf(catalogs)
+        conf = self._session_conf(subject, catalogs)
         spark = await to_thread.run_sync(self._open, conf)
         try:
             with anyio.fail_after(self._timeout):
@@ -101,21 +104,23 @@ class SparkConnectEngine:
         # A Builder of its own: SparkSession.builder is shared by the whole process.
         return SparkSession.Builder().remote(self._url).config(map=dict(conf)).create()
 
-    def _session_conf(self, catalogs: Sequence[QueryCatalog]) -> dict[str, str]:
+    def _session_conf(
+        self, subject: ProjectSubject, catalogs: Sequence[QueryCatalog]
+    ) -> dict[str, str]:
+        # The token must outlast the query: Spark sends it with every catalog call, and
+        # Lakekeeper checks it again for each file read (remote signing).
+        token = self._query_token(subject, self._timeout + 30)
         conf = {
             # Already refused by check_query; set here as well, in the session itself.
             "spark.sql.variable.substitute": "false",
             # Files of volumes, as binaryFile.`volume://…`: check_query refuses any other.
             "spark.sql.runSQLOnFiles": "true",
-            # A volume:// file system holds its session's tokens: Hadoop must never hand
+            # A volume:// file system holds its session's token: Hadoop must never hand
             # it to another session, whose catalog of the same name is another project's.
             "fs.volume.impl.disable.cache": "true",
             VOLUME_SIGNER_URI: self._volume_signer_uri,
         }
         for catalog in catalogs:
-            # The token must outlast the query: Spark sends it with every catalog call,
-            # and Lakekeeper checks it again for each file read (remote signing).
-            token = self._catalog_token(catalog.catalog_id, self._timeout + 30)
             prefix = f"spark.sql.catalog.{catalog.name}"
             conf |= {
                 prefix: "org.apache.iceberg.spark.SparkCatalog",

@@ -1,7 +1,7 @@
 """Guarded read-only SQL checking and execution on a project's active catalogs.
 
-Checked before the engine sees the query, because the engine session holds the
-project's catalog tokens: a statement that changes the session (SET), writes data, or
+Checked before the engine sees the query, because the engine session holds a token
+for the project's catalogs: a statement that changes the session (SET), writes data, or
 reaches outside the project's catalogs must never get there. Files are read by path only
 in the volumes of those catalogs, as binaryFile.`volume://<catalog>/…`.
 Parsed once with sqlglot, in Spark's dialect.
@@ -18,8 +18,10 @@ from sqlglot.errors import ParseError
 
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
+from control_plane.catalogs.grants import ProjectGrants
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.errors import InvalidRequestError
+from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.paths import InvalidPathError
 from control_plane.ports import QueryArg, QueryCatalog, QueryEngine, QueryResult
 from control_plane.volumes.paths import SCHEME, VolumePath
@@ -109,32 +111,50 @@ async def check_project_query(session: AsyncSession, project_id: uuid.UUID, sql:
 async def run_project_query(
     session: AsyncSession,
     engine: QueryEngine,
-    project_id: uuid.UUID,
+    grants: ProjectGrants,
+    subject: ProjectSubject,
     sql: str,
     max_rows: int,
     args: Mapping[str, QueryArg] | None = None,
 ) -> QueryResult:
-    """Check `sql` against the project's active catalogs and run it on `engine`."""
-    catalogs = await _active_catalogs(session, project_id)
+    """Check `sql` against the active catalogs of `subject`'s project and run it on
+    `engine`, as `subject`."""
+    catalogs = await _active_catalogs(session, subject.project_id)
     check_query(sql, [c.name for c in catalogs])
-    return await engine.run(catalogs, sql, max_rows, args)
+    await grants.ensure(subject, [c.catalog_id for c in catalogs])
+    return await engine.run(subject, catalogs, sql, max_rows, args)
 
 
 class QueryService:
-    """Runs SQL for the caller (`principal`), on the active catalogs of one project.
+    """Runs SQL as the caller (`principal`), on the active catalogs of one project.
 
     Every member of a project may query all of its catalogs. Only queries that read
     run here; see check_query.
     """
 
-    def __init__(self, session: AsyncSession, engine: QueryEngine, principal: Principal) -> None:
+    def __init__(
+        self,
+        session: AsyncSession,
+        engine: QueryEngine,
+        grants: ProjectGrants,
+        principal: Principal,
+    ) -> None:
         self.session = session
         self.engine = engine
+        self.grants = grants
         self.principal = principal
 
     async def run(self, project_id: str, sql: str, max_rows: int) -> QueryResult:
         project = await find_project(self.session, self.principal, project_id)
-        return await run_project_query(self.session, self.engine, project.id, sql, max_rows)
+        subject = ProjectSubject(
+            project.id,
+            self.principal.user_id,
+            Access.READ,
+            is_service_account=self.principal.is_service_account,
+        )
+        return await run_project_query(
+            self.session, self.engine, self.grants, subject, sql, max_rows
+        )
 
 
 def _check_files(path: str, catalogs: Collection[str]) -> None:

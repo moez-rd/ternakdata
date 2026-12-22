@@ -6,6 +6,7 @@ from uuid import UUID
 
 import httpx
 
+from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.lakekeeper.iceberg import table_from_metadata
 from control_plane.ports import (
     CatalogNotEmptyError,
@@ -25,12 +26,14 @@ USER_PATH = "/management/v1/user"
 USER_PREFIX = "oidc~"
 # Unrestricted access to everything: what the control plane and platform admins get.
 OPERATOR = "operator"
-# Warehouse assignments of a catalog's subjects, inherited by its namespaces and tables.
+# Warehouse assignments by access, inherited by the catalog's namespaces and tables.
 # `select` reads; `write` changes what tables hold; `create` makes namespaces and tables;
 # `modify` drops and renames them, as dbt does to replace a model. `modify` implies
 # `write` and `select`: they are listed to be read at a glance.
-READER_GRANTS = ("select",)
-WRITER_GRANTS = ("select", "write", "create", "modify")
+GRANTS = {
+    Access.READ: ("select",),
+    Access.WRITE: ("select", "write", "create", "modify"),
+}
 # Iceberg REST catalog API. Lakekeeper's prefix for a warehouse is its id.
 CATALOG_PATH = "/catalog/v1"
 NAMESPACE_SEPARATOR = "\x1f"
@@ -44,6 +47,15 @@ class S3Storage:
     region: str
     access_key: str
     secret_key: str
+
+
+# What Lakekeeper answers when an assignment to write is there already, and when another
+# request writes it at the same moment: OpenFGA then aborts one of the two.
+ASSIGNMENT_CONFLICTS = (httpx.codes.CONFLICT, httpx.codes.SERVICE_UNAVAILABLE)
+
+
+class _AssignmentsChanged(CatalogServerError):
+    """Another request may have written the same assignments."""
 
 
 class LakekeeperClient:
@@ -126,22 +138,36 @@ class LakekeeperClient:
             raise _error(response)
 
     async def grant_catalog(self, catalog_id: UUID, reader: str, writer: str) -> None:
-        # Compared with what is there first: Lakekeeper refuses to write an assignment
-        # twice, and this runs again at every start.
-        for subject in (reader, writer):
-            await self._register_user(subject, "application")
+        await self._grant(catalog_id, reader, Access.READ, "application")
+        await self._grant(catalog_id, writer, Access.WRITE, "application")
+
+    async def grant_subject(self, catalog_id: UUID, subject: ProjectSubject) -> None:
+        user_type = "application" if subject.is_service_account else "human"
+        await self._grant(catalog_id, str(subject), subject.access, user_type)
+
+    async def _grant(self, catalog_id: UUID, subject: str, access: Access, user_type: str) -> None:
+        """Makes the assignments of `access` the only ones `subject` has on the catalog."""
+        await self._register_user(subject, user_type)
         path = WAREHOUSE_ASSIGNMENTS_PATH.format(catalog_id)
-        wanted = {(kind, _user(reader)) for kind in READER_GRANTS} | {
-            (kind, _user(writer)) for kind in WRITER_GRANTS
-        }
-        current = await self._assignments(path)
-        users = {_user(reader), _user(writer)}
-        await self._update_assignments(
-            path,
-            writes=wanted - current,
-            # Other grants these two subjects have, from an older version of this list.
-            deletes={(kind, user) for kind, user in current - wanted if user in users},
-        )
+        user = _user(subject)
+        wanted = {(kind, user) for kind in GRANTS[access]}
+        for last_try in (False, True):
+            # Compared with what is there first: Lakekeeper refuses to write an assignment
+            # twice, and a grant is asked for again after every start.
+            current = {(kind, who) for kind, who in await self._assignments(path) if who == user}
+            try:
+                await self._update_assignments(
+                    path,
+                    writes=wanted - current,
+                    # From an older version of GRANTS.
+                    deletes=current - wanted,
+                )
+                return
+            except _AssignmentsChanged:
+                # Another first use wrote them since: look again. If OpenFGA is really
+                # unavailable, that fails as well.
+                if last_try:
+                    raise
 
     async def operators(self) -> set[str]:
         current = await self._assignments(SERVER_ASSIGNMENTS_PATH)
@@ -205,6 +231,8 @@ class LakekeeperClient:
                 "deletes": [{"type": kind, "user": user} for kind, user in sorted(deletes)],
             },
         )
+        if response.status_code in ASSIGNMENT_CONFLICTS:
+            raise _AssignmentsChanged(str(_error(response)))
         if not response.is_success:
             raise _error(response)
 

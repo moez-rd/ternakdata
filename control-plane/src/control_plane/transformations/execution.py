@@ -45,11 +45,11 @@ def _access(asked: Catalogs | None, active: Collection[str]) -> dict[str, Access
     """How a run gets the catalogs its kind asks for, by name in SQL: every active one of the
     project to read, when it names none. Raises RunCannotStart when one is not active."""
     if asked is None:
-        return dict.fromkeys(active, Access.READER)
+        return dict.fromkeys(active, Access.READ)
     missing = sorted((asked.reads | asked.writes) - set(active))
     if missing:
         raise RunCannotStart(f"The project has no active catalog {', '.join(missing)}")
-    return dict.fromkeys(asked.reads, Access.READER) | dict.fromkeys(asked.writes, Access.WRITER)
+    return dict.fromkeys(asked.reads, Access.READ) | dict.fromkeys(asked.writes, Access.WRITE)
 
 
 class TransformationExecutor:
@@ -97,7 +97,7 @@ class TransformationExecutor:
         }
         access = _access(kind.catalogs(settings), active.keys())
         # Its own catalog, which it always writes.
-        access[target.catalog.sql_name] = Access.WRITER
+        access[target.catalog.sql_name] = Access.WRITE
         parts = SpecParts(
             name=target.runner_name,
             code=code.runner_spec(secret, published),

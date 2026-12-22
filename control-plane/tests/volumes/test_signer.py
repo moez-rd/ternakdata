@@ -1,8 +1,8 @@
-"""The volume signer: signs a run's S3 requests, only within volumes of its token's
-catalog, and only reads for a reader token."""
+"""The volume signer: signs the S3 requests of runs and query sessions, only within volumes
+of the catalogs their token reaches, and only reads for a reader token."""
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import Any
 from urllib.parse import quote
@@ -13,11 +13,22 @@ import pytest
 from botocore.auth import S3SigV4Auth
 from botocore.awsrequest import AWSRequest
 from botocore.credentials import Credentials
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from control_plane.catalogs.models import Catalog as CatalogRow
+from control_plane.catalogs.models import CatalogStatus
 from control_plane.issuer.service import Issuer
-from control_plane.issuer.subjects import CATALOG_SERVER_AUDIENCE, Access, catalog_subject
+from control_plane.issuer.subjects import (
+    CATALOG_SERVER_AUDIENCE,
+    Access,
+    CatalogSubject,
+    ProjectSubject,
+)
+from control_plane.projects.models import Project
 from control_plane.runs.models import RunStatus
 from control_plane.runs.tokens import issue_query_token, issue_run_token
+from control_plane.users.models import User
 from tests.conftest import RUN_ENVIRONMENT, S3_ACCESS_KEY, S3_SECRET_KEY, FakeOrchestrator
 
 pytestmark = pytest.mark.anyio
@@ -42,21 +53,36 @@ class Setup:
     run_id: str
     prod: Catalog
     lab: Catalog
+    # Catalog prod of another project.
+    finance: Catalog
+    # Queries in project sales: a person's, and the service account etl's.
+    person: ProjectSubject
+    account: ProjectSubject
+    # The path of etl in the API.
+    etl: str
 
 
 @pytest.fixture
-async def setup(client: httpx.AsyncClient, orchestrator: FakeOrchestrator) -> Setup:
-    """Catalogs prod and lab, each with a volume files.landing, and a running run."""
-    await client.post("/api/v1/projects", json={"display_name": "sales"})
-    await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "etl"})
-    catalogs = {}
-    for name in ("prod", "lab"):
-        await client.post(f"{PROJECT}/catalogs", json={"display_name": name, "sql_name": name})
-        volumes = f"{PROJECT}/catalogs/{name}/volumes"
+async def setup(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, session: AsyncSession
+) -> Setup:
+    """Catalogs prod and lab of project sales, and prod of project finance, each with a volume
+    files.landing, and a running run of sales."""
+
+    async def add_catalog(project: str, name: str) -> Catalog:
+        catalogs = f"{project}/catalogs"
+        await client.post(catalogs, json={"display_name": name, "sql_name": name})
+        volumes = f"{catalogs}/{name}/volumes"
         await client.post(volumes, json={"namespace": "files", "name": "landing"})
-        catalog = (await client.get(f"{PROJECT}/catalogs/{name}")).json()
+        catalog = (await client.get(f"{catalogs}/{name}")).json()
         volume = (await client.get(f"{volumes}/files/landing")).json()
-        catalogs[name] = Catalog(UUID(catalog["id"]), catalog["bucket"], UUID(volume["id"]))
+        return Catalog(UUID(catalog["id"]), catalog["bucket"], UUID(volume["id"]))
+
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post("/api/v1/projects", json={"display_name": "finance"})
+    etl = await client.post(f"{PROJECT}/service-accounts", json={"name": "etl"})
+    prod, lab = await add_catalog(PROJECT, "prod"), await add_catalog(PROJECT, "lab")
+    finance = await add_catalog("/api/v1/projects/@finance", "prod")
     await client.post(
         f"{PROJECT}/connections",
         json={
@@ -79,17 +105,29 @@ async def setup(client: httpx.AsyncClient, orchestrator: FakeOrchestrator) -> Se
     )
     run_id = (await client.post(f"{PROJECT}/ingestions/@shop/runs")).json()["id"]
     await orchestrator.claim(run_id)
-    return Setup(run_id, catalogs["prod"], catalogs["lab"])
+    account = await session.scalar(select(User).where(User.name == "etl"))
+    assert account is not None and account.project_id is not None
+    return Setup(
+        run_id,
+        prod,
+        lab,
+        finance,
+        person=ProjectSubject(account.project_id, uuid4(), Access.READ),
+        account=ProjectSubject(
+            account.project_id, account.id, Access.READ, is_service_account=True
+        ),
+        etl=f"{PROJECT}/service-accounts/{etl.json()['id']}",
+    )
 
 
 def token(issuer: Issuer, setup: Setup, catalog: Catalog, access: Access) -> str:
     return issue_run_token(
-        issuer, UUID(setup.run_id), catalog.id, access, timedelta(minutes=5)
+        issuer, UUID(setup.run_id), CatalogSubject(catalog.id, access), timedelta(minutes=5)
     ).value
 
 
-def query_token(issuer: Issuer, catalog: Catalog) -> str:
-    return issue_query_token(issuer, catalog.id, timedelta(minutes=5)).value
+def query_token(issuer: Issuer, subject: ProjectSubject) -> str:
+    return issue_query_token(issuer, subject, timedelta(minutes=5)).value
 
 
 def url(catalog: Catalog, key: str = "", query: str = "", volume: UUID | None = None) -> str:
@@ -165,7 +203,7 @@ async def test_a_reader_reads_files_of_a_volume(
 ) -> None:
     uri = url(setup.prod, key, query)
 
-    response = await sign(client, token(issuer, setup, setup.prod, Access.READER), method, uri)
+    response = await sign(client, token(issuer, setup, setup.prod, Access.READ), method, uri)
 
     assert_signed(response, method, uri)
 
@@ -177,7 +215,7 @@ async def test_a_reader_lists_a_volume(
     prefix = quote(f"volumes/{setup.prod.volume}/{suffix}", safe="")
     uri = f"{S3}/{setup.prod.bucket}?delimiter=%2F&list-type=2&max-keys=100&prefix={prefix}"
 
-    response = await sign(client, token(issuer, setup, setup.prod, Access.READER), "GET", uri)
+    response = await sign(client, token(issuer, setup, setup.prod, Access.READ), "GET", uri)
 
     assert_signed(response, "GET", uri)
 
@@ -198,23 +236,25 @@ async def test_a_reader_cannot_write(
 ) -> None:
     uri = url(setup.prod, "2026/orders.csv", query)
 
-    response = await sign(client, token(issuer, setup, setup.prod, Access.READER), method, uri)
+    response = await sign(client, token(issuer, setup, setup.prod, Access.READ), method, uri)
 
     assert refused(response) == "A reader token signs reads only"
 
 
-async def test_a_query_session_reads_and_lists_but_cannot_write(
+async def test_a_query_session_reads_every_catalog_of_its_project_but_cannot_write(
     client: httpx.AsyncClient, issuer: Issuer, setup: Setup
 ) -> None:
-    bearer = query_token(issuer, setup.prod)
-    file = url(setup.prod, "2026/orders.csv")
-    prefix = quote(f"volumes/{setup.prod.volume}/2026/", safe="")
-    listing = f"{S3}/{setup.prod.bucket}?delimiter=%2F&list-type=2&prefix={prefix}"
+    for subject in (setup.person, setup.account):
+        bearer = query_token(issuer, subject)
+        for catalog in (setup.prod, setup.lab):
+            file = url(catalog, "2026/orders.csv")
+            prefix = quote(f"volumes/{catalog.volume}/2026/", safe="")
+            listing = f"{S3}/{catalog.bucket}?delimiter=%2F&list-type=2&prefix={prefix}"
 
-    assert_signed(await sign(client, bearer, "GET", file), "GET", file)
-    assert_signed(await sign(client, bearer, "GET", listing), "GET", listing)
-    write = await sign(client, bearer, "PUT", file)
-    assert refused(write) == "A reader token signs reads only"
+            assert_signed(await sign(client, bearer, "GET", file), "GET", file)
+            assert_signed(await sign(client, bearer, "GET", listing), "GET", listing)
+            write = await sign(client, bearer, "PUT", file)
+            assert refused(write) == "A reader token signs reads only"
 
 
 # What a writer token may have signed.
@@ -238,7 +278,7 @@ async def test_a_writer_writes_files_and_uploads_them_in_parts(
 ) -> None:
     uri = url(setup.prod, "2026/orders.csv", query)
 
-    response = await sign(client, token(issuer, setup, setup.prod, Access.WRITER), method, uri)
+    response = await sign(client, token(issuer, setup, setup.prod, Access.WRITE), method, uri)
 
     assert_signed(response, method, uri)
 
@@ -251,7 +291,7 @@ async def test_the_body_hash_the_client_gives_is_the_one_signed(
     headers = {"x-amz-content-sha256": [digest], "Content-Type": ["text/csv"]}
 
     response = await sign(
-        client, token(issuer, setup, setup.prod, Access.WRITER), "PUT", uri, headers
+        client, token(issuer, setup, setup.prod, Access.WRITE), "PUT", uri, headers
     )
 
     assert_signed(response, "PUT", uri)
@@ -268,7 +308,7 @@ async def test_a_copy_within_the_catalogs_volumes_is_signed(
     headers = {**UNSIGNED, "x-amz-copy-source": [quote(source)]}
 
     response = await sign(
-        client, token(issuer, setup, setup.prod, Access.WRITER), "PUT", uri, headers
+        client, token(issuer, setup, setup.prod, Access.WRITE), "PUT", uri, headers
     )
 
     assert_signed(response, "PUT", uri)
@@ -290,7 +330,7 @@ async def test_a_writer_deletes_files_of_its_volumes_at_once(
     headers = {"x-amz-content-sha256": [hashlib.sha256(body.encode()).hexdigest()]}
 
     response = await sign(
-        client, token(issuer, setup, setup.prod, Access.WRITER), "POST", uri, headers, body
+        client, token(issuer, setup, setup.prod, Access.WRITE), "POST", uri, headers, body
     )
 
     assert_signed(response, "POST", uri)
@@ -302,15 +342,44 @@ async def test_a_writer_deletes_files_of_its_volumes_at_once(
 async def test_a_token_of_one_catalog_reaches_no_other(
     client: httpx.AsyncClient, issuer: Issuer, setup: Setup
 ) -> None:
-    lab = token(issuer, setup, setup.lab, Access.WRITER)
+    lab = token(issuer, setup, setup.lab, Access.WRITE)
 
     # Another catalog's bucket, even with a volume id of the token's catalog.
     other_bucket = await sign(client, lab, "GET", url(setup.prod, "a.csv", volume=setup.lab.volume))
     # The token's bucket, with a volume of another catalog.
     other_volume = await sign(client, lab, "GET", url(setup.lab, "a.csv", volume=setup.prod.volume))
 
-    assert refused(other_bucket) == "The bucket is not the token's catalog's"
-    assert refused(other_volume).startswith("No volume of the token's catalog has id")
+    assert refused(other_bucket) == "The token reaches no catalog with this bucket"
+    assert refused(other_volume).startswith("No volume of the bucket's catalog has id")
+
+
+async def test_a_query_session_reaches_no_other_project(
+    client: httpx.AsyncClient, issuer: Issuer, setup: Setup
+) -> None:
+    bearer = query_token(issuer, setup.person)
+
+    # Another project's bucket, even with a volume id of this project.
+    for volume in (setup.finance.volume, setup.prod.volume):
+        file = url(setup.finance, "a.csv", volume=volume)
+        other_bucket = await sign(client, bearer, "GET", file)
+        assert refused(other_bucket) == "The token reaches no catalog with this bucket"
+    # This project's bucket, with another project's volume, or another catalog's.
+    for volume in (setup.finance.volume, setup.lab.volume):
+        file = url(setup.prod, "a.csv", volume=volume)
+        other_volume = await sign(client, bearer, "GET", file)
+        assert refused(other_volume).startswith("No volume of the bucket's catalog has id")
+
+
+async def test_a_query_session_reaches_active_catalogs_only(
+    client: httpx.AsyncClient, issuer: Issuer, setup: Setup, session: AsyncSession
+) -> None:
+    await session.execute(
+        update(CatalogRow).where(CatalogRow.id == setup.lab.id).values(status=CatalogStatus.FAILED)
+    )
+
+    response = await sign(client, query_token(issuer, setup.person), "GET", url(setup.lab, "a.csv"))
+
+    assert refused(response) == "The token reaches no catalog with this bucket"
 
 
 async def test_an_unknown_volume_is_refused(
@@ -318,9 +387,9 @@ async def test_an_unknown_volume_is_refused(
 ) -> None:
     uri = url(setup.prod, "a.csv", volume=uuid4())
 
-    response = await sign(client, token(issuer, setup, setup.prod, Access.WRITER), "GET", uri)
+    response = await sign(client, token(issuer, setup, setup.prod, Access.WRITE), "GET", uri)
 
-    assert refused(response).startswith("No volume of the token's catalog has id")
+    assert refused(response).startswith("No volume of the bucket's catalog has id")
 
 
 @pytest.mark.parametrize(
@@ -347,7 +416,7 @@ async def test_a_key_outside_a_volume_is_refused(
     )
     uri = f"{S3}/{setup.prod.bucket}/{quote(key, safe='/~%')}"
 
-    response = await sign(client, token(issuer, setup, setup.prod, Access.WRITER), "GET", uri)
+    response = await sign(client, token(issuer, setup, setup.prod, Access.WRITE), "GET", uri)
 
     refused(response)
 
@@ -373,7 +442,7 @@ async def test_a_list_whose_prefix_escapes_its_volume_is_refused(
 ) -> None:
     uri = f"{S3}/{setup.prod.bucket}?{query.format(id=setup.prod.volume)}"
 
-    response = await sign(client, token(issuer, setup, setup.prod, Access.READER), "GET", uri)
+    response = await sign(client, token(issuer, setup, setup.prod, Access.READ), "GET", uri)
 
     refused(response)
 
@@ -396,7 +465,7 @@ async def test_bucket_operations_are_refused(
 ) -> None:
     uri = f"{S3}/{setup.prod.bucket}" + (f"?{query}" if query else "")
 
-    response = await sign(client, token(issuer, setup, setup.prod, Access.WRITER), method, uri)
+    response = await sign(client, token(issuer, setup, setup.prod, Access.WRITE), method, uri)
 
     assert refused(response).startswith("Bucket-level operations are not signed")
 
@@ -420,7 +489,7 @@ async def test_object_settings_are_refused(
 ) -> None:
     uri = url(setup.prod, "a.csv", query)
 
-    response = await sign(client, token(issuer, setup, setup.prod, Access.WRITER), method, uri)
+    response = await sign(client, token(issuer, setup, setup.prod, Access.WRITE), method, uri)
 
     refused(response)
 
@@ -442,7 +511,7 @@ async def test_headers_giving_rights_or_locks_are_refused(
 
     response = await sign(
         client,
-        token(issuer, setup, setup.prod, Access.WRITER),
+        token(issuer, setup, setup.prod, Access.WRITE),
         "PUT",
         url(setup.prod, "a.csv"),
         headers,
@@ -473,7 +542,7 @@ async def test_a_copy_from_outside_the_catalogs_volumes_is_refused(
 
     response = await sign(
         client,
-        token(issuer, setup, setup.prod, Access.WRITER),
+        token(issuer, setup, setup.prod, Access.WRITE),
         "PUT",
         url(setup.prod, "copy.csv"),
         headers,
@@ -490,7 +559,7 @@ async def test_a_delete_of_keys_outside_the_volumes_is_refused(
     headers = {"x-amz-content-sha256": [hashlib.sha256(body.encode()).hexdigest()]}
 
     response = await sign(
-        client, token(issuer, setup, setup.prod, Access.WRITER), "POST", uri, headers, body
+        client, token(issuer, setup, setup.prod, Access.WRITE), "POST", uri, headers, body
     )
 
     assert refused(response) == "The key is not in a volume: volumes/<volume id>/…"
@@ -506,7 +575,7 @@ async def test_a_delete_must_sign_its_body(
     headers = {"x-amz-content-sha256": [payload]} if payload is not None else {}
 
     response = await sign(
-        client, token(issuer, setup, setup.prod, Access.WRITER), "POST", uri, headers, body
+        client, token(issuer, setup, setup.prod, Access.WRITE), "POST", uri, headers, body
     )
 
     assert "SHA-256 of its body" in refused(response)
@@ -532,7 +601,7 @@ async def test_a_delete_body_is_plain_xml_only(
 
     response = await sign(
         client,
-        token(issuer, setup, setup.prod, Access.WRITER),
+        token(issuer, setup, setup.prod, Access.WRITE),
         "POST",
         f"{S3}/{setup.prod.bucket}?delete=",
         headers,
@@ -556,7 +625,7 @@ async def test_only_requests_to_the_object_storage_are_signed(
 ) -> None:
     uri = url(setup.prod, "a.csv").replace(S3, host)
 
-    response = await sign(client, token(issuer, setup, setup.prod, Access.READER), "GET", uri)
+    response = await sign(client, token(issuer, setup, setup.prod, Access.READ), "GET", uri)
 
     assert refused(response).startswith("Only requests to the object storage")
 
@@ -569,7 +638,7 @@ async def test_the_host_signed_is_the_uris(
     headers = {**UNSIGNED, "Host": [f"{setup.lab.bucket}.s3.test:9000"]}
 
     response = await sign(
-        client, token(issuer, setup, setup.prod, Access.READER), "GET", uri, headers
+        client, token(issuer, setup, setup.prod, Access.READ), "GET", uri, headers
     )
 
     assert_signed(response, "GET", uri)
@@ -582,7 +651,7 @@ async def test_a_body_hash_the_client_could_not_give_is_refused(
 ) -> None:
     response = await sign(
         client,
-        token(issuer, setup, setup.prod, Access.WRITER),
+        token(issuer, setup, setup.prod, Access.WRITE),
         "PUT",
         url(setup.prod, "a.csv"),
         {"x-amz-content-sha256": [payload]},
@@ -602,7 +671,7 @@ async def test_nothing_is_signed_once_the_run_has_ended(
     orchestrator: FakeOrchestrator,
     status: RunStatus,
 ) -> None:
-    bearer = token(issuer, setup, setup.prod, Access.READER)
+    bearer = token(issuer, setup, setup.prod, Access.READ)
     await orchestrator.finish(setup.run_id, status)
 
     response = await sign(client, bearer, "GET", url(setup.prod, "a.csv"))
@@ -614,7 +683,7 @@ async def test_nothing_is_signed_once_the_run_has_ended(
 async def test_nothing_is_signed_once_the_run_is_cancelled(
     client: httpx.AsyncClient, issuer: Issuer, setup: Setup
 ) -> None:
-    bearer = token(issuer, setup, setup.prod, Access.READER)
+    bearer = token(issuer, setup, setup.prod, Access.READ)
     assert (await client.post(f"{PROJECT}/runs/{setup.run_id}/cancel")).status_code == 200
 
     response = await sign(client, bearer, "GET", url(setup.prod, "a.csv"))
@@ -627,39 +696,58 @@ async def test_only_tokens_of_runs_and_query_sessions_are_accepted(
 ) -> None:
     uri = url(setup.prod, "a.csv")
     refusal = "Only tokens of runs and query sessions are accepted"
-    # The catalog's reader, but neither a run's nor a query session's.
-    unclaimed = issuer.issue(
-        catalog_subject(setup.prod.id, Access.READER), CATALOG_SERVER_AUDIENCE, timedelta(minutes=5)
-    ).value
-    # A query session only ever reads.
-    writing_session = issuer.issue(
-        catalog_subject(setup.prod.id, Access.WRITER),
-        CATALOG_SERVER_AUDIENCE,
-        timedelta(minutes=5),
-        {"query": True},
-    ).value
-    control_plane = issuer.issue("ternakdata", CATALOG_SERVER_AUDIENCE, timedelta(minutes=5)).value
-    control_plane_with_run = issuer.issue(
-        "ternakdata", CATALOG_SERVER_AUDIENCE, timedelta(minutes=5), {"run_id": setup.run_id}
-    ).value
-    other_audience = issuer.issue(
-        catalog_subject(setup.prod.id, Access.READER), "elsewhere", timedelta(minutes=5)
-    ).value
+    reader, person = CatalogSubject(setup.prod.id, Access.READ), setup.person
+    run, query = {"run_id": setup.run_id}, {"query": True}
 
-    for bearer in (unclaimed, writing_session, control_plane_with_run):
-        assert refused(await sign(client, bearer, "GET", uri), 401) == refusal
-    for bearer in (control_plane, other_audience, "not-a-token", None):
+    def issue(
+        subject: object, claims: dict[str, Any], audience: str = CATALOG_SERVER_AUDIENCE
+    ) -> str:
+        return issuer.issue(str(subject), audience, timedelta(minutes=5), claims).value
+
+    for subject, claims in (
+        # Neither a run's nor a query session's.
+        (reader, {}),
+        (person, {}),
+        ("ternakdata", {}),
+        ("ternakdata", run),
+        ("ternakdata", query),
+        # A run signs in as its catalog's reader or writer, a query session as who runs it.
+        (person, run),
+        (person, run | query),
+        (reader, query),
+        # A query session only ever reads.
+        (replace(setup.account, access=Access.WRITE), query),
+    ):
+        assert refused(await sign(client, issue(subject, claims), "GET", uri), 401) == refusal
+    for bearer in (issue(person, query, "elsewhere"), "not-a-token", None):
         refused(await sign(client, bearer, "GET", uri), 401)
+
+
+async def test_nothing_is_signed_for_a_service_account_once_it_is_disabled(
+    client: httpx.AsyncClient, issuer: Issuer, setup: Setup
+) -> None:
+    bearer, uri = query_token(issuer, setup.account), url(setup.prod, "a.csv")
+    refusal = "The token's service account is disabled"
+
+    assert (await client.patch(setup.etl, json={"enabled": False})).status_code == 200
+    assert refused(await sign(client, bearer, "GET", uri), 401) == refusal
+    located = await client.get(
+        f"{LOCATE}/prod/files/landing", headers={"Authorization": f"Bearer {bearer}"}
+    )
+    assert refused(located, 401) == refusal
+
+    assert (await client.patch(setup.etl, json={"enabled": True})).status_code == 200
+    assert_signed(await sign(client, bearer, "GET", uri), "GET", uri)
 
 
 # Where a volume's files are.
 
 
-async def test_a_token_of_the_catalog_locates_its_volumes(
+async def test_a_token_that_reaches_the_catalog_locates_its_volumes(
     client: httpx.AsyncClient, issuer: Issuer, setup: Setup
 ) -> None:
-    run, session = token(issuer, setup, setup.prod, Access.READER), query_token(issuer, setup.prod)
-    for bearer in (run, session):
+    run, query = token(issuer, setup, setup.prod, Access.READ), query_token(issuer, setup.person)
+    for bearer in (run, query):
         response = await client.get(
             f"{LOCATE}/prod/files/landing", headers={"Authorization": f"Bearer {bearer}"}
         )
@@ -673,24 +761,43 @@ async def test_a_token_of_the_catalog_locates_its_volumes(
         }
 
 
-async def test_a_volume_is_located_only_in_the_tokens_catalog(
+async def test_a_volume_is_located_only_in_a_catalog_the_token_reaches(
     client: httpx.AsyncClient, issuer: Issuer, setup: Setup
 ) -> None:
-    auth = {"Authorization": f"Bearer {query_token(issuer, setup.lab)}"}
+    auth = {"Authorization": f"Bearer {token(issuer, setup, setup.lab, Access.READ)}"}
 
     other_catalog = await client.get(f"{LOCATE}/prod/files/landing", headers=auth)
     unknown = await client.get(f"{LOCATE}/lab/files/nothing", headers=auth)
     bad_name = await client.get(f"{LOCATE}/lab/files/no-dash", headers=auth)
 
-    assert refused(other_catalog) == "The token is not one of catalog 'prod'"
+    assert refused(other_catalog) == "The token reaches no catalog 'prod'"
     assert refused(unknown, 404) == "Catalog 'lab' has no volume files.nothing"
     assert bad_name.status_code == 422
+
+
+async def test_a_query_session_locates_volumes_of_its_own_project(
+    client: httpx.AsyncClient, issuer: Issuer, setup: Setup, session: AsyncSession
+) -> None:
+    """Both projects have a catalog prod."""
+    finance = await session.scalar(select(Project.id).where(Project.display_name == "finance"))
+    assert finance is not None
+    for subject, catalog in (
+        (setup.person, setup.prod),
+        (replace(setup.person, project_id=finance), setup.finance),
+    ):
+        response = await client.get(
+            f"{LOCATE}/prod/files/landing",
+            headers={"Authorization": f"Bearer {query_token(issuer, subject)}"},
+        )
+
+        assert response.json()["bucket"] == catalog.bucket
+        assert response.json()["prefix"] == f"volumes/{catalog.volume}/"
 
 
 async def test_a_volume_is_located_only_with_a_live_token(
     client: httpx.AsyncClient, issuer: Issuer, setup: Setup, orchestrator: FakeOrchestrator
 ) -> None:
-    bearer = token(issuer, setup, setup.prod, Access.READER)
+    bearer = token(issuer, setup, setup.prod, Access.READ)
     await orchestrator.finish(setup.run_id, RunStatus.SUCCEEDED)
 
     ended = await client.get(

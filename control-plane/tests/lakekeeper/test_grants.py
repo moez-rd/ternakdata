@@ -4,11 +4,13 @@ reapplying at start against the in-memory catalog server."""
 import json
 import uuid
 
+import anyio
 import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
+from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.lakekeeper.client import LakekeeperClient, S3Storage
 from control_plane.lakekeeper.grants import reapply
 from control_plane.ports import CatalogServerError
@@ -19,6 +21,7 @@ from tests.conftest import FakeCatalogServer
 pytestmark = pytest.mark.anyio
 
 CATALOG = uuid.UUID("01a269b3-94d8-7598-a7c6-ce5bc05f2df4")
+PROJECT = uuid.UUID("01a269b3-94d8-7598-a7c6-ce5bc05f2d00")
 READER = f"oidc~catalog:{CATALOG}:reader"
 WRITER = f"oidc~catalog:{CATALOG}:writer"
 STORAGE = S3Storage("http://rustfs:9000", "us-east-1", "key", "secret")
@@ -99,7 +102,8 @@ async def test_granting_again_writes_nothing(
             CATALOG, f"catalog:{CATALOG}:reader", f"catalog:{CATALOG}:writer"
         )
 
-    assert lakekeeper.posts == 1
+    # One for the reader and one for the writer.
+    assert lakekeeper.posts == 2
 
 
 async def test_granting_repairs_and_keeps_other_users(
@@ -118,6 +122,88 @@ async def test_granting_repairs_and_keeps_other_users(
     assert ("ownership", READER) not in tuples
     assert ("select", "oidc~user:ada") in tuples
     assert {("select", READER), ("modify", WRITER)} <= tuples
+
+
+def subject(kind: str, access: Access = Access.READ) -> ProjectSubject:
+    return ProjectSubject(PROJECT, uuid.uuid7(), access, is_service_account=kind == "sa")
+
+
+@pytest.mark.parametrize(
+    ("kind", "access", "assignments", "user_type"),
+    [
+        ("user", Access.READ, {"select"}, "human"),
+        ("sa", Access.READ, {"select"}, "application"),
+        ("sa", Access.WRITE, {"select", "write", "create", "modify"}, "application"),
+    ],
+)
+async def test_a_subject_gets_what_its_access_says(
+    client: LakekeeperClient,
+    lakekeeper: FakeAssignments,
+    kind: str,
+    access: Access,
+    assignments: set[str],
+    user_type: str,
+) -> None:
+    who = subject(kind, access)
+
+    for _ in range(2):
+        await client.grant_subject(CATALOG, who)
+
+    assert warehouse(lakekeeper) == {(name, f"oidc~{who}") for name in assignments}
+    assert lakekeeper.users == {f"oidc~{who}": user_type}
+    assert lakekeeper.posts == 1
+
+
+@pytest.mark.parametrize("refusal", [409, 503])
+async def test_two_first_uses_at_the_same_time_both_succeed(
+    lakekeeper: FakeAssignments, refusal: int
+) -> None:
+    """The second one to write is refused: with 409 after the first one's write, with 503
+    during it."""
+    asked = 0
+    both_asked = anyio.Event()
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        """Answers what is assigned only once both asked, so both go on to write it."""
+        nonlocal asked
+        response = lakekeeper.handle(request)
+        if request.method == "GET":
+            asked += 1
+            if asked == 2:
+                both_asked.set()
+            await both_asked.wait()
+        if response.status_code == 409:
+            return httpx.Response(refusal, json={"error": {"message": "refused"}})
+        return response
+
+    http = httpx.AsyncClient(
+        base_url="http://lakekeeper:8181", transport=httpx.MockTransport(handle)
+    )
+    client, who = LakekeeperClient(http, STORAGE), subject("user")
+
+    async with anyio.create_task_group() as uses:
+        uses.start_soon(client.grant_subject, CATALOG, who)
+        uses.start_soon(client.grant_subject, CATALOG, who)
+
+    assert warehouse(lakekeeper) == {("select", f"oidc~{who}")}
+    # Both wrote, one was refused, looked again and found it done.
+    assert (lakekeeper.posts, asked) == (2, 3)
+
+
+async def test_a_grant_fails_when_the_catalog_server_stays_unavailable(
+    lakekeeper: FakeAssignments,
+) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and request.url.path.endswith("/assignments"):
+            return httpx.Response(503, json={"error": {"message": "unavailable"}})
+        return lakekeeper.handle(request)
+
+    http = httpx.AsyncClient(
+        base_url="http://lakekeeper:8181", transport=httpx.MockTransport(handle)
+    )
+
+    with pytest.raises(CatalogServerError, match="unavailable"):
+        await LakekeeperClient(http, STORAGE).grant_subject(CATALOG, subject("user"))
 
 
 async def test_operators_come_and_go_and_leave_the_control_plane(

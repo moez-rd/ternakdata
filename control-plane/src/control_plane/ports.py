@@ -21,6 +21,7 @@ from control_plane.errors import (
     NotFoundError,
     UpstreamError,
 )
+from control_plane.issuer.subjects import ProjectSubject
 
 
 class CatalogServerError(UpstreamError):
@@ -119,6 +120,14 @@ class CatalogServer(Protocol):
         """Let subject `reader` read the catalog, and subject `writer` read and write it.
 
         Idempotent. Deleting the catalog removes these grants.
+        """
+        ...
+
+    async def grant_subject(self, catalog_id: UUID, subject: ProjectSubject) -> None:
+        """Let `subject` read the catalog, or read and write it, as its access says.
+
+        Idempotent, also when two callers ask at the same time. Deleting the catalog
+        removes the grant.
         """
         ...
 
@@ -388,13 +397,16 @@ class QueryEngine(Protocol):
 
     async def run(
         self,
+        subject: ProjectSubject,
         catalogs: Sequence[QueryCatalog],
         sql: str,
         max_rows: int,
         args: Mapping[str, QueryArg] | None = None,
     ) -> QueryResult:
-        """Run one query and return its first `max_rows` rows. `args` gives the values of
-        its named parameters: the engine binds them, they never become SQL text.
+        """Run one query and return its first `max_rows` rows. The engine signs in to the
+        catalog server as `subject`, which must be granted all of `catalogs`. `args` gives the
+        values of the query's named parameters: the engine binds them, they never become SQL
+        text.
 
         Raises QueryFailedError when the engine rejects the query or it takes too long,
         and QueryEngineError when the engine cannot be reached.

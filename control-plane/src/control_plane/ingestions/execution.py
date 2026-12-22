@@ -61,7 +61,7 @@ class IngestionExecutor:
         context.require_active(target.catalog)
         connection = target.connection
         secret = secret_of(connection, context.secret_box) if connection is not None else None
-        catalog_auth = context.catalog_auth(target.catalog, Access.WRITER)
+        catalog_auth = context.catalog_auth(target.catalog, Access.WRITE)
         source_volume = None
         if target.source_volume is not None:
             read = target.source_volume.catalog
@@ -69,7 +69,7 @@ class IngestionExecutor:
             source_volume = _volume_source(
                 target.source_volume,
                 context.environment,
-                context.catalog_auth(read, Access.READER),
+                context.catalog_auth(read, Access.READ),
             )
         if target.volume is not None:
             destination = _volume_target(target, context.environment, catalog_auth)

@@ -36,6 +36,10 @@ class Principal:
     is_platform_admin: bool
     picture: str | None = None
 
+    @property
+    def is_service_account(self) -> bool:
+        return self.user_id is not None and self.email is None
+
 
 # Everyone, while authentication is off (no IdP configured). Nothing is protected then,
 # so it may do everything.

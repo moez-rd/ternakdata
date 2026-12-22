@@ -14,6 +14,7 @@ from control_plane.auth.principal import LOCAL_PRINCIPAL
 from control_plane.catalogs.schemas import CatalogCreate
 from control_plane.connections.schemas import ConnectionCreate
 from control_plane.ingestions.schemas import IngestionCreate
+from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.mcp_server.server import Services, create_mcp_server
 from control_plane.projects.schemas import ProjectCreate
 from control_plane.runs.models import Run, RunStatus
@@ -146,6 +147,10 @@ async def test_run_query(sales: str, client: Client, query_engine: FakeQueryEngi
     }
     ((catalogs, _, max_rows),) = query_engine.runs
     assert ([c.name for c in catalogs], max_rows) == (["prod"], 100)
+    # As the caller, who here is the local user.
+    assert query_engine.subjects == [
+        ProjectSubject(catalogs[0].project_id, LOCAL_PRINCIPAL.user_id, Access.READ)
+    ]
 
 
 @pytest.fixture

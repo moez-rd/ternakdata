@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.principal import Principal
+from control_plane.catalogs.grants import ProjectGrants
 from control_plane.catalogs.service import CatalogService
 from control_plane.connections.service import ConnectionService
 from control_plane.db import OpenDb
@@ -57,6 +58,8 @@ class Runtime:
     # Ternakdata's own issuer, of machine identities.
     issuer: Issuer
     catalog_server: CatalogServer
+    # Of people and service accounts, on the catalog server.
+    grants: ProjectGrants
     object_storage: ObjectStorage
     # The files of volumes, and the limits of uploads to them.
     volume_storage: VolumeStorage
@@ -99,7 +102,7 @@ class Runtime:
         return WorkspaceService(session, self.workspace_limits, principal)
 
     def queries(self, session: AsyncSession, principal: Principal) -> QueryService:
-        return QueryService(session, self.query_engine, principal)
+        return QueryService(session, self.query_engine, self.grants, principal)
 
     def connections(self, session: AsyncSession, principal: Principal) -> ConnectionService:
         return ConnectionService(session, self.probes, self.secret_box, principal)
@@ -128,7 +131,7 @@ class Runtime:
         return ServiceAccountService(session, principal)
 
     def sharing(self, session: AsyncSession, principal: Principal) -> SharingService:
-        return SharingService(session, self.query_engine, principal)
+        return SharingService(session, self.query_engine, self.grants, principal)
 
     def mcp_services(self, session: AsyncSession, principal: Principal) -> Services:
         return Services(

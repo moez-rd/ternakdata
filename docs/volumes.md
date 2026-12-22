@@ -109,17 +109,17 @@ storage key for volumes. The control plane's **volume signer** signs each S3
 request a run, or [Spark](#from-spark), makes for a volume's files; the run sends it to
 RustFS itself, so the bytes never pass through the control plane. It is Iceberg's S3
 remote signer: signer URI `<control plane>/volume-signer`
-(`POST /volume-signer/v1/aws/s3/sign`), with a catalog token as bearer
-([Run tokens](./jobs-and-runs.md#run-tokens)).
+(`POST /volume-signer/v1/aws/s3/sign`), with a run token or a query token as bearer
+([Machine identities](./authentication.md#machine-identities)).
 `GET /volume-signer/v1/volumes/{catalog}/{namespace}/{volume}` tells where a volume's files
-are (`bucket`, `prefix`, `endpoint`, `region`), for a token of that catalog.
+are (`bucket`, `prefix`, `endpoint`, `region`), for a token that reaches that catalog.
 
 | A request is signed when | |
 |---|---|
-| Token | A run token, while its run runs and no cancel was asked for; or a query session's token, a reader's |
-| Bucket | The token's catalog's |
+| Token | A run token, while its run runs and no cancel was asked for; or a query token, unless its service account is disabled |
+| Bucket | The catalog's of a run token; for a query token, of any active catalog of its project |
 | Keys | Under `volumes/<id>/` of a volume of that catalog, with a path the rules above accept. So are a list's `prefix`, a copy's source and every key of a DeleteObjects |
-| Reader token | `GET`, `HEAD`, lists |
+| Reader token, query token | `GET`, `HEAD`, lists |
 | Writer token | Also `PUT`, `DELETE`, copies, multipart uploads and DeleteObjects |
 
 Always refused: other bucket-level operations, object settings (ACLs, tags, retention, legal
@@ -136,12 +136,12 @@ Spark reads and writes files of volumes by their logical paths, in the
 [transformation runs](./transformations.md). Its `volume://` file system
 ([runners/volume-fs](https://github.com/moez-rd/ternakdata/tree/main/runners/volume-fs))
 asks the [volume signer](#from-runs) where a volume's files are and to sign each request,
-with the session's catalog token. Spark holds no storage key, and sees no volume id or
+with the session's token for the catalog. Spark holds no storage key, and sees no volume id or
 bucket: paths, listings, `input_file_name()` and errors are all `volume://…`.
 
 | Where | Token | Files of a catalog's volumes |
 |---|---|---|
-| SQL editor, endpoints, MCP | The query session's: each catalog's reader | Read |
+| SQL editor, endpoints, MCP | The query token: one for the project's catalogs | Read |
 | dbt run | The run's: writer of its target catalog, reader of the others | Read; write in the target catalog |
 | Python run | The run's: writer of its catalog and those it writes, reader of those it reads | Read; write in the catalogs it writes. Also from pandas or any fsspec library ([Python](./transformations.md#python)) |
 

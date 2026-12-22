@@ -8,8 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
+from control_plane.catalogs.grants import ProjectGrants
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
 from control_plane.ids import NamedRef, new_id, short_id
+from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.names import Names, commit_named
 from control_plane.ports import QueryEngine, QueryResult
 from control_plane.projects.models import Project
@@ -69,10 +71,12 @@ class SharingService:
         self,
         session: AsyncSession,
         engine: QueryEngine,
+        grants: ProjectGrants,
         principal: Principal,
     ) -> None:
         self.session = session
         self.engine = engine
+        self.grants = grants
         self.principal = principal
 
     # --- Query endpoints ------------------------------------------------------------------
@@ -359,19 +363,23 @@ class SharingService:
         *,
         protocol: str,
     ) -> QueryResult:
-        """Runs the endpoint's query with the caller's values for its parameters, as text
-        (a query string), and returns at most `limit` rows, and never more than the
-        endpoint's max_rows. For the project's members, and the consumers of a collection that
-        holds it and enables the protocol. Refused while the account it runs as is disabled."""
+        """Runs the endpoint's query, as its run-as account, with the caller's values for its
+        parameters, as text (a query string), and returns at most `limit` rows, and never more
+        than the endpoint's max_rows. For the project's members, and the consumers of a
+        collection that holds it and enables the protocol. Refused while the account is
+        disabled."""
         endpoint = await self._callable(project_id, endpoint_id, protocol)
         try:
             args = call_args(parameters_of(endpoint.parameters), values)
         except ValueError as error:
             raise InvalidRequestError(str(error)) from None
         max_rows = min(limit or endpoint.max_rows, endpoint.max_rows)
+        account = ProjectSubject(
+            endpoint.project_id, endpoint.run_as.id, Access.READ, is_service_account=True
+        )
         try:
             return await run_project_query(
-                self.session, self.engine, endpoint.project_id, endpoint.sql, max_rows, args
+                self.session, self.engine, self.grants, account, endpoint.sql, max_rows, args
             )
         except QueryNotAllowedError as error:
             # A catalog it reads was deleted or is not active.

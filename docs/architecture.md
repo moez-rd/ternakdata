@@ -143,12 +143,14 @@ deletes the environments no version uses every 15 minutes.
 - Logins come from any OIDC identity provider. Keycloak is only an example
   ([Keycloak IdP](/examples/idp-keycloak)). The IdP proves who a person is, nothing more.
 - Ternakdata issues every machine identity itself: the control plane is an OIDC
-  **issuer** (`control_plane/issuer/`) that signs its own token and the runs' run tokens,
-  and Lakekeeper trusts only it ([Machine identities](/authentication#machine-identities)).
+  **issuer** (`control_plane/issuer/`) that signs its own token and those of runs and query
+  sessions, and Lakekeeper trusts only it
+  ([Machine identities](/authentication#machine-identities)).
 - Lakekeeper enforces which catalogs each of those tokens may touch, with grants kept in
-  OpenFGA. Each catalog has a **reader** and a **writer** subject; run tokens and query
-  sessions sign in as them, so a token reaches only its catalogs, and a reader cannot
-  write ([Catalog grants](/authentication#catalog-grants)).
+  OpenFGA ([Catalog grants](/authentication#catalog-grants)). A query session signs in as the
+  person or service account that runs the query, who may read the project's catalogs. A run
+  signs in as the **reader** or **writer** of each catalog. So a token reaches only its
+  catalogs, and one that reads cannot write.
 - Only **registered** users get in. A **person** is registered by email and logs in at
   the IdP. No IdP token is accepted anywhere else.
 - A person's **AI agent** signs in through the control plane, the authorization server of

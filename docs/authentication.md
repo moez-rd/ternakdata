@@ -88,16 +88,20 @@ The control plane is an OIDC **issuer** of its own, at `ISSUER_URL`
 - Tokens are JWTs signed with RSA keys kept in PostgreSQL, sealed with
   `SECRETS_ENCRYPTION_KEY`. A new key is published an hour before it signs and replaces
   the old one every 7 days; the old one stays published until its tokens expire.
-- Subjects: `ternakdata` (the control plane: managing catalogs and grants),
-  `catalog:<id>:writer` and `catalog:<id>:reader` (runs, query sessions), and
-  `user:<id>` (a platform admin debugging Lakekeeper).
+- Each token names a subject, which Lakekeeper's audit log shows
+  ([Catalog grants](#catalog-grants)). Subjects hold full ids, so names can change.
 - A **run token** is a run's token for one catalog: writer for the catalog the run writes,
   reader for the others. It lasts `RUN_TOKEN_LIFETIME` (10 minutes) and names its run
   (`run_id`). The runner, or Spark for it, renews it at `/oauth/token` while the run is
   running; once the run ends or is cancelled, renewal is refused. See
   [Jobs & Runs](./jobs-and-runs.md#run-tokens).
-- The same run token gets the run's S3 requests for its catalog's volumes signed, at
-  `/volume-signer`, on the same terms ([Volumes](./volumes.md#from-runs)).
+- A **query token** is a query session's token for every active catalog of its project, to
+  read only. Its subject is who runs the query: the person or service account that asks, or
+  a query endpoint's [run-as account](./data-sharing.md#run-as-account), whoever calls it.
+  It outlasts one query (`QUERY_TIMEOUT`) and is never renewed.
+- The same tokens get S3 requests for the files of volumes signed, at `/volume-signer`, on
+  the same terms ([Volumes](./volumes.md#from-runs)). A disabled service account's query
+  token is refused there at once.
 - No IdP secret leaves the control plane: a run spec holds run tokens only.
 
 ## Catalog grants
@@ -107,19 +111,29 @@ Lakekeeper checks every request against grants kept in OpenFGA
 
 | Subject | Lakekeeper assignments | Used by |
 |---|---|---|
-| `catalog:<id>:reader` | `select` on the catalog's warehouse | Query sessions (SQL, endpoint calls, MCP), runs that only read the catalog |
+| `project:<project id>:user:<user id>:read` | `select` on the warehouse of each catalog of the project | A person's queries: SQL editor, MCP |
+| `project:<project id>:user:local:read` | The same | Everyone's queries while there is no login |
+| `project:<project id>:sa:<user id>:read` | The same | A service account's queries, and calls of the query endpoints that run as it |
+| `catalog:<id>:reader` | `select` on the catalog's warehouse | Runs that only read the catalog |
 | `catalog:<id>:writer` | `select`, `write`, `create`, `modify` on the warehouse | Runs that write the catalog: create namespaces and tables, commit, drop and rename |
 | `user:<id>` | `operator` on the server | A platform admin, while the role lasts |
 | `ternakdata` | `operator` on the server | The control plane: warehouses, grants, browsing catalogs |
 
 - A token reaches only the catalogs granted to its subject: another catalog is a 404, a
   write with a reader token a 403.
-- Creating a catalog writes its grants in the same request; if Lakekeeper refuses, the
-  catalog is `failed` and can be retried. Deleting the warehouse deletes its grants.
+- A `project:…` subject gets its grant on a catalog at its first query, just before its
+  token. So a new member, service account or catalog works at once, as does a platform admin
+  in a project they are not a member of. The control plane remembers in memory what it
+  granted; after a restart, the first query checks again.
+- Someone removed from a project gets no new token for it.
+- Creating a catalog writes the grants of its reader and writer in the same request; if
+  Lakekeeper refuses, the catalog is `failed` and can be retried. Deleting the warehouse
+  deletes all its grants.
 - Making someone a platform admin, or taking the role away, changes their grant in the
   same request, which fails if Lakekeeper does. `PLATFORM_ADMINS` promotions at login
   get the grant at the next start or with their first debugging token.
-- At every start the control plane reapplies all of them, idempotently.
+- At every start the control plane reapplies the grants of catalogs' readers and writers and
+  of platform admins, idempotently.
 
 ## Debugging Lakekeeper
 

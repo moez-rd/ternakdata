@@ -1,5 +1,4 @@
 import logging
-import uuid
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -15,6 +14,7 @@ from control_plane.auth.deps import get_principal
 from control_plane.auth.oidc import OidcClient
 from control_plane.catalog_server import router as catalog_server_tokens
 from control_plane.catalogs import router as catalogs
+from control_plane.catalogs.grants import ProjectGrants
 from control_plane.connections import router as connections
 from control_plane.connectors import router as connectors
 from control_plane.console import mount_console
@@ -29,6 +29,7 @@ from control_plane.issuer.service import Issuer, IssuerAuth
 from control_plane.issuer.subjects import (
     CATALOG_SERVER_AUDIENCE,
     CONTROL_PLANE,
+    ProjectSubject,
 )
 from control_plane.jobs import router as jobs
 from control_plane.lakekeeper.bootstrap import bootstrap
@@ -136,9 +137,8 @@ def create_app(
         keys = KeyRing(session_factory, secret_box)
         issuer = Issuer(resolved_settings.issuer_url, keys)
 
-        def catalog_token(catalog_id: uuid.UUID, valid_for: float) -> str:
-            # Query sessions only read: the catalog's reader, not the control plane.
-            return issue_query_token(issuer, catalog_id, timedelta(seconds=valid_for)).value
+        def query_token(subject: ProjectSubject, valid_for: float) -> str:
+            return issue_query_token(issuer, subject, timedelta(seconds=valid_for)).value
 
         async def prepare_catalog_server(catalog_server: LakekeeperClient) -> None:
             await bootstrap(http)
@@ -165,6 +165,7 @@ def create_app(
                     secret_box=secret_box,
                     issuer=issuer,
                     catalog_server=catalog_server,
+                    grants=ProjectGrants(catalog_server),
                     object_storage=S3ObjectStorage(s3, sts),
                     volume_storage=S3VolumeStorage(
                         s3,
@@ -194,7 +195,7 @@ def create_app(
                         catalog_uri=internal_catalog_uri,
                         volume_signer_uri=volume_signer_uri,
                         timeout=resolved_settings.query_timeout.total_seconds(),
-                        catalog_token=catalog_token,
+                        query_token=query_token,
                     ),
                     probes=probes(Options(allow_private=resolved_settings.allow_private_sources)),
                     run_environment=RunEnvironment(

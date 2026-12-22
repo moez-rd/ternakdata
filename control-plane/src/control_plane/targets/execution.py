@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.errors import ConflictError, InvalidRequestError
 from control_plane.issuer.service import Issuer
-from control_plane.issuer.subjects import Access
+from control_plane.issuer.subjects import Access, CatalogSubject
 from control_plane.jobs.models import Job, JobTrigger
 from control_plane.names import Names
 from control_plane.ports import ObjectStorage, StorageKeys
@@ -69,7 +69,10 @@ class RunContext:
     def catalog_auth(self, catalog: Catalog, access: Access) -> dict[str, Any]:
         """The `auth` entry of a catalog in a run's spec: a run token and where to renew it."""
         token = issue_run_token(
-            self.issuer, self.run.id, catalog.id, access, self.environment.run_token_lifetime
+            self.issuer,
+            self.run.id,
+            CatalogSubject(catalog.id, access),
+            self.environment.run_token_lifetime,
         )
         return {"token": token.value, "exchange_url": self.issuer.token_endpoint}
 

@@ -15,10 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.catalogs.models import BUCKET_PREFIX
 from control_plane.errors import ForbiddenError, InvalidRequestError
 from control_plane.issuer.service import Issuer
-from control_plane.issuer.subjects import Access
+from control_plane.issuer.subjects import Access, CatalogSubject
 from control_plane.ports import ObjectStorageError, RunOutputNotFoundError, RunOutputStorage
 from control_plane.runs.models import Run
-from control_plane.runs.tokens import TokenRefused, verify_catalog_token
+from control_plane.runs.tokens import RunToken, TokenRefused, verify_catalog_token
 from control_plane.targets.models import Target
 from control_plane.transformations.kinds.registry import kind_of
 from control_plane.transformations.models import Transformation
@@ -59,13 +59,13 @@ async def keep_output(
     InvalidRequestError when `body` is not a notebook.
     """
     verified = await verify_catalog_token(session, issuer, token)
-    if verified.run_id is None:
+    if not isinstance(verified, RunToken):
         raise TokenRefused("Only a run's token keeps its output")
     run = await session.get(Run, verified.run_id)
     target = await session.get(Target, run.target_id) if run is not None else None
     if run is None or target is None or not keeps_output(target):
         raise ForbiddenError(f"Run {verified.run_id} keeps no output")
-    if verified.catalog_id != target.catalog_id or verified.access != Access.WRITER:
+    if verified.subject != CatalogSubject(target.catalog_id, Access.WRITE):
         raise ForbiddenError(
             "Only the token of the transformation's own catalog keeps the run's output"
         )

@@ -14,7 +14,7 @@ from control_plane.errors import (
     NameTakenError,
     NotFoundError,
 )
-from control_plane.issuer.subjects import Access, catalog_subject
+from control_plane.issuer.subjects import Access, CatalogSubject
 from control_plane.names import Names, commit_named
 from control_plane.ports import (
     CatalogServer,
@@ -48,11 +48,12 @@ async def find_catalog(
 
 
 async def grant_catalog(catalog_server: CatalogServer, catalog_id: uuid.UUID) -> None:
-    """Lets the catalog's reader and writer subjects (run tokens, query sessions) use it."""
+    """Lets the catalog's reader and writer, which runs sign in as, use it. People and
+    service accounts get their grants at their first use (grants.py)."""
     await catalog_server.grant_catalog(
         catalog_id,
-        reader=catalog_subject(catalog_id, Access.READER),
-        writer=catalog_subject(catalog_id, Access.WRITER),
+        reader=str(CatalogSubject(catalog_id, Access.READ)),
+        writer=str(CatalogSubject(catalog_id, Access.WRITE)),
     )
 
 

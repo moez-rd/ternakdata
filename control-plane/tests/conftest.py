@@ -16,10 +16,12 @@ from sqlalchemy.pool import NullPool
 
 from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
+from control_plane.catalogs.grants import ProjectGrants
 from control_plane.db import Base
 from control_plane.errors import InvalidRequestError
 from control_plane.issuer.keys import KeyRing
 from control_plane.issuer.service import Issuer
+from control_plane.issuer.subjects import ProjectSubject
 from control_plane.main import create_app
 from control_plane.oauth.clients import ClientResolver
 from control_plane.ports import (
@@ -100,6 +102,8 @@ class FakeCatalogServer:
         # catalog id → namespace → table name → table. Fill with add_namespace/add_table.
         self.contents: dict[UUID, dict[Namespace, dict[str, Table]]] = {}
         self.grants: dict[UUID, tuple[str, str]] = {}  # catalog id → (reader, writer)
+        # The (catalog id, subject) of every grant_subject call, for catalogs still there.
+        self.subject_grants: list[tuple[UUID, ProjectSubject]] = []
         self.operator_subjects: set[str] = set()
         self.fail = False
 
@@ -124,11 +128,17 @@ class FakeCatalogServer:
             raise CatalogNotEmptyError("The catalog still holds namespaces or tables.")
         self.catalogs.pop(catalog_id, None)
         self.grants.pop(catalog_id, None)
+        self.subject_grants = [grant for grant in self.subject_grants if grant[0] != catalog_id]
 
     async def grant_catalog(self, catalog_id: UUID, reader: str, writer: str) -> None:
         self._check()
         assert catalog_id in self.catalogs, "grants need the catalog"
         self.grants[catalog_id] = (reader, writer)
+
+    async def grant_subject(self, catalog_id: UUID, subject: ProjectSubject) -> None:
+        self._check()
+        assert catalog_id in self.catalogs, "grants need the catalog"
+        self.subject_grants.append((catalog_id, subject))
 
     async def operators(self) -> set[str]:
         self._check()
@@ -412,25 +422,33 @@ class FakeVolumeStorage:
 class FakeQueryEngine:
     """QueryEngine that keeps every run it gets and answers with `result`.
 
+    Refuses a subject that `catalog_server` does not know as granted, as the real one would.
     Set `error` to an exception to make runs fail with it.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, catalog_server: FakeCatalogServer) -> None:
+        self.catalog_server = catalog_server
         self.runs: list[tuple[list[QueryCatalog], str, int]] = []
-        # The arguments of each run, in the same order.
+        # The arguments, and the subject, of each run, in the same order.
         self.args: list[dict[str, QueryArg]] = []
+        self.subjects: list[ProjectSubject] = []
         self.result = QueryResult(columns=[ResultColumn("one", "int")], rows=[[1]], truncated=False)
         self.error: Exception | None = None
 
     async def run(
         self,
+        subject: ProjectSubject,
         catalogs: Sequence[QueryCatalog],
         sql: str,
         max_rows: int,
         args: Mapping[str, QueryArg] | None = None,
     ) -> QueryResult:
+        for catalog in catalogs:
+            granted = (catalog.catalog_id, subject) in self.catalog_server.subject_grants
+            assert granted, f"{subject} is not granted catalog {catalog.name}"
         self.runs.append((list(catalogs), sql, max_rows))
         self.args.append(dict(args or {}))
+        self.subjects.append(subject)
         if self.error is not None:
             raise self.error
         return self.result
@@ -605,8 +623,8 @@ def run_outputs() -> FakeRunOutputStorage:
 
 
 @pytest.fixture
-def query_engine() -> FakeQueryEngine:
-    return FakeQueryEngine()
+def query_engine(catalog_server: FakeCatalogServer) -> FakeQueryEngine:
+    return FakeQueryEngine(catalog_server)
 
 
 @pytest.fixture
@@ -736,6 +754,7 @@ def runtime(
         secret_box=secret_box,
         issuer=issuer,
         catalog_server=catalog_server,
+        grants=ProjectGrants(catalog_server),
         object_storage=object_storage,
         volume_storage=volume_storage,
         volume_signer=VolumeSigner(
