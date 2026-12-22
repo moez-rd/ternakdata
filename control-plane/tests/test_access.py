@@ -733,6 +733,9 @@ async def test_owners_and_platform_admins_manage_service_accounts(
     etl = (await accounts.create(actors.sales, ServiceAccountCreate(name="etl"))).short_id
     renamed = await accounts.update(actors.sales, etl, ServiceAccountUpdate(name="loader"))
     assert renamed.name == "loader"
+    for enabled in (False, True):
+        changed = await accounts.update(actors.sales, etl, ServiceAccountUpdate(enabled=enabled))
+        assert (changed.name, changed.enabled) == ("loader", enabled)
     token = await accounts.create_token(actors.sales, etl, TokenCreate(name="ci"))
     await accounts.revoke_token(actors.sales, etl, token.id)
     [listed] = await accounts.list_tokens(actors.sales, etl)
@@ -752,6 +755,7 @@ async def test_members_see_service_accounts_but_not_their_tokens(actors: Actors)
     for call in (
         accounts.create(actors.sales, ServiceAccountCreate(name="mine")),
         accounts.update(actors.sales, etl, ServiceAccountUpdate(name="mine")),
+        accounts.update(actors.sales, etl, ServiceAccountUpdate(enabled=False)),
         accounts.delete(actors.sales, etl),
         accounts.list_tokens(actors.sales, etl),
         accounts.create_token(actors.sales, etl, TokenCreate(name="mine")),

@@ -85,6 +85,9 @@ may read the [shares](./data-sharing.md#consumers) given to it. It calls `/api/v
 - Optional expiry: 30 days, 90 days, 1 year or never.
 - Works without an IdP too.
 - Issue one token per app so you can revoke one without the others.
+- After a leak, owners can **disable** the account in its ⋯ menu: all its tokens are refused
+  from the next request, and nothing is deleted. Once it is enabled again, those not revoked
+  or expired work again.
 
 ```json
 {

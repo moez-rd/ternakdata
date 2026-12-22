@@ -3,11 +3,14 @@ import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-ro
 import { useState } from 'react'
 import { ApiError, type ServiceAccountDetail } from '@/api/client'
 import { meQuery } from '@/api/me'
+import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
 import { AsideSection, DetailPage } from '@/components/templates/DetailPage'
+import { Badge } from '@/components/ui/Badge'
 import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { MenuItem } from '@/components/ui/Menu'
 import { Properties, Property } from '@/components/ui/Properties'
 import {
   Table,
@@ -25,11 +28,13 @@ import {
   serviceAccountQuery,
   tokensQuery,
   useDeleteServiceAccount,
+  useUpdateServiceAccount,
 } from '@/features/service-accounts/api'
 import { CreateTokenDialog, EditServiceAccountDialog } from '@/features/service-accounts/dialogs'
 import { NewTokenBanner, Tokens } from '@/features/service-accounts/Tokens'
 import { doneSearch } from '@/lib/done'
 import { formatDateTime } from '@/lib/format'
+import { toast } from '@/lib/toast'
 
 export const Route = createFileRoute('/p/$project/service-accounts/$account')({
   staticData: { template: true },
@@ -62,10 +67,21 @@ function ServiceAccountPage() {
   const { data: account } = useSuspenseQuery(serviceAccountQuery(project, id))
   const canManage = useCanManageProject(project)
   const navigate = useNavigate()
+  const update = useUpdateServiceAccount(project, id)
   const remove = useDeleteServiceAccount(project, id)
   const [editing, setEditing] = useState(false)
   const [creatingToken, setCreatingToken] = useState(false)
   const [newToken, setNewToken] = useState<string | null>(null)
+
+  function toggleEnabled() {
+    update.mutate(
+      { enabled: !account.enabled },
+      {
+        onSuccess: ({ name, enabled }) =>
+          toast.add({ title: `${enabled ? 'Enabled' : 'Disabled'} service account ${name}.` }),
+      },
+    )
+  }
 
   return (
     <DetailPage
@@ -76,6 +92,7 @@ function ServiceAccountPage() {
         { label: account.name },
       ]}
       title={account.name}
+      badge={!account.enabled && <Badge>disabled</Badge>}
       edit={canManage ? () => setEditing(true) : undefined}
       action={
         canManage && (
@@ -83,6 +100,13 @@ function ServiceAccountPage() {
             <Icon name="plus" />
             Create token
           </Button>
+        )
+      }
+      menu={
+        canManage && (
+          <MenuItem disabled={update.isPending} onClick={toggleEnabled}>
+            {account.enabled ? 'Disable service account' : 'Enable service account'}
+          </MenuItem>
         )
       }
       remove={
@@ -103,8 +127,15 @@ function ServiceAccountPage() {
           : undefined
       }
       banner={
-        (created || newToken) && (
+        (created || newToken || !account.enabled || update.error) && (
           <>
+            <ErrorMessage error={update.error} />
+            {!account.enabled && (
+              <Banner tone="warn" className="mb-0">
+                This service account is disabled: all its tokens are refused. Once it is enabled,
+                those not revoked or expired work again.
+              </Banner>
+            )}
             {created && (
               <Banner
                 tone="ok"

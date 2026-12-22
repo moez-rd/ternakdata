@@ -117,7 +117,10 @@ class Authenticator:
             raise UnauthenticatedError("Send a service account token (tdk_…)", invalid_token=True)
         user = await token_user(db, token)
         if user is None:
-            raise UnauthenticatedError("Invalid, expired or revoked token", invalid_token=True)
+            raise UnauthenticatedError(
+                "Invalid, expired or revoked token, or its service account is disabled",
+                invalid_token=True,
+            )
         return principal_of(user, ())
 
 

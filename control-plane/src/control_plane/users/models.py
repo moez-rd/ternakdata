@@ -41,6 +41,7 @@ class User(Base):
         CheckConstraint(
             "NOT is_platform_admin OR email IS NOT NULL", name="only_people_are_platform_admins"
         ),
+        CheckConstraint("enabled OR email IS NULL", name="only_service_accounts_are_disabled"),
         CheckConstraint(f"name ~ '{NAME_PATTERN}'", name="name_format"),
         CheckConstraint("(issuer IS NULL) = (subject IS NULL)", name="issuer_with_subject"),
         CheckConstraint("subject IS NULL OR email IS NOT NULL", name="only_people_have_subjects"),
@@ -66,6 +67,8 @@ class User(Base):
     display_name: Mapped[str | None] = mapped_column(String(255))
     picture: Mapped[str | None] = mapped_column(String(2048))
     is_platform_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    # False: a service account an owner disabled. Its tokens are refused until it is enabled.
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     @property

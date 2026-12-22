@@ -6934,7 +6934,7 @@
           "service accounts"
         ],
         "summary": "Update Service Account",
-        "description": "Renames it; what it may reach stays. Owners only.",
+        "description": "Renames, disables or enables it; what it may reach stays. Owners only.",
         "operationId": "update_service_account_api_v1_projects__project_id__service_accounts__account_id__patch",
         "parameters": [
           {
@@ -12528,6 +12528,11 @@
             "type": "string",
             "title": "Name"
           },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "False: all its tokens are refused"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -12546,6 +12551,7 @@
         "required": [
           "id",
           "name",
+          "enabled",
           "created_at",
           "shares"
         ],
@@ -12563,6 +12569,11 @@
             "type": "string",
             "title": "Name"
           },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "False: all its tokens are refused"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -12573,6 +12584,7 @@
         "required": [
           "id",
           "name",
+          "enabled",
           "created_at"
         ],
         "title": "ServiceAccountRead"
@@ -12604,17 +12616,34 @@
       "ServiceAccountUpdate": {
         "properties": {
           "name": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled",
+            "description": "Disabling an account refuses all its tokens at once. Enabling it makes those that are not revoked or expired work again"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "name"
-        ],
-        "title": "ServiceAccountUpdate"
+        "title": "ServiceAccountUpdate",
+        "description": "Only what is given changes."
       },
       "ShareAccess": {
         "properties": {

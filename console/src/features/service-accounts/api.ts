@@ -1,5 +1,11 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
-import { api, unwrap, type ServiceAccountCreate, type TokenCreate } from '@/api/client'
+import {
+  api,
+  unwrap,
+  type ServiceAccountCreate,
+  type ServiceAccountUpdate,
+  type TokenCreate,
+} from '@/api/client'
 import { membersQuery } from '@/features/projects/api'
 
 /** A project's service accounts. Every member sees them; owners change them. */
@@ -61,14 +67,14 @@ export function useCreateServiceAccount(project: string) {
   })
 }
 
-export function useRenameServiceAccount(project: string, id: string) {
+export function useUpdateServiceAccount(project: string, id: string) {
   const refresh = useRefreshAccounts(project)
   return useMutation({
-    mutationFn: (name: string) =>
+    mutationFn: (body: ServiceAccountUpdate) =>
       unwrap(
         api.PATCH('/api/v1/projects/{project_id}/service-accounts/{account_id}', {
           params: { path: { project_id: project, account_id: id } },
-          body: { name },
+          body,
         }),
       ),
     onSuccess: refresh,

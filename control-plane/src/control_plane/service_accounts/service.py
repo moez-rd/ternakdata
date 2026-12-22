@@ -69,6 +69,7 @@ class ServiceAccountService:
         return ServiceAccountDetail(
             id=user.short_id,
             name=user.name or "",
+            enabled=user.enabled,
             created_at=user.created_at,
             shares=[
                 ShareAccess(
@@ -79,11 +80,14 @@ class ServiceAccountService:
         )
 
     async def update(self, project_id: str, account_id: str, data: ServiceAccountUpdate) -> User:
-        """Renames it. Its access is bound to its id, so nothing it may reach changes."""
+        """Renames, disables or enables it. Its access is bound to its id, so nothing it may
+        reach changes."""
         user = await self._get(project_id, account_id, owner=True)
-        if data.name != user.name:
+        if data.name is not None and data.name != user.name:
             await self._check_free(user.project_id, data.name)
-        user.name = data.name
+            user.name = data.name
+        if data.enabled is not None:
+            user.enabled = data.enabled
         await self._flush()
         await self.session.commit()
         return user

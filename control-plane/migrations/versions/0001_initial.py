@@ -213,6 +213,7 @@ def upgrade() -> None:
         sa.Column("display_name", sa.String(length=255), nullable=True),
         sa.Column("picture", sa.String(length=2048), nullable=True),
         sa.Column("is_platform_admin", sa.Boolean(), nullable=False),
+        sa.Column("enabled", sa.Boolean(), nullable=False),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -229,6 +230,9 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "NOT is_platform_admin OR email IS NOT NULL",
             name=op.f("ck_users_only_people_are_platform_admins"),
+        ),
+        sa.CheckConstraint(
+            "enabled OR email IS NULL", name=op.f("ck_users_only_service_accounts_are_disabled")
         ),
         sa.CheckConstraint(
             "name ~ '^[a-z][a-z0-9-]{1,38}[a-z0-9]$'", name=op.f("ck_users_name_format")

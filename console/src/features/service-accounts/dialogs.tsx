@@ -10,7 +10,7 @@ import { ACCOUNT_NAME_PATTERN, ACCOUNT_NAME_RULE } from '@/features/service-acco
 import {
   useCreateServiceAccount,
   useCreateToken,
-  useRenameServiceAccount,
+  useUpdateServiceAccount,
 } from '@/features/service-accounts/api'
 import { toast } from '@/lib/toast'
 
@@ -101,7 +101,7 @@ export function EditServiceAccountDialog({
   open,
   onOpenChange,
 }: DialogProps & { account: ServiceAccount }) {
-  const rename = useRenameServiceAccount(project, account.id)
+  const rename = useUpdateServiceAccount(project, account.id)
   // null until edited: the name it has now.
   const [edited, setEdited] = useState<string | null>(null)
   const name = edited ?? account.name
@@ -127,12 +127,15 @@ export function EditServiceAccountDialog({
           isPending={rename.isPending}
           disabled={name === account.name}
           onSubmit={() =>
-            rename.mutate(name, {
-              onSuccess: () => {
-                handleOpenChange(false)
-                toast.add({ title: 'Name saved.' })
+            rename.mutate(
+              { name },
+              {
+                onSuccess: () => {
+                  handleOpenChange(false)
+                  toast.add({ title: 'Name saved.' })
+                },
               },
-            })
+            )
           }
         >
           <NameField error={rename.error} value={name} onChange={setEdited} />

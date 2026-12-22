@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { ServiceAccount } from '@/api/client'
 import { Icon } from '@/components/Icon'
 import { ListPage, type ListColumn } from '@/components/templates/ListPage'
+import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { useCanManageProject } from '@/features/projects/api'
@@ -33,9 +34,15 @@ function ServiceAccountsPage() {
       width: '45%',
       sortValue: (account) => account.name,
       cell: (account) => (
-        <Link to="/p/$project/service-accounts/$account" params={{ project, account: account.id }}>
-          {account.name}
-        </Link>
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <Link
+            to="/p/$project/service-accounts/$account"
+            params={{ project, account: account.id }}
+          >
+            {account.name}
+          </Link>
+          {!account.enabled && <Badge>disabled</Badge>}
+        </span>
       ),
     },
     {
@@ -68,7 +75,9 @@ function ServiceAccountsPage() {
         rows={accounts}
         columns={columns}
         rowKey={(account) => account.id}
-        filterText={(account) => `${account.name} ${account.id}`}
+        filterText={(account) =>
+          `${account.name} ${account.id} ${account.enabled ? '' : 'disabled'}`
+        }
         filterPlaceholder="Filter by name or ID"
         initialSort={{ column: 0, direction: 'ascending' }}
         empty={

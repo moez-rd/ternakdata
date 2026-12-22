@@ -159,8 +159,8 @@ deletes the environments no version uses every 15 minutes.
   MCP server with **Ternakdata tokens** (`tdk_…`), each acting as its account with all the
   account's access.
 - Ternakdata keeps only a token's SHA-256 hash and checks it in the database at every
-  request, so revoking works at once. `tdk_` tokens work without an IdP too: a request with
-  no token is then the local admin.
+  request, so revoking one or disabling its account works at once. `tdk_` tokens work
+  without an IdP too: a request with no token is then the local admin.
 - Access checks live in the service layer (`control_plane/access.py`), so the API, the
   MCP server and the console all follow the same rules.
 

@@ -223,6 +223,11 @@ async def test_token_calls_an_endpoint_of_another_projects_share(
     shared = (await client.get("/api/v1/shares", headers=bearer(token))).json()
     data = await client.get(f"{share}/endpoints/@orders/data", headers=bearer(token))
     query = await client.get(f"{share}/endpoints/@orders", headers=bearer(token))
+    account_path = f"{IN_FINANCE}/{account_id}"
+    await client.patch(account_path, json={"enabled": False})
+    refused = await client.get(f"{share}/endpoints/@orders/data", headers=bearer(token))
+    await client.patch(account_path, json={"enabled": True})
+    again = await client.get(f"{share}/endpoints/@orders/data", headers=bearer(token))
 
     assert [(s["project"]["display_name"], s["display_name"]) for s in shared] == [
         ("sales", "partners")
@@ -230,6 +235,7 @@ async def test_token_calls_an_endpoint_of_another_projects_share(
     assert [e["display_name"] for e in shared[0]["endpoints"]] == ["orders"]
     assert "sql" not in shared[0]["endpoints"][0]
     assert data.status_code == 200, data.text
+    assert (refused.status_code, again.status_code) == (401, 200)
     # A consumer, not a member: the endpoint's query stays hidden.
     assert query.status_code == 404
     detail = (await client.get(f"{IN_FINANCE}/{account_id}")).json()
@@ -255,6 +261,40 @@ async def test_revoked_token_is_refused_at_once(client: httpx.AsyncClient) -> No
     assert response.status_code == 401
     (listed,) = (await client.get(f"{ACCOUNTS}/{account_id}/tokens")).json()
     assert listed["revoked_at"] is not None
+
+
+async def test_disabled_account_is_refused_until_enabled(
+    client: httpx.AsyncClient, session: AsyncSession
+) -> None:
+    account_id = await create_account(client)
+    tokens = {n: await create_token(client, account_id, name=n) for n in ("a", "b", "old", "gone")}
+    await client.delete(f"{ACCOUNTS}/{account_id}/tokens/{tokens['gone']['id']}")
+    await session.execute(
+        update(ServiceAccountToken)
+        .where(ServiceAccountToken.name == "old")
+        .values(expires_at=datetime.now(UTC) - timedelta(seconds=1))
+    )
+
+    async def answers() -> dict[str, int]:
+        return {
+            name: (await client.get("/api/v1/me", headers=bearer(t["token"]))).status_code
+            for name, t in tokens.items()
+        }
+
+    disabled = await client.patch(f"{ACCOUNTS}/{account_id}", json={"enabled": False})
+
+    assert (disabled.status_code, disabled.json()["enabled"]) == (200, False)
+    assert disabled.json()["name"] == "dashboard"
+    assert set((await answers()).values()) == {401}
+    [listed] = (await client.get(ACCOUNTS)).json()
+    detail = (await client.get(f"{ACCOUNTS}/{account_id}")).json()
+    assert (listed["enabled"], detail["enabled"]) == (False, False)
+    # Renaming it leaves it disabled.
+    renamed = await client.patch(f"{ACCOUNTS}/{account_id}", json={"name": "sales-bi"})
+    assert renamed.json()["enabled"] is False
+
+    await client.patch(f"{ACCOUNTS}/{account_id}", json={"enabled": True})
+    assert await answers() == {"a": 200, "b": 200, "old": 401, "gone": 401}
 
 
 async def test_expired_token_is_refused(client: httpx.AsyncClient, session: AsyncSession) -> None:

@@ -30,9 +30,11 @@ def token_hash(token: str) -> bytes:
 
 
 async def token_user(db: AsyncSession, token: str) -> User | None:
-    """The service account a token belongs to, or None if it is unknown, revoked or expired.
+    """The service account a token belongs to, or None if the token is unknown, revoked or
+    expired, or the account is disabled.
 
-    Looked up at every request, so revoking a token takes effect at once.
+    Looked up at every request, so revoking a token or disabling its account takes effect
+    at once.
     """
     row = (
         await db.execute(
@@ -41,6 +43,7 @@ async def token_user(db: AsyncSession, token: str) -> User | None:
             .where(
                 ServiceAccountToken.token_hash == token_hash(token),
                 ServiceAccountToken.revoked_at.is_(None),
+                User.enabled,
             )
         )
     ).first()

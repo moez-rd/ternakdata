@@ -1511,7 +1511,7 @@ export interface paths {
         head?: never;
         /**
          * Update Service Account
-         * @description Renames it; what it may reach stays. Owners only.
+         * @description Renames, disables or enables it; what it may reach stays. Owners only.
          */
         patch: operations["update_service_account_api_v1_projects__project_id__service_accounts__account_id__patch"];
         trace?: never;
@@ -4047,6 +4047,11 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Enabled
+             * @description False: all its tokens are refused
+             */
+            enabled: boolean;
+            /**
              * Created At
              * Format: date-time
              */
@@ -4064,6 +4069,11 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Enabled
+             * @description False: all its tokens are refused
+             */
+            enabled: boolean;
+            /**
              * Created At
              * Format: date-time
              */
@@ -4080,10 +4090,18 @@ export interface components {
             name: string;
             project: components["schemas"]["NamedRef"];
         };
-        /** ServiceAccountUpdate */
+        /**
+         * ServiceAccountUpdate
+         * @description Only what is given changes.
+         */
         ServiceAccountUpdate: {
             /** Name */
-            name: string;
+            name?: string | null;
+            /**
+             * Enabled
+             * @description Disabling an account refuses all its tokens at once. Enabling it makes those that are not revoked or expired work again
+             */
+            enabled?: boolean | null;
         };
         /** ShareAccess */
         ShareAccess: {

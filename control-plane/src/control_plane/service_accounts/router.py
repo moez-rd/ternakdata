@@ -45,7 +45,7 @@ async def update_service_account(
     data: ServiceAccountUpdate,
     service: ServiceAccountServiceDep,
 ) -> ServiceAccountRead:
-    """Renames it; what it may reach stays. Owners only."""
+    """Renames, disables or enables it; what it may reach stays. Owners only."""
     return ServiceAccountRead.model_validate(await service.update(project_id, account_id, data))
 
 

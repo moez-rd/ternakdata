@@ -17,9 +17,16 @@ class ServiceAccountCreate(BaseModel):
 
 
 class ServiceAccountUpdate(BaseModel):
+    """Only what is given changes."""
+
     model_config = ConfigDict(extra="forbid")
 
-    name: ServiceAccountName
+    name: ServiceAccountName | None = None
+    enabled: bool | None = Field(
+        default=None,
+        description="Disabling an account refuses all its tokens at once. Enabling it makes "
+        "those that are not revoked or expired work again",
+    )
 
 
 class ServiceAccountRead(BaseModel):
@@ -27,6 +34,7 @@ class ServiceAccountRead(BaseModel):
 
     id: ShortId
     name: str
+    enabled: bool = Field(description="False: all its tokens are refused")
     created_at: datetime
 
 
