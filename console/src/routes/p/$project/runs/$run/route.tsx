@@ -8,6 +8,7 @@ import { DetailPage } from '@/components/templates/DetailPage'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import type { TabLink } from '@/components/ui/Tabs'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { isActive, runQuery, useCancelRun } from '@/features/runs/api'
 import { RunStartedBy, RunTarget } from '@/features/runs/RunLinks'
 import { filesSummary, runDuration, runMode, runName } from '@/features/runs/runs'
@@ -33,11 +34,12 @@ export const Route = createFileRoute('/p/$project/runs/$run')({
 
 function RunPage() {
   const { project, run: runId } = Route.useParams()
+  const projectCrumb = useProjectCrumb(project)
   const { data: run } = useSuspenseQuery(runQuery(project, runId))
   const cancel = useCancelRun(project, runId)
   const stopping = run.cancel_requested_at !== null || cancel.isPending
   const transformation = useQuery({
-    ...transformationQuery(project, run.target.slug),
+    ...transformationQuery(project, run.target.id),
     enabled: run.target.kind === 'transformation',
   })
   const tabs: TabLink[] = [{ label: 'Log', to: '/p/$project/runs/$run', params: { project, run: runId } }]
@@ -49,7 +51,7 @@ function RunPage() {
     <DetailPage
       kind="Run"
       breadcrumb={[
-        { label: project, to: '/p/$project', params: { project } },
+        projectCrumb,
         { label: 'Runs', to: '/p/$project/runs', params: { project } },
         { label: runName(run) },
       ]}

@@ -20,8 +20,8 @@ export const Route = createFileRoute('/p/$project/sharing/$share/_tabs/')({
 })
 
 function ShareEndpoints() {
-  const { project, share: slug } = Route.useParams()
-  const { data: endpoints } = useSuspenseQuery(endpointsQuery(project, slug))
+  const { project, share: id } = Route.useParams()
+  const { data: endpoints } = useSuspenseQuery(endpointsQuery(project, id))
   const canManage = useCanManageProject(project)
 
   if (endpoints.length === 0) {
@@ -32,7 +32,7 @@ function ShareEndpoints() {
           canManage && (
             <Link
               to="/p/$project/sharing/$share/endpoints/new"
-              params={{ project, share: slug }}
+              params={{ project, share: id }}
               className={buttonStyles('quiet')}
             >
               <Icon name="plus" />
@@ -64,7 +64,7 @@ function ShareEndpoints() {
               <div>
                 <Link
                   to="/p/$project/sharing/$share/endpoints/$endpoint"
-                  params={{ project, share: slug, endpoint: endpoint.slug }}
+                  params={{ project, share: id, endpoint: endpoint.id }}
                 >
                   {endpoint.display_name}
                 </Link>

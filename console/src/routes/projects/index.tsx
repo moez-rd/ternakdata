@@ -38,16 +38,10 @@ function ProjectsPage() {
       width: '34%',
       sortValue: (project) => project.display_name,
       cell: (project) => (
-        <Link to="/p/$project" params={{ project: project.slug }}>
+        <Link to="/p/$project" params={{ project: project.id }}>
           {project.display_name}
         </Link>
       ),
-    },
-    {
-      header: 'Slug',
-      width: '24%',
-      sortValue: (project) => project.slug,
-      cell: (project) => <code>{project.slug}</code>,
     },
     {
       header: 'Status',
@@ -73,8 +67,8 @@ function ProjectsPage() {
       rows={projects}
       columns={columns}
       rowKey={(project) => project.id}
-      filterText={(project) => `${project.display_name} ${project.slug} ${project.status}`}
-      filterPlaceholder="Filter by name, slug or status"
+      filterText={(project) => `${project.display_name} ${project.status}`}
+      filterPlaceholder="Filter by name or status"
       initialSort={{ column: 0, direction: 'ascending' }}
       empty={
         <EmptyState

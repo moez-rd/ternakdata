@@ -30,10 +30,10 @@ export const Route = createFileRoute('/p/$project/ingestions/$ingestion/settings
 })
 
 function IngestionSettings() {
-  const { project, ingestion: slug } = Route.useParams()
-  const { data: ingestion } = useSuspenseQuery(ingestionQuery(project, slug))
+  const { project, ingestion: id } = Route.useParams()
+  const { data: ingestion } = useSuspenseQuery(ingestionQuery(project, id))
   const canManage = useCanManageProject(project)
-  const rename = useRenameIngestion(project, slug)
+  const rename = useRenameIngestion(project, id)
 
   if (!canManage) {
     return <p className="m-0 text-muted">Only the project owners change an ingestion.</p>
@@ -67,21 +67,21 @@ function PythonSourceForm({
   ingestion: Ingestion
   saved: PythonSource
 }) {
-  const update = useUpdateIngestion(project, ingestion.slug)
+  const update = useUpdateIngestion(project, ingestion.id)
   const { data: connections } = useSuspenseQuery(connectionsQuery(project))
   const [source, setSource] = useState<PythonSource>({
     folder: saved.folder,
     main: saved.main,
     function: saved.function,
   })
-  const [connection, setConnection] = useState(ingestion.connection ?? '')
+  const [connection, setConnection] = useState(ingestion.connection?.id ?? '')
   const problem = pythonSourceProblem(source)
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     update.mutate({
       source: { ...source, kind: 'python' },
-      connection: connection || null,
+      connection_id: connection || null,
     })
   }
 
@@ -122,7 +122,7 @@ function SourceForm({
   ingestion: Ingestion
   connector: SourceConnector
 }) {
-  const update = useUpdateIngestion(project, ingestion.slug)
+  const update = useUpdateIngestion(project, ingestion.id)
   const { kind, ...saved } = ingestion.source
   const [source, setSource] = useState<Values>(saved)
   // Reading the source needs the connection: only when asked, not on every visit.
@@ -161,8 +161,8 @@ function SourceForm({
         <>
           <SourceFields
             connector={connector}
-            projectSlug={project}
-            connection={ingestion.connection ?? ''}
+            project={project}
+            connection={ingestion.connection?.id ?? ''}
             source={source}
             onChange={setSource}
           />

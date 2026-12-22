@@ -25,7 +25,7 @@ export function SchemaTree({ project, onQuery }: { project: string; onQuery: (sq
   const [filter, setFilter] = useState('')
   // A project with a single catalog starts with it open.
   const [state, setState] = useState(() => {
-    const open = catalogs.length === 1 ? [catalogId(catalogs[0].slug)] : []
+    const open = catalogs.length === 1 ? [catalogId(catalogs[0].sql_name)] : []
     return { expanded: new Set(open), read: new Set(open) }
   })
 
@@ -62,19 +62,19 @@ export function SchemaTree({ project, onQuery }: { project: string; onQuery: (sq
   }
 
   function catalogItem(catalog: Catalog): TreeItem {
-    const slug = catalog.slug
+    const name = catalog.sql_name
     if (catalog.status !== 'active') {
-      return { id: catalogId(slug), label: slug, icon: 'database', trailing: catalog.status }
+      return { id: catalogId(name), label: name, icon: 'database', trailing: catalog.status }
     }
-    const item: TreeItem = { id: catalogId(slug), label: slug, icon: 'database', branch: true, emptyLabel: 'No namespaces' }
-    const index = catalogAt.get(slug)
+    const item: TreeItem = { id: catalogId(name), label: name, icon: 'database', branch: true, emptyLabel: 'No namespaces' }
+    const index = catalogAt.get(name)
     if (index === undefined) {
       return item
     }
     const status = statusOf([tops[index]])
     return status
       ? { ...item, status }
-      : { ...item, children: (tops[index].data ?? []).map((namespace) => namespaceItem([slug, ...namespace])) }
+      : { ...item, children: (tops[index].data ?? []).map((namespace) => namespaceItem([name, ...namespace])) }
   }
 
   function namespaceItem(path: string[]): TreeItem {

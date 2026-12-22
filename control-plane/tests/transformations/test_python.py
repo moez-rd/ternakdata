@@ -8,10 +8,9 @@ from tests.conftest import FakeCatalogServer, FakeOrchestrator
 
 pytestmark = pytest.mark.anyio
 
-TRANSFORMATIONS = "/api/v1/projects/sales/transformations"
+TRANSFORMATIONS = "/api/v1/projects/@sales/transformations"
 DAILY: dict[str, Any] = {
-    "slug": "daily",
-    "display_name": "Daily",
+    "display_name": "daily",
     "kind": "python",
     "settings": {
         "main": "jobs/daily.py",
@@ -33,14 +32,14 @@ DAILY: dict[str, Any] = {
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) -> None:
     """Project sales with catalogs lab, raw and mart (active) and broken (failed)."""
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
-    for slug in ("raw", "lab", "mart"):
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
+    for name in ("raw", "lab", "mart"):
         await client.post(
-            "/api/v1/projects/sales/catalogs", json={"slug": slug, "display_name": slug}
+            "/api/v1/projects/@sales/catalogs", json={"display_name": name, "sql_name": name}
         )
     catalog_server.fail = True
     await client.post(
-        "/api/v1/projects/sales/catalogs", json={"slug": "broken", "display_name": "B"}
+        "/api/v1/projects/@sales/catalogs", json={"display_name": "broken", "sql_name": "broken"}
     )
     catalog_server.fail = False
 
@@ -97,7 +96,7 @@ async def test_the_catalogs_it_names_are_active_ones_of_the_project(
 
     assert (response.status_code, response.json()["detail"]) == (400, message)
     await create(client)
-    response = await client.patch(f"{TRANSFORMATIONS}/daily", json=change)
+    response = await client.patch(f"{TRANSFORMATIONS}/@daily", json=change)
     assert (response.status_code, response.json()["detail"]) == (400, message)
 
 
@@ -121,7 +120,7 @@ async def test_a_run_gets_every_parameter_typed(
     await create(client)
 
     queued = await client.post(
-        f"{TRANSFORMATIONS}/daily/runs",
+        f"{TRANSFORMATIONS}/@daily/runs",
         json={"parameters": {"day": "2026-12-19", "limit": 7, "ratio": 2}},
     )
     spec = (await orchestrator.claimed_spec(queued.json()["id"]))["spec"]
@@ -163,7 +162,7 @@ async def test_run_parameters_are_checked_against_the_settings(
 ) -> None:
     await create(client)
 
-    response = await client.post(f"{TRANSFORMATIONS}/daily/runs", json={"parameters": parameters})
+    response = await client.post(f"{TRANSFORMATIONS}/@daily/runs", json={"parameters": parameters})
 
     assert (response.status_code, response.json()["detail"]) == (
         400,
@@ -174,7 +173,7 @@ async def test_run_parameters_are_checked_against_the_settings(
 async def test_a_dbt_run_request_is_not_one_of_python(client: httpx.AsyncClient) -> None:
     await create(client)
 
-    response = await client.post(f"{TRANSFORMATIONS}/daily/runs", json={"command": "run"})
+    response = await client.post(f"{TRANSFORMATIONS}/@daily/runs", json={"command": "run"})
 
     assert response.status_code == 400
     assert "command" in response.json()["detail"]
@@ -185,7 +184,7 @@ async def test_a_finished_run_reports_its_commit(
 ) -> None:
     await create(client)
     queued = await client.post(
-        f"{TRANSFORMATIONS}/daily/runs", json={"parameters": {"day": "2026-12-19"}}
+        f"{TRANSFORMATIONS}/@daily/runs", json={"parameters": {"day": "2026-12-19"}}
     )
     run_id = queued.json()["id"]
     await orchestrator.claim(run_id)
@@ -196,7 +195,7 @@ async def test_a_finished_run_reports_its_commit(
         error="daily.py failed: ValueError: no orders",
     )
 
-    finished = (await client.get(f"/api/v1/projects/sales/runs/{run_id}")).json()
+    finished = (await client.get(f"/api/v1/projects/@sales/runs/{run_id}")).json()
 
     assert finished["result"] == {"commit": "abc", "nodes": []}
     assert finished["error"] == "daily.py failed: ValueError: no orders"

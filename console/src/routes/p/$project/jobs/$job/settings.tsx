@@ -16,10 +16,10 @@ export const Route = createFileRoute('/p/$project/jobs/$job/settings')({
 })
 
 function JobSettings() {
-  const { project, job: slug } = Route.useParams()
-  const { data: job } = useSuspenseQuery(jobQuery(project, slug))
+  const { project, job: id } = Route.useParams()
+  const { data: job } = useSuspenseQuery(jobQuery(project, id))
   const canManage = useCanManageProject(project)
-  const rename = useRenameJob(project, slug)
+  const rename = useRenameJob(project, id)
 
   if (!canManage) {
     return <p className="m-0 text-muted">Only the project owners change a job.</p>
@@ -34,7 +34,7 @@ function JobSettings() {
 }
 
 function SettingsForm({ project, job }: { project: string; job: Job }) {
-  const update = useUpdateJob(project, job.slug)
+  const update = useUpdateJob(project, job.id)
   const form = useJobForm(project, job)
 
   return (

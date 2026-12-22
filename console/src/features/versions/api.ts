@@ -4,12 +4,13 @@ import { installing, type VersionOwner } from '@/features/versions/publishedTarg
 
 export { installing, type VersionOwner }
 
-function key({ project, family, slug }: VersionOwner) {
-  return ['projects', project, family, slug] as const
+function key({ project, family, id }: VersionOwner) {
+  return ['projects', project, family, id] as const
 }
 
-function path({ project, slug }: VersionOwner) {
-  return { path: { project_slug: project, slug } }
+/** The path of either family's routes: the one it is not reads only its own parameter. */
+function path({ project, id }: VersionOwner) {
+  return { path: { project_id: project, ingestion_id: id, transformation_id: id } }
 }
 
 /** Its published versions, the latest first. Polls while packages are being installed. */
@@ -19,10 +20,10 @@ export const versionsQuery = (owner: VersionOwner) =>
     queryFn: () =>
       unwrap(
         owner.family === 'ingestions'
-          ? api.GET('/api/v1/projects/{project_slug}/ingestions/{slug}/versions', {
+          ? api.GET('/api/v1/projects/{project_id}/ingestions/{ingestion_id}/versions', {
               params: path(owner),
             })
-          : api.GET('/api/v1/projects/{project_slug}/transformations/{slug}/versions', {
+          : api.GET('/api/v1/projects/{project_id}/transformations/{transformation_id}/versions', {
               params: path(owner),
             }),
       ),
@@ -38,10 +39,10 @@ export const versionQuery = (owner: VersionOwner, number: number) =>
       const params = { path: { ...path(owner).path, number } }
       return unwrap(
         owner.family === 'ingestions'
-          ? api.GET('/api/v1/projects/{project_slug}/ingestions/{slug}/versions/{number}', {
+          ? api.GET('/api/v1/projects/{project_id}/ingestions/{ingestion_id}/versions/{number}', {
               params,
             })
-          : api.GET('/api/v1/projects/{project_slug}/transformations/{slug}/versions/{number}', {
+          : api.GET('/api/v1/projects/{project_id}/transformations/{transformation_id}/versions/{number}', {
               params,
             }),
       )
@@ -56,10 +57,10 @@ export const changesQuery = (owner: VersionOwner) =>
     queryFn: () =>
       unwrap(
         owner.family === 'ingestions'
-          ? api.GET('/api/v1/projects/{project_slug}/ingestions/{slug}/changes', {
+          ? api.GET('/api/v1/projects/{project_id}/ingestions/{ingestion_id}/changes', {
               params: path(owner),
             })
-          : api.GET('/api/v1/projects/{project_slug}/transformations/{slug}/changes', {
+          : api.GET('/api/v1/projects/{project_id}/transformations/{transformation_id}/changes', {
               params: path(owner),
             }),
       ),
@@ -74,10 +75,10 @@ export function usePublish(owner: VersionOwner) {
     mutationFn: () =>
       unwrap(
         owner.family === 'ingestions'
-          ? api.POST('/api/v1/projects/{project_slug}/ingestions/{slug}/versions', {
+          ? api.POST('/api/v1/projects/{project_id}/ingestions/{ingestion_id}/versions', {
               params: path(owner),
             })
-          : api.POST('/api/v1/projects/{project_slug}/transformations/{slug}/versions', {
+          : api.POST('/api/v1/projects/{project_id}/transformations/{transformation_id}/versions', {
               params: path(owner),
             }),
       ),

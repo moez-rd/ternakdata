@@ -35,7 +35,7 @@ const JSON_PATH_PATTERN = '[A-Za-z0-9_$\\-]+(\\.[A-Za-z0-9_$\\-]+)*'
  */
 export function ResourceEditor({
   connector,
-  projectSlug,
+  project,
   connection,
   source,
   onChange: onSourceChange,
@@ -51,7 +51,7 @@ export function ResourceEditor({
         <ResourceCard
           key={keys[index]}
           connector={connector}
-          projectSlug={projectSlug}
+          project={project}
           connection={connection}
           resource={resource}
           all={value}
@@ -78,7 +78,7 @@ export function ResourceEditor({
 
 function ResourceCard({
   connector,
-  projectSlug,
+  project,
   connection,
   resource,
   all,
@@ -86,7 +86,7 @@ function ResourceCard({
   onRemove,
 }: {
   connector: SourceConnector
-  projectSlug: string
+  project: string
   connection: string
   resource: RestResource
   all: RestResource[]
@@ -216,7 +216,7 @@ function ResourceCard({
       {problem && <p className="text-danger">{problem}</p>}
       {can(connector, 'sample') && (
         <TryResource
-          projectSlug={projectSlug}
+          project={project}
           connection={connection}
           resource={resource}
           parent={all.find((other) => other.name === parent) ?? null}
@@ -452,19 +452,19 @@ function TotalField(props: {
 
 /** Calls the API for the resource's first page and shows what came back. Saves nothing. */
 function TryResource({
-  projectSlug,
+  project,
   connection,
   resource,
   parent,
   onSelector,
 }: {
-  projectSlug: string
+  project: string
   connection: string
   resource: RestResource
   parent: RestResource | null
   onSelector: (selector: string) => void
 }) {
-  const sample = useSampleItem(projectSlug, connection)
+  const sample = useSampleItem(project, connection)
   const ready = resource.name !== '' && resource.path !== ''
   const found = sample.data?.data_selector
 

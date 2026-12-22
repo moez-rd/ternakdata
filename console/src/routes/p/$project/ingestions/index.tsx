@@ -8,6 +8,7 @@ import { ingestionsQuery } from '@/features/ingestions/api'
 import { IngestionFrom } from '@/features/ingestions/IngestionFrom'
 import { sourceText, targetText } from '@/features/ingestions/targetText'
 import { useCanManageProject } from '@/features/projects/api'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/p/$project/ingestions/')({
@@ -19,6 +20,7 @@ export const Route = createFileRoute('/p/$project/ingestions/')({
 
 function IngestionsPage() {
   const { project } = Route.useParams()
+  const projectCrumb = useProjectCrumb(project)
   const { data: ingestions } = useSuspenseQuery(ingestionsQuery(project))
   const canManage = useCanManageProject(project)
 
@@ -36,7 +38,7 @@ function IngestionsPage() {
       width: '24%',
       sortValue: (ingestion) => ingestion.display_name,
       cell: (ingestion) => (
-        <Link to="/p/$project/ingestions/$ingestion" params={{ project, ingestion: ingestion.slug }}>
+        <Link to="/p/$project/ingestions/$ingestion" params={{ project, ingestion: ingestion.id }}>
           {ingestion.display_name}
         </Link>
       ),
@@ -67,7 +69,7 @@ function IngestionsPage() {
 
   return (
     <ListPage
-      breadcrumb={[{ label: project, to: '/p/$project', params: { project } }, { label: 'Ingestions' }]}
+      breadcrumb={[projectCrumb, { label: 'Ingestions' }]}
       title="Ingestions"
       action={create}
       noun={['ingestion', 'ingestions']}
@@ -75,7 +77,7 @@ function IngestionsPage() {
       columns={columns}
       rowKey={(ingestion) => ingestion.id}
       filterText={(ingestion) =>
-        `${ingestion.display_name} ${ingestion.slug} ${sourceText(ingestion)} ${targetText(ingestion)} ${ingestion.tables.join(' ')}`
+        `${ingestion.display_name} ${sourceText(ingestion)} ${targetText(ingestion)} ${ingestion.tables.join(' ')}`
       }
       filterPlaceholder="Filter by name, source, target or table"
       initialSort={{ column: 0, direction: 'ascending' }}

@@ -14,10 +14,9 @@ from tests.runs.test_internal import _load_runner_spec, catalog_id
 
 pytestmark = pytest.mark.anyio
 
-RAW_VOLUMES = "/api/v1/projects/sales/catalogs/raw/volumes"
+RAW_VOLUMES = "/api/v1/projects/@sales/catalogs/raw/volumes"
 SALES: dict[str, Any] = {
-    "slug": "sales",
-    "display_name": "Sales",
+    "display_name": "sales",
     "catalog": "lab",
     "namespace": "sales_raw",
     "source": {
@@ -32,16 +31,15 @@ SALES: dict[str, Any] = {
 async def uploads(client: httpx.AsyncClient) -> None:
     """Project sales with catalogs lab and raw, volume raw.landing.uploads, and connection
     shop to a database."""
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
-    for slug in ("lab", "raw"):
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
+    for name in ("lab", "raw"):
         await client.post(
-            "/api/v1/projects/sales/catalogs", json={"slug": slug, "display_name": slug}
+            "/api/v1/projects/@sales/catalogs", json={"display_name": name, "sql_name": name}
         )
     await client.post(
-        "/api/v1/projects/sales/connections",
+        "/api/v1/projects/@sales/connections",
         json={
-            "slug": "shop",
-            "display_name": "Shop",
+            "display_name": "shop",
             "kind": "postgres",
             "settings": {"host": "db.internal", "database": "shop", "user": "reader"},
             "secret": "s3cret",
@@ -85,14 +83,14 @@ async def test_the_source_names_the_volume_as_it_is_now(client: httpx.AsyncClien
     renamed = await client.patch(f"{RAW_VOLUMES}/landing/uploads", json={"name": "drops"})
 
     assert renamed.status_code == 200, renamed.text
-    source = (await client.get(f"{INGESTIONS}/sales")).json()["source"]
+    source = (await client.get(f"{INGESTIONS}/@sales")).json()["source"]
     assert source["volume"] == "raw.landing.drops"
 
 
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        ({"connection": "shop"}, "A volume source reads no connection"),
+        ({"connection_id": "@shop"}, "A volume source reads no connection"),
         (
             {"source": SALES["source"] | {"volume": "raw.landing.nope"}},
             "Project 'sales' has no volume raw.landing.nope",
@@ -127,16 +125,17 @@ async def test_a_source_of_another_kind_takes_or_drops_the_connection(
 ) -> None:
     await create(client)
 
-    keeps = await client.patch(f"{INGESTIONS}/sales", json={"connection": "shop"})
+    keeps = await client.patch(f"{INGESTIONS}/@sales", json={"connection_id": "@shop"})
     to_shop = await client.patch(
-        f"{INGESTIONS}/sales", json={"connection": "shop", "source": SHOP["source"]}
+        f"{INGESTIONS}/@sales", json={"connection_id": "@shop", "source": SHOP["source"]}
     )
-    back = await client.patch(f"{INGESTIONS}/sales", json={"source": SALES["source"]})
+    back = await client.patch(f"{INGESTIONS}/@sales", json={"source": SALES["source"]})
 
     assert keeps.status_code == 400
     assert "A volume source reads no connection" in keeps.json()["detail"]
     assert to_shop.status_code == 200, to_shop.text
-    assert (to_shop.json()["connection"], to_shop.json()["source"]["kind"]) == ("shop", "postgres")
+    assert to_shop.json()["connection"]["display_name"] == "shop"
+    assert to_shop.json()["source"]["kind"] == "postgres"
     assert back.status_code == 200, back.text
     assert (back.json()["connection"], back.json()["source"]["kind"]) == (None, "volume")
 
@@ -157,7 +156,7 @@ async def test_a_run_reads_the_volume_with_a_reader_token_and_no_storage_key(
 ) -> None:
     await create(client)
     volume = (await client.get(f"{RAW_VOLUMES}/landing/uploads")).json()
-    queued = await client.post(f"{INGESTIONS}/sales/runs", json={})
+    queued = await client.post(f"{INGESTIONS}/@sales/runs", json={})
 
     body = await orchestrator.claimed_spec(queued.json()["id"])
 

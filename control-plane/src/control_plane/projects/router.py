@@ -19,25 +19,29 @@ async def create_project(data: ProjectCreate, service: ProjectServiceDep) -> Pro
     return ProjectRead.model_validate(await service.create(data))
 
 
-@router.get("/{slug}")
-async def get_project(slug: str, service: ProjectServiceDep) -> ProjectRead:
-    return ProjectRead.model_validate(await service.get(slug))
+@router.get("/{project_id}")
+async def get_project(project_id: str, service: ProjectServiceDep) -> ProjectRead:
+    return ProjectRead.model_validate(await service.get(project_id))
 
 
-@router.patch("/{slug}")
-async def update_project(slug: str, data: ProjectUpdate, service: ProjectServiceDep) -> ProjectRead:
-    return ProjectRead.model_validate(await service.rename(slug, data))
+@router.patch("/{project_id}")
+async def update_project(
+    project_id: str, data: ProjectUpdate, service: ProjectServiceDep
+) -> ProjectRead:
+    return ProjectRead.model_validate(await service.rename(project_id, data))
 
 
-@router.delete("/{slug}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_project(
-    slug: str,
-    confirm_slug: Annotated[str, Query(description="Must equal the slug, as a safety check")],
+    project_id: str,
+    confirm_name: Annotated[
+        str, Query(description="Must equal the display name, as a safety check")
+    ],
     service: ProjectServiceDep,
 ) -> None:
-    await service.delete(slug, confirm_slug)
+    await service.delete(project_id, confirm_name)
 
 
-@router.post("/{slug}/retry")
-async def retry_project(slug: str, service: ProjectServiceDep) -> ProjectRead:
-    return ProjectRead.model_validate(await service.retry(slug))
+@router.post("/{project_id}/retry")
+async def retry_project(project_id: str, service: ProjectServiceDep) -> ProjectRead:
+    return ProjectRead.model_validate(await service.retry(project_id))

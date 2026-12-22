@@ -4,7 +4,9 @@ import { hasVersionChanges, type VersionOwner } from '../versions/publishedTarge
 /** Something of the project a person should look at: what it is, why, and how bad. */
 export interface AttentionItem {
   kind: 'catalog' | Run['target']['kind']
-  slug: string
+  /** Where it is: its id, or for a catalog its name in SQL. */
+  id: string
+  name: string
   reason: string
   status: 'failed' | 'unpublished'
 }
@@ -15,6 +17,7 @@ type PublishChanges = Parameters<typeof hasVersionChanges>[0] & Pick<VersionChan
  * change; null until that is known. */
 export interface WorkspaceTarget {
   owner: VersionOwner
+  name: string
   changes: PublishChanges | null
 }
 
@@ -23,14 +26,20 @@ export function workspaceOwners(
   project: string,
   transformations: readonly Transformation[],
   ingestions: readonly Ingestion[],
-): VersionOwner[] {
+): Pick<WorkspaceTarget, 'owner' | 'name'>[] {
   return [
     ...ingestions
       .filter((ingestion) => ingestion.source.kind === 'python')
-      .map(({ slug }): VersionOwner => ({ project, family: 'ingestions', slug })),
+      .map(({ id, display_name }) => ({
+        owner: { project, family: 'ingestions' as const, id },
+        name: display_name,
+      })),
     ...transformations
       .filter((transformation) => transformation.code.kind === 'workspace')
-      .map(({ slug }): VersionOwner => ({ project, family: 'transformations', slug })),
+      .map(({ id, display_name }) => ({
+        owner: { project, family: 'transformations' as const, id },
+        name: display_name,
+      })),
   ]
 }
 
@@ -42,7 +51,7 @@ function failingTargets(runs: readonly Run[]): AttentionItem[] {
     if (run.status !== 'failed' && run.status !== 'succeeded') {
       continue
     }
-    const key = `${run.target.kind}/${run.target.slug}`
+    const key = `${run.target.kind}/${run.target.id}`
     const seen = targets.get(key) ?? { target: run.target, failures: 0, succeeded: false }
     targets.set(key, seen)
     if (run.status === 'succeeded') {
@@ -55,19 +64,21 @@ function failingTargets(runs: readonly Run[]): AttentionItem[] {
     .filter(({ failures }) => failures > 0)
     .map(({ target, failures }) => ({
       kind: target.kind,
-      slug: target.slug,
+      id: target.id,
+      name: target.display_name,
       reason: failures === 1 ? 'The last run failed' : `Failed ${failures} times in a row`,
       status: 'failed',
     }))
 }
 
-function codeItem({ owner, changes }: WorkspaceTarget): AttentionItem[] {
+function codeItem({ owner, name, changes }: WorkspaceTarget): AttentionItem[] {
   if (!changes) {
     return []
   }
   const item = {
     kind: owner.family === 'ingestions' ? 'ingestion' : 'transformation',
-    slug: owner.slug,
+    id: owner.id,
+    name,
   } as const
   if (changes.version === null) {
     return [{ ...item, reason: 'No published version, so it cannot run', status: 'unpublished' }]
@@ -87,16 +98,17 @@ export function attentionItems({
   runs,
   targets,
 }: {
-  catalogs: readonly Pick<Catalog, 'slug' | 'status'>[]
+  catalogs: readonly Pick<Catalog, 'sql_name' | 'display_name' | 'status'>[]
   runs: readonly Run[]
   targets: readonly WorkspaceTarget[]
 }): AttentionItem[] {
   const items: AttentionItem[] = [
     ...catalogs
       .filter((catalog) => catalog.status === 'failed')
-      .map(({ slug }) => ({
+      .map(({ sql_name, display_name }) => ({
         kind: 'catalog' as const,
-        slug,
+        id: sql_name,
+        name: display_name,
         reason: 'The catalog is not ready',
         status: 'failed' as const,
       })),

@@ -58,19 +58,19 @@ export function Sidebar() {
   const { data: me } = useQuery(meQuery())
   const { data: projects } = useQuery(projectsQuery())
   const projectMatch = useMatch({ from: '/p/$project', shouldThrow: false })
-  const routeSlug = projectMatch?.status === 'success' ? projectMatch.params.project : null
-  const { data: members } = useQuery({ ...membersQuery(routeSlug ?? ''), enabled: routeSlug !== null })
+  const routeProject = projectMatch?.status === 'success' ? projectMatch.params.project : null
+  const { data: members } = useQuery({ ...membersQuery(routeProject ?? ''), enabled: routeProject !== null })
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const navigate = useNavigate()
 
   useEffect(() => {
-    if (routeSlug) {
-      saveLastProject(routeSlug)
+    if (routeProject) {
+      saveLastProject(routeProject)
     }
-  }, [routeSlug])
+  }, [routeProject])
 
   const project =
-    (routeSlug ? projects?.find((candidate) => candidate.slug === routeSlug) : undefined) ??
+    (routeProject ? projects?.find((candidate) => candidate.id === routeProject) : undefined) ??
     (projects ? pickDefaultProject(projects) : undefined)
 
   const [collapsed, setCollapsed] = useState(loadSidebarCollapsed)
@@ -84,12 +84,12 @@ export function Sidebar() {
   const [drawerOn, setDrawerOn] = useState<string | null>(null)
 
   function selectProject(next: Project) {
-    saveLastProject(next.slug)
+    saveLastProject(next.id)
     const section = currentSection(pathname)
     if (section) {
-      void navigate({ to: `/p/$project/${section}`, params: { project: next.slug } })
+      void navigate({ to: `/p/$project/${section}`, params: { project: next.id } })
     } else {
-      void navigate({ to: '/p/$project', params: { project: next.slug } })
+      void navigate({ to: '/p/$project', params: { project: next.id } })
     }
   }
 
@@ -97,7 +97,7 @@ export function Sidebar() {
     me,
     projects,
     project,
-    scope: routeSlug ? ('project' as const) : ('account' as const),
+    scope: routeProject ? ('project' as const) : ('account' as const),
     canManage: me !== undefined && members !== undefined && canManageProject(me, members),
     onSelectProject: selectProject,
   }
@@ -149,7 +149,7 @@ export function SidebarView({
 }: SidebarViewProps) {
   const context: NavContext = { me, canManage }
   const groups = visibleNav(scope === 'project' && project ? PROJECT_NAV : ACCOUNT_NAV, context)
-  const projectSlug = scope === 'project' ? project?.slug : undefined
+  const projectId = scope === 'project' ? project?.id : undefined
   const hasProjectSelector = Boolean(projects && (projects.length > 0 || me?.is_platform_admin))
 
   return (
@@ -188,7 +188,7 @@ export function SidebarView({
           ) : project ? (
             <Link
               to="/p/$project"
-              params={{ project: project.slug }}
+              params={{ project: project.id }}
               className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <Logo markOnly={collapsed} className={collapsed ? 'h-8' : undefined} />
@@ -260,7 +260,7 @@ export function SidebarView({
             <NavGroupView key={group.label ?? index} label={group.label} collapsed={collapsed}>
               {group.items.map((item) => (
                 <li key={item.label}>
-                  <NavLink item={item} projectSlug={projectSlug} collapsed={collapsed} />
+                  <NavLink item={item} projectId={projectId} collapsed={collapsed} />
                 </li>
               ))}
             </NavGroupView>
@@ -333,17 +333,17 @@ function NavGroupView({
 
 function NavLink({
   item,
-  projectSlug,
+  projectId,
   collapsed,
 }: {
   item: NavItem
-  projectSlug: string | undefined
+  projectId: string | undefined
   collapsed: boolean
 }) {
   const link = (
     <Link
       to={item.to}
-      params={(projectSlug ? { project: projectSlug } : {}) as never}
+      params={(projectId ? { project: projectId } : {}) as never}
       activeOptions={{ exact: item.exact ?? false }}
       aria-label={collapsed ? item.label : undefined}
       className={cn(NAV_LINK, collapsed ? 'size-8 justify-center' : 'h-8 gap-2.5 px-2.5 max-md:h-11')}

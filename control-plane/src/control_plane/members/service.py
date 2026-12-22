@@ -27,8 +27,8 @@ class MemberService:
         self.session = session
         self.principal = principal
 
-    async def list(self, project_slug: str) -> Sequence[MemberRead]:
-        project = await find_project(self.session, self.principal, project_slug)
+    async def list(self, project_id: str) -> Sequence[MemberRead]:
+        project = await find_project(self.session, self.principal, project_id)
         rows = await self.session.execute(
             select(ProjectMember, User)
             .join(User, User.id == ProjectMember.user_id)
@@ -37,12 +37,13 @@ class MemberService:
         )
         return [_read(member, user) for member, user in rows]
 
-    async def add(self, project_slug: str, data: MemberAdd) -> MemberRead:
-        project = await find_project(self.session, self.principal, project_slug, owner=True)
+    async def add(self, project_id: str, data: MemberAdd) -> MemberRead:
+        project = await find_project(self.session, self.principal, project_id, owner=True)
+        name = project.display_name
         user = await find_or_register(self.session, data)
         await self.session.flush()
         if await self.session.get(ProjectMember, (project.id, user.id)) is not None:
-            raise ConflictError(f"Already a member of project '{project_slug}'")
+            raise ConflictError(f"Already a member of project '{name}'")
         member = ProjectMember(project_id=project.id, user_id=user.id, role=data.role)
         self.session.add(member)
         # Leaving the project takes it away again (a cascade from the membership).
@@ -51,31 +52,31 @@ class MemberService:
             await self.session.commit()
         except IntegrityError:
             await self.session.rollback()
-            raise ConflictError(f"Already a member of project '{project_slug}'") from None
+            raise ConflictError(f"Already a member of project '{name}'") from None
         return _read(member, user)
 
-    async def update(self, project_slug: str, user_id: uuid.UUID, data: MemberUpdate) -> MemberRead:
-        project, member, user = await self._get(project_slug, user_id)
+    async def update(self, project_id: str, user_id: uuid.UUID, data: MemberUpdate) -> MemberRead:
+        project, member, user = await self._get(project_id, user_id)
         if data.role != ProjectRole.OWNER:
             await self._keep_an_owner(project, member)
         member.role = data.role
         await self.session.commit()
         return _read(member, user)
 
-    async def remove(self, project_slug: str, user_id: uuid.UUID) -> None:
-        project, member, _ = await self._get(project_slug, user_id)
+    async def remove(self, project_id: str, user_id: uuid.UUID) -> None:
+        project, member, _ = await self._get(project_id, user_id)
         await self._keep_an_owner(project, member)
         await self.session.delete(member)
         await self.session.commit()
 
     async def _get(
-        self, project_slug: str, user_id: uuid.UUID
+        self, project_id: str, user_id: uuid.UUID
     ) -> tuple[Project, ProjectMember, User]:
-        project = await find_project(self.session, self.principal, project_slug, owner=True)
+        project = await find_project(self.session, self.principal, project_id, owner=True)
         member = await self.session.get(ProjectMember, (project.id, user_id))
         user = await self.session.get(User, user_id)
         if member is None or user is None:
-            raise NotFoundError(f"User '{user_id}' is not a member of project '{project_slug}'")
+            raise NotFoundError(f"User '{user_id}' is not a member of project '{project_id}'")
         return project, member, user
 
     async def _keep_an_owner(self, project: Project, leaving: ProjectMember) -> None:

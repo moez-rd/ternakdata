@@ -5,8 +5,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, field_validator
 
+from control_plane.ids import ShortId
 from control_plane.runs.models import RunCause, RunStatus
-from control_plane.targets.schemas import TargetRef
+from control_plane.targets.schemas import TargetRead
 from ternakdata_connectors.types import Identifier
 
 
@@ -113,9 +114,9 @@ class RunRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    target: TargetRef = Field(description="The target this run executes")
+    target: TargetRead = Field(description="The target this run executes")
     status: RunStatus
-    job_id: UUID | None = Field(description="The job it ran for. Unset: Run now on the target")
+    job_id: ShortId | None = Field(description="The job it ran for. Unset: Run now on the target")
     cause: RunCause = Field(
         description="manual: Run now, of the target or of a job. schedule or after: a job's "
         "trigger. retry: a job's failed run, tried again"

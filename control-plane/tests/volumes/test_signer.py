@@ -22,7 +22,7 @@ from tests.conftest import RUN_ENVIRONMENT, S3_ACCESS_KEY, S3_SECRET_KEY, FakeOr
 
 pytestmark = pytest.mark.anyio
 
-PROJECT = "/api/v1/projects/sales"
+PROJECT = "/api/v1/projects/@sales"
 SIGN = "/volume-signer/v1/aws/s3/sign"
 LOCATE = "/volume-signer/v1/volumes"
 S3 = RUN_ENVIRONMENT.storage_endpoint
@@ -47,20 +47,19 @@ class Setup:
 @pytest.fixture
 async def setup(client: httpx.AsyncClient, orchestrator: FakeOrchestrator) -> Setup:
     """Catalogs prod and lab, each with a volume files.landing, and a running run."""
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
     catalogs = {}
-    for slug in ("prod", "lab"):
-        await client.post(f"{PROJECT}/catalogs", json={"slug": slug, "display_name": slug})
-        volumes = f"{PROJECT}/catalogs/{slug}/volumes"
+    for name in ("prod", "lab"):
+        await client.post(f"{PROJECT}/catalogs", json={"display_name": name, "sql_name": name})
+        volumes = f"{PROJECT}/catalogs/{name}/volumes"
         await client.post(volumes, json={"namespace": "files", "name": "landing"})
-        catalog = (await client.get(f"{PROJECT}/catalogs/{slug}")).json()
+        catalog = (await client.get(f"{PROJECT}/catalogs/{name}")).json()
         volume = (await client.get(f"{volumes}/files/landing")).json()
-        catalogs[slug] = Catalog(UUID(catalog["id"]), catalog["bucket"], UUID(volume["id"]))
+        catalogs[name] = Catalog(UUID(catalog["id"]), catalog["bucket"], UUID(volume["id"]))
     await client.post(
         f"{PROJECT}/connections",
         json={
-            "slug": "shop",
-            "display_name": "Shop",
+            "display_name": "shop",
             "kind": "postgres",
             "settings": {"host": "db", "database": "shop", "user": "reader"},
             "secret": "s3cret",
@@ -69,15 +68,14 @@ async def setup(client: httpx.AsyncClient, orchestrator: FakeOrchestrator) -> Se
     await client.post(
         f"{PROJECT}/ingestions",
         json={
-            "slug": "shop",
-            "display_name": "Shop",
-            "connection": "shop",
+            "display_name": "shop",
+            "connection_id": "@shop",
             "catalog": "prod",
             "namespace": "shop_raw",
             "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "replace"}]},
         },
     )
-    run_id = (await client.post(f"{PROJECT}/ingestions/shop/runs")).json()["id"]
+    run_id = (await client.post(f"{PROJECT}/ingestions/@shop/runs")).json()["id"]
     await orchestrator.claim(run_id)
     return Setup(run_id, catalogs["prod"], catalogs["lab"])
 

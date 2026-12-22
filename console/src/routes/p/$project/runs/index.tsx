@@ -4,6 +4,7 @@ import type { Run } from '@/api/client'
 import { StatusBadge } from '@/components/StatusBadge'
 import { ListPage, type ListColumn } from '@/components/templates/ListPage'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { projectRunsQuery } from '@/features/runs/api'
 import { RunStartedBy, RunTarget } from '@/features/runs/RunLinks'
 import { runDuration, runName, runSeconds } from '@/features/runs/runs'
@@ -18,6 +19,7 @@ export const Route = createFileRoute('/p/$project/runs/')({
 
 function RunsPage() {
   const { project } = Route.useParams()
+  const projectCrumb = useProjectCrumb(project)
   const { data: runs } = useSuspenseQuery(projectRunsQuery(project))
 
   const columns: ListColumn<Run>[] = [
@@ -34,7 +36,7 @@ function RunsPage() {
     {
       header: 'Target',
       cell: (run) => <RunTarget project={project} run={run} />,
-      sortValue: (run) => run.target.slug,
+      sortValue: (run) => run.target.display_name,
     },
     { header: 'Status', cell: (run) => <StatusBadge status={run.status} />, sortValue: (run) => run.status },
     {
@@ -56,14 +58,14 @@ function RunsPage() {
 
   return (
     <ListPage
-      breadcrumb={[{ label: project, to: '/p/$project', params: { project } }, { label: 'Runs' }]}
+      breadcrumb={[projectCrumb, { label: 'Runs' }]}
       title="Runs"
       noun={['run', 'runs']}
       rows={runs}
       columns={columns}
       rowKey={(run) => run.id}
       filterText={(run) =>
-        [runName(run), run.target.slug, run.target.kind, run.status, run.started_by?.display_name, run.started_by?.name]
+        [runName(run), run.target.display_name, run.target.kind, run.status, run.started_by?.display_name, run.started_by?.name]
           .filter(Boolean)
           .join(' ')
       }

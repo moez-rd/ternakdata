@@ -7,16 +7,16 @@ from tests.conftest import FakeCatalogServer, make_table
 
 pytestmark = pytest.mark.anyio
 
-CATALOGS = "/api/v1/projects/sales/catalogs"
+CATALOGS = "/api/v1/projects/@sales/catalogs"
 
 
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient) -> None:
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
 
 
-async def create(client: httpx.AsyncClient, slug: str = "prod") -> httpx.Response:
-    return await client.post(CATALOGS, json={"slug": slug, "display_name": "Production"})
+async def create(client: httpx.AsyncClient, name: str = "prod") -> httpx.Response:
+    return await client.post(CATALOGS, json={"display_name": name, "sql_name": name})
 
 
 async def test_create_and_get(client: httpx.AsyncClient) -> None:
@@ -24,7 +24,7 @@ async def test_create_and_get(client: httpx.AsyncClient) -> None:
 
     assert created.status_code == 201
     body = created.json()
-    assert (body["slug"], body["status"]) == ("prod", "active")
+    assert (body["sql_name"], body["status"]) == ("prod", "active")
     assert body["bucket"] == f"ternakdata-{body['id']}"
     assert (await client.get(f"{CATALOGS}/prod")).json() == body
 
@@ -36,7 +36,7 @@ async def test_description_is_optional_and_editable(client: httpx.AsyncClient) -
     updated = await client.patch(f"{CATALOGS}/prod", json={"description": "Orders and refunds"})
 
     assert updated.json()["description"] == "Orders and refunds"
-    assert updated.json()["display_name"] == "Production"
+    assert updated.json()["display_name"] == "prod"
 
 
 async def test_list(client: httpx.AsyncClient) -> None:
@@ -45,24 +45,24 @@ async def test_list(client: httpx.AsyncClient) -> None:
 
     response = await client.get(CATALOGS)
 
-    assert [c["slug"] for c in response.json()] == ["prod", "sandbox"]
+    assert [c["sql_name"] for c in response.json()] == ["prod", "sandbox"]
 
 
-@pytest.mark.parametrize("slug", ["p", "Prod", "prod-eu", "1prod", "spark_catalog"])
-async def test_invalid_slug_is_rejected(client: httpx.AsyncClient, slug: str) -> None:
-    assert (await create(client, slug)).status_code == 422
+@pytest.mark.parametrize("name", ["p", "Prod", "prod-eu", "1prod", "spark_catalog"])
+async def test_invalid_sql_name_is_rejected(client: httpx.AsyncClient, name: str) -> None:
+    assert (await create(client, name)).status_code == 422
 
 
 async def test_unknown_field_is_rejected(client: httpx.AsyncClient) -> None:
     response = await client.post(
-        CATALOGS, json={"slug": "prod", "display_name": "Production", "role": "production"}
+        CATALOGS, json={"display_name": "prod", "sql_name": "prod", "role": "production"}
     )
 
     assert response.status_code == 422
 
 
 async def test_unknown_project_returns_404(client: httpx.AsyncClient) -> None:
-    assert (await client.get("/api/v1/projects/missing/catalogs")).status_code == 404
+    assert (await client.get("/api/v1/projects/@missing/catalogs")).status_code == 404
 
 
 async def test_delete_with_tables_returns_409(
@@ -70,7 +70,7 @@ async def test_delete_with_tables_returns_409(
 ) -> None:
     catalog_server.non_empty.add(UUID((await create(client)).json()["id"]))
 
-    response = await client.delete(f"{CATALOGS}/prod", params={"confirm_slug": "prod"})
+    response = await client.delete(f"{CATALOGS}/prod", params={"confirm_sql_name": "prod"})
 
     assert response.status_code == 409
     assert (await client.get(f"{CATALOGS}/prod")).status_code == 200
@@ -79,7 +79,7 @@ async def test_delete_with_tables_returns_409(
 async def test_delete(client: httpx.AsyncClient) -> None:
     await create(client)
 
-    deleted = await client.delete(f"{CATALOGS}/prod", params={"confirm_slug": "prod"})
+    deleted = await client.delete(f"{CATALOGS}/prod", params={"confirm_sql_name": "prod"})
 
     assert deleted.status_code == 204
     assert (await client.get(f"{CATALOGS}/prod")).status_code == 404
@@ -88,7 +88,7 @@ async def test_delete(client: httpx.AsyncClient) -> None:
 async def test_project_with_catalogs_returns_409_on_delete(client: httpx.AsyncClient) -> None:
     await create(client)
 
-    response = await client.delete("/api/v1/projects/sales", params={"confirm_slug": "sales"})
+    response = await client.delete("/api/v1/projects/@sales", params={"confirm_name": "sales"})
 
     assert response.status_code == 409
     assert response.json() == {"detail": "Project 'sales' still has catalogs. Delete them first."}

@@ -20,6 +20,7 @@ import {
   useUpdateJob,
 } from '@/features/jobs/api'
 import { useCanManageProject } from '@/features/projects/api'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { isQueued } from '@/features/runs/api'
 import { NoOrchestrator } from '@/features/runs/NoOrchestrator'
 import { describeParameters, runName } from '@/features/runs/runs'
@@ -49,13 +50,14 @@ export const Route = createFileRoute('/p/$project/jobs/$job')({
 })
 
 function JobPage() {
-  const { project, job: slug } = Route.useParams()
+  const { project, job: id } = Route.useParams()
+  const projectCrumb = useProjectCrumb(project)
   const { created } = Route.useSearch()
-  const { data: job } = useSuspenseQuery(jobQuery(project, slug))
-  const runs = useQuery(jobRunsQuery(project, slug))
-  const start = useStartJobRun(project, slug)
-  const update = useUpdateJob(project, slug)
-  const remove = useDeleteJob(project, slug)
+  const { data: job } = useSuspenseQuery(jobQuery(project, id))
+  const runs = useQuery(jobRunsQuery(project, id))
+  const start = useStartJobRun(project, id)
+  const update = useUpdateJob(project, id)
+  const remove = useDeleteJob(project, id)
   const navigate = useNavigate()
   const canManage = useCanManageProject(project)
   const [startedRun, setStartedRun] = useState<Run | null>(null)
@@ -63,7 +65,7 @@ function JobPage() {
   const waiting = runs.data?.some(isQueued) ?? false
   const latestRun = runs.data?.[0]
   const does = describeParameters(job.parameters)
-  const params = { project, job: slug }
+  const params = { project, job: id }
 
   function toggleEnabled() {
     const next = !job.enabled
@@ -79,7 +81,7 @@ function JobPage() {
     <DetailPage
       kind="Job"
       breadcrumb={[
-        { label: project, to: '/p/$project', params: { project } },
+        projectCrumb,
         { label: 'Jobs', to: '/p/$project/jobs', params: { project } },
         { label: job.display_name },
       ]}
@@ -97,16 +99,16 @@ function JobPage() {
           {job.target.kind === 'ingestion' ? (
             <Link
               to="/p/$project/ingestions/$ingestion"
-              params={{ project, ingestion: job.target.slug }}
+              params={{ project, ingestion: job.target.id }}
             >
-              ingestion {job.target.slug}
+              ingestion {job.target.display_name}
             </Link>
           ) : (
             <Link
               to="/p/$project/transformations/$transformation"
-              params={{ project, transformation: job.target.slug }}
+              params={{ project, transformation: job.target.id }}
             >
-              transformation {job.target.slug}
+              transformation {job.target.display_name}
             </Link>
           )}
           {does && (
@@ -138,7 +140,7 @@ function JobPage() {
         canManage
           ? {
               noun: 'job',
-              slug,
+              name: job.display_name,
               remove,
               onDeleted: () => void navigate({ to: '/p/$project/jobs', params: { project } }),
               children: (
@@ -207,12 +209,12 @@ function JobPage() {
 }
 
 function JobNotFound() {
-  const { job: slug } = Route.useParams()
+  const { job: id } = Route.useParams()
   return (
     <>
       <h1 className="sr-only">Job</h1>
       <EmptyState title="Job not found" className="m-8">
-        There is no job with the slug <code>{slug}</code> in this project.
+        There is no job with the id <code>{id}</code> in this project.
       </EmptyState>
     </>
   )

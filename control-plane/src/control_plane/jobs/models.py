@@ -10,16 +10,18 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     Integer,
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from control_plane.db import Base
-from control_plane.projects.models import SLUG_PATTERN
+from control_plane.ids import short_id_column
 from control_plane.targets.models import Target
 
 
@@ -40,10 +42,9 @@ class Job(Base):
 
     __tablename__ = "jobs"
     __table_args__ = (
-        CheckConstraint(f"slug ~ '{SLUG_PATTERN}'", name="slug_format"),
         CheckConstraint("retries BETWEEN 0 AND 10", name="retries_range"),
         CheckConstraint("retry_delay_seconds BETWEEN 0 AND 86400", name="retry_delay_range"),
-        UniqueConstraint("project_id", "slug"),
+        Index("uq_jobs_project_id_name", "project_id", text("lower(display_name)"), unique=True),
         UniqueConstraint("project_id", "id"),
         # Fixed for the job's life, enforced within the same project. CASCADE: a job is
         # nothing without its target.
@@ -57,7 +58,7 @@ class Job(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
-    slug: Mapped[str] = mapped_column(String(40))
+    short_id: Mapped[str] = short_id_column()
     display_name: Mapped[str] = mapped_column(String(100))
     target_id: Mapped[uuid.UUID] = mapped_column(index=True)
     # What each run does, as the target's run request says (IngestionRunRequest, or the

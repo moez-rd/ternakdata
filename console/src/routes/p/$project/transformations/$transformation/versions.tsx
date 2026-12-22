@@ -9,8 +9,8 @@ export const Route = createFileRoute('/p/$project/transformations/$transformatio
 })
 
 function TransformationVersions() {
-  const { project, transformation: slug } = Route.useParams()
-  const { data: transformation } = useSuspenseQuery(transformationQuery(project, slug))
+  const { project, transformation: id } = Route.useParams()
+  const { data: transformation } = useSuspenseQuery(transformationQuery(project, id))
   const source = useCodeSource(transformation.code.kind)
 
   if (!source.published) {
@@ -23,7 +23,7 @@ function TransformationVersions() {
   }
   return (
     <Versions
-      owner={{ project, family: 'transformations', slug }}
+      owner={{ project, family: 'transformations', id }}
       current={transformation.published_version}
     />
   )

@@ -81,7 +81,7 @@ function Ingestion() {
       }
       remove={{
         noun: 'ingestion',
-        slug: 'shop_orders',
+        name: 'shop_orders',
         remove,
         onDeleted: () => {},
         children: 'Its runs are deleted too. The tables it loaded stay in main.raw.shop.',

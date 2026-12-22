@@ -11,16 +11,12 @@ export const Route = createFileRoute('/p/$project/jobs/$job/')({
 })
 
 function JobOverview() {
-  const { project, job: slug } = Route.useParams()
-  const { data: job } = useSuspenseQuery(jobQuery(project, slug))
+  const { project, job: id } = Route.useParams()
+  const { data: job } = useSuspenseQuery(jobQuery(project, id))
   const does = describeParameters(job.parameters)
 
   return (
     <Details>
-      <dt>Slug</dt>
-      <dd>
-        <code>{job.slug}</code>
-      </dd>
       <dt>Status</dt>
       <dd>{job.enabled ? 'enabled' : 'disabled'}</dd>
       <dt>Runs</dt>
@@ -28,16 +24,16 @@ function JobOverview() {
         {job.target.kind === 'ingestion' ? (
           <Link
             to="/p/$project/ingestions/$ingestion"
-            params={{ project, ingestion: job.target.slug }}
+            params={{ project, ingestion: job.target.id }}
           >
-            ingestion {job.target.slug}
+            ingestion {job.target.display_name}
           </Link>
         ) : (
           <Link
             to="/p/$project/transformations/$transformation"
-            params={{ project, transformation: job.target.slug }}
+            params={{ project, transformation: job.target.id }}
           >
-            transformation {job.target.slug}
+            transformation {job.target.display_name}
           </Link>
         )}
         {does ? (

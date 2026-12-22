@@ -19,11 +19,11 @@ from pydantic import (
     model_validator,
 )
 
-from control_plane.catalogs.models import SLUG_PATTERN
+from control_plane.catalogs.models import SQL_NAME_PATTERN
 from control_plane.sharing.objects.query_endpoint import ParameterType
 from control_plane.transformations.kinds.base import Catalogs, SpecParts, TransformationKind
 
-CatalogSlug = Annotated[str, StringConstraints(pattern=SLUG_PATTERN)]
+CatalogName = Annotated[str, StringConstraints(pattern=SQL_NAME_PATTERN)]
 ParameterName = Annotated[str, StringConstraints(pattern=r"^[a-z_][a-z0-9_]{0,62}$")]
 # A parameter's value in a run request, as JSON has it.
 Value = StrictBool | StrictInt | StrictFloat | StrictStr
@@ -101,7 +101,7 @@ def _unique(values: list[str]) -> list[str]:
     return values
 
 
-CatalogList = Annotated[list[CatalogSlug], Field(max_length=50), AfterValidator(_unique)]
+CatalogList = Annotated[list[CatalogName], Field(max_length=50), AfterValidator(_unique)]
 
 
 class PythonParameter(BaseModel):

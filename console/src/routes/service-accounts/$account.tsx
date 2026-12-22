@@ -36,7 +36,7 @@ import {
 } from '@/features/service-accounts/api'
 import { createdSearch } from '@/lib/created'
 import { formatDateTime } from '@/lib/format'
-import { SLUG_PATTERN } from '@/lib/slug'
+import { ACCOUNT_NAME_PATTERN } from '@/lib/accountName'
 import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/service-accounts/$account')({
@@ -110,7 +110,7 @@ function ServiceAccount() {
       }
       remove={{
         noun: 'service account',
-        slug: account.name,
+        name: account.name,
         remove,
         onDeleted: () => void navigate({ to: '/service-accounts' }),
         children: (
@@ -219,10 +219,10 @@ function AccessDetails({ account }: { account: ServiceAccountDetail }) {
             <span className="text-muted">-</span>
           ) : (
             account.projects.map((access, index) => (
-              <span key={access.project}>
+              <span key={access.project.id}>
                 {index > 0 && ', '}
-                <Link to="/p/$project/members" params={{ project: access.project }}>
-                  {access.project}
+                <Link to="/p/$project/members" params={{ project: access.project.id }}>
+                  {access.project.display_name}
                 </Link>{' '}
                 <span className="text-muted">({access.role})</span>
               </span>
@@ -235,13 +235,13 @@ function AccessDetails({ account }: { account: ServiceAccountDetail }) {
             <span className="text-muted">-</span>
           ) : (
             account.shares.map((access, index) => (
-              <span key={`${access.project}/${access.share}`}>
+              <span key={access.share.id}>
                 {index > 0 && ', '}
                 <Link
                   to="/p/$project/sharing/$share"
-                  params={{ project: access.project, share: access.share }}
+                  params={{ project: access.project.id, share: access.share.id }}
                 >
-                  {access.project}/{access.share}
+                  {access.project.display_name} / {access.share.display_name}
                 </Link>
               </span>
             ))
@@ -403,7 +403,7 @@ function NameForm({ id, name }: { id: string; name: string }) {
         Name
         <input
           required
-          pattern={SLUG_PATTERN}
+          pattern={ACCOUNT_NAME_PATTERN}
           autoComplete="off"
           value={value}
           onChange={(event) => setValue(event.target.value)}

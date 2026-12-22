@@ -2,12 +2,11 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, DateTime, Enum, String, Text, func
+from sqlalchemy import DateTime, Enum, Index, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from control_plane.db import Base
-
-SLUG_PATTERN = r"^[a-z][a-z0-9-]{1,38}[a-z0-9]$"
+from control_plane.ids import short_id_column
 
 
 class ProjectStatus(StrEnum):
@@ -18,11 +17,11 @@ class ProjectStatus(StrEnum):
 
 class Project(Base):
     __tablename__ = "projects"
-    __table_args__ = (CheckConstraint(f"slug ~ '{SLUG_PATTERN}'", name="slug_format"),)
+    __table_args__ = (Index("uq_projects_name", text("lower(display_name)"), unique=True),)
     __mapper_args__ = {"eager_defaults": True}
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
-    slug: Mapped[str] = mapped_column(String(40), unique=True)
+    short_id: Mapped[str] = short_id_column()
     display_name: Mapped[str] = mapped_column(String(100))
     status: Mapped[ProjectStatus] = mapped_column(
         Enum(

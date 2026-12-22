@@ -12,7 +12,7 @@ const JOB_ID = '01a289c9-0000-7000-8000-00000000j0b1'
 function makeRun(change: Partial<Run>): Run {
   return {
     id: '01a289c9-92a9-7153-aefa-2b2f64a6353c',
-    target: { kind: 'ingestion', slug: 'shop_orders' },
+    target: { kind: 'ingestion', id: 'shop_orders', display_name: 'shop_orders' },
     status: 'succeeded',
     job_id: null,
     cause: 'manual',
@@ -64,7 +64,7 @@ const INGESTION_RUNS: Run[] = [
 const TRANSFORMATION_RUNS: Run[] = [
   makeRun({
     id: '01a289c9-92a9-7153-aefa-00000000c001',
-    target: { kind: 'transformation', slug: 'marts' },
+    target: { kind: 'transformation', id: 'marts', display_name: 'marts' },
     started_by: { display_name: 'Ayu Pratama', email: 'ayu@example.com', name: null },
     parameters: { command: 'build', select: ['tag:daily'], full_refresh: false },
     result: {
@@ -77,7 +77,7 @@ const TRANSFORMATION_RUNS: Run[] = [
   }),
   makeRun({
     id: '01a289c9-92a9-7153-aefa-00000000c002',
-    target: { kind: 'transformation', slug: 'marts' },
+    target: { kind: 'transformation', id: 'marts', display_name: 'marts' },
     status: 'queued',
     started_at: null,
     finished_at: null,
@@ -93,7 +93,7 @@ function withJobs(Story: ComponentType) {
   const [client] = useState(() => {
     const queryClient = new QueryClient()
     queryClient.setQueryData(jobsQuery(PROJECT).queryKey, [
-      { id: JOB_ID, slug: 'nightly', display_name: 'Nightly sync' } as Job,
+      { id: JOB_ID, display_name: 'Nightly sync' } as Job,
     ])
     return queryClient
   })

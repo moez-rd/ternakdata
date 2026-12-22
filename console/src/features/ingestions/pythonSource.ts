@@ -4,7 +4,7 @@ import { mainFilePath } from '@/features/versions/publishedTarget'
 /** A Python source as the forms edit it: without its kind. */
 export type PythonSource = Omit<PythonIngestionSource, 'kind'>
 
-/** "No connection", in the connection select: no connection slug is empty. */
+/** "No connection", in the connection select: no connection id is empty. */
 export const NO_CONNECTION = ''
 
 /** A new Python source: function source(), in a file still to pick. */

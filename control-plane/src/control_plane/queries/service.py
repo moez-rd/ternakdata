@@ -95,9 +95,9 @@ async def _active_catalogs(session: AsyncSession, project_id: uuid.UUID) -> list
     catalogs = await session.scalars(
         select(Catalog)
         .where(Catalog.project_id == project_id, Catalog.status == CatalogStatus.ACTIVE)
-        .order_by(Catalog.slug)
+        .order_by(Catalog.sql_name)
     )
-    return [QueryCatalog(c.slug, c.project_id, c.id) for c in catalogs]
+    return [QueryCatalog(c.sql_name, c.project_id, c.id) for c in catalogs]
 
 
 async def check_project_query(session: AsyncSession, project_id: uuid.UUID, sql: str) -> set[str]:
@@ -132,8 +132,8 @@ class QueryService:
         self.engine = engine
         self.principal = principal
 
-    async def run(self, project_slug: str, sql: str, max_rows: int) -> QueryResult:
-        project = await find_project(self.session, self.principal, project_slug)
+    async def run(self, project_id: str, sql: str, max_rows: int) -> QueryResult:
+        project = await find_project(self.session, self.principal, project_id)
         return await run_project_query(self.session, self.engine, project.id, sql, max_rows)
 
 

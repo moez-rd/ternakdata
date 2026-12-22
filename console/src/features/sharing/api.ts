@@ -27,8 +27,8 @@ export const sharesQuery = (project: string) =>
     queryKey: ['projects', project, 'shares'],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/shares', {
-          params: { path: { project_slug: project } },
+        api.GET('/api/v1/projects/{project_id}/shares', {
+          params: { path: { project_id: project } },
         }),
       ),
   })
@@ -38,8 +38,8 @@ export const shareQuery = (project: string, share: string) =>
     queryKey: ['projects', project, 'shares', share],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/shares/{share_slug}', {
-          params: { path: { project_slug: project, share_slug: share } },
+        api.GET('/api/v1/projects/{project_id}/shares/{share_id}', {
+          params: { path: { project_id: project, share_id: share } },
         }),
       ),
   })
@@ -60,7 +60,7 @@ export const sharedWithMeQuery = () =>
   })
 
 function savedShare(queryClient: QueryClient, project: string, share: Share) {
-  queryClient.setQueryData(shareQuery(project, share.slug).queryKey, share)
+  queryClient.setQueryData(shareQuery(project, share.id).queryKey, share)
   return queryClient.invalidateQueries({ queryKey: sharesQuery(project).queryKey, exact: true })
 }
 
@@ -69,8 +69,8 @@ export function useCreateShare(project: string) {
   return useMutation({
     mutationFn: (body: ShareCreate) =>
       unwrap(
-        api.POST('/api/v1/projects/{project_slug}/shares', {
-          params: { path: { project_slug: project } },
+        api.POST('/api/v1/projects/{project_id}/shares', {
+          params: { path: { project_id: project } },
           body,
         }),
       ),
@@ -83,8 +83,8 @@ export function useUpdateShare(project: string, share: string) {
   return useMutation({
     mutationFn: (body: ShareUpdate) =>
       unwrap(
-        api.PATCH('/api/v1/projects/{project_slug}/shares/{share_slug}', {
-          params: { path: { project_slug: project, share_slug: share } },
+        api.PATCH('/api/v1/projects/{project_id}/shares/{share_id}', {
+          params: { path: { project_id: project, share_id: share } },
           body,
         }),
       ),
@@ -102,17 +102,17 @@ export function useRenameShare(project: string, share: string) {
 
 export function useDeleteShare(project: string, share: string) {
   const queryClient = useQueryClient()
-  // Takes the typed slug, as DeleteForm passes it, but the API asks for no confirmation.
+  // Takes the typed name, as DeleteForm passes it, but the API asks for no confirmation.
   return useMutation<void, Error, string>({
     mutationFn: () =>
       unwrap(
-        api.DELETE('/api/v1/projects/{project_slug}/shares/{share_slug}', {
-          params: { path: { project_slug: project, share_slug: share } },
+        api.DELETE('/api/v1/projects/{project_id}/shares/{share_id}', {
+          params: { path: { project_id: project, share_id: share } },
         }),
       ),
     onSuccess: () => {
       queryClient.setQueryData(sharesQuery(project).queryKey, (shares) =>
-        shares?.filter((s) => s.slug !== share),
+        shares?.filter((s) => s.id !== share),
       )
       return queryClient.invalidateQueries({ queryKey: sharesQuery(project).queryKey, exact: true })
     },
@@ -127,8 +127,8 @@ export const consumersQuery = (project: string, share: string) =>
     queryKey: ['projects', project, 'shares', share, 'consumers'],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/shares/{share_slug}/consumers', {
-          params: { path: { project_slug: project, share_slug: share } },
+        api.GET('/api/v1/projects/{project_id}/shares/{share_id}/consumers', {
+          params: { path: { project_id: project, share_id: share } },
         }),
       ),
   })
@@ -138,8 +138,8 @@ export function useAddConsumer(project: string, share: string) {
   return useMutation({
     mutationFn: (body: ConsumerAdd) =>
       unwrap(
-        api.POST('/api/v1/projects/{project_slug}/shares/{share_slug}/consumers', {
-          params: { path: { project_slug: project, share_slug: share } },
+        api.POST('/api/v1/projects/{project_id}/shares/{share_id}/consumers', {
+          params: { path: { project_id: project, share_id: share } },
           body,
         }),
       ),
@@ -153,8 +153,8 @@ export function useRemoveConsumer(project: string, share: string) {
   return useMutation({
     mutationFn: (userId: string) =>
       unwrap(
-        api.DELETE('/api/v1/projects/{project_slug}/shares/{share_slug}/consumers/{user_id}', {
-          params: { path: { project_slug: project, share_slug: share, user_id: userId } },
+        api.DELETE('/api/v1/projects/{project_id}/shares/{share_id}/consumers/{user_id}', {
+          params: { path: { project_id: project, share_id: share, user_id: userId } },
         }),
       ),
     onSuccess: () =>
@@ -169,19 +169,19 @@ export const endpointsQuery = (project: string, share: string) =>
     queryKey: ['projects', project, 'shares', share, 'endpoints'],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/shares/{share_slug}/endpoints', {
-          params: { path: { project_slug: project, share_slug: share } },
+        api.GET('/api/v1/projects/{project_id}/shares/{share_id}/endpoints', {
+          params: { path: { project_id: project, share_id: share } },
         }),
       ),
   })
 
-export const endpointQuery = (project: string, share: string, slug: string) =>
+export const endpointQuery = (project: string, share: string, id: string) =>
   queryOptions({
-    queryKey: ['projects', project, 'shares', share, 'endpoints', slug],
+    queryKey: ['projects', project, 'shares', share, 'endpoints', id],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/shares/{share_slug}/endpoints/{slug}', {
-          params: { path: { project_slug: project, share_slug: share, slug } },
+        api.GET('/api/v1/projects/{project_id}/shares/{share_id}/endpoints/{endpoint_id}', {
+          params: { path: { project_id: project, share_id: share, endpoint_id: id } },
         }),
       ),
   })
@@ -192,7 +192,7 @@ function savedEndpoint(
   share: string,
   endpoint: Endpoint,
 ) {
-  queryClient.setQueryData(endpointQuery(project, share, endpoint.slug).queryKey, endpoint)
+  queryClient.setQueryData(endpointQuery(project, share, endpoint.id).queryKey, endpoint)
   return queryClient.invalidateQueries({
     queryKey: endpointsQuery(project, share).queryKey,
     exact: true,
@@ -204,8 +204,8 @@ export function useCreateEndpoint(project: string, share: string) {
   return useMutation({
     mutationFn: (body: EndpointCreate) =>
       unwrap(
-        api.POST('/api/v1/projects/{project_slug}/shares/{share_slug}/endpoints', {
-          params: { path: { project_slug: project, share_slug: share } },
+        api.POST('/api/v1/projects/{project_id}/shares/{share_id}/endpoints', {
+          params: { path: { project_id: project, share_id: share } },
           body,
         }),
       ),
@@ -213,13 +213,13 @@ export function useCreateEndpoint(project: string, share: string) {
   })
 }
 
-export function useUpdateEndpoint(project: string, share: string, slug: string) {
+export function useUpdateEndpoint(project: string, share: string, id: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body: EndpointUpdate) =>
       unwrap(
-        api.PATCH('/api/v1/projects/{project_slug}/shares/{share_slug}/endpoints/{slug}', {
-          params: { path: { project_slug: project, share_slug: share, slug } },
+        api.PATCH('/api/v1/projects/{project_id}/shares/{share_id}/endpoints/{endpoint_id}', {
+          params: { path: { project_id: project, share_id: share, endpoint_id: id } },
           body,
         }),
       ),
@@ -228,26 +228,26 @@ export function useUpdateEndpoint(project: string, share: string, slug: string) 
 }
 
 /** For DisplayNameForm: an update of the display name alone. */
-export function useRenameEndpoint(project: string, share: string, slug: string) {
-  const update = useUpdateEndpoint(project, share, slug)
+export function useRenameEndpoint(project: string, share: string, id: string) {
+  const update = useUpdateEndpoint(project, share, id)
   return useMutation({
     mutationFn: (displayName: string) => update.mutateAsync({ display_name: displayName }),
   })
 }
 
-export function useDeleteEndpoint(project: string, share: string, slug: string) {
+export function useDeleteEndpoint(project: string, share: string, id: string) {
   const queryClient = useQueryClient()
-  // Takes the typed slug, as DeleteForm passes it, but the API asks for no confirmation.
+  // Takes the typed name, as DeleteForm passes it, but the API asks for no confirmation.
   return useMutation<void, Error, string>({
     mutationFn: () =>
       unwrap(
-        api.DELETE('/api/v1/projects/{project_slug}/shares/{share_slug}/endpoints/{slug}', {
-          params: { path: { project_slug: project, share_slug: share, slug } },
+        api.DELETE('/api/v1/projects/{project_id}/shares/{share_id}/endpoints/{endpoint_id}', {
+          params: { path: { project_id: project, share_id: share, endpoint_id: id } },
         }),
       ),
     onSuccess: () => {
       queryClient.setQueryData(endpointsQuery(project, share).queryKey, (endpoints) =>
-        endpoints?.filter((endpoint) => endpoint.slug !== slug),
+        endpoints?.filter((endpoint) => endpoint.id !== id),
       )
       return queryClient.invalidateQueries({
         queryKey: endpointsQuery(project, share).queryKey,
@@ -259,8 +259,8 @@ export function useDeleteEndpoint(project: string, share: string, slug: string) 
 
 // --- Calling an endpoint over HTTP ---------------------------------------------------
 
-/** Where an endpoint is: its project, share and slug. */
-export type EndpointPlace = { project: string; share: string; slug: string }
+/** Where an endpoint is: its project, share and id. */
+export type EndpointPlace = { project: string; share: string; id: string }
 
 /** How a call is made: values for the parameters, as text, and how to answer. */
 export type EndpointCall = {
@@ -292,7 +292,7 @@ export function endpointDataUrl(place: EndpointPlace, call: EndpointCall): strin
     'shares',
     encodeURIComponent(place.share),
     'endpoints',
-    encodeURIComponent(place.slug),
+    encodeURIComponent(place.id),
     'data',
   ].join('/')
   const search = query.toString()

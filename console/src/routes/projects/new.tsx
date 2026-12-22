@@ -6,7 +6,6 @@ import { FormPage, FormSection } from '@/components/templates/FormPage'
 import { TemplateHeader } from '@/components/templates/TemplateHeader'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { useCreateProject } from '@/features/projects/api'
-import { SLUG_PATTERN, slugify } from '@/lib/slug'
 
 export const Route = createFileRoute('/projects/new')({
   staticData: { template: true },
@@ -37,19 +36,16 @@ function CreateProjectForm({ breadcrumb }: { breadcrumb: BreadcrumbItem[] }) {
   const navigate = useNavigate()
   const createProject = useCreateProject()
   const [displayName, setDisplayName] = useState('')
-  // null until the user edits the slug; until then it follows the display name.
-  const [editedSlug, setEditedSlug] = useState<string | null>(null)
-  const slug = editedSlug ?? slugify(displayName)
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     createProject.mutate(
-      { slug, display_name: displayName },
+      { display_name: displayName },
       {
         onSuccess: (project) =>
           navigate({
             to: '/p/$project',
-            params: { project: project.slug },
+            params: { project: project.id },
             search: { created: true },
           }),
       },
@@ -75,19 +71,6 @@ function CreateProjectForm({ breadcrumb }: { breadcrumb: BreadcrumbItem[] }) {
             value={displayName}
             onChange={(event) => setDisplayName(event.target.value)}
           />
-        </label>
-        <label>
-          Slug
-          <input
-            required
-            pattern={SLUG_PATTERN}
-            value={slug}
-            onChange={(event) => setEditedSlug(event.target.value)}
-          />
-          <small className="text-muted">
-            3 to 40 lowercase letters, digits or hyphens, starting with a letter. It cannot be
-            changed later.
-          </small>
         </label>
       </FormSection>
     </FormPage>

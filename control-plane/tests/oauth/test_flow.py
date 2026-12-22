@@ -18,6 +18,7 @@ from control_plane.oauth.tokens import code_challenge
 from tests.auth.test_login import log_in, query
 from tests.conftest import FakeClientDocuments
 from tests.fake_idp import BOB, CONFIG, FakeIdp
+from tests.naming import NamingTransport
 
 pytestmark = pytest.mark.anyio
 
@@ -50,7 +51,7 @@ def authenticator(idp: FakeIdp) -> Authenticator:
 async def browser(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient]:
     """The browser of the person using the agent. The agent's own calls (token, MCP) go
     through it too: they carry no cookie that matters."""
-    transport = httpx.ASGITransport(app=app)
+    transport = NamingTransport(app)
     async with httpx.AsyncClient(transport=transport, base_url=BASE) as client:
         yield client
 
@@ -192,7 +193,7 @@ async def test_agent_acts_as_the_person(
     browser: httpx.AsyncClient, idp: FakeIdp, mcp: None
 ) -> None:
     await log_in(browser, idp)
-    await browser.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    await browser.post("/api/v1/projects", json={"display_name": "sales"})
 
     response = await start(browser, idp)
     request_id = query(response.headers["location"])["request"]
@@ -214,7 +215,7 @@ async def test_agent_acts_as_the_person(
     assert (tokens["token_type"], tokens["expires_in"], tokens["scope"]) == ("Bearer", 3600, "mcp")
     assert called.status_code == 200, called.text
     projects = called.json()["result"]["structuredContent"]["result"]
-    assert [p["slug"] for p in projects] == ["sales"]
+    assert [p["display_name"] for p in projects] == ["sales"]
 
 
 async def test_consent_is_remembered(browser: httpx.AsyncClient, idp: FakeIdp) -> None:
@@ -255,7 +256,7 @@ async def test_only_the_person_who_signed_in_decides(
     await browser.post("/api/v1/users", json={"email": "bob@example.com"})
     response = await start(browser, idp)
     request_id = query(response.headers["location"])["request"]
-    transport = httpx.ASGITransport(app=app)
+    transport = NamingTransport(app)
     async with httpx.AsyncClient(transport=transport, base_url=BASE) as bobs:
         await log_in(bobs, idp, who=BOB)
 
@@ -429,7 +430,7 @@ async def test_access_token_counts_only_at_its_mcp_server(
 ) -> None:
     tokens = await sign_in(browser, idp)
     bearer = {"Authorization": f"Bearer {tokens['access_token']}"}
-    transport = httpx.ASGITransport(app=app)
+    transport = NamingTransport(app)
 
     async with httpx.AsyncClient(transport=transport, base_url="http://localhost:8000") as other:
         elsewhere = await list_projects(other, tokens["access_token"])
@@ -464,7 +465,7 @@ async def test_removed_user_loses_their_agents(
 ) -> None:
     await log_in(browser, idp)
     bob = (await browser.post("/api/v1/users", json={"email": "bob@example.com"})).json()
-    transport = httpx.ASGITransport(app=app)
+    transport = NamingTransport(app)
     async with httpx.AsyncClient(transport=transport, base_url=BASE) as bobs:
         tokens = await decide(bobs, await start(bobs, idp, who=BOB))
         access = (await trade_code(bobs, tokens)).json()["access_token"]
@@ -523,7 +524,7 @@ async def test_only_platform_admins_register_clients(
 ) -> None:
     await log_in(browser, idp)
     await browser.post("/api/v1/users", json={"email": "bob@example.com"})
-    transport = httpx.ASGITransport(app=app)
+    transport = NamingTransport(app)
     async with httpx.AsyncClient(transport=transport, base_url=BASE) as bobs:
         await log_in(bobs, idp, who=BOB)
 

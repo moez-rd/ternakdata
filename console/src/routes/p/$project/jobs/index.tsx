@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { jobsQuery } from '@/features/jobs/api'
 import { describeTrigger, nextRunAt } from '@/features/jobs/jobs'
 import { useCanManageProject } from '@/features/projects/api'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { formatDateTime } from '@/lib/format'
 import { buttonStyles } from '@/lib/styles'
 
@@ -19,6 +20,7 @@ export const Route = createFileRoute('/p/$project/jobs/')({
 
 function JobsPage() {
   const { project } = Route.useParams()
+  const projectCrumb = useProjectCrumb(project)
   const { data: jobs } = useSuspenseQuery(jobsQuery(project))
   const canManage = useCanManageProject(project)
 
@@ -37,7 +39,7 @@ function JobsPage() {
       sortValue: (job) => job.display_name,
       cell: (job) => (
         <span className="inline-flex flex-wrap items-center gap-1.5">
-          <Link to="/p/$project/jobs/$job" params={{ project, job: job.slug }}>
+          <Link to="/p/$project/jobs/$job" params={{ project, job: job.id }}>
             {job.display_name}
           </Link>
           {!job.enabled && <Badge>disabled</Badge>}
@@ -47,21 +49,21 @@ function JobsPage() {
     {
       header: 'Runs',
       width: '24%',
-      sortValue: (job) => job.target.slug,
+      sortValue: (job) => job.target.display_name,
       cell: (job) =>
         job.target.kind === 'ingestion' ? (
           <Link
             to="/p/$project/ingestions/$ingestion"
-            params={{ project, ingestion: job.target.slug }}
+            params={{ project, ingestion: job.target.id }}
           >
-            ingestion {job.target.slug}
+            ingestion {job.target.display_name}
           </Link>
         ) : (
           <Link
             to="/p/$project/transformations/$transformation"
-            params={{ project, transformation: job.target.slug }}
+            params={{ project, transformation: job.target.id }}
           >
-            transformation {job.target.slug}
+            transformation {job.target.display_name}
           </Link>
         ),
     },
@@ -91,7 +93,7 @@ function JobsPage() {
 
   return (
     <ListPage
-      breadcrumb={[{ label: project, to: '/p/$project', params: { project } }, { label: 'Jobs' }]}
+      breadcrumb={[projectCrumb, { label: 'Jobs' }]}
       title="Jobs"
       action={create}
       noun={['job', 'jobs']}
@@ -99,7 +101,7 @@ function JobsPage() {
       columns={columns}
       rowKey={(job) => job.id}
       filterText={(job) =>
-        `${job.display_name} ${job.slug} ${job.target.kind} ${job.target.slug} ${job.triggers.map(describeTrigger).join(' ')}`
+        `${job.display_name} ${job.target.kind} ${job.target.display_name} ${job.triggers.map(describeTrigger).join(' ')}`
       }
       filterPlaceholder="Filter by name, target or trigger"
       initialSort={{ column: 0, direction: 'ascending' }}

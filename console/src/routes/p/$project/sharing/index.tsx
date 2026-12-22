@@ -7,6 +7,7 @@ import { ListPage, type ListColumn } from '@/components/templates/ListPage'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { useCanManageProject } from '@/features/projects/api'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { protocolsQuery, sharesQuery } from '@/features/sharing/api'
 import { CreateShareDialog } from '@/features/sharing/CreateShareDialog'
 
@@ -22,6 +23,7 @@ export const Route = createFileRoute('/p/$project/sharing/')({
 
 function SharesPage() {
   const { project } = Route.useParams()
+  const projectCrumb = useProjectCrumb(project)
   const { data: shares } = useSuspenseQuery(sharesQuery(project))
   const { data: protocols } = useSuspenseQuery(protocolsQuery)
   const canManage = useCanManageProject(project)
@@ -43,18 +45,12 @@ function SharesPage() {
       sortValue: (share) => share.display_name,
       cell: (share) => (
         <div>
-          <Link to="/p/$project/sharing/$share" params={{ project, share: share.slug }}>
+          <Link to="/p/$project/sharing/$share" params={{ project, share: share.id }}>
             {share.display_name}
           </Link>
           {share.description && <div className="text-muted">{share.description}</div>}
         </div>
       ),
-    },
-    {
-      header: 'Slug',
-      width: '24%',
-      sortValue: (share) => share.slug,
-      cell: (share) => <code>{share.slug}</code>,
     },
     {
       header: 'Protocols',
@@ -72,7 +68,7 @@ function SharesPage() {
     <>
       <ListPage
         breadcrumb={[
-          { label: project, to: '/p/$project', params: { project } },
+          projectCrumb,
           { label: 'Data sharing' },
         ]}
         title="Data sharing"
@@ -82,9 +78,9 @@ function SharesPage() {
         columns={columns}
         rowKey={(share) => share.id}
         filterText={(share) =>
-          `${share.display_name} ${share.slug} ${share.description} ${share.protocols.map(protocolTitle).join(' ')}`
+          `${share.display_name} ${share.description} ${share.protocols.map(protocolTitle).join(' ')}`
         }
-        filterPlaceholder="Filter by name, slug or protocol"
+        filterPlaceholder="Filter by name or protocol"
         initialSort={{ column: 0, direction: 'ascending' }}
         empty={
           <EmptyState

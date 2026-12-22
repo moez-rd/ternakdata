@@ -4,26 +4,27 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.auth.deps import get_principal
 from control_plane.auth.principal import Principal
+from control_plane.ingestions.models import Ingestion
 from control_plane.runs.models import RunStatus
 from control_plane.users.models import User
 from tests.conftest import FakeCatalogServer, FakeOrchestrator
 
 pytestmark = pytest.mark.anyio
 
-INGESTIONS = "/api/v1/projects/sales/ingestions"
-RUNS = "/api/v1/projects/sales/runs"
+INGESTIONS = "/api/v1/projects/@sales/ingestions"
+RUNS = "/api/v1/projects/@sales/runs"
 TABLES = [
     {"name": "orders", "mode": "merge", "primary_key": ["id"], "cursor": "updated_at"},
     {"name": "customers", "mode": "replace"},
 ]
 SHOP = {
-    "slug": "shop",
-    "display_name": "Shop",
-    "connection": "shop",
+    "display_name": "shop",
+    "connection_id": "@shop",
     "catalog": "lab",
     "namespace": "shop_raw",
     "source": {"kind": "postgres", "tables": TABLES},
@@ -33,18 +34,19 @@ SHOP = {
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) -> None:
     """Project sales with catalogs lab (active) and broken (failed), and connection shop."""
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
-    await client.post("/api/v1/projects/sales/catalogs", json={"slug": "lab", "display_name": "L"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post(
+        "/api/v1/projects/@sales/catalogs", json={"display_name": "lab", "sql_name": "lab"}
+    )
     catalog_server.fail = True
     await client.post(
-        "/api/v1/projects/sales/catalogs", json={"slug": "broken", "display_name": "B"}
+        "/api/v1/projects/@sales/catalogs", json={"display_name": "broken", "sql_name": "broken"}
     )
     catalog_server.fail = False
     await client.post(
-        "/api/v1/projects/sales/connections",
+        "/api/v1/projects/@sales/connections",
         json={
-            "slug": "shop",
-            "display_name": "Shop",
+            "display_name": "shop",
             "kind": "postgres",
             "settings": {"host": "db.internal", "database": "shop", "user": "reader"},
             "secret": "s3cret",
@@ -60,7 +62,7 @@ async def create(client: httpx.AsyncClient, **change: Any) -> dict[str, Any]:
 
 async def queue(client: httpx.AsyncClient, **body: Any) -> dict[str, Any]:
     """Queues a run of shop and returns it."""
-    response = await client.post(f"{INGESTIONS}/shop/runs", json=body or None)
+    response = await client.post(f"{INGESTIONS}/@shop/runs", json=body or None)
     assert response.status_code == 202, response.text
     return response.json()
 
@@ -75,11 +77,11 @@ async def get_run(client: httpx.AsyncClient, run_id: str) -> dict[str, Any]:
 async def test_create(client: httpx.AsyncClient) -> None:
     ingestion = await create(client)
 
-    assert {k: ingestion[k] for k in ("slug", "connection", "catalog")} == {
-        "slug": "shop",
-        "connection": "shop",
+    assert {k: ingestion[k] for k in ("display_name", "catalog")} == {
+        "display_name": "shop",
         "catalog": "lab",
     }
+    assert ingestion["connection"]["display_name"] == "shop"
     assert ingestion["source"] == {
         "kind": "postgres",
         "db_schema": "public",
@@ -93,11 +95,11 @@ async def test_create(client: httpx.AsyncClient) -> None:
 
 async def test_list_and_get(client: httpx.AsyncClient) -> None:
     await create(client)
-    await create(client, slug="crm", display_name="CRM")
+    await create(client, display_name="crm")
 
-    assert [p["slug"] for p in (await client.get(INGESTIONS)).json()] == ["crm", "shop"]
-    assert (await client.get(f"{INGESTIONS}/shop")).json()["namespace"] == "shop_raw"
-    assert (await client.get(f"{INGESTIONS}/nope")).status_code == 404
+    assert [p["display_name"] for p in (await client.get(INGESTIONS)).json()] == ["crm", "shop"]
+    assert (await client.get(f"{INGESTIONS}/@shop")).json()["namespace"] == "shop_raw"
+    assert (await client.get(f"{INGESTIONS}/@nope")).status_code == 404
 
 
 @pytest.mark.parametrize(
@@ -120,7 +122,7 @@ async def test_invalid_tables_are_rejected(client: httpx.AsyncClient, tables: li
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        ({"connection": "crm"}, "Project 'sales' has no connection 'crm'"),
+        ({"connection_id": "@crm"}, "Project 'sales' has no connection '000000000000'"),
         ({"catalog": "prod"}, "Project 'sales' has no catalog 'prod'"),
         ({"catalog": "broken"}, "Catalog 'broken' is not active"),
     ],
@@ -131,7 +133,7 @@ async def test_references_must_exist(client: httpx.AsyncClient, change: dict, me
     assert (response.status_code, response.json()["detail"]) == (400, message)
 
 
-async def test_duplicate_slug_is_a_conflict(client: httpx.AsyncClient) -> None:
+async def test_duplicate_name_is_a_conflict(client: httpx.AsyncClient) -> None:
     await create(client)
 
     assert (await client.post(INGESTIONS, json=SHOP)).status_code == 409
@@ -141,7 +143,7 @@ async def test_update(client: httpx.AsyncClient) -> None:
     await create(client)
 
     response = await client.patch(
-        f"{INGESTIONS}/shop",
+        f"{INGESTIONS}/@shop",
         json={
             "namespace": "shop_v2",
             "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "append"}]},
@@ -150,14 +152,14 @@ async def test_update(client: httpx.AsyncClient) -> None:
 
     assert response.status_code == 200
     assert response.json()["namespace"] == "shop_v2"
-    assert response.json()["display_name"] == "Shop"
+    assert response.json()["display_name"] == "shop"
     assert [t["name"] for t in response.json()["source"]["tables"]] == ["orders"]
 
 
 async def test_connection_in_use_cannot_be_deleted(client: httpx.AsyncClient) -> None:
     await create(client)
 
-    response = await client.delete("/api/v1/projects/sales/connections/shop")
+    response = await client.delete("/api/v1/projects/@sales/connections/@shop")
 
     assert response.status_code == 409
     assert "used by ingestions" in response.json()["detail"]
@@ -166,18 +168,17 @@ async def test_connection_in_use_cannot_be_deleted(client: httpx.AsyncClient) ->
 async def test_cannot_remove_a_table_selected_by_a_job(client: httpx.AsyncClient) -> None:
     await create(client)
     job = await client.post(
-        "/api/v1/projects/sales/jobs",
+        "/api/v1/projects/@sales/jobs",
         json={
-            "slug": "customers-sync",
-            "display_name": "Customers Sync",
-            "target": {"kind": "ingestion", "slug": "shop"},
+            "display_name": "customers-sync",
+            "target": {"kind": "ingestion", "id": "@shop"},
             "parameters": {"tables": ["customers"]},
         },
     )
     assert job.status_code == 201, job.text
 
     response = await client.patch(
-        f"{INGESTIONS}/shop",
+        f"{INGESTIONS}/@shop",
         json={"source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "append"}]}},
     )
 
@@ -192,7 +193,7 @@ async def test_delete_removes_its_runs(client: httpx.AsyncClient) -> None:
     run = await queue(client)
     await client.post(f"{RUNS}/{run['id']}/cancel")
 
-    assert (await client.delete(f"{INGESTIONS}/shop")).status_code == 204
+    assert (await client.delete(f"{INGESTIONS}/@shop")).status_code == 204
     await create(client)
     response = await client.get(f"{RUNS}/{run['id']}")
     assert response.status_code == 404
@@ -202,11 +203,15 @@ async def test_delete_removes_its_runs(client: httpx.AsyncClient) -> None:
 
 
 async def test_run_is_queued(client: httpx.AsyncClient) -> None:
-    await create(client)
+    ingestion = await create(client)
 
     run = await queue(client)
 
-    assert run["target"] == {"kind": "ingestion", "slug": "shop"}
+    assert run["target"] == {
+        "kind": "ingestion",
+        "id": ingestion["id"],
+        "display_name": "shop",
+    }
     assert (run["status"], run["parameters"]) == ("queued", {"full_refresh": False})
     # Authentication is off in these tests: the local user is no one's account.
     assert run["started_by"] is None
@@ -242,7 +247,7 @@ async def test_run_names_who_started_it(
 
 
 async def test_spec_of_a_claimed_run(
-    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, session: AsyncSession
 ) -> None:
     ingestion = await create(client)
     run = await queue(client)
@@ -254,7 +259,10 @@ async def test_spec_of_a_claimed_run(
     assert queued.status_code == 409
     assert (body["runner"], body["internet"]) == ("dlt", "run")
     spec = body["spec"]
-    assert spec["ingestion"] == f"ingestion_{uuid.UUID(ingestion['id']).hex}"
+    # The runner names its state after the full UUID.
+    full = await session.scalar(select(Ingestion.id).where(Ingestion.short_id == ingestion["id"]))
+    assert full is not None
+    assert spec["ingestion"] == f"ingestion_{full.hex}"
     assert (spec["kind"], spec["secret"], spec["allow_private"]) == ("postgres", "s3cret", False)
     assert spec["settings"] == {
         "host": "db.internal",
@@ -280,7 +288,7 @@ async def test_run_of_some_tables(
 ) -> None:
     await create(client)
 
-    unknown = await client.post(f"{INGESTIONS}/shop/runs", json={"tables": ["payments"]})
+    unknown = await client.post(f"{INGESTIONS}/@shop/runs", json={"tables": ["payments"]})
     run = await queue(client, tables=["customers"])
     spec = (await orchestrator.claimed_spec(run["id"]))["spec"]
 
@@ -306,7 +314,7 @@ async def test_tables_gone_since_queued_fail_the_spec(
     await create(client)
     run = await queue(client, tables=["customers"])
     await client.patch(
-        f"{INGESTIONS}/shop", json={"source": {"kind": "postgres", "tables": TABLES[:1]}}
+        f"{INGESTIONS}/@shop", json={"source": {"kind": "postgres", "tables": TABLES[:1]}}
     )
 
     await orchestrator.claim(run["id"])
@@ -316,15 +324,15 @@ async def test_tables_gone_since_queued_fail_the_spec(
     assert response.json()["detail"] == "None of the tables asked for is in the ingestion any more"
 
 
-async def test_runs_keep_the_runner_name_when_the_slug_changes(
+async def test_runs_keep_the_runner_name_when_the_name_changes(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:
     await create(client)
     first = await queue(client)
     first_spec = (await orchestrator.claimed_spec(first["id"]))["spec"]
     await orchestrator.finish(first["id"], RunStatus.SUCCEEDED)
-    await client.patch(f"{INGESTIONS}/shop", json={"display_name": "Shop DB"})
-    second = await queue(client)
+    await client.patch(f"{INGESTIONS}/@shop", json={"display_name": "Shop DB"})
+    second = (await client.post(f"{INGESTIONS}/@Shop DB/runs")).json()
 
     second_spec = (await orchestrator.claimed_spec(second["id"]))["spec"]
 
@@ -376,11 +384,11 @@ async def test_one_running_and_one_queued_run(
     await create(client)
 
     first = await queue(client)
-    waiting = await client.post(f"{INGESTIONS}/shop/runs")
+    waiting = await client.post(f"{INGESTIONS}/@shop/runs")
     await orchestrator.claim(first["id"])
-    second = await client.post(f"{INGESTIONS}/shop/runs")
-    third = await client.post(f"{INGESTIONS}/shop/runs")
-    deleted = await client.delete(f"{INGESTIONS}/shop")
+    second = await client.post(f"{INGESTIONS}/@shop/runs")
+    third = await client.post(f"{INGESTIONS}/@shop/runs")
+    deleted = await client.delete(f"{INGESTIONS}/@shop")
 
     assert waiting.status_code == 409
     assert waiting.json()["detail"] == "Ingestion 'shop' already has a run waiting"
@@ -446,8 +454,8 @@ async def test_list_runs_newest_first(client: httpx.AsyncClient) -> None:
         await client.post(f"{RUNS}/{run['id']}/cancel")
         ids.append(run["id"])
 
-    listed = (await client.get(f"{INGESTIONS}/shop/runs")).json()
-    limited = (await client.get(f"{INGESTIONS}/shop/runs", params={"limit": 1})).json()
+    listed = (await client.get(f"{INGESTIONS}/@shop/runs")).json()
+    limited = (await client.get(f"{INGESTIONS}/@shop/runs", params={"limit": 1})).json()
 
     assert [r["id"] for r in listed] == ids[::-1]
     assert [r["id"] for r in limited] == ids[-1:]
@@ -455,16 +463,18 @@ async def test_list_runs_newest_first(client: httpx.AsyncClient) -> None:
 
 async def test_runs_belong_to_their_project_and_filter_by_target(client: httpx.AsyncClient) -> None:
     await create(client)
-    await create(client, slug="crm", display_name="CRM")
-    await client.post("/api/v1/projects", json={"slug": "other", "display_name": "Other"})
+    await create(client, display_name="crm")
+    await client.post("/api/v1/projects", json={"display_name": "other"})
     run = await queue(client)
 
     assert [r["id"] for r in (await client.get(RUNS)).json()] == [run["id"]]
-    assert [r["id"] for r in (await client.get(RUNS, params={"target": "shop"})).json()] == [
+    assert [r["id"] for r in (await client.get(RUNS, params={"target_id": "@shop"})).json()] == [
         run["id"]
     ]
-    assert (await client.get(RUNS, params={"target": "crm"})).json() == []
-    assert (await client.get(f"/api/v1/projects/other/runs/{run['id']}")).status_code == 404
-    assert (await client.post(f"/api/v1/projects/other/runs/{run['id']}/cancel")).status_code == 404
-    assert (await client.get(f"/api/v1/projects/other/runs/{run['id']}/logs")).status_code == 404
+    assert (await client.get(RUNS, params={"target_id": "@crm"})).json() == []
+    assert (await client.get(f"/api/v1/projects/@other/runs/{run['id']}")).status_code == 404
+    assert (
+        await client.post(f"/api/v1/projects/@other/runs/{run['id']}/cancel")
+    ).status_code == 404
+    assert (await client.get(f"/api/v1/projects/@other/runs/{run['id']}/logs")).status_code == 404
     assert (await client.get(f"{RUNS}/{uuid.uuid4()}")).status_code == 404

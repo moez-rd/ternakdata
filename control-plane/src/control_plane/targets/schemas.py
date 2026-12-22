@@ -2,19 +2,27 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from control_plane.ids import NamedRef, ShortId
 from control_plane.targets.models import Target, TargetKind
 
-Reference = Annotated[str, Field(min_length=1, max_length=40)]
+# Of a catalog: its name in SQL.
+CatalogName = Annotated[str, Field(min_length=1, max_length=40)]
 
 
 class TargetRef(BaseModel):
-    """Identifies a runnable target within a project by its kind and slug."""
+    """Identifies a runnable target within a project by its kind and id."""
 
     model_config = ConfigDict(from_attributes=True, extra="forbid")
 
     kind: TargetKind
-    slug: Reference
+    id: ShortId
+
+
+class TargetRead(NamedRef):
+    """A runnable target, with its name."""
+
+    kind: TargetKind
 
     @classmethod
     def of(cls, target: Target) -> Self:
-        return cls(kind=target.kind, slug=target.slug)
+        return cls.model_validate(target)

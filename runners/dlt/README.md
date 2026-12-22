@@ -46,7 +46,7 @@ placeholders:
   "select": null,
   "target": {
     "catalog_uri": "http://lakekeeper:8181/catalog",
-    "warehouse": "<project id>/<catalog slug>",
+    "warehouse": "<project id>/<catalog>",
     "namespace": "shop_raw",
     "bucket": "ternakdata-<catalog id>",
     "auth": {"token": "…", "exchange_url": "http://control-plane:8000/oauth/token"}

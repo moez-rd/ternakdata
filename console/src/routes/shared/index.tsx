@@ -6,9 +6,8 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { sharedWithMeQuery } from '@/features/sharing/api'
 
 interface SharedEndpointRow {
-  project: string
-  shareSlug: string
-  shareName: string
+  project: SharedShare['project']
+  share: SharedShare
   endpoint: SharedShare['endpoints'][number]
 }
 
@@ -24,8 +23,7 @@ function SharedPage() {
   const rows: SharedEndpointRow[] = shares.flatMap((share) =>
     share.endpoints.map((endpoint) => ({
       project: share.project,
-      shareSlug: share.slug,
-      shareName: share.display_name,
+      share,
       endpoint,
     })),
   )
@@ -41,9 +39,9 @@ function SharedPage() {
           <Link
             to="/shared/$project/$share/$endpoint"
             params={{
-              project: row.project,
-              share: row.shareSlug,
-              endpoint: row.endpoint.slug,
+              project: row.project.id,
+              share: row.share.id,
+              endpoint: row.endpoint.id,
             }}
           >
             {row.endpoint.display_name}
@@ -57,14 +55,14 @@ function SharedPage() {
     {
       header: 'Share',
       width: '22%',
-      sortValue: (row) => row.shareName,
-      cell: (row) => row.shareName,
+      sortValue: (row) => row.share.display_name,
+      cell: (row) => row.share.display_name,
     },
     {
       header: 'Project',
       width: '18%',
-      sortValue: (row) => row.project,
-      cell: (row) => <code>{row.project}</code>,
+      sortValue: (row) => row.project.display_name,
+      cell: (row) => row.project.display_name,
     },
     {
       header: 'Parameters',
@@ -89,9 +87,9 @@ function SharedPage() {
       noun={['endpoint', 'endpoints']}
       rows={rows}
       columns={columns}
-      rowKey={(row) => `${row.project}/${row.shareSlug}/${row.endpoint.slug}`}
+      rowKey={(row) => row.endpoint.id}
       filterText={(row) =>
-        `${row.endpoint.display_name} ${row.endpoint.slug} ${row.endpoint.description} ${row.shareName} ${row.shareSlug} ${row.project}`
+        `${row.endpoint.display_name} ${row.endpoint.description} ${row.share.display_name} ${row.project.display_name}`
       }
       filterPlaceholder="Filter by endpoint, share or project"
       initialSort={{ column: 0, direction: 'ascending' }}

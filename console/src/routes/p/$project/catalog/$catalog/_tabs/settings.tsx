@@ -13,10 +13,10 @@ export const Route = createFileRoute('/p/$project/catalog/$catalog/_tabs/setting
 })
 
 function CatalogSettings() {
-  const { project, catalog: slug } = Route.useParams()
-  const { data: catalog } = useSuspenseQuery(catalogQuery(project, slug))
+  const { project, catalog: name } = Route.useParams()
+  const { data: catalog } = useSuspenseQuery(catalogQuery(project, name))
   const canManage = useCanManageProject(project)
-  const update = useUpdateCatalog(project, slug)
+  const update = useUpdateCatalog(project, name)
   const [displayName, setDisplayName] = useState(catalog.display_name)
   const [description, setDescription] = useState(catalog.description)
   const changed = displayName !== catalog.display_name || description !== catalog.description
@@ -44,7 +44,7 @@ function CatalogSettings() {
           onChange={(event) => setDisplayName(event.target.value)}
         />
         <FieldDescription>
-          Its name in SQL, <code>{slug}</code>, never changes.
+          Its name in SQL, <code>{name}</code>, never changes.
         </FieldDescription>
       </Field>
       <Field className="max-w-none">

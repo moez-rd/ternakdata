@@ -4,7 +4,8 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from control_plane.projects.schemas import DisplayName, Slug
+from control_plane.ids import NamedRef, ShortId
+from control_plane.projects.schemas import DisplayName
 from control_plane.sharing.objects.query_endpoint import Description, SharedEndpointRead
 from control_plane.sharing.protocols.registry import ProtocolKind
 from control_plane.users.schemas import UserRef
@@ -26,7 +27,6 @@ Protocols = Annotated[
 class ShareCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    slug: Slug
     display_name: DisplayName
     description: Description = ""
     protocols: Protocols = ["http"]
@@ -45,8 +45,7 @@ class ShareUpdate(BaseModel):
 class ShareRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: UUID
-    slug: str
+    id: ShortId
     display_name: str
     description: str
     protocols: list[ProtocolKind]
@@ -57,8 +56,8 @@ class ShareRead(BaseModel):
 class SharedShareRead(BaseModel):
     """A share as its consumers see it: what they may read and how, not the queries."""
 
-    project: str = Field(description="Slug of the project it belongs to")
-    slug: str
+    project: NamedRef = Field(description="The project it belongs to")
+    id: ShortId
     display_name: str
     description: str
     protocols: list[ProtocolKind]

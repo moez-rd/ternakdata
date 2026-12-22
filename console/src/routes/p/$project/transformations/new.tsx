@@ -15,10 +15,10 @@ import {
   transformationKindsQuery,
   useCreateTransformation,
 } from '@/features/transformations/api'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { acceptsMain, settingsToSave } from '@/features/transformations/kinds'
 import { CodeFields, KindFields } from '@/features/transformations/TransformationFields'
 import { newCode, newSettings } from '@/features/transformations/transformations'
-import { SLUG_PATTERN, slugify } from '@/lib/slug'
 
 export const Route = createFileRoute('/p/$project/transformations/new')({
   staticData: { template: true },
@@ -33,9 +33,10 @@ export const Route = createFileRoute('/p/$project/transformations/new')({
 
 function NewTransformationPage() {
   const { project } = Route.useParams()
+  const projectCrumb = useProjectCrumb(project)
   const canManage = useCanManageProject(project)
   const breadcrumb: BreadcrumbItem[] = [
-    { label: project, to: '/p/$project', params: { project } },
+    projectCrumb,
     { label: 'Transformations', to: '/p/$project/transformations', params: { project } },
     { label: 'Create' },
   ]
@@ -82,7 +83,6 @@ function CreateTransformationForm({
   const activeCatalogs = catalogs.filter((catalog) => catalog.status === 'active')
   const createTransformation = useCreateTransformation(project)
   const [displayName, setDisplayName] = useState('')
-  const [editedSlug, setEditedSlug] = useState<string | null>(null)
   const { data: kinds } = useSuspenseQuery(transformationKindsQuery)
   const { data: sources } = useSuspenseQuery(codeSourcesQuery)
   const [kindName, setKindName] = useState(kinds[0].kind)
@@ -92,9 +92,8 @@ function CreateTransformationForm({
   const [settings, setSettings] = useState(() => newSettings(kind))
   const [code, setCode] = useState(() => newCode(source))
   const [secret, setSecret] = useState('')
-  const [catalog, setCatalog] = useState(activeCatalogs[0]?.slug ?? '')
+  const [catalog, setCatalog] = useState(activeCatalogs[0]?.sql_name ?? '')
   const [namespace, setNamespace] = useState('analytics')
-  const slug = editedSlug ?? slugify(displayName)
 
   if (activeCatalogs.length === 0) {
     return (
@@ -115,7 +114,6 @@ function CreateTransformationForm({
     event.preventDefault()
     createTransformation.mutate(
       {
-        slug,
         display_name: displayName,
         kind: kind.kind,
         settings: settingsToSave(kind.kind, settings, code, catalog),
@@ -128,7 +126,7 @@ function CreateTransformationForm({
         onSuccess: (transformation) =>
           navigate({
             to: '/p/$project/transformations/$transformation',
-            params: { project, transformation: transformation.slug },
+            params: { project, transformation: transformation.id },
             search: { created: true },
           }),
       },
@@ -154,19 +152,6 @@ function CreateTransformationForm({
             value={displayName}
             onChange={(event) => setDisplayName(event.target.value)}
           />
-        </label>
-        <label>
-          Slug
-          <input
-            required
-            pattern={SLUG_PATTERN}
-            value={slug}
-            onChange={(event) => setEditedSlug(event.target.value)}
-          />
-          <small className="text-muted">
-            3 to 40 lowercase letters, digits or hyphens, starting with a letter. It cannot be
-            changed later.
-          </small>
         </label>
       </FormSection>
       <FormSection title="Kind">
@@ -232,8 +217,8 @@ function CreateTransformationForm({
             value={catalog}
             onValueChange={setCatalog}
             options={activeCatalogs.map((c) => ({
-              value: c.slug,
-              label: `${c.display_name} (${c.slug})`,
+              value: c.sql_name,
+              label: c.sql_name,
             }))}
           />
         </label>

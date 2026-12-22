@@ -11,6 +11,7 @@ import {
   shareQuery,
   useDeleteShare,
 } from '@/features/sharing/api'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { createdSearch } from '@/lib/created'
 import { buttonStyles } from '@/lib/styles'
 
@@ -26,23 +27,24 @@ export const Route = createFileRoute('/p/$project/sharing/$share/_tabs')({
 })
 
 function SharePage() {
-  const { project, share: slug } = Route.useParams()
+  const { project, share: id } = Route.useParams()
+  const projectCrumb = useProjectCrumb(project)
   const { created } = Route.useSearch()
-  const { data: share } = useSuspenseQuery(shareQuery(project, slug))
+  const { data: share } = useSuspenseQuery(shareQuery(project, id))
   const { data: protocols } = useSuspenseQuery(protocolsQuery)
-  const { data: endpoints } = useSuspenseQuery(endpointsQuery(project, slug))
-  const { data: consumers } = useSuspenseQuery(consumersQuery(project, slug))
+  const { data: endpoints } = useSuspenseQuery(endpointsQuery(project, id))
+  const { data: consumers } = useSuspenseQuery(consumersQuery(project, id))
   const navigate = useNavigate()
   const canManage = useCanManageProject(project)
-  const remove = useDeleteShare(project, slug)
+  const remove = useDeleteShare(project, id)
   const enabledProtocols = protocols.filter((p) => share.protocols.includes(p.kind))
-  const params = { project, share: slug }
+  const params = { project, share: id }
 
   return (
     <DetailPage
       kind="Share"
       breadcrumb={[
-        { label: project, to: '/p/$project', params: { project } },
+        projectCrumb,
         { label: 'Data sharing', to: '/p/$project/sharing', params: { project } },
         { label: share.display_name },
       ]}
@@ -52,15 +54,14 @@ function SharePage() {
           {share.description && <>{share.description} · </>}
           {enabledProtocols.length > 0
             ? enabledProtocols.map((p) => p.title).join(', ')
-            : 'No protocols enabled'}{' '}
-          · <code>{share.slug}</code>
+            : 'No protocols enabled'}
         </>
       }
       action={
         canManage && (
           <Link
             to="/p/$project/sharing/$share/endpoints/new"
-            params={{ project, share: slug }}
+            params={{ project, share: id }}
             className={buttonStyles()}
           >
             <Icon name="plus" />
@@ -72,7 +73,7 @@ function SharePage() {
         canManage
           ? {
               noun: 'share',
-              slug,
+              name: share.display_name,
               remove,
               onDeleted: () => void navigate({ to: '/p/$project/sharing', params: { project } }),
               children: (

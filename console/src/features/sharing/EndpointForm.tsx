@@ -3,13 +3,12 @@ import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Select'
 import { PARAMETER_TYPES } from '@/features/sharing/endpoints'
 import type { EndpointFormState } from '@/features/sharing/useEndpointForm'
-import { SLUG_PATTERN } from '@/lib/slug'
 
 const MAX_ROWS = 10_000
 
 /**
- * The FormSection cards for creating or editing a query endpoint. Its slug never changes, so
- * in edit mode the name and slug fields are omitted; its display name has a form of its own.
+ * The FormSection cards for creating or editing a query endpoint. Its display name has a form
+ * of its own, so edit mode leaves it out.
  */
 export function EndpointFormSections({
   form,
@@ -23,8 +22,6 @@ export function EndpointFormSections({
     isEditing,
     displayName,
     setDisplayName,
-    slug,
-    setEditedSlug,
     description,
     setDescription,
     sql,
@@ -50,19 +47,6 @@ export function EndpointFormSections({
                 value={displayName}
                 onChange={(event) => setDisplayName(event.target.value)}
               />
-            </label>
-            <label>
-              Slug
-              <input
-                required
-                pattern={SLUG_PATTERN}
-                value={slug}
-                onChange={(event) => setEditedSlug(event.target.value)}
-              />
-              <small className="text-muted">
-                In the endpoint&apos;s URL. 3 to 40 lowercase letters, digits or hyphens, starting
-                with a letter. It cannot be changed later.
-              </small>
             </label>
           </>
         )}

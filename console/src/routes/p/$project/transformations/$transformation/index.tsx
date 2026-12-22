@@ -14,17 +14,13 @@ export const Route = createFileRoute('/p/$project/transformations/$transformatio
 })
 
 function TransformationOverview() {
-  const { project, transformation: slug } = Route.useParams()
-  const { data: transformation } = useSuspenseQuery(transformationQuery(project, slug))
+  const { project, transformation: id } = Route.useParams()
+  const { data: transformation } = useSuspenseQuery(transformationQuery(project, id))
   const kind = useTransformationKind(transformation.kind)
   const source = useCodeSource(transformation.code.kind)
 
   return (
     <Details>
-      <dt>Slug</dt>
-      <dd>
-        <code>{transformation.slug}</code>
-      </dd>
       <dt>Kind</dt>
       <dd>{kind.title}</dd>
       <dt>Code</dt>
@@ -43,7 +39,7 @@ function TransformationOverview() {
             ) : (
               <Link
                 to="/p/$project/transformations/$transformation/versions"
-                params={{ project, transformation: slug }}
+                params={{ project, transformation: id }}
               >
                 Version {transformation.published_version}
               </Link>

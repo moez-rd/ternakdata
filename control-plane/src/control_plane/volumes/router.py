@@ -26,7 +26,7 @@ from control_plane.volumes.schemas import (
 from control_plane.volumes.uploads import part_count
 
 router = APIRouter(
-    prefix="/projects/{project_slug}/catalogs/{catalog_slug}/volumes", tags=["volumes"]
+    prefix="/projects/{project_id}/catalogs/{catalog_name}/volumes", tags=["volumes"]
 )
 VOLUME = "/{namespace}/{name}"
 
@@ -58,58 +58,58 @@ DOWNLOAD_HEADERS = {
 
 @router.get("")
 async def list_volumes(
-    project_slug: str,
-    catalog_slug: str,
+    project_id: str,
+    catalog_name: str,
     service: VolumeServiceDep,
     namespace: Annotated[str | None, Query(description="Only the volumes of this one")] = None,
 ) -> list[VolumeRead]:
-    catalog, volumes = await service.list(project_slug, catalog_slug, namespace)
+    catalog, volumes = await service.list(project_id, catalog_name, namespace)
     return [_volume(catalog, volume) for volume in volumes]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_volume(
-    project_slug: str, catalog_slug: str, data: VolumeCreate, service: VolumeServiceDep
+    project_id: str, catalog_name: str, data: VolumeCreate, service: VolumeServiceDep
 ) -> VolumeRead:
-    return _volume(*await service.create(project_slug, catalog_slug, data))
+    return _volume(*await service.create(project_id, catalog_name, data))
 
 
 @router.get(VOLUME)
 async def get_volume(
-    project_slug: str, catalog_slug: str, namespace: str, name: str, service: VolumeServiceDep
+    project_id: str, catalog_name: str, namespace: str, name: str, service: VolumeServiceDep
 ) -> VolumeRead:
-    return _volume(*await service.get(project_slug, catalog_slug, namespace, name))
+    return _volume(*await service.get(project_id, catalog_name, namespace, name))
 
 
 @router.patch(VOLUME)
 async def rename_volume(
-    project_slug: str,
-    catalog_slug: str,
+    project_id: str,
+    catalog_name: str,
     namespace: str,
     name: str,
     data: VolumeUpdate,
     service: VolumeServiceDep,
 ) -> VolumeRead:
-    return _volume(*await service.rename(project_slug, catalog_slug, namespace, name, data))
+    return _volume(*await service.rename(project_id, catalog_name, namespace, name, data))
 
 
 @router.delete(VOLUME, status_code=status.HTTP_204_NO_CONTENT)
 async def delete_volume(
-    project_slug: str,
-    catalog_slug: str,
+    project_id: str,
+    catalog_name: str,
     namespace: str,
     name: str,
     confirm_name: Annotated[str, Query(description="Must equal the name, as a safety check")],
     service: VolumeServiceDep,
 ) -> None:
     """Deletes the volume and every file in it."""
-    await service.delete(project_slug, catalog_slug, namespace, name, confirm_name)
+    await service.delete(project_id, catalog_name, namespace, name, confirm_name)
 
 
 @router.get(VOLUME + "/folders")
 async def list_folder(
-    project_slug: str,
-    catalog_slug: str,
+    project_id: str,
+    catalog_name: str,
     namespace: str,
     name: str,
     service: VolumeServiceDep,
@@ -119,7 +119,7 @@ async def list_folder(
 ) -> FolderListing:
     """One level of the folder: the folders and files directly in it."""
     catalog, volume, listing = await service.list_folder(
-        project_slug, catalog_slug, namespace, name, path, cursor, limit
+        project_id, catalog_name, namespace, name, path, cursor, limit
     )
     return FolderListing(
         entries=[_entry(catalog, volume, entry) for entry in listing.entries],
@@ -129,29 +129,29 @@ async def list_folder(
 
 @router.delete(VOLUME + "/folders")
 async def delete_folder(
-    project_slug: str,
-    catalog_slug: str,
+    project_id: str,
+    catalog_name: str,
     namespace: str,
     name: str,
     path: FolderPath,
     service: VolumeServiceDep,
 ) -> FolderDeleted:
     """Deletes every file under the folder, in its subfolders too."""
-    deleted = await service.delete_folder(project_slug, catalog_slug, namespace, name, path)
+    deleted = await service.delete_folder(project_id, catalog_name, namespace, name, path)
     return FolderDeleted(deleted_files=deleted)
 
 
 @router.get(VOLUME + "/files")
 async def get_file(
-    project_slug: str,
-    catalog_slug: str,
+    project_id: str,
+    catalog_name: str,
     namespace: str,
     name: str,
     path: FilePath,
     service: VolumeServiceDep,
 ) -> EntryRead:
     """The file's details, not its content."""
-    return _entry(*await service.head(project_slug, catalog_slug, namespace, name, path))
+    return _entry(*await service.head(project_id, catalog_name, namespace, name, path))
 
 
 @router.get(
@@ -164,8 +164,8 @@ async def get_file(
     },
 )
 async def download_file(
-    project_slug: str,
-    catalog_slug: str,
+    project_id: str,
+    catalog_name: str,
     namespace: str,
     name: str,
     path: FilePath,
@@ -176,7 +176,7 @@ async def download_file(
 ) -> StreamingResponse:
     """The file's content. PNG, JPEG, WebP and PDF files show in the browser; every other
     file is downloaded."""
-    download = await service.download(project_slug, catalog_slug, namespace, name, path, range_)
+    download = await service.download(project_id, catalog_name, namespace, name, path, range_)
     filename = posixpath.basename(path)
     media_type = INLINE_TYPES.get(posixpath.splitext(filename)[1].lower())
     headers = DOWNLOAD_HEADERS | {
@@ -199,8 +199,8 @@ async def download_file(
 
 @router.post(VOLUME + "/uploads", status_code=status.HTTP_201_CREATED)
 async def start_upload(
-    project_slug: str,
-    catalog_slug: str,
+    project_id: str,
+    catalog_name: str,
     namespace: str,
     name: str,
     data: UploadCreate,
@@ -210,24 +210,22 @@ async def start_upload(
     file replaces the one at its path then. An upload not completed within 24 hours is
     aborted."""
     catalog, volume, upload = await service.start_upload(
-        project_slug, catalog_slug, namespace, name, data
+        project_id, catalog_name, namespace, name, data
     )
     return _upload(catalog, volume, upload, [])
 
 
 @router.get(UPLOAD)
 async def get_upload(
-    project_slug: str,
-    catalog_slug: str,
+    project_id: str,
+    catalog_name: str,
     namespace: str,
     name: str,
     upload_id: UUID,
     service: VolumeServiceDep,
 ) -> UploadRead:
     """The upload and the parts it has received: to resume it, send the others."""
-    return _upload(
-        *await service.get_upload(project_slug, catalog_slug, namespace, name, upload_id)
-    )
+    return _upload(*await service.get_upload(project_id, catalog_name, namespace, name, upload_id))
 
 
 @router.put(
@@ -243,8 +241,8 @@ async def get_upload(
     },
 )
 async def send_part(
-    project_slug: str,
-    catalog_slug: str,
+    project_id: str,
+    catalog_name: str,
     namespace: str,
     name: str,
     upload_id: UUID,
@@ -256,8 +254,8 @@ async def send_part(
     """Send part `number` as the raw body: `part_size` bytes, the last part the rest.
     Sending a part again replaces it."""
     await service.send_part(
-        project_slug,
-        catalog_slug,
+        project_id,
+        catalog_name,
         namespace,
         name,
         upload_id,
@@ -269,8 +267,8 @@ async def send_part(
 
 @router.post(UPLOAD + "/complete")
 async def complete_upload(
-    project_slug: str,
-    catalog_slug: str,
+    project_id: str,
+    catalog_name: str,
     namespace: str,
     name: str,
     upload_id: UUID,
@@ -278,42 +276,42 @@ async def complete_upload(
 ) -> EntryRead:
     """Join the parts into the file. Fails, naming them, while parts are missing."""
     return _entry(
-        *await service.complete_upload(project_slug, catalog_slug, namespace, name, upload_id)
+        *await service.complete_upload(project_id, catalog_name, namespace, name, upload_id)
     )
 
 
 @router.delete(UPLOAD, status_code=status.HTTP_204_NO_CONTENT)
 async def abort_upload(
-    project_slug: str,
-    catalog_slug: str,
+    project_id: str,
+    catalog_name: str,
     namespace: str,
     name: str,
     upload_id: UUID,
     service: VolumeServiceDep,
 ) -> None:
     """Abort the upload and drop the parts sent."""
-    await service.abort_upload(project_slug, catalog_slug, namespace, name, upload_id)
+    await service.abort_upload(project_id, catalog_name, namespace, name, upload_id)
 
 
 @router.delete(VOLUME + "/files", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_file(
-    project_slug: str,
-    catalog_slug: str,
+    project_id: str,
+    catalog_name: str,
     namespace: str,
     name: str,
     path: FilePath,
     service: VolumeServiceDep,
 ) -> None:
-    await service.delete_file(project_slug, catalog_slug, namespace, name, path)
+    await service.delete_file(project_id, catalog_name, namespace, name, path)
 
 
 def _volume(catalog: Catalog, volume: Volume) -> VolumeRead:
     return VolumeRead(
         id=volume.id,
-        catalog=catalog.slug,
+        catalog=catalog.sql_name,
         namespace=volume.namespace,
         name=volume.name,
-        path=logical_path(catalog.slug, volume.namespace, volume.name, ""),
+        path=logical_path(catalog.sql_name, volume.namespace, volume.name, ""),
         created_at=volume.created_at,
         updated_at=volume.updated_at,
     )
@@ -323,7 +321,7 @@ def _entry(catalog: Catalog, volume: Volume, entry: VolumeEntry) -> EntryRead:
     last = entry.path.removesuffix("/").rsplit("/", 1)[-1]
     return EntryRead(
         name=last + "/" if entry.folder else last,
-        path=logical_path(catalog.slug, volume.namespace, volume.name, entry.path),
+        path=logical_path(catalog.sql_name, volume.namespace, volume.name, entry.path),
         folder=entry.folder,
         size=entry.size,
         modified_at=entry.modified_at,
@@ -336,7 +334,7 @@ def _upload(
 ) -> UploadRead:
     return UploadRead(
         id=upload.id,
-        path=logical_path(catalog.slug, volume.namespace, volume.name, upload.path),
+        path=logical_path(catalog.sql_name, volume.namespace, volume.name, upload.path),
         size=upload.size,
         part_size=upload.part_size,
         parts=part_count(upload.size, upload.part_size),

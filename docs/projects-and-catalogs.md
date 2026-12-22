@@ -9,15 +9,21 @@ queries and query endpoints—belongs to a **project**.
 
 | Level | What it is | How it is addressed |
 |---|---|---|
-| **Project** | The top container, with its own members, catalogs, [workspaces](./workspaces.md), ingestions and jobs. Maps 1:1 to a Lakekeeper project | By slug in URLs and tools (`sales`) |
+| **Project** | The top container, with its own members, catalogs, [workspaces](./workspaces.md), ingestions and jobs. Maps 1:1 to a Lakekeeper project | By id (`b11c2f189d25`) |
 | **Catalog** | An Iceberg warehouse in Lakekeeper with its own S3 bucket in RustFS (`ternakdata-<id>`) | First part of a SQL table name (`lab`) |
 | **Namespace** | An Iceberg namespace inside a catalog (what Spark SQL and dbt call a schema). Can be nested | Middle part of a SQL table name (`shop_raw`, or `bronze.crm`) |
 | **Table / View** | An Apache Iceberg table (format v2, Parquet) or SQL view | `catalog.namespace.table` (`lab.shop_raw.orders`) |
 | **Volume** | A folder of files in a namespace, beside its tables ([Volumes](./volumes.md)) | `volume://lab/shop_raw/landing/orders.csv` |
 
-Projects and catalogs have a **slug**, fixed at creation, and a **display name** that can be
-changed later; a catalog also has an optional **description**. A catalog's slug is its name in
-SQL, so it takes lowercase letters, digits and underscores (`lab`, `sales_eu`).
+### Names and ids
+
+- URLs, the REST API and the MCP tools address a project, connection, ingestion,
+  transformation, job, share or query endpoint by its **id**: 12 characters that never change.
+- Its **display name** can change. It is unique among its kind in the project, whatever the
+  case; a project's among all projects, an endpoint's in its share.
+- A catalog is addressed by its **name in SQL** (`lab`, `sales_eu`): lowercase letters, digits
+  and underscores, unique in the project and fixed at creation. It also has a display name and
+  an optional description.
 
 ### Provisioning and deletion
 

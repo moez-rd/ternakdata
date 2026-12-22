@@ -21,18 +21,14 @@ export const Route = createFileRoute('/p/$project/sharing/$share/endpoints/$endp
 })
 
 function EndpointOverview() {
-  const { project, share, endpoint: slug } = Route.useParams()
-  const place: EndpointPlace = { project, share, slug }
+  const { project, share, endpoint: id } = Route.useParams()
+  const place: EndpointPlace = { project, share, id }
   const { data: shareRead } = useSuspenseQuery(shareQuery(project, share))
-  const { data: endpoint } = useSuspenseQuery(endpointQuery(project, share, slug))
+  const { data: endpoint } = useSuspenseQuery(endpointQuery(project, share, id))
 
   return (
     <>
       <Details>
-        <dt>Slug</dt>
-        <dd>
-          <code>{endpoint.slug}</code>
-        </dd>
         <dt>Most rows</dt>
         <dd>{endpoint.max_rows.toLocaleString()} per call</dd>
         <dt>Created</dt>

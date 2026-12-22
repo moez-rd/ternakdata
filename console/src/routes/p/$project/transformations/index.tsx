@@ -5,6 +5,7 @@ import { Icon } from '@/components/Icon'
 import { ListPage, type ListColumn } from '@/components/templates/ListPage'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { useCanManageProject } from '@/features/projects/api'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { transformationsQuery } from '@/features/transformations/api'
 import { buttonStyles } from '@/lib/styles'
 
@@ -17,6 +18,7 @@ export const Route = createFileRoute('/p/$project/transformations/')({
 
 function TransformationsPage() {
   const { project } = Route.useParams()
+  const projectCrumb = useProjectCrumb(project)
   const { data: transformations } = useSuspenseQuery(transformationsQuery(project))
   const canManage = useCanManageProject(project)
 
@@ -36,7 +38,7 @@ function TransformationsPage() {
       cell: (transformation) => (
         <Link
           to="/p/$project/transformations/$transformation"
-          params={{ project, transformation: transformation.slug }}
+          params={{ project, transformation: transformation.id }}
         >
           {transformation.display_name}
         </Link>
@@ -67,7 +69,7 @@ function TransformationsPage() {
 
   return (
     <ListPage
-      breadcrumb={[{ label: project, to: '/p/$project', params: { project } }, { label: 'Transformations' }]}
+      breadcrumb={[projectCrumb, { label: 'Transformations' }]}
       title="Transformations"
       action={create}
       noun={['transformation', 'transformations']}
@@ -75,7 +77,7 @@ function TransformationsPage() {
       columns={columns}
       rowKey={(transformation) => transformation.id}
       filterText={(transformation) =>
-        `${transformation.display_name} ${transformation.slug} ${transformation.kind} ${transformation.code_location} ${transformation.catalog}.${transformation.namespace}`
+        `${transformation.display_name} ${transformation.kind} ${transformation.code_location} ${transformation.catalog}.${transformation.namespace}`
       }
       filterPlaceholder="Filter by name, code or target"
       initialSort={{ column: 0, direction: 'ascending' }}

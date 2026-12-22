@@ -27,7 +27,7 @@ export const Route = createFileRoute('/p/$project')({
 })
 
 function ProjectNotFound() {
-  const { project: slug } = Route.useParams()
+  const { project: id } = Route.useParams()
 
   return (
     <>
@@ -41,7 +41,7 @@ function ProjectNotFound() {
           </Link>
         }
       >
-        There is no project with the slug <code>{slug}</code>, or you are not a member of it.
+        There is no project with the id <code>{id}</code>, or you are not a member of it.
       </EmptyState>
     </>
   )

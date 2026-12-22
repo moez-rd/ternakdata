@@ -16,7 +16,7 @@ from tests.conftest import ISSUER_URL, FakeOrchestrator
 
 pytestmark = pytest.mark.anyio
 
-PROJECT = "/api/v1/projects/sales"
+PROJECT = "/api/v1/projects/@sales"
 TOKEN_EXCHANGE = "urn:ietf:params:oauth:grant-type:token-exchange"
 ACCESS_TOKEN = "urn:ietf:params:oauth:token-type:access_token"
 
@@ -24,13 +24,12 @@ ACCESS_TOKEN = "urn:ietf:params:oauth:token-type:access_token"
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient) -> None:
     """Project sales with catalog lab and ingestion shop."""
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
-    await client.post(f"{PROJECT}/catalogs", json={"slug": "lab", "display_name": "Lab"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
     await client.post(
         f"{PROJECT}/connections",
         json={
-            "slug": "shop",
-            "display_name": "Shop",
+            "display_name": "shop",
             "kind": "postgres",
             "settings": {"host": "db", "database": "shop", "user": "reader"},
             "secret": "s3cret",
@@ -39,9 +38,8 @@ async def sales(client: httpx.AsyncClient) -> None:
     await client.post(
         f"{PROJECT}/ingestions",
         json={
-            "slug": "shop",
-            "display_name": "Shop",
-            "connection": "shop",
+            "display_name": "shop",
+            "connection_id": "@shop",
             "catalog": "lab",
             "namespace": "shop_raw",
             "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "replace"}]},
@@ -51,7 +49,7 @@ async def sales(client: httpx.AsyncClient) -> None:
 
 async def running_run(client: httpx.AsyncClient, orchestrator: FakeOrchestrator) -> tuple[str, str]:
     """A run the orchestrator claimed, and the run token its spec carries."""
-    run_id = (await client.post(f"{PROJECT}/ingestions/shop/runs")).json()["id"]
+    run_id = (await client.post(f"{PROJECT}/ingestions/@shop/runs")).json()["id"]
     spec = (await orchestrator.claimed_spec(run_id))["spec"]
     return run_id, spec["target"]["auth"]["token"]
 

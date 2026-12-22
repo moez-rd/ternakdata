@@ -23,9 +23,9 @@ DATA = b"0123456789abcdefghijKLMNO"  # 25 bytes: parts of 10, 10 and 5
 
 @pytest.fixture(autouse=True)
 async def landing(client: httpx.AsyncClient) -> None:
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
     await client.post(
-        "/api/v1/projects/sales/catalogs", json={"slug": "prod", "display_name": "Production"}
+        "/api/v1/projects/@sales/catalogs", json={"display_name": "prod", "sql_name": "prod"}
     )
     await create(client)
 

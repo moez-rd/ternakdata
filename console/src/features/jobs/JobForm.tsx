@@ -7,10 +7,9 @@ import { BROWSER_TIMEZONE, TIMEZONES } from '@/features/jobs/jobs'
 import type { Command, JobFormState } from '@/features/jobs/useJobForm'
 import { ParameterFields } from '@/features/transformations/ParameterFields'
 import { parametersOf } from '@/features/transformations/parameters'
-import { SLUG_PATTERN } from '@/lib/slug'
 
 /**
- * The FormSection cards for creating or editing a job. A job's slug and target never change,
+ * The FormSection cards for creating or editing a job. A job's id and target never change,
  * so in edit mode the General section is omitted; its display name has a form of its own.
  */
 export function JobFormSections({ form }: { form: JobFormState }) {
@@ -26,8 +25,6 @@ export function JobFormSections({ form }: { form: JobFormState }) {
     setValues,
     displayName,
     setDisplayName,
-    slug,
-    setEditedSlug,
     changeTarget,
     tables,
     setTables,
@@ -66,19 +63,6 @@ export function JobFormSections({ form }: { form: JobFormState }) {
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
             />
-          </label>
-          <label>
-            Slug
-            <input
-              required
-              pattern={SLUG_PATTERN}
-              value={slug}
-              onChange={(event) => setEditedSlug(event.target.value)}
-            />
-            <small className="text-muted">
-              3 to 40 lowercase letters, digits or hyphens, starting with a letter. It cannot be
-              changed later.
-            </small>
           </label>
           <label>
             Runs

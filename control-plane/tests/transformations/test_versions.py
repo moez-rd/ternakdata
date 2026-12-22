@@ -24,8 +24,8 @@ from tests.conftest import FakeOrchestrator
 
 pytestmark = pytest.mark.anyio
 
-PROJECT = "/api/v1/projects/sales"
-SHOP = f"{PROJECT}/transformations/shop"
+PROJECT = "/api/v1/projects/@sales"
+SHOP = f"{PROJECT}/transformations/@shop"
 WORKSPACE_CODE = {"kind": "workspace", "folder": "dbt/shop", "main": "dbt_project.yml"}
 DBT_PROJECT = "name: shop\nversion: '1.0'\nprofile: ternakdata\n"
 MODEL = "select 1 as id\n"
@@ -33,8 +33,8 @@ MODEL = "select 1 as id\n"
 
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient) -> None:
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
-    await client.post(f"{PROJECT}/catalogs", json={"slug": "lab", "display_name": "Lab"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
 
 
 @pytest.fixture
@@ -66,8 +66,7 @@ async def create(client: httpx.AsyncClient, **change: Any) -> httpx.Response:
     return await client.post(
         f"{PROJECT}/transformations",
         json={
-            "slug": "shop",
-            "display_name": "Shop",
+            "display_name": "shop",
             "kind": "dbt",
             "code": WORKSPACE_CODE,
             "catalog": "lab",

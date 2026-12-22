@@ -14,12 +14,12 @@ from control_plane.workspaces.models import Workspace, WorkspaceBlob, WorkspaceF
 
 pytestmark = pytest.mark.anyio
 
-WORKSPACES = "/api/v1/projects/sales/workspaces"
+WORKSPACES = "/api/v1/projects/@sales/workspaces"
 
 
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient) -> None:
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
 
 
 @pytest.fixture
@@ -66,7 +66,7 @@ async def test_shared_workspace_comes_and_goes_with_the_project(
     assert (await client.delete(team)).status_code == 405
 
     await write(client, team, "a.sql", "select 1")
-    deleted = await client.delete("/api/v1/projects/sales", params={"confirm_slug": "sales"})
+    deleted = await client.delete("/api/v1/projects/@sales", params={"confirm_name": "sales"})
     assert deleted.status_code == 204
     workspace_id = shared["id"]
     assert (

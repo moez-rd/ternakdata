@@ -22,24 +22,24 @@ export const Route = createFileRoute('/p/$project/')({
 })
 
 function ProjectOverview() {
-  const { project: slug } = Route.useParams()
+  const { project: id } = Route.useParams()
   const { created } = Route.useSearch()
   const navigate = useNavigate()
-  const { data: project } = useSuspenseQuery(projectQuery(slug))
+  const { data: project } = useSuspenseQuery(projectQuery(id))
   const { data: me } = useSuspenseQuery(meQuery())
-  const retry = useRetryProject(slug)
+  const retry = useRetryProject(id)
 
-  const catalogs = useQuery(catalogsQuery(slug))
-  const ingestions = useQuery(ingestionsQuery(slug))
-  const transformations = useQuery(transformationsQuery(slug))
-  const runs = useQuery(projectRunsQuery(slug))
-  const owners = workspaceOwners(slug, transformations.data ?? [], ingestions.data ?? [])
-  const changes = useQueries({ queries: owners.map(changesQuery) })
+  const catalogs = useQuery(catalogsQuery(id))
+  const ingestions = useQuery(ingestionsQuery(id))
+  const transformations = useQuery(transformationsQuery(id))
+  const runs = useQuery(projectRunsQuery(id))
+  const owners = workspaceOwners(id, transformations.data ?? [], ingestions.data ?? [])
+  const changes = useQueries({ queries: owners.map(({ owner }) => changesQuery(owner)) })
 
   const items = attentionItems({
     catalogs: catalogs.data ?? [],
     runs: runs.data ?? [],
-    targets: owners.map((owner, index) => ({ owner, changes: changes[index].data ?? null })),
+    targets: owners.map((target, index) => ({ ...target, changes: changes[index].data ?? null })),
   })
   const queries = [catalogs, ingestions, transformations, runs, ...changes]
 
@@ -84,9 +84,9 @@ function ProjectOverview() {
         </Banner>
       )}
       <NoOrchestrator when className="mb-0" />
-      <OverviewShortcuts project={slug} />
+      <OverviewShortcuts project={id} />
       <NeedsAttention
-        project={slug}
+        project={id}
         items={items}
         isPending={queries.some((query) => query.isPending)}
         error={queries.find((query) => query.error)?.error}

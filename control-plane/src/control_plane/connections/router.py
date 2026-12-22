@@ -14,7 +14,7 @@ from control_plane.connections.schemas import (
 )
 from control_plane.deps import ConnectionServiceDep
 
-router = APIRouter(prefix="/projects/{project_slug}/connections", tags=["connections"])
+router = APIRouter(prefix="/projects/{project_id}/connections", tags=["connections"])
 
 _read = TypeAdapter[ConnectionRead](ConnectionRead)
 
@@ -24,49 +24,51 @@ def _of(connection: Connection) -> ConnectionRead:
 
 
 @router.get("")
-async def list_connections(
-    project_slug: str, service: ConnectionServiceDep
-) -> list[ConnectionRead]:
-    return [_of(c) for c in await service.list(project_slug)]
+async def list_connections(project_id: str, service: ConnectionServiceDep) -> list[ConnectionRead]:
+    return [_of(c) for c in await service.list(project_id)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_connection(
-    project_slug: str, data: ConnectionCreate, service: ConnectionServiceDep
+    project_id: str, data: ConnectionCreate, service: ConnectionServiceDep
 ) -> ConnectionRead:
-    return _of(await service.create(project_slug, data))
+    return _of(await service.create(project_id, data))
 
 
-@router.get("/{slug}")
+@router.get("/{connection_id}")
 async def get_connection(
-    project_slug: str, slug: str, service: ConnectionServiceDep
+    project_id: str, connection_id: str, service: ConnectionServiceDep
 ) -> ConnectionRead:
-    return _of(await service.get(project_slug, slug))
+    return _of(await service.get(project_id, connection_id))
 
 
-@router.patch("/{slug}")
+@router.patch("/{connection_id}")
 async def update_connection(
-    project_slug: str, slug: str, data: ConnectionUpdate, service: ConnectionServiceDep
+    project_id: str, connection_id: str, data: ConnectionUpdate, service: ConnectionServiceDep
 ) -> ConnectionRead:
-    return _of(await service.update(project_slug, slug, data))
+    return _of(await service.update(project_id, connection_id, data))
 
 
-@router.delete("/{slug}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_connection(project_slug: str, slug: str, service: ConnectionServiceDep) -> None:
-    await service.delete(project_slug, slug)
+@router.delete("/{connection_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_connection(
+    project_id: str, connection_id: str, service: ConnectionServiceDep
+) -> None:
+    await service.delete(project_id, connection_id)
 
 
-@router.post("/{slug}/test", status_code=status.HTTP_204_NO_CONTENT)
-async def test_connection(project_slug: str, slug: str, service: ConnectionServiceDep) -> None:
+@router.post("/{connection_id}/test", status_code=status.HTTP_204_NO_CONTENT)
+async def test_connection(
+    project_id: str, connection_id: str, service: ConnectionServiceDep
+) -> None:
     """Connects with the saved settings and secret, and signs in: for a REST API, calls its
     check path. 502 with the reason when that fails."""
-    await service.test(project_slug, slug)
+    await service.test(project_id, connection_id)
 
 
-@router.get("/{slug}/objects")
+@router.get("/{connection_id}/objects")
 async def list_source_objects(
-    project_slug: str,
-    slug: str,
+    project_id: str,
+    connection_id: str,
     service: ConnectionServiceDep,
     scope: Annotated[
         str | None,
@@ -79,18 +81,18 @@ async def list_source_objects(
 ) -> list[SourceObjectRead]:
     """The tables the connection may read, with their columns and primary keys. For kinds
     with the list_objects capability."""
-    objects = await service.list_objects(project_slug, slug, scope)
+    objects = await service.list_objects(project_id, connection_id, scope)
     return [SourceObjectRead.model_validate(o) for o in objects]
 
 
-@router.post("/{slug}/sample")
+@router.post("/{connection_id}/sample")
 async def sample_item(
-    project_slug: str, slug: str, data: SampleRequest, service: ConnectionServiceDep
+    project_id: str, connection_id: str, data: SampleRequest, service: ConnectionServiceDep
 ) -> SampleRead:
     """The first page of an item, as an ingestion would read it, to try one before saving
     it. For kinds with the sample capability. Nothing is saved. 502 with the reason when the
     system fails."""
-    sample = await service.sample(project_slug, slug, data)
+    sample = await service.sample(project_id, connection_id, data)
     return SampleRead(
         url=sample.url,
         data_selector=sample.data_selector,

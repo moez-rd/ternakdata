@@ -8,7 +8,7 @@ import { Field, FieldInput, FieldLabel } from '@/components/ui/Field'
 
 /**
  * Renames a project, catalog, connection, ingestion or transformation. Only the display name
- * can change; the slug never does.
+ * can change; the id never does.
  */
 export function DisplayNameForm({
   displayName,

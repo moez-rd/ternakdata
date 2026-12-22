@@ -2,13 +2,14 @@ import { describe, expect, test } from 'bun:test'
 import type { Ingestion, Run, Transformation } from '@/api/client'
 import { attentionItems, workspaceOwners, type WorkspaceTarget } from './attention'
 
-function run(slug: string, status: Run['status'], kind: Run['target']['kind'] = 'ingestion'): Run {
-  return { id: crypto.randomUUID(), target: { kind, slug }, status } as unknown as Run
+function run(id: string, status: Run['status'], kind: Run['target']['kind'] = 'ingestion'): Run {
+  return { id: crypto.randomUUID(), target: { kind, id, display_name: id }, status } as unknown as Run
 }
 
-function target(slug: string, changes: Partial<NonNullable<WorkspaceTarget['changes']>> | null) {
+function target(id: string, changes: Partial<NonNullable<WorkspaceTarget['changes']>> | null) {
   return {
-    owner: { project: 'demo', family: 'transformations', slug },
+    owner: { project: 'demo', family: 'transformations', id },
+    name: id,
     changes: changes && {
       version: 3,
       added: [],
@@ -32,7 +33,7 @@ describe('attentionItems', () => {
       run('orders', 'failed'),
     ]
     expect(attentionItems({ ...NOTHING, runs })).toEqual([
-      { kind: 'ingestion', slug: 'orders', reason: 'Failed 2 times in a row', status: 'failed' },
+      { kind: 'ingestion', id: 'orders', name: 'orders', reason: 'Failed 2 times in a row', status: 'failed' },
     ])
   })
 
@@ -64,7 +65,7 @@ describe('attentionItems', () => {
       target('unknown', null),
     ]
     expect(
-      attentionItems({ ...NOTHING, targets }).map(({ slug, reason }) => [slug, reason]),
+      attentionItems({ ...NOTHING, targets }).map(({ id, reason }) => [id, reason]),
     ).toEqual([
       ['broken', 'Packages of version 3 failed to install'],
       ['changed', 'Code changed since version 3'],
@@ -75,28 +76,29 @@ describe('attentionItems', () => {
   test('puts failures before unpublished code, and leaves out catalogs still being set up', () => {
     const items = attentionItems({
       catalogs: [
-        { slug: 'raw', status: 'active' },
-        { slug: 'lab', status: 'provisioning' },
-        { slug: 'staging', status: 'failed' },
+        { sql_name: 'raw', display_name: 'Raw', status: 'active' },
+        { sql_name: 'lab', display_name: 'Lab', status: 'provisioning' },
+        { sql_name: 'staging', display_name: 'Staging', status: 'failed' },
       ],
       runs: [run('orders', 'failed')],
       targets: [target('marts', { changed: ['a.sql'] })],
     })
-    expect(items.map((item) => item.slug)).toEqual(['staging', 'orders', 'marts'])
+    expect(items.map((item) => item.id)).toEqual(['staging', 'orders', 'marts'])
+    expect(items[0].name).toBe('Staging')
   })
 })
 
 test('workspaceOwners finds Python ingestions and transformations with workspace code', () => {
   const transformations = [
-    { slug: 'marts', code: { kind: 'workspace' } },
-    { slug: 'from_git', code: { kind: 'git' } },
+    { id: 'marts', display_name: 'Marts', code: { kind: 'workspace' } },
+    { id: 'from_git', code: { kind: 'git' } },
   ] as unknown as Transformation[]
   const ingestions = [
-    { slug: 'api', source: { kind: 'python' } },
-    { slug: 'orders', source: { kind: 'postgres' } },
+    { id: 'api', display_name: 'API', source: { kind: 'python' } },
+    { id: 'orders', source: { kind: 'postgres' } },
   ] as unknown as Ingestion[]
   expect(workspaceOwners('demo', transformations, ingestions)).toEqual([
-    { project: 'demo', family: 'ingestions', slug: 'api' },
-    { project: 'demo', family: 'transformations', slug: 'marts' },
+    { owner: { project: 'demo', family: 'ingestions', id: 'api' }, name: 'API' },
+    { owner: { project: 'demo', family: 'transformations', id: 'marts' }, name: 'Marts' },
   ])
 })

@@ -6,7 +6,7 @@ import { FormPage, FormSection } from '@/components/templates/FormPage'
 import { TemplateHeader } from '@/components/templates/TemplateHeader'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { useCreateServiceAccount } from '@/features/service-accounts/api'
-import { SLUG_PATTERN } from '@/lib/slug'
+import { ACCOUNT_NAME_PATTERN } from '@/lib/accountName'
 
 export const Route = createFileRoute('/service-accounts/new')({
   staticData: { template: true },
@@ -68,7 +68,7 @@ function CreateServiceAccountForm({ breadcrumb }: { breadcrumb: BreadcrumbItem[]
           Name
           <input
             required
-            pattern={SLUG_PATTERN}
+            pattern={ACCOUNT_NAME_PATTERN}
             autoComplete="off"
             value={name}
             onChange={(event) => setName(event.target.value)}

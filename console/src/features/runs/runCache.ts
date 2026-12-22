@@ -13,7 +13,7 @@ export const runKey = (project: string, runId: string) =>
   ['projects', project, 'runs', runId] as const
 
 export const targetRunsKey = (owner: VersionOwner) =>
-  ['projects', owner.project, owner.family, owner.slug, 'runs'] as const
+  ['projects', owner.project, owner.family, owner.id, 'runs'] as const
 
 /** Shows a newly started run in the target/job list and run detail cache, and refreshes project runs. */
 export function recordStartedRun(

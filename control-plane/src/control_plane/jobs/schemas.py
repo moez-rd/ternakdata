@@ -1,13 +1,13 @@
 from datetime import datetime
 from typing import Annotated, Any, Literal, Self
-from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
+from control_plane.ids import ShortId, short_id
 from control_plane.jobs.cron import check_cron, check_timezone
 from control_plane.jobs.models import Job, JobTrigger, TriggerKind
-from control_plane.projects.schemas import DisplayName, Slug
-from control_plane.targets.schemas import TargetRef
+from control_plane.projects.schemas import DisplayName
+from control_plane.targets.schemas import TargetRead, TargetRef
 
 Cron = Annotated[str, Field(max_length=100), AfterValidator(check_cron)]
 Timezone = Annotated[str, Field(max_length=64), AfterValidator(check_timezone)]
@@ -50,7 +50,6 @@ Triggers = Annotated[list[Trigger], Field(max_length=20)]
 class JobCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    slug: Slug
     display_name: DisplayName
     target: TargetRef = Field(description="The target this job runs")
     parameters: dict[str, Any] = Field(default={}, description=PARAMETERS)
@@ -87,7 +86,7 @@ class TriggerRead(BaseModel):
         description="A schedule: when it fires next. Unset until the orchestrator has worked "
         "it out, and while the job is disabled"
     )
-    target: TargetRef | None = Field(description="After: the target whose runs start the job")
+    target: TargetRead | None = Field(description="After: the target whose runs start the job")
 
     @classmethod
     def of(cls, trigger: JobTrigger, *, enabled: bool) -> Self:
@@ -96,15 +95,14 @@ class TriggerRead(BaseModel):
             cron=trigger.cron,
             timezone=trigger.timezone,
             next_run_at=trigger.next_run_at if enabled else None,
-            target=TargetRef.of(trigger.after_target) if trigger.after_target else None,
+            target=TargetRead.of(trigger.after_target) if trigger.after_target else None,
         )
 
 
 class JobRead(BaseModel):
-    id: UUID
-    slug: str
+    id: ShortId
     display_name: str
-    target: TargetRef
+    target: TargetRead
     parameters: dict[str, Any]
     retries: int
     retry_delay_seconds: int
@@ -116,10 +114,9 @@ class JobRead(BaseModel):
     @classmethod
     def of(cls, job: Job) -> Self:
         return cls(
-            id=job.id,
-            slug=job.slug,
+            id=short_id(job.id),
             display_name=job.display_name,
-            target=TargetRef.of(job.target),
+            target=TargetRead.of(job.target),
             parameters=job.parameters,
             retries=job.retries,
             retry_delay_seconds=job.retry_delay_seconds,

@@ -98,7 +98,7 @@ export function CatalogTree({ project, selection }: { project: string; selection
   const selected = selectedId(selection)
   const [state, setState] = useState(() => {
     // A project with a single catalog starts with it open.
-    const open = selection ? ancestors(selection) : catalogs.length === 1 ? [catalogId(catalogs[0].slug)] : []
+    const open = selection ? ancestors(selection) : catalogs.length === 1 ? [catalogId(catalogs[0].sql_name)] : []
     return { expanded: new Set(open), read: new Set(open), revealed: selected }
   })
   // A new selection, from a link or the address bar, opens the branches that hold it.
@@ -143,26 +143,26 @@ export function CatalogTree({ project, selection }: { project: string; selection
   const ownerItems = (items: ReactNode) => (canManage ? items : null)
 
   function catalogItem(catalog: Catalog): TreeItem {
-    const slug = catalog.slug
+    const name = catalog.sql_name
     const remove = (
-      <MenuItem className="text-danger data-[highlighted]:text-danger" onClick={() => setDialog({ kind: 'delete-catalog', catalog: slug })}>
+      <MenuItem className="text-danger data-[highlighted]:text-danger" onClick={() => setDialog({ kind: 'delete-catalog', catalog: name })}>
         <Icon name="delete" />
         Delete catalog
       </MenuItem>
     )
     if (catalog.status !== 'active') {
       // Its contents live on the catalog server, which has none of it yet.
-      return { id: catalogId(slug), label: slug, icon: 'database', trailing: catalog.status, actions: ownerItems(remove) }
+      return { id: catalogId(name), label: name, icon: 'database', trailing: catalog.status, actions: ownerItems(remove) }
     }
     const item: TreeItem = {
-      id: catalogId(slug),
-      label: slug,
+      id: catalogId(name),
+      label: name,
       icon: 'database',
       branch: true,
       emptyLabel: 'No namespaces',
       actions: ownerItems(
         <>
-          <MenuItem onClick={() => setDialog({ kind: 'create-namespace', catalog: slug })}>
+          <MenuItem onClick={() => setDialog({ kind: 'create-namespace', catalog: name })}>
             <Icon name="plus" />
             Create namespace
           </MenuItem>
@@ -171,14 +171,14 @@ export function CatalogTree({ project, selection }: { project: string; selection
         </>,
       ),
     }
-    const index = catalogAt.get(slug)
+    const index = catalogAt.get(name)
     if (index === undefined) {
       return item
     }
     const status = statusOf([tops[index]])
     return status
       ? { ...item, status }
-      : { ...item, children: (tops[index].data ?? []).map((namespace) => namespaceItem(slug, namespace)) }
+      : { ...item, children: (tops[index].data ?? []).map((namespace) => namespaceItem(name, namespace)) }
   }
 
   function namespaceItem(catalog: string, namespace: string[]): TreeItem {

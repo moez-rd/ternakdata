@@ -56,7 +56,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{slug}": {
+    "/api/v1/projects/{project_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -64,18 +64,18 @@ export interface paths {
             cookie?: never;
         };
         /** Get Project */
-        get: operations["get_project_api_v1_projects__slug__get"];
+        get: operations["get_project_api_v1_projects__project_id__get"];
         put?: never;
         post?: never;
         /** Delete Project */
-        delete: operations["delete_project_api_v1_projects__slug__delete"];
+        delete: operations["delete_project_api_v1_projects__project_id__delete"];
         options?: never;
         head?: never;
         /** Update Project */
-        patch: operations["update_project_api_v1_projects__slug__patch"];
+        patch: operations["update_project_api_v1_projects__project_id__patch"];
         trace?: never;
     };
-    "/api/v1/projects/{slug}/retry": {
+    "/api/v1/projects/{project_id}/retry": {
         parameters: {
             query?: never;
             header?: never;
@@ -85,14 +85,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Retry Project */
-        post: operations["retry_project_api_v1_projects__slug__retry_post"];
+        post: operations["retry_project_api_v1_projects__project_id__retry_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/catalogs": {
+    "/api/v1/projects/{project_id}/catalogs": {
         parameters: {
             query?: never;
             header?: never;
@@ -100,17 +100,17 @@ export interface paths {
             cookie?: never;
         };
         /** List Catalogs */
-        get: operations["list_catalogs_api_v1_projects__project_slug__catalogs_get"];
+        get: operations["list_catalogs_api_v1_projects__project_id__catalogs_get"];
         put?: never;
         /** Create Catalog */
-        post: operations["create_catalog_api_v1_projects__project_slug__catalogs_post"];
+        post: operations["create_catalog_api_v1_projects__project_id__catalogs_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/catalogs/{slug}": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}": {
         parameters: {
             query?: never;
             header?: never;
@@ -118,18 +118,18 @@ export interface paths {
             cookie?: never;
         };
         /** Get Catalog */
-        get: operations["get_catalog_api_v1_projects__project_slug__catalogs__slug__get"];
+        get: operations["get_catalog_api_v1_projects__project_id__catalogs__catalog_name__get"];
         put?: never;
         post?: never;
         /** Delete Catalog */
-        delete: operations["delete_catalog_api_v1_projects__project_slug__catalogs__slug__delete"];
+        delete: operations["delete_catalog_api_v1_projects__project_id__catalogs__catalog_name__delete"];
         options?: never;
         head?: never;
         /** Update Catalog */
-        patch: operations["update_catalog_api_v1_projects__project_slug__catalogs__slug__patch"];
+        patch: operations["update_catalog_api_v1_projects__project_id__catalogs__catalog_name__patch"];
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/catalogs/{slug}/retry": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/retry": {
         parameters: {
             query?: never;
             header?: never;
@@ -139,14 +139,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Retry Catalog */
-        post: operations["retry_catalog_api_v1_projects__project_slug__catalogs__slug__retry_post"];
+        post: operations["retry_catalog_api_v1_projects__project_id__catalogs__catalog_name__retry_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/catalogs/{slug}/namespaces": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/namespaces": {
         parameters: {
             query?: never;
             header?: never;
@@ -154,21 +154,21 @@ export interface paths {
             cookie?: never;
         };
         /** List Namespaces */
-        get: operations["list_namespaces_api_v1_projects__project_slug__catalogs__slug__namespaces_get"];
+        get: operations["list_namespaces_api_v1_projects__project_id__catalogs__catalog_name__namespaces_get"];
         put?: never;
         /** Create Namespace */
-        post: operations["create_namespace_api_v1_projects__project_slug__catalogs__slug__namespaces_post"];
+        post: operations["create_namespace_api_v1_projects__project_id__catalogs__catalog_name__namespaces_post"];
         /**
          * Delete Namespace
          * @description Refused (409) while it holds tables, namespaces or volumes.
          */
-        delete: operations["delete_namespace_api_v1_projects__project_slug__catalogs__slug__namespaces_delete"];
+        delete: operations["delete_namespace_api_v1_projects__project_id__catalogs__catalog_name__namespaces_delete"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/catalogs/{slug}/tables": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/tables": {
         parameters: {
             query?: never;
             header?: never;
@@ -179,7 +179,7 @@ export interface paths {
          * List Tables
          * @description The tables directly in the namespace, not in the namespaces inside it.
          */
-        get: operations["list_tables_api_v1_projects__project_slug__catalogs__slug__tables_get"];
+        get: operations["list_tables_api_v1_projects__project_id__catalogs__catalog_name__tables_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -188,7 +188,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/catalogs/{slug}/tables/{table}": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/tables/{table}": {
         parameters: {
             query?: never;
             header?: never;
@@ -196,7 +196,7 @@ export interface paths {
             cookie?: never;
         };
         /** Describe Table */
-        get: operations["describe_table_api_v1_projects__project_slug__catalogs__slug__tables__table__get"];
+        get: operations["describe_table_api_v1_projects__project_id__catalogs__catalog_name__tables__table__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -205,7 +205,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes": {
         parameters: {
             query?: never;
             header?: never;
@@ -213,17 +213,17 @@ export interface paths {
             cookie?: never;
         };
         /** List Volumes */
-        get: operations["list_volumes_api_v1_projects__project_slug__catalogs__catalog_slug__volumes_get"];
+        get: operations["list_volumes_api_v1_projects__project_id__catalogs__catalog_name__volumes_get"];
         put?: never;
         /** Create Volume */
-        post: operations["create_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes_post"];
+        post: operations["create_volume_api_v1_projects__project_id__catalogs__catalog_name__volumes_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes/{namespace}/{name}": {
         parameters: {
             query?: never;
             header?: never;
@@ -231,21 +231,21 @@ export interface paths {
             cookie?: never;
         };
         /** Get Volume */
-        get: operations["get_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__get"];
+        get: operations["get_volume_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__get"];
         put?: never;
         post?: never;
         /**
          * Delete Volume
          * @description Deletes the volume and every file in it.
          */
-        delete: operations["delete_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__delete"];
+        delete: operations["delete_volume_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__delete"];
         options?: never;
         head?: never;
         /** Rename Volume */
-        patch: operations["rename_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__patch"];
+        patch: operations["rename_volume_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__patch"];
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/folders": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes/{namespace}/{name}/folders": {
         parameters: {
             query?: never;
             header?: never;
@@ -256,20 +256,20 @@ export interface paths {
          * List Folder
          * @description One level of the folder: the folders and files directly in it.
          */
-        get: operations["list_folder_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__folders_get"];
+        get: operations["list_folder_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__folders_get"];
         put?: never;
         post?: never;
         /**
          * Delete Folder
          * @description Deletes every file under the folder, in its subfolders too.
          */
-        delete: operations["delete_folder_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__folders_delete"];
+        delete: operations["delete_folder_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__folders_delete"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/files": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes/{namespace}/{name}/files": {
         parameters: {
             query?: never;
             header?: never;
@@ -280,17 +280,17 @@ export interface paths {
          * Get File
          * @description The file's details, not its content.
          */
-        get: operations["get_file_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__files_get"];
+        get: operations["get_file_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__files_get"];
         put?: never;
         post?: never;
         /** Delete File */
-        delete: operations["delete_file_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__files_delete"];
+        delete: operations["delete_file_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__files_delete"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/files/content": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes/{namespace}/{name}/files/content": {
         parameters: {
             query?: never;
             header?: never;
@@ -302,7 +302,7 @@ export interface paths {
          * @description The file's content. PNG, JPEG, WebP and PDF files show in the browser; every other
          *     file is downloaded.
          */
-        get: operations["download_file_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__files_content_get"];
+        get: operations["download_file_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__files_content_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -311,7 +311,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/uploads": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes/{namespace}/{name}/uploads": {
         parameters: {
             query?: never;
             header?: never;
@@ -326,14 +326,14 @@ export interface paths {
          *     file replaces the one at its path then. An upload not completed within 24 hours is
          *     aborted.
          */
-        post: operations["start_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads_post"];
+        post: operations["start_upload_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__uploads_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/uploads/{upload_id}": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes/{namespace}/{name}/uploads/{upload_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -344,20 +344,20 @@ export interface paths {
          * Get Upload
          * @description The upload and the parts it has received: to resume it, send the others.
          */
-        get: operations["get_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__get"];
+        get: operations["get_upload_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__uploads__upload_id__get"];
         put?: never;
         post?: never;
         /**
          * Abort Upload
          * @description Abort the upload and drop the parts sent.
          */
-        delete: operations["abort_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__delete"];
+        delete: operations["abort_upload_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__uploads__upload_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/uploads/{upload_id}/parts/{number}": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes/{namespace}/{name}/uploads/{upload_id}/parts/{number}": {
         parameters: {
             query?: never;
             header?: never;
@@ -370,7 +370,7 @@ export interface paths {
          * @description Send part `number` as the raw body: `part_size` bytes, the last part the rest.
          *     Sending a part again replaces it.
          */
-        put: operations["send_part_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__parts__number__put"];
+        put: operations["send_part_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__uploads__upload_id__parts__number__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -378,7 +378,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/uploads/{upload_id}/complete": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes/{namespace}/{name}/uploads/{upload_id}/complete": {
         parameters: {
             query?: never;
             header?: never;
@@ -391,14 +391,14 @@ export interface paths {
          * Complete Upload
          * @description Join the parts into the file. Fails, naming them, while parts are missing.
          */
-        post: operations["complete_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__complete_post"];
+        post: operations["complete_upload_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__uploads__upload_id__complete_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/workspaces": {
+    "/api/v1/projects/{project_id}/workspaces": {
         parameters: {
             query?: never;
             header?: never;
@@ -409,7 +409,7 @@ export interface paths {
          * List Workspaces
          * @description The caller's private workspace, if any, then the project's shared one.
          */
-        get: operations["list_workspaces_api_v1_projects__project_slug__workspaces_get"];
+        get: operations["list_workspaces_api_v1_projects__project_id__workspaces_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -418,7 +418,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}": {
+    "/api/v1/projects/{project_id}/workspaces/{workspace_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -426,7 +426,7 @@ export interface paths {
             cookie?: never;
         };
         /** Get Workspace */
-        get: operations["get_workspace_api_v1_projects__project_slug__workspaces__workspace_id__get"];
+        get: operations["get_workspace_api_v1_projects__project_id__workspaces__workspace_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -435,7 +435,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}/folders": {
+    "/api/v1/projects/{project_id}/workspaces/{workspace_id}/folders": {
         parameters: {
             query?: never;
             header?: never;
@@ -446,20 +446,20 @@ export interface paths {
          * List Folder
          * @description One level of the folder: the folders and files directly in it.
          */
-        get: operations["list_folder_api_v1_projects__project_slug__workspaces__workspace_id__folders_get"];
+        get: operations["list_folder_api_v1_projects__project_id__workspaces__workspace_id__folders_get"];
         put?: never;
         post?: never;
         /**
          * Delete Folder
          * @description Deletes every file under the folder, in its subfolders too.
          */
-        delete: operations["delete_folder_api_v1_projects__project_slug__workspaces__workspace_id__folders_delete"];
+        delete: operations["delete_folder_api_v1_projects__project_id__workspaces__workspace_id__folders_delete"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}/folders/move": {
+    "/api/v1/projects/{project_id}/workspaces/{workspace_id}/folders/move": {
         parameters: {
             query?: never;
             header?: never;
@@ -472,14 +472,14 @@ export interface paths {
          * Move Folder
          * @description Moves or renames a folder with everything in it, at once.
          */
-        post: operations["move_folder_api_v1_projects__project_slug__workspaces__workspace_id__folders_move_post"];
+        post: operations["move_folder_api_v1_projects__project_id__workspaces__workspace_id__folders_move_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}/files": {
+    "/api/v1/projects/{project_id}/workspaces/{workspace_id}/files": {
         parameters: {
             query?: never;
             header?: never;
@@ -487,26 +487,26 @@ export interface paths {
             cookie?: never;
         };
         /** Read File */
-        get: operations["read_file_api_v1_projects__project_slug__workspaces__workspace_id__files_get"];
+        get: operations["read_file_api_v1_projects__project_id__workspaces__workspace_id__files_get"];
         /**
          * Save File
          * @description Saves new content over the revision it edits. If the file has changed since, the
          *     save is refused with 409, and nothing is overwritten.
          */
-        put: operations["save_file_api_v1_projects__project_slug__workspaces__workspace_id__files_put"];
+        put: operations["save_file_api_v1_projects__project_id__workspaces__workspace_id__files_put"];
         /**
          * Create File
          * @description Creates a file, with its folders. Its extension must be a known file type.
          */
-        post: operations["create_file_api_v1_projects__project_slug__workspaces__workspace_id__files_post"];
+        post: operations["create_file_api_v1_projects__project_id__workspaces__workspace_id__files_post"];
         /** Delete File */
-        delete: operations["delete_file_api_v1_projects__project_slug__workspaces__workspace_id__files_delete"];
+        delete: operations["delete_file_api_v1_projects__project_id__workspaces__workspace_id__files_delete"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}/files/move": {
+    "/api/v1/projects/{project_id}/workspaces/{workspace_id}/files/move": {
         parameters: {
             query?: never;
             header?: never;
@@ -519,7 +519,7 @@ export interface paths {
          * Move File
          * @description Moves or renames a file.
          */
-        post: operations["move_file_api_v1_projects__project_slug__workspaces__workspace_id__files_move_post"];
+        post: operations["move_file_api_v1_projects__project_id__workspaces__workspace_id__files_move_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -546,7 +546,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/query": {
+    "/api/v1/projects/{project_id}/query": {
         parameters: {
             query?: never;
             header?: never;
@@ -556,7 +556,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Run Query */
-        post: operations["run_query_api_v1_projects__project_slug__query_post"];
+        post: operations["run_query_api_v1_projects__project_id__query_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -605,7 +605,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/connections": {
+    "/api/v1/projects/{project_id}/connections": {
         parameters: {
             query?: never;
             header?: never;
@@ -613,17 +613,17 @@ export interface paths {
             cookie?: never;
         };
         /** List Connections */
-        get: operations["list_connections_api_v1_projects__project_slug__connections_get"];
+        get: operations["list_connections_api_v1_projects__project_id__connections_get"];
         put?: never;
         /** Create Connection */
-        post: operations["create_connection_api_v1_projects__project_slug__connections_post"];
+        post: operations["create_connection_api_v1_projects__project_id__connections_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/connections/{slug}": {
+    "/api/v1/projects/{project_id}/connections/{connection_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -631,18 +631,18 @@ export interface paths {
             cookie?: never;
         };
         /** Get Connection */
-        get: operations["get_connection_api_v1_projects__project_slug__connections__slug__get"];
+        get: operations["get_connection_api_v1_projects__project_id__connections__connection_id__get"];
         put?: never;
         post?: never;
         /** Delete Connection */
-        delete: operations["delete_connection_api_v1_projects__project_slug__connections__slug__delete"];
+        delete: operations["delete_connection_api_v1_projects__project_id__connections__connection_id__delete"];
         options?: never;
         head?: never;
         /** Update Connection */
-        patch: operations["update_connection_api_v1_projects__project_slug__connections__slug__patch"];
+        patch: operations["update_connection_api_v1_projects__project_id__connections__connection_id__patch"];
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/connections/{slug}/test": {
+    "/api/v1/projects/{project_id}/connections/{connection_id}/test": {
         parameters: {
             query?: never;
             header?: never;
@@ -656,14 +656,14 @@ export interface paths {
          * @description Connects with the saved settings and secret, and signs in: for a REST API, calls its
          *     check path. 502 with the reason when that fails.
          */
-        post: operations["test_connection_api_v1_projects__project_slug__connections__slug__test_post"];
+        post: operations["test_connection_api_v1_projects__project_id__connections__connection_id__test_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/connections/{slug}/objects": {
+    "/api/v1/projects/{project_id}/connections/{connection_id}/objects": {
         parameters: {
             query?: never;
             header?: never;
@@ -675,7 +675,7 @@ export interface paths {
          * @description The tables the connection may read, with their columns and primary keys. For kinds
          *     with the list_objects capability.
          */
-        get: operations["list_source_objects_api_v1_projects__project_slug__connections__slug__objects_get"];
+        get: operations["list_source_objects_api_v1_projects__project_id__connections__connection_id__objects_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -684,7 +684,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/connections/{slug}/sample": {
+    "/api/v1/projects/{project_id}/connections/{connection_id}/sample": {
         parameters: {
             query?: never;
             header?: never;
@@ -699,14 +699,14 @@ export interface paths {
          *     it. For kinds with the sample capability. Nothing is saved. 502 with the reason when the
          *     system fails.
          */
-        post: operations["sample_item_api_v1_projects__project_slug__connections__slug__sample_post"];
+        post: operations["sample_item_api_v1_projects__project_id__connections__connection_id__sample_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/ingestions": {
+    "/api/v1/projects/{project_id}/ingestions": {
         parameters: {
             query?: never;
             header?: never;
@@ -714,17 +714,17 @@ export interface paths {
             cookie?: never;
         };
         /** List Ingestions */
-        get: operations["list_ingestions_api_v1_projects__project_slug__ingestions_get"];
+        get: operations["list_ingestions_api_v1_projects__project_id__ingestions_get"];
         put?: never;
         /** Create Ingestion */
-        post: operations["create_ingestion_api_v1_projects__project_slug__ingestions_post"];
+        post: operations["create_ingestion_api_v1_projects__project_id__ingestions_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/ingestions/{slug}": {
+    "/api/v1/projects/{project_id}/ingestions/{ingestion_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -732,21 +732,21 @@ export interface paths {
             cookie?: never;
         };
         /** Get Ingestion */
-        get: operations["get_ingestion_api_v1_projects__project_slug__ingestions__slug__get"];
+        get: operations["get_ingestion_api_v1_projects__project_id__ingestions__ingestion_id__get"];
         put?: never;
         post?: never;
         /**
          * Delete Ingestion
          * @description Deletes the ingestion and its runs. The tables it wrote stay.
          */
-        delete: operations["delete_ingestion_api_v1_projects__project_slug__ingestions__slug__delete"];
+        delete: operations["delete_ingestion_api_v1_projects__project_id__ingestions__ingestion_id__delete"];
         options?: never;
         head?: never;
         /** Update Ingestion */
-        patch: operations["update_ingestion_api_v1_projects__project_slug__ingestions__slug__patch"];
+        patch: operations["update_ingestion_api_v1_projects__project_id__ingestions__ingestion_id__patch"];
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/ingestions/{slug}/versions": {
+    "/api/v1/projects/{project_id}/ingestions/{ingestion_id}/versions": {
         parameters: {
             query?: never;
             header?: never;
@@ -757,7 +757,7 @@ export interface paths {
          * List Ingestion Versions
          * @description The latest first.
          */
-        get: operations["list_ingestion_versions_api_v1_projects__project_slug__ingestions__slug__versions_get"];
+        get: operations["list_ingestion_versions_api_v1_projects__project_id__ingestions__ingestion_id__versions_get"];
         put?: never;
         /**
          * Publish Ingestion
@@ -765,14 +765,14 @@ export interface paths {
          *     run it from then on, once its environment is built. 400 when its requirements.txt cannot
          *     be resolved with wheels, 409 when nothing changed since the latest version.
          */
-        post: operations["publish_ingestion_api_v1_projects__project_slug__ingestions__slug__versions_post"];
+        post: operations["publish_ingestion_api_v1_projects__project_id__ingestions__ingestion_id__versions_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/ingestions/{slug}/versions/{number}": {
+    "/api/v1/projects/{project_id}/ingestions/{ingestion_id}/versions/{number}": {
         parameters: {
             query?: never;
             header?: never;
@@ -780,7 +780,7 @@ export interface paths {
             cookie?: never;
         };
         /** Get Ingestion Version */
-        get: operations["get_ingestion_version_api_v1_projects__project_slug__ingestions__slug__versions__number__get"];
+        get: operations["get_ingestion_version_api_v1_projects__project_id__ingestions__ingestion_id__versions__number__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -789,7 +789,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/ingestions/{slug}/changes": {
+    "/api/v1/projects/{project_id}/ingestions/{ingestion_id}/changes": {
         parameters: {
             query?: never;
             header?: never;
@@ -801,7 +801,7 @@ export interface paths {
          * @description What publishing now would change: the paths added, changed and removed since the
          *     latest version.
          */
-        get: operations["get_ingestion_changes_api_v1_projects__project_slug__ingestions__slug__changes_get"];
+        get: operations["get_ingestion_changes_api_v1_projects__project_id__ingestions__ingestion_id__changes_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -810,7 +810,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/ingestions/{slug}/runs": {
+    "/api/v1/projects/{project_id}/ingestions/{ingestion_id}/runs": {
         parameters: {
             query?: never;
             header?: never;
@@ -821,21 +821,21 @@ export interface paths {
          * List Runs
          * @description The latest runs first.
          */
-        get: operations["list_runs_api_v1_projects__project_slug__ingestions__slug__runs_get"];
+        get: operations["list_runs_api_v1_projects__project_id__ingestions__ingestion_id__runs_get"];
         put?: never;
         /**
          * Start Run
          * @description Queues a run, of all the ingestion's tables unless the body names some. The
-         *     orchestrator starts it; follow it with GET /projects/{project_slug}/runs/{run_id}.
+         *     orchestrator starts it; follow it with GET /projects/{project_id}/runs/{run_id}.
          */
-        post: operations["start_run_api_v1_projects__project_slug__ingestions__slug__runs_post"];
+        post: operations["start_run_api_v1_projects__project_id__ingestions__ingestion_id__runs_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/transformations": {
+    "/api/v1/projects/{project_id}/transformations": {
         parameters: {
             query?: never;
             header?: never;
@@ -843,17 +843,17 @@ export interface paths {
             cookie?: never;
         };
         /** List Transformations */
-        get: operations["list_transformations_api_v1_projects__project_slug__transformations_get"];
+        get: operations["list_transformations_api_v1_projects__project_id__transformations_get"];
         put?: never;
         /** Create Transformation */
-        post: operations["create_transformation_api_v1_projects__project_slug__transformations_post"];
+        post: operations["create_transformation_api_v1_projects__project_id__transformations_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/transformations/{slug}": {
+    "/api/v1/projects/{project_id}/transformations/{transformation_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -861,21 +861,21 @@ export interface paths {
             cookie?: never;
         };
         /** Get Transformation */
-        get: operations["get_transformation_api_v1_projects__project_slug__transformations__slug__get"];
+        get: operations["get_transformation_api_v1_projects__project_id__transformations__transformation_id__get"];
         put?: never;
         post?: never;
         /**
          * Delete Transformation
          * @description Deletes the transformation and its runs. The tables and views it built stay.
          */
-        delete: operations["delete_transformation_api_v1_projects__project_slug__transformations__slug__delete"];
+        delete: operations["delete_transformation_api_v1_projects__project_id__transformations__transformation_id__delete"];
         options?: never;
         head?: never;
         /** Update Transformation */
-        patch: operations["update_transformation_api_v1_projects__project_slug__transformations__slug__patch"];
+        patch: operations["update_transformation_api_v1_projects__project_id__transformations__transformation_id__patch"];
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/transformations/{slug}/versions": {
+    "/api/v1/projects/{project_id}/transformations/{transformation_id}/versions": {
         parameters: {
             query?: never;
             header?: never;
@@ -886,7 +886,7 @@ export interface paths {
          * List Transformation Versions
          * @description The latest first.
          */
-        get: operations["list_transformation_versions_api_v1_projects__project_slug__transformations__slug__versions_get"];
+        get: operations["list_transformation_versions_api_v1_projects__project_id__transformations__transformation_id__versions_get"];
         put?: never;
         /**
          * Publish Transformation
@@ -894,14 +894,14 @@ export interface paths {
          *     from then on, once its environment is built. 400 when its requirements.txt cannot be
          *     resolved with wheels, 409 when nothing changed since the latest version.
          */
-        post: operations["publish_transformation_api_v1_projects__project_slug__transformations__slug__versions_post"];
+        post: operations["publish_transformation_api_v1_projects__project_id__transformations__transformation_id__versions_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/transformations/{slug}/versions/{number}": {
+    "/api/v1/projects/{project_id}/transformations/{transformation_id}/versions/{number}": {
         parameters: {
             query?: never;
             header?: never;
@@ -909,7 +909,7 @@ export interface paths {
             cookie?: never;
         };
         /** Get Transformation Version */
-        get: operations["get_transformation_version_api_v1_projects__project_slug__transformations__slug__versions__number__get"];
+        get: operations["get_transformation_version_api_v1_projects__project_id__transformations__transformation_id__versions__number__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -918,7 +918,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/transformations/{slug}/changes": {
+    "/api/v1/projects/{project_id}/transformations/{transformation_id}/changes": {
         parameters: {
             query?: never;
             header?: never;
@@ -930,7 +930,7 @@ export interface paths {
          * @description What publishing now would change: the paths added, changed and removed since the
          *     latest version.
          */
-        get: operations["get_transformation_changes_api_v1_projects__project_slug__transformations__slug__changes_get"];
+        get: operations["get_transformation_changes_api_v1_projects__project_id__transformations__transformation_id__changes_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -939,7 +939,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/transformations/{slug}/runs": {
+    "/api/v1/projects/{project_id}/transformations/{transformation_id}/runs": {
         parameters: {
             query?: never;
             header?: never;
@@ -950,15 +950,15 @@ export interface paths {
          * List Transformation Runs
          * @description The latest runs first.
          */
-        get: operations["list_transformation_runs_api_v1_projects__project_slug__transformations__slug__runs_get"];
+        get: operations["list_transformation_runs_api_v1_projects__project_id__transformations__transformation_id__runs_get"];
         put?: never;
         /**
          * Start Transformation Run
          * @description Queues a run, as the transformation's kind takes it: for dbt, a build of every node
          *     unless the body says otherwise. The orchestrator starts it; follow it with
-         *     GET /projects/{project_slug}/runs/{run_id}.
+         *     GET /projects/{project_id}/runs/{run_id}.
          */
-        post: operations["start_transformation_run_api_v1_projects__project_slug__transformations__slug__runs_post"];
+        post: operations["start_transformation_run_api_v1_projects__project_id__transformations__transformation_id__runs_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1005,7 +1005,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/jobs": {
+    "/api/v1/projects/{project_id}/jobs": {
         parameters: {
             query?: never;
             header?: never;
@@ -1013,17 +1013,17 @@ export interface paths {
             cookie?: never;
         };
         /** List Jobs */
-        get: operations["list_jobs_api_v1_projects__project_slug__jobs_get"];
+        get: operations["list_jobs_api_v1_projects__project_id__jobs_get"];
         put?: never;
         /** Create Job */
-        post: operations["create_job_api_v1_projects__project_slug__jobs_post"];
+        post: operations["create_job_api_v1_projects__project_id__jobs_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/jobs/{slug}": {
+    "/api/v1/projects/{project_id}/jobs/{job_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1031,7 +1031,7 @@ export interface paths {
             cookie?: never;
         };
         /** Get Job */
-        get: operations["get_job_api_v1_projects__project_slug__jobs__slug__get"];
+        get: operations["get_job_api_v1_projects__project_id__jobs__job_id__get"];
         put?: never;
         post?: never;
         /**
@@ -1039,14 +1039,14 @@ export interface paths {
          * @description Deletes the job. Its runs stay in its target's history; those still waiting are
          *     cancelled.
          */
-        delete: operations["delete_job_api_v1_projects__project_slug__jobs__slug__delete"];
+        delete: operations["delete_job_api_v1_projects__project_id__jobs__job_id__delete"];
         options?: never;
         head?: never;
         /** Update Job */
-        patch: operations["update_job_api_v1_projects__project_slug__jobs__slug__patch"];
+        patch: operations["update_job_api_v1_projects__project_id__jobs__job_id__patch"];
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/jobs/{slug}/runs": {
+    "/api/v1/projects/{project_id}/jobs/{job_id}/runs": {
         parameters: {
             query?: never;
             header?: never;
@@ -1058,21 +1058,21 @@ export interface paths {
          * @description The job's runs, the latest first: those its triggers started, its retries, and
          *     those started with POST .../runs.
          */
-        get: operations["list_job_runs_api_v1_projects__project_slug__jobs__slug__runs_get"];
+        get: operations["list_job_runs_api_v1_projects__project_id__jobs__job_id__runs_get"];
         put?: never;
         /**
          * Start Job Run
          * @description Queues a run of the job's target with the job's parameters. A failed run is tried
          *     again as the job says. Follow it on its target's runs.
          */
-        post: operations["start_job_run_api_v1_projects__project_slug__jobs__slug__runs_post"];
+        post: operations["start_job_run_api_v1_projects__project_id__jobs__job_id__runs_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/runs": {
+    "/api/v1/projects/{project_id}/runs": {
         parameters: {
             query?: never;
             header?: never;
@@ -1081,9 +1081,9 @@ export interface paths {
         };
         /**
          * List Runs
-         * @description The latest runs in the project first, optionally filtered by target kind or slug.
+         * @description The latest runs in the project first, optionally filtered by target kind or id.
          */
-        get: operations["list_runs_api_v1_projects__project_slug__runs_get"];
+        get: operations["list_runs_api_v1_projects__project_id__runs_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1092,7 +1092,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/runs/{run_id}": {
+    "/api/v1/projects/{project_id}/runs/{run_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1100,7 +1100,7 @@ export interface paths {
             cookie?: never;
         };
         /** Get Run */
-        get: operations["get_run_api_v1_projects__project_slug__runs__run_id__get"];
+        get: operations["get_run_api_v1_projects__project_id__runs__run_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1109,7 +1109,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/runs/{run_id}/cancel": {
+    "/api/v1/projects/{project_id}/runs/{run_id}/cancel": {
         parameters: {
             query?: never;
             header?: never;
@@ -1123,14 +1123,14 @@ export interface paths {
          * @description Cancels a queued run at once. A running one is asked to stop: it ends as cancelled
          *     once the orchestrator has stopped it.
          */
-        post: operations["cancel_run_api_v1_projects__project_slug__runs__run_id__cancel_post"];
+        post: operations["cancel_run_api_v1_projects__project_id__runs__run_id__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/runs/{run_id}/output": {
+    "/api/v1/projects/{project_id}/runs/{run_id}/output": {
         parameters: {
             query?: never;
             header?: never;
@@ -1143,7 +1143,7 @@ export interface paths {
          *     one did. Its HTML and JavaScript outputs are the code's: show them only in a sandboxed
          *     frame.
          */
-        get: operations["get_run_output_api_v1_projects__project_slug__runs__run_id__output_get"];
+        get: operations["get_run_output_api_v1_projects__project_id__runs__run_id__output_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1152,7 +1152,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/runs/{run_id}/logs": {
+    "/api/v1/projects/{project_id}/runs/{run_id}/logs": {
         parameters: {
             query?: never;
             header?: never;
@@ -1164,7 +1164,7 @@ export interface paths {
          * @description What the runner wrote while the run went on, in pieces, in order. Ask again with
          *     the last seq as `after` for what came since.
          */
-        get: operations["get_run_logs_api_v1_projects__project_slug__runs__run_id__logs_get"];
+        get: operations["get_run_logs_api_v1_projects__project_id__runs__run_id__logs_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1173,7 +1173,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/shares": {
+    "/api/v1/projects/{project_id}/shares": {
         parameters: {
             query?: never;
             header?: never;
@@ -1181,17 +1181,17 @@ export interface paths {
             cookie?: never;
         };
         /** List Shares */
-        get: operations["list_shares_api_v1_projects__project_slug__shares_get"];
+        get: operations["list_shares_api_v1_projects__project_id__shares_get"];
         put?: never;
         /** Create Share */
-        post: operations["create_share_api_v1_projects__project_slug__shares_post"];
+        post: operations["create_share_api_v1_projects__project_id__shares_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/shares/{share_slug}": {
+    "/api/v1/projects/{project_id}/shares/{share_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1199,21 +1199,21 @@ export interface paths {
             cookie?: never;
         };
         /** Get Share */
-        get: operations["get_share_api_v1_projects__project_slug__shares__share_slug__get"];
+        get: operations["get_share_api_v1_projects__project_id__shares__share_id__get"];
         put?: never;
         post?: never;
         /**
          * Delete Share
          * @description Deletes the share and its endpoints.
          */
-        delete: operations["delete_share_api_v1_projects__project_slug__shares__share_slug__delete"];
+        delete: operations["delete_share_api_v1_projects__project_id__shares__share_id__delete"];
         options?: never;
         head?: never;
         /** Update Share */
-        patch: operations["update_share_api_v1_projects__project_slug__shares__share_slug__patch"];
+        patch: operations["update_share_api_v1_projects__project_id__shares__share_id__patch"];
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/shares/{share_slug}/consumers": {
+    "/api/v1/projects/{project_id}/shares/{share_id}/consumers": {
         parameters: {
             query?: never;
             header?: never;
@@ -1224,21 +1224,21 @@ export interface paths {
          * List Consumers
          * @description Who may read the share besides the project's members.
          */
-        get: operations["list_consumers_api_v1_projects__project_slug__shares__share_slug__consumers_get"];
+        get: operations["list_consumers_api_v1_projects__project_id__shares__share_id__consumers_get"];
         put?: never;
         /**
          * Add Consumer
          * @description Gives the share to a person (by email) or a service account (by name). Owners
          *     only. A person not registered yet is registered by this.
          */
-        post: operations["add_consumer_api_v1_projects__project_slug__shares__share_slug__consumers_post"];
+        post: operations["add_consumer_api_v1_projects__project_id__shares__share_id__consumers_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/shares/{share_slug}/consumers/{user_id}": {
+    "/api/v1/projects/{project_id}/shares/{share_id}/consumers/{user_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1249,13 +1249,13 @@ export interface paths {
         put?: never;
         post?: never;
         /** Remove Consumer */
-        delete: operations["remove_consumer_api_v1_projects__project_slug__shares__share_slug__consumers__user_id__delete"];
+        delete: operations["remove_consumer_api_v1_projects__project_id__shares__share_id__consumers__user_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/shares/{share_slug}/endpoints": {
+    "/api/v1/projects/{project_id}/shares/{share_id}/endpoints": {
         parameters: {
             query?: never;
             header?: never;
@@ -1263,17 +1263,17 @@ export interface paths {
             cookie?: never;
         };
         /** List Endpoints */
-        get: operations["list_endpoints_api_v1_projects__project_slug__shares__share_slug__endpoints_get"];
+        get: operations["list_endpoints_api_v1_projects__project_id__shares__share_id__endpoints_get"];
         put?: never;
         /** Create Endpoint */
-        post: operations["create_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints_post"];
+        post: operations["create_endpoint_api_v1_projects__project_id__shares__share_id__endpoints_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/shares/{share_slug}/endpoints/{slug}": {
+    "/api/v1/projects/{project_id}/shares/{share_id}/endpoints/{endpoint_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1281,15 +1281,15 @@ export interface paths {
             cookie?: never;
         };
         /** Get Endpoint */
-        get: operations["get_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__get"];
+        get: operations["get_endpoint_api_v1_projects__project_id__shares__share_id__endpoints__endpoint_id__get"];
         put?: never;
         post?: never;
         /** Delete Endpoint */
-        delete: operations["delete_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__delete"];
+        delete: operations["delete_endpoint_api_v1_projects__project_id__shares__share_id__endpoints__endpoint_id__delete"];
         options?: never;
         head?: never;
         /** Update Endpoint */
-        patch: operations["update_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__patch"];
+        patch: operations["update_endpoint_api_v1_projects__project_id__shares__share_id__endpoints__endpoint_id__patch"];
         trace?: never;
     };
     "/api/v1/shares": {
@@ -1333,7 +1333,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/shares/{share_slug}/endpoints/{slug}/data": {
+    "/api/v1/projects/{project_id}/shares/{share_id}/endpoints/{endpoint_id}/data": {
         parameters: {
             query?: never;
             header?: never;
@@ -1347,7 +1347,7 @@ export interface paths {
          *     row, and says in X-Result-Truncated whether rows were left out. For the project's
          *     members and the share's consumers, when the share enables HTTP.
          */
-        get: operations["call_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__data_get"];
+        get: operations["call_endpoint_api_v1_projects__project_id__shares__share_id__endpoints__endpoint_id__data_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1377,7 +1377,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/members": {
+    "/api/v1/projects/{project_id}/members": {
         parameters: {
             query?: never;
             header?: never;
@@ -1385,17 +1385,17 @@ export interface paths {
             cookie?: never;
         };
         /** List Members */
-        get: operations["list_members_api_v1_projects__project_slug__members_get"];
+        get: operations["list_members_api_v1_projects__project_id__members_get"];
         put?: never;
         /** Add Member */
-        post: operations["add_member_api_v1_projects__project_slug__members_post"];
+        post: operations["add_member_api_v1_projects__project_id__members_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_slug}/members/{user_id}": {
+    "/api/v1/projects/{project_id}/members/{user_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1406,11 +1406,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** Remove Member */
-        delete: operations["remove_member_api_v1_projects__project_slug__members__user_id__delete"];
+        delete: operations["remove_member_api_v1_projects__project_id__members__user_id__delete"];
         options?: never;
         head?: never;
         /** Update Member */
-        patch: operations["update_member_api_v1_projects__project_slug__members__user_id__patch"];
+        patch: operations["update_member_api_v1_projects__project_id__members__user_id__patch"];
         trace?: never;
     };
     "/api/v1/users": {
@@ -1742,10 +1742,16 @@ export interface components {
         };
         /** CatalogCreate */
         CatalogCreate: {
-            /** Slug */
-            slug: string;
-            /** Display Name */
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
             display_name: string;
+            /**
+             * Sql Name
+             * @description Its name in SQL and in paths, for good. Unique in the project
+             */
+            sql_name: string;
             /**
              * Description
              * @default
@@ -1759,10 +1765,10 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Slug */
-            slug: string;
             /** Display Name */
             display_name: string;
+            /** Sql Name */
+            sql_name: string;
             /** Description */
             description: string;
             status: components["schemas"]["CatalogStatus"];
@@ -2002,9 +2008,10 @@ export interface components {
         };
         /** CustomConnectionCreate */
         CustomConnectionCreate: {
-            /** Slug */
-            slug: string;
-            /** Display Name */
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
             display_name: string;
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -2020,13 +2027,8 @@ export interface components {
         };
         /** CustomConnectionRead */
         CustomConnectionRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
+            /** Id */
             id: string;
-            /** Slug */
-            slug: string;
             /** Display Name */
             display_name: string;
             /**
@@ -2112,9 +2114,10 @@ export interface components {
         };
         /** DbtTransformationCreate */
         DbtTransformationCreate: {
-            /** Slug */
-            slug: string;
-            /** Display Name */
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
             display_name: string;
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -2134,7 +2137,7 @@ export interface components {
             code_secret?: string | null;
             /**
              * Catalog
-             * @description Slug of a catalog of the project, to write to
+             * @description Name in SQL of a catalog of the project, to write to
              */
             catalog: string;
             /**
@@ -2145,13 +2148,8 @@ export interface components {
         };
         /** DbtTransformationRead */
         DbtTransformationRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
+            /** Id */
             id: string;
-            /** Slug */
-            slug: string;
             /** Display Name */
             display_name: string;
             /**
@@ -2212,9 +2210,10 @@ export interface components {
         Editor: "code" | "notebook" | "markdown" | "plain";
         /** EndpointCreate */
         EndpointCreate: {
-            /** Slug */
-            slug: string;
-            /** Display Name */
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
             display_name: string;
             /**
              * Description
@@ -2263,13 +2262,8 @@ export interface components {
         };
         /** EndpointRead */
         EndpointRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
+            /** Id */
             id: string;
-            /** Slug */
-            slug: string;
             /** Display Name */
             display_name: string;
             /** Description */
@@ -2511,15 +2505,16 @@ export interface components {
         };
         /** IngestionCreate */
         IngestionCreate: {
-            /** Slug */
-            slug: string;
-            /** Display Name */
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
             display_name: string;
             /**
-             * Connection
-             * @description Slug of a connection of the project: of the source's kind, or of any kind for python, whose code gets its settings and secret. None for a volume source
+             * Connection Id
+             * @description A connection of the project: of the source's kind, or of any kind for python, whose code gets its settings and secret. None for a volume source
              */
-            connection?: string | null;
+            connection_id?: string | null;
             /**
              * Source
              * @description What to read: of the connection's kind, of kind volume, or of kind python: code that gives a dlt source
@@ -2527,7 +2522,7 @@ export interface components {
             source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"] | components["schemas"]["VolumeIngestionSource"] | components["schemas"]["PythonIngestionSource"];
             /**
              * Catalog
-             * @description Slug of a catalog of the project, to write to
+             * @description Name in SQL of a catalog of the project, to write to
              */
             catalog: string;
             /**
@@ -2549,20 +2544,12 @@ export interface components {
         };
         /** IngestionRead */
         IngestionRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
+            /** Id */
             id: string;
-            /** Slug */
-            slug: string;
             /** Display Name */
             display_name: string;
-            /**
-             * Connection
-             * @description None for a volume source
-             */
-            connection: string | null;
+            /** @description None for a volume source */
+            connection: components["schemas"]["NamedRef"] | null;
             /** Source */
             source: components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"] | components["schemas"]["VolumeIngestionSource"] | components["schemas"]["PythonIngestionSource"];
             /**
@@ -2635,8 +2622,8 @@ export interface components {
         IngestionUpdate: {
             /** Display Name */
             display_name?: string | null;
-            /** Connection */
-            connection?: string | null;
+            /** Connection Id */
+            connection_id?: string | null;
             /** Source */
             source?: (components["schemas"]["PostgresIngestionSource"] | components["schemas"]["MysqlIngestionSource"] | components["schemas"]["RestApiIngestionSource"] | components["schemas"]["S3IngestionSource"] | components["schemas"]["VolumeIngestionSource"] | components["schemas"]["PythonIngestionSource"]) | null;
             /** Catalog */
@@ -2650,9 +2637,10 @@ export interface components {
         };
         /** JobCreate */
         JobCreate: {
-            /** Slug */
-            slug: string;
-            /** Display Name */
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
             display_name: string;
             /** @description The target this job runs */
             target: components["schemas"]["TargetRef"];
@@ -2689,16 +2677,11 @@ export interface components {
         };
         /** JobRead */
         JobRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
+            /** Id */
             id: string;
-            /** Slug */
-            slug: string;
             /** Display Name */
             display_name: string;
-            target: components["schemas"]["TargetRef"];
+            target: components["schemas"]["TargetRead"];
             /** Parameters */
             parameters: {
                 [key: string]: unknown;
@@ -2846,9 +2829,10 @@ export interface components {
         };
         /** MysqlConnectionCreate */
         MysqlConnectionCreate: {
-            /** Slug */
-            slug: string;
-            /** Display Name */
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
             display_name: string;
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -2865,13 +2849,8 @@ export interface components {
         };
         /** MysqlConnectionRead */
         MysqlConnectionRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
+            /** Id */
             id: string;
-            /** Slug */
-            slug: string;
             /** Display Name */
             display_name: string;
             /**
@@ -2935,6 +2914,16 @@ export interface components {
              * @enum {string}
              */
             tls: "disable" | "prefer" | "require" | "verify-full";
+        };
+        /**
+         * NamedRef
+         * @description Another thing, by its id and its name now.
+         */
+        NamedRef: {
+            /** Id */
+            id: string;
+            /** Display Name */
+            display_name: string;
         };
         /** NamespaceCreate */
         NamespaceCreate: {
@@ -3013,9 +3002,10 @@ export interface components {
         };
         /** NotebookTransformationCreate */
         NotebookTransformationCreate: {
-            /** Slug */
-            slug: string;
-            /** Display Name */
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
             display_name: string;
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -3035,7 +3025,7 @@ export interface components {
             code_secret?: string | null;
             /**
              * Catalog
-             * @description Slug of a catalog of the project, to write to
+             * @description Name in SQL of a catalog of the project, to write to
              */
             catalog: string;
             /**
@@ -3046,13 +3036,8 @@ export interface components {
         };
         /** NotebookTransformationRead */
         NotebookTransformationRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
+            /** Id */
             id: string;
-            /** Slug */
-            slug: string;
             /** Display Name */
             display_name: string;
             /**
@@ -3188,9 +3173,10 @@ export interface components {
         ParameterType: "string" | "integer" | "number" | "boolean" | "date";
         /** PostgresConnectionCreate */
         PostgresConnectionCreate: {
-            /** Slug */
-            slug: string;
-            /** Display Name */
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
             display_name: string;
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -3207,13 +3193,8 @@ export interface components {
         };
         /** PostgresConnectionRead */
         PostgresConnectionRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
+            /** Id */
             id: string;
-            /** Slug */
-            slug: string;
             /** Display Name */
             display_name: string;
             /**
@@ -3283,26 +3264,21 @@ export interface components {
         };
         /** ProjectAccess */
         ProjectAccess: {
-            /** Project */
-            project: string;
+            project: components["schemas"]["NamedRef"];
             role: components["schemas"]["ProjectRole"];
         };
         /** ProjectCreate */
         ProjectCreate: {
-            /** Slug */
-            slug: string;
-            /** Display Name */
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
             display_name: string;
         };
         /** ProjectRead */
         ProjectRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
+            /** Id */
             id: string;
-            /** Slug */
-            slug: string;
             /** Display Name */
             display_name: string;
             status: components["schemas"]["ProjectStatus"];
@@ -3331,7 +3307,10 @@ export interface components {
         ProjectStatus: "provisioning" | "active" | "failed";
         /** ProjectUpdate */
         ProjectUpdate: {
-            /** Display Name */
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
             display_name: string;
         };
         /** ProtocolRead */
@@ -3469,9 +3448,10 @@ export interface components {
         };
         /** PythonTransformationCreate */
         PythonTransformationCreate: {
-            /** Slug */
-            slug: string;
-            /** Display Name */
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
             display_name: string;
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -3491,7 +3471,7 @@ export interface components {
             code_secret?: string | null;
             /**
              * Catalog
-             * @description Slug of a catalog of the project, to write to
+             * @description Name in SQL of a catalog of the project, to write to
              */
             catalog: string;
             /**
@@ -3502,13 +3482,8 @@ export interface components {
         };
         /** PythonTransformationRead */
         PythonTransformationRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
+            /** Id */
             id: string;
-            /** Slug */
-            slug: string;
             /** Display Name */
             display_name: string;
             /**
@@ -3576,9 +3551,10 @@ export interface components {
         };
         /** RestApiConnectionCreate */
         RestApiConnectionCreate: {
-            /** Slug */
-            slug: string;
-            /** Display Name */
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
             display_name: string;
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -3594,13 +3570,8 @@ export interface components {
         };
         /** RestApiConnectionRead */
         RestApiConnectionRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
+            /** Id */
             id: string;
-            /** Slug */
-            slug: string;
             /** Display Name */
             display_name: string;
             /**
@@ -3770,7 +3741,7 @@ export interface components {
              */
             id: string;
             /** @description The target this run executes */
-            target: components["schemas"]["TargetRef"];
+            target: components["schemas"]["TargetRead"];
             status: components["schemas"]["RunStatus"];
             /**
              * Job Id
@@ -3861,9 +3832,10 @@ export interface components {
         RunStatus: "queued" | "running" | "succeeded" | "failed" | "cancelled";
         /** S3ConnectionCreate */
         S3ConnectionCreate: {
-            /** Slug */
-            slug: string;
-            /** Display Name */
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
             display_name: string;
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -3880,13 +3852,8 @@ export interface components {
         };
         /** S3ConnectionRead */
         S3ConnectionRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
+            /** Id */
             id: string;
-            /** Slug */
-            slug: string;
             /** Display Name */
             display_name: string;
             /**
@@ -4104,16 +4071,15 @@ export interface components {
         };
         /** ShareAccess */
         ShareAccess: {
-            /** Project */
-            project: string;
-            /** Share */
-            share: string;
+            project: components["schemas"]["NamedRef"];
+            share: components["schemas"]["NamedRef"];
         };
         /** ShareCreate */
         ShareCreate: {
-            /** Slug */
-            slug: string;
-            /** Display Name */
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
             display_name: string;
             /**
              * Description
@@ -4131,13 +4097,8 @@ export interface components {
         };
         /** ShareRead */
         ShareRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
+            /** Id */
             id: string;
-            /** Slug */
-            slug: string;
             /** Display Name */
             display_name: string;
             /** Description */
@@ -4172,8 +4133,8 @@ export interface components {
          * @description An endpoint as its consumers see it: how to call it, not its query.
          */
         SharedEndpointRead: {
-            /** Slug */
-            slug: string;
+            /** Id */
+            id: string;
             /** Display Name */
             display_name: string;
             /** Description */
@@ -4188,13 +4149,10 @@ export interface components {
          * @description A share as its consumers see it: what they may read and how, not the queries.
          */
         SharedShareRead: {
-            /**
-             * Project
-             * @description Slug of the project it belongs to
-             */
-            project: string;
-            /** Slug */
-            slug: string;
+            /** @description The project it belongs to */
+            project: components["schemas"]["NamedRef"];
+            /** Id */
+            id: string;
             /** Display Name */
             display_name: string;
             /** Description */
@@ -4318,13 +4276,24 @@ export interface components {
          */
         TargetKind: "ingestion" | "transformation";
         /**
+         * TargetRead
+         * @description A runnable target, with its name.
+         */
+        TargetRead: {
+            /** Id */
+            id: string;
+            /** Display Name */
+            display_name: string;
+            kind: components["schemas"]["TargetKind"];
+        };
+        /**
          * TargetRef
-         * @description Identifies a runnable target within a project by its kind and slug.
+         * @description Identifies a runnable target within a project by its kind and id.
          */
         TargetRef: {
             kind: components["schemas"]["TargetKind"];
-            /** Slug */
-            slug: string;
+            /** Id */
+            id: string;
         };
         /** TokenCreate */
         TokenCreate: {
@@ -4477,7 +4446,7 @@ export interface components {
              */
             next_run_at: string | null;
             /** @description After: the target whose runs start the job */
-            target: components["schemas"]["TargetRef"] | null;
+            target: components["schemas"]["TargetRead"] | null;
         };
         /** UploadCreate */
         UploadCreate: {
@@ -5132,12 +5101,12 @@ export interface operations {
             };
         };
     };
-    get_project_api_v1_projects__slug__get: {
+    get_project_api_v1_projects__project_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -5163,15 +5132,15 @@ export interface operations {
             };
         };
     };
-    delete_project_api_v1_projects__slug__delete: {
+    delete_project_api_v1_projects__project_id__delete: {
         parameters: {
             query: {
-                /** @description Must equal the slug, as a safety check */
-                confirm_slug: string;
+                /** @description Must equal the display name, as a safety check */
+                confirm_name: string;
             };
             header?: never;
             path: {
-                slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -5195,12 +5164,12 @@ export interface operations {
             };
         };
     };
-    update_project_api_v1_projects__slug__patch: {
+    update_project_api_v1_projects__project_id__patch: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -5230,12 +5199,12 @@ export interface operations {
             };
         };
     };
-    retry_project_api_v1_projects__slug__retry_post: {
+    retry_project_api_v1_projects__project_id__retry_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -5261,12 +5230,12 @@ export interface operations {
             };
         };
     };
-    list_catalogs_api_v1_projects__project_slug__catalogs_get: {
+    list_catalogs_api_v1_projects__project_id__catalogs_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -5292,12 +5261,12 @@ export interface operations {
             };
         };
     };
-    create_catalog_api_v1_projects__project_slug__catalogs_post: {
+    create_catalog_api_v1_projects__project_id__catalogs_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -5327,13 +5296,13 @@ export interface operations {
             };
         };
     };
-    get_catalog_api_v1_projects__project_slug__catalogs__slug__get: {
+    get_catalog_api_v1_projects__project_id__catalogs__catalog_name__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                catalog_name: string;
             };
             cookie?: never;
         };
@@ -5359,16 +5328,16 @@ export interface operations {
             };
         };
     };
-    delete_catalog_api_v1_projects__project_slug__catalogs__slug__delete: {
+    delete_catalog_api_v1_projects__project_id__catalogs__catalog_name__delete: {
         parameters: {
             query: {
-                /** @description Must equal the slug, as a safety check */
-                confirm_slug: string;
+                /** @description Must equal the name in SQL, as a safety check */
+                confirm_sql_name: string;
             };
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                catalog_name: string;
             };
             cookie?: never;
         };
@@ -5392,13 +5361,13 @@ export interface operations {
             };
         };
     };
-    update_catalog_api_v1_projects__project_slug__catalogs__slug__patch: {
+    update_catalog_api_v1_projects__project_id__catalogs__catalog_name__patch: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                catalog_name: string;
             };
             cookie?: never;
         };
@@ -5428,13 +5397,13 @@ export interface operations {
             };
         };
     };
-    retry_catalog_api_v1_projects__project_slug__catalogs__slug__retry_post: {
+    retry_catalog_api_v1_projects__project_id__catalogs__catalog_name__retry_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                catalog_name: string;
             };
             cookie?: never;
         };
@@ -5460,7 +5429,7 @@ export interface operations {
             };
         };
     };
-    list_namespaces_api_v1_projects__project_slug__catalogs__slug__namespaces_get: {
+    list_namespaces_api_v1_projects__project_id__catalogs__catalog_name__namespaces_get: {
         parameters: {
             query?: {
                 /** @description List the namespaces inside this one, by its levels; omit for the top */
@@ -5468,8 +5437,8 @@ export interface operations {
             };
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                catalog_name: string;
             };
             cookie?: never;
         };
@@ -5495,13 +5464,13 @@ export interface operations {
             };
         };
     };
-    create_namespace_api_v1_projects__project_slug__catalogs__slug__namespaces_post: {
+    create_namespace_api_v1_projects__project_id__catalogs__catalog_name__namespaces_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                catalog_name: string;
             };
             cookie?: never;
         };
@@ -5531,7 +5500,7 @@ export interface operations {
             };
         };
     };
-    delete_namespace_api_v1_projects__project_slug__catalogs__slug__namespaces_delete: {
+    delete_namespace_api_v1_projects__project_id__catalogs__catalog_name__namespaces_delete: {
         parameters: {
             query: {
                 /** @description The namespace's levels, outermost first */
@@ -5539,8 +5508,8 @@ export interface operations {
             };
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                catalog_name: string;
             };
             cookie?: never;
         };
@@ -5564,7 +5533,7 @@ export interface operations {
             };
         };
     };
-    list_tables_api_v1_projects__project_slug__catalogs__slug__tables_get: {
+    list_tables_api_v1_projects__project_id__catalogs__catalog_name__tables_get: {
         parameters: {
             query: {
                 /** @description The namespace's levels, outermost first */
@@ -5572,8 +5541,8 @@ export interface operations {
             };
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                catalog_name: string;
             };
             cookie?: never;
         };
@@ -5599,7 +5568,7 @@ export interface operations {
             };
         };
     };
-    describe_table_api_v1_projects__project_slug__catalogs__slug__tables__table__get: {
+    describe_table_api_v1_projects__project_id__catalogs__catalog_name__tables__table__get: {
         parameters: {
             query: {
                 /** @description The namespace's levels, outermost first */
@@ -5607,8 +5576,8 @@ export interface operations {
             };
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                catalog_name: string;
                 table: string;
             };
             cookie?: never;
@@ -5635,7 +5604,7 @@ export interface operations {
             };
         };
     };
-    list_volumes_api_v1_projects__project_slug__catalogs__catalog_slug__volumes_get: {
+    list_volumes_api_v1_projects__project_id__catalogs__catalog_name__volumes_get: {
         parameters: {
             query?: {
                 /** @description Only the volumes of this one */
@@ -5643,8 +5612,8 @@ export interface operations {
             };
             header?: never;
             path: {
-                project_slug: string;
-                catalog_slug: string;
+                project_id: string;
+                catalog_name: string;
             };
             cookie?: never;
         };
@@ -5670,13 +5639,13 @@ export interface operations {
             };
         };
     };
-    create_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes_post: {
+    create_volume_api_v1_projects__project_id__catalogs__catalog_name__volumes_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                catalog_slug: string;
+                project_id: string;
+                catalog_name: string;
             };
             cookie?: never;
         };
@@ -5706,13 +5675,13 @@ export interface operations {
             };
         };
     };
-    get_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__get: {
+    get_volume_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                catalog_slug: string;
+                project_id: string;
+                catalog_name: string;
                 namespace: string;
                 name: string;
             };
@@ -5740,7 +5709,7 @@ export interface operations {
             };
         };
     };
-    delete_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__delete: {
+    delete_volume_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__delete: {
         parameters: {
             query: {
                 /** @description Must equal the name, as a safety check */
@@ -5748,8 +5717,8 @@ export interface operations {
             };
             header?: never;
             path: {
-                project_slug: string;
-                catalog_slug: string;
+                project_id: string;
+                catalog_name: string;
                 namespace: string;
                 name: string;
             };
@@ -5775,13 +5744,13 @@ export interface operations {
             };
         };
     };
-    rename_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__patch: {
+    rename_volume_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__patch: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                catalog_slug: string;
+                project_id: string;
+                catalog_name: string;
                 namespace: string;
                 name: string;
             };
@@ -5813,7 +5782,7 @@ export interface operations {
             };
         };
     };
-    list_folder_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__folders_get: {
+    list_folder_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__folders_get: {
         parameters: {
             query?: {
                 /** @description The folder's path in the volume, such as a/b; empty for the volume */
@@ -5823,8 +5792,8 @@ export interface operations {
             };
             header?: never;
             path: {
-                project_slug: string;
-                catalog_slug: string;
+                project_id: string;
+                catalog_name: string;
                 namespace: string;
                 name: string;
             };
@@ -5852,7 +5821,7 @@ export interface operations {
             };
         };
     };
-    delete_folder_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__folders_delete: {
+    delete_folder_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__folders_delete: {
         parameters: {
             query: {
                 /** @description The folder's path in the volume, such as a/b; empty for the volume */
@@ -5860,8 +5829,8 @@ export interface operations {
             };
             header?: never;
             path: {
-                project_slug: string;
-                catalog_slug: string;
+                project_id: string;
+                catalog_name: string;
                 namespace: string;
                 name: string;
             };
@@ -5889,7 +5858,7 @@ export interface operations {
             };
         };
     };
-    get_file_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__files_get: {
+    get_file_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__files_get: {
         parameters: {
             query: {
                 /** @description The file's path in the volume, such as a/b.csv */
@@ -5897,8 +5866,8 @@ export interface operations {
             };
             header?: never;
             path: {
-                project_slug: string;
-                catalog_slug: string;
+                project_id: string;
+                catalog_name: string;
                 namespace: string;
                 name: string;
             };
@@ -5926,7 +5895,7 @@ export interface operations {
             };
         };
     };
-    delete_file_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__files_delete: {
+    delete_file_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__files_delete: {
         parameters: {
             query: {
                 /** @description The file's path in the volume, such as a/b.csv */
@@ -5934,8 +5903,8 @@ export interface operations {
             };
             header?: never;
             path: {
-                project_slug: string;
-                catalog_slug: string;
+                project_id: string;
+                catalog_name: string;
                 namespace: string;
                 name: string;
             };
@@ -5961,7 +5930,7 @@ export interface operations {
             };
         };
     };
-    download_file_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__files_content_get: {
+    download_file_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__files_content_get: {
         parameters: {
             query: {
                 /** @description The file's path in the volume, such as a/b.csv */
@@ -5972,8 +5941,8 @@ export interface operations {
                 Range?: string | null;
             };
             path: {
-                project_slug: string;
-                catalog_slug: string;
+                project_id: string;
+                catalog_name: string;
                 namespace: string;
                 name: string;
             };
@@ -6017,13 +5986,13 @@ export interface operations {
             };
         };
     };
-    start_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads_post: {
+    start_upload_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__uploads_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                catalog_slug: string;
+                project_id: string;
+                catalog_name: string;
                 namespace: string;
                 name: string;
             };
@@ -6055,13 +6024,13 @@ export interface operations {
             };
         };
     };
-    get_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__get: {
+    get_upload_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__uploads__upload_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                catalog_slug: string;
+                project_id: string;
+                catalog_name: string;
                 namespace: string;
                 name: string;
                 upload_id: string;
@@ -6090,13 +6059,13 @@ export interface operations {
             };
         };
     };
-    abort_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__delete: {
+    abort_upload_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__uploads__upload_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                catalog_slug: string;
+                project_id: string;
+                catalog_name: string;
                 namespace: string;
                 name: string;
                 upload_id: string;
@@ -6123,15 +6092,15 @@ export interface operations {
             };
         };
     };
-    send_part_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__parts__number__put: {
+    send_part_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__uploads__upload_id__parts__number__put: {
         parameters: {
             query?: never;
             header: {
                 "content-length": number;
             };
             path: {
-                project_slug: string;
-                catalog_slug: string;
+                project_id: string;
+                catalog_name: string;
                 namespace: string;
                 name: string;
                 upload_id: string;
@@ -6164,13 +6133,13 @@ export interface operations {
             };
         };
     };
-    complete_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__complete_post: {
+    complete_upload_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__uploads__upload_id__complete_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                catalog_slug: string;
+                project_id: string;
+                catalog_name: string;
                 namespace: string;
                 name: string;
                 upload_id: string;
@@ -6199,12 +6168,12 @@ export interface operations {
             };
         };
     };
-    list_workspaces_api_v1_projects__project_slug__workspaces_get: {
+    list_workspaces_api_v1_projects__project_id__workspaces_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -6230,12 +6199,12 @@ export interface operations {
             };
         };
     };
-    get_workspace_api_v1_projects__project_slug__workspaces__workspace_id__get: {
+    get_workspace_api_v1_projects__project_id__workspaces__workspace_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -6262,7 +6231,7 @@ export interface operations {
             };
         };
     };
-    list_folder_api_v1_projects__project_slug__workspaces__workspace_id__folders_get: {
+    list_folder_api_v1_projects__project_id__workspaces__workspace_id__folders_get: {
         parameters: {
             query?: {
                 /** @description The folder's path in the workspace, such as a/b; empty for the top */
@@ -6270,7 +6239,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -6297,7 +6266,7 @@ export interface operations {
             };
         };
     };
-    delete_folder_api_v1_projects__project_slug__workspaces__workspace_id__folders_delete: {
+    delete_folder_api_v1_projects__project_id__workspaces__workspace_id__folders_delete: {
         parameters: {
             query: {
                 /** @description The folder's path in the workspace, such as a/b; empty for the top */
@@ -6305,7 +6274,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -6332,12 +6301,12 @@ export interface operations {
             };
         };
     };
-    move_folder_api_v1_projects__project_slug__workspaces__workspace_id__folders_move_post: {
+    move_folder_api_v1_projects__project_id__workspaces__workspace_id__folders_move_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -6368,7 +6337,7 @@ export interface operations {
             };
         };
     };
-    read_file_api_v1_projects__project_slug__workspaces__workspace_id__files_get: {
+    read_file_api_v1_projects__project_id__workspaces__workspace_id__files_get: {
         parameters: {
             query: {
                 /** @description The file's path in the workspace, such as a/b.sql */
@@ -6376,7 +6345,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -6403,7 +6372,7 @@ export interface operations {
             };
         };
     };
-    save_file_api_v1_projects__project_slug__workspaces__workspace_id__files_put: {
+    save_file_api_v1_projects__project_id__workspaces__workspace_id__files_put: {
         parameters: {
             query: {
                 /** @description The file's path in the workspace, such as a/b.sql */
@@ -6411,7 +6380,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -6442,12 +6411,12 @@ export interface operations {
             };
         };
     };
-    create_file_api_v1_projects__project_slug__workspaces__workspace_id__files_post: {
+    create_file_api_v1_projects__project_id__workspaces__workspace_id__files_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -6478,7 +6447,7 @@ export interface operations {
             };
         };
     };
-    delete_file_api_v1_projects__project_slug__workspaces__workspace_id__files_delete: {
+    delete_file_api_v1_projects__project_id__workspaces__workspace_id__files_delete: {
         parameters: {
             query: {
                 /** @description The file's path in the workspace, such as a/b.sql */
@@ -6488,7 +6457,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -6513,12 +6482,12 @@ export interface operations {
             };
         };
     };
-    move_file_api_v1_projects__project_slug__workspaces__workspace_id__files_move_post: {
+    move_file_api_v1_projects__project_id__workspaces__workspace_id__files_move_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -6569,12 +6538,12 @@ export interface operations {
             };
         };
     };
-    run_query_api_v1_projects__project_slug__query_post: {
+    run_query_api_v1_projects__project_id__query_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -6644,12 +6613,12 @@ export interface operations {
             };
         };
     };
-    list_connections_api_v1_projects__project_slug__connections_get: {
+    list_connections_api_v1_projects__project_id__connections_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -6675,12 +6644,12 @@ export interface operations {
             };
         };
     };
-    create_connection_api_v1_projects__project_slug__connections_post: {
+    create_connection_api_v1_projects__project_id__connections_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -6710,13 +6679,13 @@ export interface operations {
             };
         };
     };
-    get_connection_api_v1_projects__project_slug__connections__slug__get: {
+    get_connection_api_v1_projects__project_id__connections__connection_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                connection_id: string;
             };
             cookie?: never;
         };
@@ -6742,13 +6711,13 @@ export interface operations {
             };
         };
     };
-    delete_connection_api_v1_projects__project_slug__connections__slug__delete: {
+    delete_connection_api_v1_projects__project_id__connections__connection_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                connection_id: string;
             };
             cookie?: never;
         };
@@ -6772,13 +6741,13 @@ export interface operations {
             };
         };
     };
-    update_connection_api_v1_projects__project_slug__connections__slug__patch: {
+    update_connection_api_v1_projects__project_id__connections__connection_id__patch: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                connection_id: string;
             };
             cookie?: never;
         };
@@ -6808,13 +6777,13 @@ export interface operations {
             };
         };
     };
-    test_connection_api_v1_projects__project_slug__connections__slug__test_post: {
+    test_connection_api_v1_projects__project_id__connections__connection_id__test_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                connection_id: string;
             };
             cookie?: never;
         };
@@ -6838,7 +6807,7 @@ export interface operations {
             };
         };
     };
-    list_source_objects_api_v1_projects__project_slug__connections__slug__objects_get: {
+    list_source_objects_api_v1_projects__project_id__connections__connection_id__objects_get: {
         parameters: {
             query?: {
                 /** @description Where to list, as the source's scope field takes it, such as a PostgreSQL schema. Default: that field's default */
@@ -6846,8 +6815,8 @@ export interface operations {
             };
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                connection_id: string;
             };
             cookie?: never;
         };
@@ -6873,13 +6842,13 @@ export interface operations {
             };
         };
     };
-    sample_item_api_v1_projects__project_slug__connections__slug__sample_post: {
+    sample_item_api_v1_projects__project_id__connections__connection_id__sample_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                connection_id: string;
             };
             cookie?: never;
         };
@@ -6909,12 +6878,12 @@ export interface operations {
             };
         };
     };
-    list_ingestions_api_v1_projects__project_slug__ingestions_get: {
+    list_ingestions_api_v1_projects__project_id__ingestions_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -6940,12 +6909,12 @@ export interface operations {
             };
         };
     };
-    create_ingestion_api_v1_projects__project_slug__ingestions_post: {
+    create_ingestion_api_v1_projects__project_id__ingestions_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -6975,13 +6944,13 @@ export interface operations {
             };
         };
     };
-    get_ingestion_api_v1_projects__project_slug__ingestions__slug__get: {
+    get_ingestion_api_v1_projects__project_id__ingestions__ingestion_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                ingestion_id: string;
             };
             cookie?: never;
         };
@@ -7007,13 +6976,13 @@ export interface operations {
             };
         };
     };
-    delete_ingestion_api_v1_projects__project_slug__ingestions__slug__delete: {
+    delete_ingestion_api_v1_projects__project_id__ingestions__ingestion_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                ingestion_id: string;
             };
             cookie?: never;
         };
@@ -7037,13 +7006,13 @@ export interface operations {
             };
         };
     };
-    update_ingestion_api_v1_projects__project_slug__ingestions__slug__patch: {
+    update_ingestion_api_v1_projects__project_id__ingestions__ingestion_id__patch: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                ingestion_id: string;
             };
             cookie?: never;
         };
@@ -7073,13 +7042,13 @@ export interface operations {
             };
         };
     };
-    list_ingestion_versions_api_v1_projects__project_slug__ingestions__slug__versions_get: {
+    list_ingestion_versions_api_v1_projects__project_id__ingestions__ingestion_id__versions_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                ingestion_id: string;
             };
             cookie?: never;
         };
@@ -7105,13 +7074,13 @@ export interface operations {
             };
         };
     };
-    publish_ingestion_api_v1_projects__project_slug__ingestions__slug__versions_post: {
+    publish_ingestion_api_v1_projects__project_id__ingestions__ingestion_id__versions_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                ingestion_id: string;
             };
             cookie?: never;
         };
@@ -7137,13 +7106,13 @@ export interface operations {
             };
         };
     };
-    get_ingestion_version_api_v1_projects__project_slug__ingestions__slug__versions__number__get: {
+    get_ingestion_version_api_v1_projects__project_id__ingestions__ingestion_id__versions__number__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                ingestion_id: string;
                 number: number;
             };
             cookie?: never;
@@ -7170,13 +7139,13 @@ export interface operations {
             };
         };
     };
-    get_ingestion_changes_api_v1_projects__project_slug__ingestions__slug__changes_get: {
+    get_ingestion_changes_api_v1_projects__project_id__ingestions__ingestion_id__changes_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                ingestion_id: string;
             };
             cookie?: never;
         };
@@ -7202,15 +7171,15 @@ export interface operations {
             };
         };
     };
-    list_runs_api_v1_projects__project_slug__ingestions__slug__runs_get: {
+    list_runs_api_v1_projects__project_id__ingestions__ingestion_id__runs_get: {
         parameters: {
             query?: {
                 limit?: number;
             };
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                ingestion_id: string;
             };
             cookie?: never;
         };
@@ -7236,13 +7205,13 @@ export interface operations {
             };
         };
     };
-    start_run_api_v1_projects__project_slug__ingestions__slug__runs_post: {
+    start_run_api_v1_projects__project_id__ingestions__ingestion_id__runs_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                ingestion_id: string;
             };
             cookie?: never;
         };
@@ -7272,12 +7241,12 @@ export interface operations {
             };
         };
     };
-    list_transformations_api_v1_projects__project_slug__transformations_get: {
+    list_transformations_api_v1_projects__project_id__transformations_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -7303,12 +7272,12 @@ export interface operations {
             };
         };
     };
-    create_transformation_api_v1_projects__project_slug__transformations_post: {
+    create_transformation_api_v1_projects__project_id__transformations_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -7338,13 +7307,13 @@ export interface operations {
             };
         };
     };
-    get_transformation_api_v1_projects__project_slug__transformations__slug__get: {
+    get_transformation_api_v1_projects__project_id__transformations__transformation_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                transformation_id: string;
             };
             cookie?: never;
         };
@@ -7370,13 +7339,13 @@ export interface operations {
             };
         };
     };
-    delete_transformation_api_v1_projects__project_slug__transformations__slug__delete: {
+    delete_transformation_api_v1_projects__project_id__transformations__transformation_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                transformation_id: string;
             };
             cookie?: never;
         };
@@ -7400,13 +7369,13 @@ export interface operations {
             };
         };
     };
-    update_transformation_api_v1_projects__project_slug__transformations__slug__patch: {
+    update_transformation_api_v1_projects__project_id__transformations__transformation_id__patch: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                transformation_id: string;
             };
             cookie?: never;
         };
@@ -7436,13 +7405,13 @@ export interface operations {
             };
         };
     };
-    list_transformation_versions_api_v1_projects__project_slug__transformations__slug__versions_get: {
+    list_transformation_versions_api_v1_projects__project_id__transformations__transformation_id__versions_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                transformation_id: string;
             };
             cookie?: never;
         };
@@ -7468,13 +7437,13 @@ export interface operations {
             };
         };
     };
-    publish_transformation_api_v1_projects__project_slug__transformations__slug__versions_post: {
+    publish_transformation_api_v1_projects__project_id__transformations__transformation_id__versions_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                transformation_id: string;
             };
             cookie?: never;
         };
@@ -7500,13 +7469,13 @@ export interface operations {
             };
         };
     };
-    get_transformation_version_api_v1_projects__project_slug__transformations__slug__versions__number__get: {
+    get_transformation_version_api_v1_projects__project_id__transformations__transformation_id__versions__number__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                transformation_id: string;
                 number: number;
             };
             cookie?: never;
@@ -7533,13 +7502,13 @@ export interface operations {
             };
         };
     };
-    get_transformation_changes_api_v1_projects__project_slug__transformations__slug__changes_get: {
+    get_transformation_changes_api_v1_projects__project_id__transformations__transformation_id__changes_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                transformation_id: string;
             };
             cookie?: never;
         };
@@ -7565,15 +7534,15 @@ export interface operations {
             };
         };
     };
-    list_transformation_runs_api_v1_projects__project_slug__transformations__slug__runs_get: {
+    list_transformation_runs_api_v1_projects__project_id__transformations__transformation_id__runs_get: {
         parameters: {
             query?: {
                 limit?: number;
             };
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                transformation_id: string;
             };
             cookie?: never;
         };
@@ -7599,13 +7568,13 @@ export interface operations {
             };
         };
     };
-    start_transformation_run_api_v1_projects__project_slug__transformations__slug__runs_post: {
+    start_transformation_run_api_v1_projects__project_id__transformations__transformation_id__runs_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                transformation_id: string;
             };
             cookie?: never;
         };
@@ -7675,12 +7644,12 @@ export interface operations {
             };
         };
     };
-    list_jobs_api_v1_projects__project_slug__jobs_get: {
+    list_jobs_api_v1_projects__project_id__jobs_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -7706,12 +7675,12 @@ export interface operations {
             };
         };
     };
-    create_job_api_v1_projects__project_slug__jobs_post: {
+    create_job_api_v1_projects__project_id__jobs_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -7741,13 +7710,13 @@ export interface operations {
             };
         };
     };
-    get_job_api_v1_projects__project_slug__jobs__slug__get: {
+    get_job_api_v1_projects__project_id__jobs__job_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                job_id: string;
             };
             cookie?: never;
         };
@@ -7773,13 +7742,13 @@ export interface operations {
             };
         };
     };
-    delete_job_api_v1_projects__project_slug__jobs__slug__delete: {
+    delete_job_api_v1_projects__project_id__jobs__job_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                job_id: string;
             };
             cookie?: never;
         };
@@ -7803,13 +7772,13 @@ export interface operations {
             };
         };
     };
-    update_job_api_v1_projects__project_slug__jobs__slug__patch: {
+    update_job_api_v1_projects__project_id__jobs__job_id__patch: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                job_id: string;
             };
             cookie?: never;
         };
@@ -7839,15 +7808,15 @@ export interface operations {
             };
         };
     };
-    list_job_runs_api_v1_projects__project_slug__jobs__slug__runs_get: {
+    list_job_runs_api_v1_projects__project_id__jobs__job_id__runs_get: {
         parameters: {
             query?: {
                 limit?: number;
             };
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                job_id: string;
             };
             cookie?: never;
         };
@@ -7873,13 +7842,13 @@ export interface operations {
             };
         };
     };
-    start_job_run_api_v1_projects__project_slug__jobs__slug__runs_post: {
+    start_job_run_api_v1_projects__project_id__jobs__job_id__runs_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                slug: string;
+                project_id: string;
+                job_id: string;
             };
             cookie?: never;
         };
@@ -7905,16 +7874,16 @@ export interface operations {
             };
         };
     };
-    list_runs_api_v1_projects__project_slug__runs_get: {
+    list_runs_api_v1_projects__project_id__runs_get: {
         parameters: {
             query?: {
                 kind?: components["schemas"]["TargetKind"] | null;
-                target?: string | null;
+                target_id?: string | null;
                 limit?: number;
             };
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -7940,12 +7909,12 @@ export interface operations {
             };
         };
     };
-    get_run_api_v1_projects__project_slug__runs__run_id__get: {
+    get_run_api_v1_projects__project_id__runs__run_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
                 run_id: string;
             };
             cookie?: never;
@@ -7972,12 +7941,12 @@ export interface operations {
             };
         };
     };
-    cancel_run_api_v1_projects__project_slug__runs__run_id__cancel_post: {
+    cancel_run_api_v1_projects__project_id__runs__run_id__cancel_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
                 run_id: string;
             };
             cookie?: never;
@@ -8004,12 +7973,12 @@ export interface operations {
             };
         };
     };
-    get_run_output_api_v1_projects__project_slug__runs__run_id__output_get: {
+    get_run_output_api_v1_projects__project_id__runs__run_id__output_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
                 run_id: string;
             };
             cookie?: never;
@@ -8043,7 +8012,7 @@ export interface operations {
             };
         };
     };
-    get_run_logs_api_v1_projects__project_slug__runs__run_id__logs_get: {
+    get_run_logs_api_v1_projects__project_id__runs__run_id__logs_get: {
         parameters: {
             query?: {
                 /** @description Only the pieces after this seq */
@@ -8052,7 +8021,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
                 run_id: string;
             };
             cookie?: never;
@@ -8079,12 +8048,12 @@ export interface operations {
             };
         };
     };
-    list_shares_api_v1_projects__project_slug__shares_get: {
+    list_shares_api_v1_projects__project_id__shares_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -8110,12 +8079,12 @@ export interface operations {
             };
         };
     };
-    create_share_api_v1_projects__project_slug__shares_post: {
+    create_share_api_v1_projects__project_id__shares_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -8145,13 +8114,13 @@ export interface operations {
             };
         };
     };
-    get_share_api_v1_projects__project_slug__shares__share_slug__get: {
+    get_share_api_v1_projects__project_id__shares__share_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                share_slug: string;
+                project_id: string;
+                share_id: string;
             };
             cookie?: never;
         };
@@ -8177,13 +8146,13 @@ export interface operations {
             };
         };
     };
-    delete_share_api_v1_projects__project_slug__shares__share_slug__delete: {
+    delete_share_api_v1_projects__project_id__shares__share_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                share_slug: string;
+                project_id: string;
+                share_id: string;
             };
             cookie?: never;
         };
@@ -8207,13 +8176,13 @@ export interface operations {
             };
         };
     };
-    update_share_api_v1_projects__project_slug__shares__share_slug__patch: {
+    update_share_api_v1_projects__project_id__shares__share_id__patch: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                share_slug: string;
+                project_id: string;
+                share_id: string;
             };
             cookie?: never;
         };
@@ -8243,13 +8212,13 @@ export interface operations {
             };
         };
     };
-    list_consumers_api_v1_projects__project_slug__shares__share_slug__consumers_get: {
+    list_consumers_api_v1_projects__project_id__shares__share_id__consumers_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                share_slug: string;
+                project_id: string;
+                share_id: string;
             };
             cookie?: never;
         };
@@ -8275,13 +8244,13 @@ export interface operations {
             };
         };
     };
-    add_consumer_api_v1_projects__project_slug__shares__share_slug__consumers_post: {
+    add_consumer_api_v1_projects__project_id__shares__share_id__consumers_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                share_slug: string;
+                project_id: string;
+                share_id: string;
             };
             cookie?: never;
         };
@@ -8311,13 +8280,13 @@ export interface operations {
             };
         };
     };
-    remove_consumer_api_v1_projects__project_slug__shares__share_slug__consumers__user_id__delete: {
+    remove_consumer_api_v1_projects__project_id__shares__share_id__consumers__user_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                share_slug: string;
+                project_id: string;
+                share_id: string;
                 user_id: string;
             };
             cookie?: never;
@@ -8342,13 +8311,13 @@ export interface operations {
             };
         };
     };
-    list_endpoints_api_v1_projects__project_slug__shares__share_slug__endpoints_get: {
+    list_endpoints_api_v1_projects__project_id__shares__share_id__endpoints_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                share_slug: string;
+                project_id: string;
+                share_id: string;
             };
             cookie?: never;
         };
@@ -8374,13 +8343,13 @@ export interface operations {
             };
         };
     };
-    create_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints_post: {
+    create_endpoint_api_v1_projects__project_id__shares__share_id__endpoints_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                share_slug: string;
+                project_id: string;
+                share_id: string;
             };
             cookie?: never;
         };
@@ -8410,14 +8379,14 @@ export interface operations {
             };
         };
     };
-    get_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__get: {
+    get_endpoint_api_v1_projects__project_id__shares__share_id__endpoints__endpoint_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                share_slug: string;
-                slug: string;
+                project_id: string;
+                share_id: string;
+                endpoint_id: string;
             };
             cookie?: never;
         };
@@ -8443,14 +8412,14 @@ export interface operations {
             };
         };
     };
-    delete_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__delete: {
+    delete_endpoint_api_v1_projects__project_id__shares__share_id__endpoints__endpoint_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                share_slug: string;
-                slug: string;
+                project_id: string;
+                share_id: string;
+                endpoint_id: string;
             };
             cookie?: never;
         };
@@ -8474,14 +8443,14 @@ export interface operations {
             };
         };
     };
-    update_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__patch: {
+    update_endpoint_api_v1_projects__project_id__shares__share_id__endpoints__endpoint_id__patch: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
-                share_slug: string;
-                slug: string;
+                project_id: string;
+                share_id: string;
+                endpoint_id: string;
             };
             cookie?: never;
         };
@@ -8551,7 +8520,7 @@ export interface operations {
             };
         };
     };
-    call_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__data_get: {
+    call_endpoint_api_v1_projects__project_id__shares__share_id__endpoints__endpoint_id__data_get: {
         parameters: {
             query?: {
                 format?: "json" | "csv";
@@ -8560,9 +8529,9 @@ export interface operations {
             };
             header?: never;
             path: {
-                project_slug: string;
-                share_slug: string;
-                slug: string;
+                project_id: string;
+                share_id: string;
+                endpoint_id: string;
             };
             cookie?: never;
         };
@@ -8609,12 +8578,12 @@ export interface operations {
             };
         };
     };
-    list_members_api_v1_projects__project_slug__members_get: {
+    list_members_api_v1_projects__project_id__members_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -8640,12 +8609,12 @@ export interface operations {
             };
         };
     };
-    add_member_api_v1_projects__project_slug__members_post: {
+    add_member_api_v1_projects__project_id__members_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
             };
             cookie?: never;
         };
@@ -8675,12 +8644,12 @@ export interface operations {
             };
         };
     };
-    remove_member_api_v1_projects__project_slug__members__user_id__delete: {
+    remove_member_api_v1_projects__project_id__members__user_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
                 user_id: string;
             };
             cookie?: never;
@@ -8705,12 +8674,12 @@ export interface operations {
             };
         };
     };
-    update_member_api_v1_projects__project_slug__members__user_id__patch: {
+    update_member_api_v1_projects__project_id__members__user_id__patch: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                project_slug: string;
+                project_id: string;
                 user_id: string;
             };
             cookie?: never;

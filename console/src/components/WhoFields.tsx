@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { SLUG_PATTERN } from '@/lib/slug'
+import { ACCOUNT_NAME_PATTERN } from '@/lib/accountName'
 import { Select } from '@/components/ui/Select'
 
 export type Who = { email: string } | { name: string }
@@ -41,7 +41,7 @@ export function useWhoFields() {
         <input
           required
           type={kind === 'email' ? 'email' : 'text'}
-          pattern={kind === 'name' ? SLUG_PATTERN : undefined}
+          pattern={kind === 'name' ? ACCOUNT_NAME_PATTERN : undefined}
           autoComplete="off"
           value={value}
           onChange={(event) => setValue(event.target.value)}

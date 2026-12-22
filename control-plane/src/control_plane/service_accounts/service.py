@@ -2,13 +2,14 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import require_platform_admin
 from control_plane.auth.principal import Principal
-from control_plane.errors import ConflictError, NotFoundError
+from control_plane.errors import NameTakenError, NotFoundError
+from control_plane.ids import NamedRef
 from control_plane.members.models import ProjectMember
 from control_plane.projects.models import Project
 from control_plane.service_accounts.models import ServiceAccountToken
@@ -54,24 +55,32 @@ class ServiceAccountService:
     async def get(self, account_id: uuid.UUID) -> ServiceAccountDetail:
         user = await self._get(account_id)
         projects = await self.session.execute(
-            select(Project.slug, ProjectMember.role)
+            select(Project, ProjectMember.role)
             .join(ProjectMember, ProjectMember.project_id == Project.id)
             .where(ProjectMember.user_id == user.id)
-            .order_by(Project.slug)
+            .order_by(func.lower(Project.display_name))
         )
         shares = await self.session.execute(
-            select(Project.slug, Share.slug)
+            select(Project, Share)
             .join(Share, Share.project_id == Project.id)
             .join(ShareConsumer, ShareConsumer.share_id == Share.id)
             .where(ShareConsumer.user_id == user.id)
-            .order_by(Project.slug, Share.slug)
+            .order_by(func.lower(Project.display_name), func.lower(Share.display_name))
         )
         return ServiceAccountDetail(
             id=user.id,
             name=user.name or "",
             created_at=user.created_at,
-            projects=[ProjectAccess(project=p, role=r) for p, r in projects],
-            shares=[ShareAccess(project=p, share=s) for p, s in shares],
+            projects=[
+                ProjectAccess(project=NamedRef.model_validate(project), role=role)
+                for project, role in projects
+            ],
+            shares=[
+                ShareAccess(
+                    project=NamedRef.model_validate(project), share=NamedRef.model_validate(share)
+                )
+                for project, share in shares
+            ],
         )
 
     async def update(self, account_id: uuid.UUID, data: ServiceAccountUpdate) -> User:
@@ -150,7 +159,7 @@ class ServiceAccountService:
 
     async def _name_free(self, name: str) -> None:
         if await self.session.scalar(select(User.id).where(User.name == name)):
-            raise ConflictError(f"The name '{name}' is taken")
+            raise NameTakenError(f"The name '{name}' is taken", field="name")
 
     async def _commit(self) -> None:
         try:
@@ -158,4 +167,4 @@ class ServiceAccountService:
         except IntegrityError:
             # Two requests taking the same name at once.
             await self.session.rollback()
-            raise ConflictError("The name was taken meanwhile") from None
+            raise NameTakenError("The name was taken meanwhile", field="name") from None

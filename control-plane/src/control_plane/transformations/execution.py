@@ -36,13 +36,13 @@ def _code_secret_of(transformation: Transformation, secret_box: SecretBox) -> st
     secrets = secret_box.open_for(
         transformation.sealed_code_secret,
         transformation.id.bytes,
-        f"The {label.lower()} of transformation '{transformation.slug}'",
+        f"The {label.lower()} of transformation '{transformation.display_name}'",
     )
     return secrets["secret"]
 
 
 def _access(asked: Catalogs | None, active: Collection[str]) -> dict[str, Access]:
-    """How a run gets the catalogs its kind asks for, by slug: every active one of the
+    """How a run gets the catalogs its kind asks for, by name in SQL: every active one of the
     project to read, when it names none. Raises RunCannotStart when one is not active."""
     if asked is None:
         return dict.fromkeys(active, Access.READER)
@@ -87,7 +87,7 @@ class TransformationExecutor:
         except ValueError as error:
             raise RunCannotStart(f"Not valid parameters: {error}") from None
         active = {
-            catalog.slug: catalog
+            catalog.sql_name: catalog
             for catalog in await context.session.scalars(
                 select(Catalog).where(
                     Catalog.project_id == target.project_id,
@@ -97,26 +97,26 @@ class TransformationExecutor:
         }
         access = _access(kind.catalogs(settings), active.keys())
         # Its own catalog, which it always writes.
-        access[target.catalog.slug] = Access.WRITER
+        access[target.catalog.sql_name] = Access.WRITER
         parts = SpecParts(
             name=target.runner_name,
             code=code.runner_spec(secret, published),
             spark={
                 "catalogs": [
                     {
-                        "name": catalog.slug,
+                        "name": catalog.sql_name,
                         "uri": context.environment.catalog_uri,
                         # Lakekeeper finds a warehouse by its project and name.
-                        "warehouse": f"{catalog.project_id}/{catalog.slug}",
+                        "warehouse": f"{catalog.project_id}/{catalog.sql_name}",
                         "auth": context.catalog_auth(
                             catalog,
-                            access[catalog.slug],
+                            access[catalog.sql_name],
                         ),
                     }
-                    for catalog in (active[slug] for slug in sorted(access))
+                    for catalog in (active[name] for name in sorted(access))
                 ],
                 "volume_signer_uri": context.environment.volume_signer_uri,
-                "default_catalog": target.catalog.slug,
+                "default_catalog": target.catalog.sql_name,
                 "default_namespace": target.namespace,
             },
             output_uri=context.environment.run_output_uri,

@@ -16,18 +16,18 @@ export const Route = createFileRoute('/p/$project/catalog/$catalog/_tabs')({
 })
 
 function CatalogPage() {
-  const { project, catalog: slug } = Route.useParams()
-  const { data: catalog } = useSuspenseQuery(catalogQuery(project, slug))
+  const { project, catalog: name } = Route.useParams()
+  const { data: catalog } = useSuspenseQuery(catalogQuery(project, name))
   const navigate = useNavigate()
   const canManage = useCanManageProject(project)
-  const remove = useDeleteCatalog(project, slug)
+  const remove = useDeleteCatalog(project, name)
   const [creating, setCreating] = useState(false)
-  const params = { project, catalog: slug }
+  const params = { project, catalog: name }
 
   return (
     <DetailPage
       kind="Catalog"
-      breadcrumb={breadcrumb(project, [slug])}
+      breadcrumb={breadcrumb(project, [name])}
       title={catalog.display_name}
       badge={<StatusBadge status={catalog.status} />}
       summary={catalog.description || undefined}
@@ -44,7 +44,7 @@ function CatalogPage() {
         canManage
           ? {
               noun: 'catalog',
-              slug,
+              name,
               remove,
               onDeleted: () => void navigate({ to: '/p/$project/catalog', params: { project } }),
               children: (
@@ -63,7 +63,7 @@ function CatalogPage() {
       ]}
     >
       <Outlet />
-      <CreateNamespaceDialog project={project} catalog={slug} open={creating} onOpenChange={setCreating} />
+      <CreateNamespaceDialog project={project} catalog={name} open={creating} onOpenChange={setCreating} />
     </DetailPage>
   )
 }

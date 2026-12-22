@@ -24,7 +24,6 @@ import {
   parametersOf,
   type ParameterValues,
 } from '@/features/transformations/parameters'
-import { slugify } from '@/lib/slug'
 
 export type TriggerDraft =
   | { kind: 'schedule'; cron: string; timezone: string }
@@ -41,17 +40,17 @@ export interface TargetOption {
  * Shared state and builders for creating or editing a job, used by both `FormPage` (new job)
  * and the job Settings tab.
  */
-export function useJobForm(projectSlug: string, job?: Job) {
-  const { data: ingestions } = useSuspenseQuery(ingestionsQuery(projectSlug))
-  const { data: transformations } = useSuspenseQuery(transformationsQuery(projectSlug))
+export function useJobForm(projectId: string, job?: Job) {
+  const { data: ingestions } = useSuspenseQuery(ingestionsQuery(projectId))
+  const { data: transformations } = useSuspenseQuery(transformationsQuery(projectId))
   const targets: TargetOption[] = [
     ...ingestions.map((p) => ({
-      key: targetKey('ingestion', p.slug),
-      label: `Ingestion ${p.display_name} (${p.slug})`,
+      key: targetKey('ingestion', p.id),
+      label: `Ingestion ${p.display_name}`,
     })),
     ...transformations.map((t) => ({
-      key: targetKey('transformation', t.slug),
-      label: `Transformation ${t.display_name} (${t.slug})`,
+      key: targetKey('transformation', t.id),
+      label: `Transformation ${t.display_name}`,
     })),
   ]
   const initialTarget: TargetKey | undefined = job ? targetKeyOf(job.target) : targets[0]?.key
@@ -61,12 +60,11 @@ export function useJobForm(projectSlug: string, job?: Job) {
   const transformationOf = (key: TargetKey | undefined) => {
     const parsed = key ? parseTargetKey(key) : undefined
     return parsed?.kind === 'transformation'
-      ? transformations.find((t) => t.slug === parsed.slug)
+      ? transformations.find((t) => t.id === parsed.id)
       : undefined
   }
 
   const [displayName, setDisplayName] = useState('')
-  const [editedSlug, setEditedSlug] = useState<string | null>(null)
   const [target, setTarget] = useState<TargetKey | undefined>(initialTarget)
   // An ingestion's tables to copy; null: all of them, as the ingestion has them at each run.
   const [tables, setTables] = useState<string[] | null>(parameters.tables ?? null)
@@ -102,10 +100,9 @@ export function useJobForm(projectSlug: string, job?: Job) {
       : [{ kind: 'schedule', cron: '0 2 * * *', timezone: BROWSER_TIMEZONE }],
   )
 
-  const slug = editedSlug ?? slugify(displayName)
   const picked = target ? parseTargetKey(target) : undefined
   const ingestion =
-    picked?.kind === 'ingestion' ? ingestions.find((p) => p.slug === picked.slug) : undefined
+    picked?.kind === 'ingestion' ? ingestions.find((p) => p.id === picked.id) : undefined
   const allTables = ingestion?.tables ?? []
   const transformation = transformationOf(target)
   const hasTargets = Boolean(target && picked)
@@ -141,7 +138,6 @@ export function useJobForm(projectSlug: string, job?: Job) {
   function buildValues(): JobValues {
     return {
       display_name: displayName,
-      slug,
       target: target as TargetKey,
       parameters: runParameters(),
       retries,
@@ -173,8 +169,6 @@ export function useJobForm(projectSlug: string, job?: Job) {
     setValues,
     displayName,
     setDisplayName,
-    slug,
-    setEditedSlug,
     changeTarget,
     tables,
     setTables,

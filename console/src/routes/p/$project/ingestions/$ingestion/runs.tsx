@@ -8,9 +8,9 @@ export const Route = createFileRoute('/p/$project/ingestions/$ingestion/runs')({
 })
 
 function IngestionRuns() {
-  const { project, ingestion: slug } = Route.useParams()
-  const runs = useQuery(runsQuery(project, slug))
-  const cancel = useCancelRun(project, slug)
+  const { project, ingestion: id } = Route.useParams()
+  const runs = useQuery(runsQuery(project, id))
+  const cancel = useCancelRun(project, id)
 
   return (
     <TargetRunsTable

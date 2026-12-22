@@ -12,18 +12,14 @@ export const Route = createFileRoute('/p/$project/connections/$connection/')({
 })
 
 function ConnectionOverview() {
-  const { project, connection: slug } = Route.useParams()
-  const { data: connection } = useSuspenseQuery(connectionQuery(project, slug))
+  const { project, connection: id } = Route.useParams()
+  const { data: connection } = useSuspenseQuery(connectionQuery(project, id))
   const connector = useConnector(connection.kind)
   const canManage = useCanManageProject(project)
 
   return (
     <>
       <Details>
-        <dt>Slug</dt>
-        <dd>
-          <code>{connection.slug}</code>
-        </dd>
         <ConnectionDetails connector={connector} settings={connection.settings} />
         <dt>Created</dt>
         <dd>{formatDateTime(connection.created_at)}</dd>
@@ -33,7 +29,7 @@ function ConnectionOverview() {
       {canManage ? (
         readsSource(connector) &&
         can(connector, 'list_objects') && (
-          <ObjectBrowser projectSlug={project} connection={slug} connector={connector} />
+          <ObjectBrowser project={project} connection={id} connector={connector} />
         )
       ) : (
         <p className="m-0 text-muted">

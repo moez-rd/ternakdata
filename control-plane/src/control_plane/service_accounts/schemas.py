@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from control_plane.ids import NamedRef
 from control_plane.members.models import ProjectRole
 from control_plane.users.schemas import ServiceAccountName
 
@@ -31,13 +32,13 @@ class ServiceAccountRead(BaseModel):
 
 
 class ProjectAccess(BaseModel):
-    project: str
+    project: NamedRef
     role: ProjectRole
 
 
 class ShareAccess(BaseModel):
-    project: str
-    share: str
+    project: NamedRef
+    share: NamedRef
 
 
 class ServiceAccountDetail(ServiceAccountRead):

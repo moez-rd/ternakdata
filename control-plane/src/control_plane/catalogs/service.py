@@ -2,15 +2,20 @@ import uuid
 from collections.abc import Sequence
 
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog, CatalogStatus, bucket_name
 from control_plane.catalogs.schemas import CatalogCreate, CatalogUpdate
-from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.errors import (
+    ConflictError,
+    InvalidRequestError,
+    NameTakenError,
+    NotFoundError,
+)
 from control_plane.issuer.subjects import Access, catalog_subject
+from control_plane.names import Names, commit_named
 from control_plane.ports import (
     CatalogServer,
     CatalogServerError,
@@ -28,17 +33,17 @@ from control_plane.volumes.models import Volume
 async def find_catalog(
     session: AsyncSession,
     principal: Principal,
-    project_slug: str,
-    slug: str,
+    project_id: str,
+    catalog_name: str,
     *,
     owner: bool = False,
 ) -> Catalog:
-    project = await find_project(session, principal, project_slug, owner=owner)
+    project = await find_project(session, principal, project_id, owner=owner)
     catalog = await session.scalar(
-        select(Catalog).where(Catalog.project_id == project.id, Catalog.slug == slug)
+        select(Catalog).where(Catalog.project_id == project.id, Catalog.sql_name == catalog_name)
     )
     if catalog is None:
-        raise NotFoundError(f"Catalog '{slug}' not found in project '{project_slug}'")
+        raise NotFoundError(f"Catalog '{catalog_name}' not found in project '{project_id}'")
     return catalog
 
 
@@ -49,6 +54,10 @@ async def grant_catalog(catalog_server: CatalogServer, catalog_id: uuid.UUID) ->
         reader=catalog_subject(catalog_id, Access.READER),
         writer=catalog_subject(catalog_id, Access.WRITER),
     )
+
+
+def _names(project_id: uuid.UUID) -> Names:
+    return Names("catalog", Catalog, (Catalog.project_id == project_id,))
 
 
 class CatalogService:
@@ -71,8 +80,8 @@ class CatalogService:
         self.run_outputs = run_outputs
         self.principal = principal
 
-    async def list(self, project_slug: str) -> Sequence[Catalog]:
-        project = await self._project(project_slug)
+    async def list(self, project_id: str) -> Sequence[Catalog]:
+        project = await self._project(project_id)
         result = await self.session.scalars(
             select(Catalog)
             .where(Catalog.project_id == project.id)
@@ -80,58 +89,58 @@ class CatalogService:
         )
         return result.all()
 
-    async def get(self, project_slug: str, slug: str, *, owner: bool = False) -> Catalog:
-        return await find_catalog(self.session, self.principal, project_slug, slug, owner=owner)
+    async def get(self, project_id: str, catalog_name: str, *, owner: bool = False) -> Catalog:
+        return await find_catalog(
+            self.session, self.principal, project_id, catalog_name, owner=owner
+        )
 
-    async def create(self, project_slug: str, data: CatalogCreate) -> Catalog:
-        project = await self._project(project_slug, owner=True)
+    async def create(self, project_id: str, data: CatalogCreate) -> Catalog:
+        project = await self._project(project_id, owner=True)
         if project.status != ProjectStatus.ACTIVE:
-            raise ConflictError(f"Project '{project_slug}' is not active")
+            raise ConflictError(f"Project '{project.display_name}' is not active")
+        await _names(project.id).check_free(self.session, data.display_name)
+        await self._check_sql_name_free(project, data.sql_name)
         catalog_id = uuid.uuid7()
         catalog = Catalog(
             id=catalog_id,
             project_id=project.id,
-            slug=data.slug,
             display_name=data.display_name,
+            sql_name=data.sql_name,
             description=data.description,
             bucket=bucket_name(catalog_id),
         )
         self.session.add(catalog)
-        try:
-            # Saved as "provisioning" first, like projects: a crash leaves a row to retry.
-            await self.session.commit()
-        except IntegrityError:
-            await self.session.rollback()
-            raise ConflictError(
-                f"Slug '{data.slug}' is already taken in project '{project_slug}'"
-            ) from None
+        # Saved as "provisioning" first, like projects: a crash leaves a row to retry.
+        await commit_named(self.session)
         await self._provision(catalog)
         return catalog
 
-    async def retry(self, project_slug: str, slug: str) -> Catalog:
-        catalog = await self.get(project_slug, slug, owner=True)
+    async def retry(self, project_id: str, catalog_name: str) -> Catalog:
+        catalog = await self.get(project_id, catalog_name, owner=True)
         if catalog.status == CatalogStatus.ACTIVE:
-            raise ConflictError(f"Catalog '{slug}' is already active")
+            raise ConflictError(f"Catalog '{catalog_name}' is already active")
         catalog.status = CatalogStatus.PROVISIONING
         catalog.status_message = None
         await self.session.commit()
         await self._provision(catalog)
         return catalog
 
-    async def update(self, project_slug: str, slug: str, data: CatalogUpdate) -> Catalog:
-        # Never the slug: it is the catalog name in SQL.
-        catalog = await self.get(project_slug, slug, owner=True)
+    async def update(self, project_id: str, catalog_name: str, data: CatalogUpdate) -> Catalog:
+        # Never the name in SQL: queries and code use it.
+        catalog = await self.get(project_id, catalog_name, owner=True)
         if data.display_name is not None:
+            names = _names(catalog.project_id)
+            await names.check_free(self.session, data.display_name, besides=catalog.id)
             catalog.display_name = data.display_name
         if data.description is not None:
             catalog.description = data.description
-        await self.session.commit()
+        await commit_named(self.session)
         return catalog
 
-    async def delete(self, project_slug: str, slug: str, confirm_slug: str) -> None:
-        if confirm_slug != slug:
-            raise InvalidRequestError("confirm_slug must match the catalog slug")
-        catalog = await self.get(project_slug, slug, owner=True)
+    async def delete(self, project_id: str, catalog_name: str, confirm_sql_name: str) -> None:
+        if confirm_sql_name != catalog_name:
+            raise InvalidRequestError("confirm_sql_name must match the catalog's name in SQL")
+        catalog = await self.get(project_id, catalog_name, owner=True)
         # Catalog server first: it refuses while namespaces or tables exist
         # (CatalogNotEmptyError, a 409), so no data is removed in that case.
         await self.catalog_server.delete_catalog(catalog.id)
@@ -145,21 +154,25 @@ class CatalogService:
         await self.session.commit()
 
     async def list_namespaces(
-        self, project_slug: str, slug: str, parent: Namespace = ()
+        self, project_id: str, catalog_name: str, parent: Namespace = ()
     ) -> Sequence[Namespace]:
-        catalog = await self._active(project_slug, slug)
+        catalog = await self._active(project_id, catalog_name)
         return sorted(await self.catalog_server.list_namespaces(catalog.id, parent))
 
-    async def create_namespace(self, project_slug: str, slug: str, namespace: Namespace) -> None:
-        catalog = await self._active(project_slug, slug, owner=True)
+    async def create_namespace(
+        self, project_id: str, catalog_name: str, namespace: Namespace
+    ) -> None:
+        catalog = await self._active(project_id, catalog_name, owner=True)
         # Raises not found for a missing parent; the catalog server itself would create it.
         siblings = await self.catalog_server.list_namespaces(catalog.id, namespace[:-1])
         if namespace in siblings:
             raise ConflictError(f"Namespace {'.'.join(namespace)} already exists")
         await self.catalog_server.create_namespace(catalog.id, namespace)
 
-    async def delete_namespace(self, project_slug: str, slug: str, namespace: Namespace) -> None:
-        catalog = await self._active(project_slug, slug, owner=True)
+    async def delete_namespace(
+        self, project_id: str, catalog_name: str, namespace: Namespace
+    ) -> None:
+        catalog = await self._active(project_id, catalog_name, owner=True)
         # Volumes live here, not on the catalog server, so it would not see them.
         if len(namespace) == 1:
             volume = await self.session.scalar(
@@ -175,33 +188,45 @@ class CatalogService:
         await self.catalog_server.drop_namespace(catalog.id, namespace)
 
     async def list_tables(
-        self, project_slug: str, slug: str, namespace: Namespace
+        self, project_id: str, catalog_name: str, namespace: Namespace
     ) -> Sequence[str]:
-        catalog = await self._active(project_slug, slug)
+        catalog = await self._active(project_id, catalog_name)
         return sorted(await self.catalog_server.list_tables(catalog.id, namespace))
 
     async def describe_table(
-        self, project_slug: str, slug: str, namespace: Namespace, name: str
+        self, project_id: str, catalog_name: str, namespace: Namespace, name: str
     ) -> Table:
-        catalog = await self._active(project_slug, slug)
+        catalog = await self._active(project_id, catalog_name)
         return await self.catalog_server.load_table(catalog.id, namespace, name)
 
-    async def _active(self, project_slug: str, slug: str, *, owner: bool = False) -> Catalog:
+    async def _active(self, project_id: str, catalog_name: str, *, owner: bool = False) -> Catalog:
         """The catalog, if it exists on the catalog server; its contents live there."""
-        catalog = await self.get(project_slug, slug, owner=owner)
+        catalog = await self.get(project_id, catalog_name, owner=owner)
         if catalog.status != CatalogStatus.ACTIVE:
-            raise ConflictError(f"Catalog '{slug}' is not active")
+            raise ConflictError(f"Catalog '{catalog_name}' is not active")
         return catalog
 
-    async def _project(self, slug: str, *, owner: bool = False) -> Project:
-        return await find_project(self.session, self.principal, slug, owner=owner)
+    async def _project(self, project_id: str, *, owner: bool = False) -> Project:
+        return await find_project(self.session, self.principal, project_id, owner=owner)
+
+    async def _check_sql_name_free(self, project: Project, sql_name: str) -> None:
+        other = await self.session.scalar(
+            select(Catalog.display_name).where(
+                Catalog.project_id == project.id, Catalog.sql_name == sql_name
+            )
+        )
+        if other is not None:
+            raise NameTakenError(
+                f"Catalog '{other}' is already named {sql_name} in SQL: choose another name",
+                field="sql_name",
+            )
 
     async def _provision(self, catalog: Catalog) -> None:
         # Every step is idempotent, so a retry repeats them safely.
         try:
             await self.object_storage.create_bucket(catalog.bucket)
             await self.catalog_server.create_catalog(
-                catalog.project_id, catalog.id, catalog.slug, catalog.bucket
+                catalog.project_id, catalog.id, catalog.sql_name, catalog.bucket
             )
             await grant_catalog(self.catalog_server, catalog.id)
         except (ObjectStorageError, CatalogServerError) as exc:

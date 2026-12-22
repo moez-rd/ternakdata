@@ -111,21 +111,21 @@
         }
       }
     },
-    "/api/v1/projects/{slug}": {
+    "/api/v1/projects/{project_id}": {
       "get": {
         "tags": [
           "projects"
         ],
         "summary": "Get Project",
-        "operationId": "get_project_api_v1_projects__slug__get",
+        "operationId": "get_project_api_v1_projects__project_id__get",
         "parameters": [
           {
-            "name": "slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -157,15 +157,15 @@
           "projects"
         ],
         "summary": "Update Project",
-        "operationId": "update_project_api_v1_projects__slug__patch",
+        "operationId": "update_project_api_v1_projects__project_id__patch",
         "parameters": [
           {
-            "name": "slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -207,27 +207,27 @@
           "projects"
         ],
         "summary": "Delete Project",
-        "operationId": "delete_project_api_v1_projects__slug__delete",
+        "operationId": "delete_project_api_v1_projects__project_id__delete",
         "parameters": [
           {
-            "name": "slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "confirm_slug",
+            "name": "confirm_name",
             "in": "query",
             "required": true,
             "schema": {
               "type": "string",
-              "description": "Must equal the slug, as a safety check",
-              "title": "Confirm Slug"
+              "description": "Must equal the display name, as a safety check",
+              "title": "Confirm Name"
             },
-            "description": "Must equal the slug, as a safety check"
+            "description": "Must equal the display name, as a safety check"
           }
         ],
         "responses": {
@@ -247,21 +247,21 @@
         }
       }
     },
-    "/api/v1/projects/{slug}/retry": {
+    "/api/v1/projects/{project_id}/retry": {
       "post": {
         "tags": [
           "projects"
         ],
         "summary": "Retry Project",
-        "operationId": "retry_project_api_v1_projects__slug__retry_post",
+        "operationId": "retry_project_api_v1_projects__project_id__retry_post",
         "parameters": [
           {
-            "name": "slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -289,21 +289,21 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/catalogs": {
+    "/api/v1/projects/{project_id}/catalogs": {
       "get": {
         "tags": [
           "catalogs"
         ],
         "summary": "List Catalogs",
-        "operationId": "list_catalogs_api_v1_projects__project_slug__catalogs_get",
+        "operationId": "list_catalogs_api_v1_projects__project_id__catalogs_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -317,7 +317,7 @@
                   "items": {
                     "$ref": "#/components/schemas/CatalogRead"
                   },
-                  "title": "Response List Catalogs Api V1 Projects  Project Slug  Catalogs Get"
+                  "title": "Response List Catalogs Api V1 Projects  Project Id  Catalogs Get"
                 }
               }
             }
@@ -339,15 +339,15 @@
           "catalogs"
         ],
         "summary": "Create Catalog",
-        "operationId": "create_catalog_api_v1_projects__project_slug__catalogs_post",
+        "operationId": "create_catalog_api_v1_projects__project_id__catalogs_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -385,30 +385,30 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/catalogs/{slug}": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}": {
       "get": {
         "tags": [
           "catalogs"
         ],
         "summary": "Get Catalog",
-        "operationId": "get_catalog_api_v1_projects__project_slug__catalogs__slug__get",
+        "operationId": "get_catalog_api_v1_projects__project_id__catalogs__catalog_name__get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Catalog Name"
             }
           }
         ],
@@ -440,24 +440,24 @@
           "catalogs"
         ],
         "summary": "Update Catalog",
-        "operationId": "update_catalog_api_v1_projects__project_slug__catalogs__slug__patch",
+        "operationId": "update_catalog_api_v1_projects__project_id__catalogs__catalog_name__patch",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Catalog Name"
             }
           }
         ],
@@ -499,36 +499,36 @@
           "catalogs"
         ],
         "summary": "Delete Catalog",
-        "operationId": "delete_catalog_api_v1_projects__project_slug__catalogs__slug__delete",
+        "operationId": "delete_catalog_api_v1_projects__project_id__catalogs__catalog_name__delete",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Catalog Name"
             }
           },
           {
-            "name": "confirm_slug",
+            "name": "confirm_sql_name",
             "in": "query",
             "required": true,
             "schema": {
               "type": "string",
-              "description": "Must equal the slug, as a safety check",
-              "title": "Confirm Slug"
+              "description": "Must equal the name in SQL, as a safety check",
+              "title": "Confirm Sql Name"
             },
-            "description": "Must equal the slug, as a safety check"
+            "description": "Must equal the name in SQL, as a safety check"
           }
         ],
         "responses": {
@@ -548,30 +548,30 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/catalogs/{slug}/retry": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/retry": {
       "post": {
         "tags": [
           "catalogs"
         ],
         "summary": "Retry Catalog",
-        "operationId": "retry_catalog_api_v1_projects__project_slug__catalogs__slug__retry_post",
+        "operationId": "retry_catalog_api_v1_projects__project_id__catalogs__catalog_name__retry_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Catalog Name"
             }
           }
         ],
@@ -599,30 +599,30 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/catalogs/{slug}/namespaces": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/namespaces": {
       "get": {
         "tags": [
           "catalogs"
         ],
         "summary": "List Namespaces",
-        "operationId": "list_namespaces_api_v1_projects__project_slug__catalogs__slug__namespaces_get",
+        "operationId": "list_namespaces_api_v1_projects__project_id__catalogs__catalog_name__namespaces_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Catalog Name"
             }
           },
           {
@@ -660,7 +660,7 @@
                       "type": "string"
                     }
                   },
-                  "title": "Response List Namespaces Api V1 Projects  Project Slug  Catalogs  Slug  Namespaces Get"
+                  "title": "Response List Namespaces Api V1 Projects  Project Id  Catalogs  Catalog Name  Namespaces Get"
                 }
               }
             }
@@ -682,24 +682,24 @@
           "catalogs"
         ],
         "summary": "Create Namespace",
-        "operationId": "create_namespace_api_v1_projects__project_slug__catalogs__slug__namespaces_post",
+        "operationId": "create_namespace_api_v1_projects__project_id__catalogs__catalog_name__namespaces_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Catalog Name"
             }
           }
         ],
@@ -723,7 +723,7 @@
                   "items": {
                     "type": "string"
                   },
-                  "title": "Response Create Namespace Api V1 Projects  Project Slug  Catalogs  Slug  Namespaces Post"
+                  "title": "Response Create Namespace Api V1 Projects  Project Id  Catalogs  Catalog Name  Namespaces Post"
                 }
               }
             }
@@ -746,24 +746,24 @@
         ],
         "summary": "Delete Namespace",
         "description": "Refused (409) while it holds tables, namespaces or volumes.",
-        "operationId": "delete_namespace_api_v1_projects__project_slug__catalogs__slug__namespaces_delete",
+        "operationId": "delete_namespace_api_v1_projects__project_id__catalogs__catalog_name__namespaces_delete",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Catalog Name"
             }
           },
           {
@@ -799,31 +799,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/catalogs/{slug}/tables": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/tables": {
       "get": {
         "tags": [
           "catalogs"
         ],
         "summary": "List Tables",
         "description": "The tables directly in the namespace, not in the namespaces inside it.",
-        "operationId": "list_tables_api_v1_projects__project_slug__catalogs__slug__tables_get",
+        "operationId": "list_tables_api_v1_projects__project_id__catalogs__catalog_name__tables_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Catalog Name"
             }
           },
           {
@@ -852,7 +852,7 @@
                   "items": {
                     "type": "string"
                   },
-                  "title": "Response List Tables Api V1 Projects  Project Slug  Catalogs  Slug  Tables Get"
+                  "title": "Response List Tables Api V1 Projects  Project Id  Catalogs  Catalog Name  Tables Get"
                 }
               }
             }
@@ -870,30 +870,30 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/catalogs/{slug}/tables/{table}": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/tables/{table}": {
       "get": {
         "tags": [
           "catalogs"
         ],
         "summary": "Describe Table",
-        "operationId": "describe_table_api_v1_projects__project_slug__catalogs__slug__tables__table__get",
+        "operationId": "describe_table_api_v1_projects__project_id__catalogs__catalog_name__tables__table__get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Catalog Name"
             }
           },
           {
@@ -945,30 +945,30 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes": {
       "get": {
         "tags": [
           "volumes"
         ],
         "summary": "List Volumes",
-        "operationId": "list_volumes_api_v1_projects__project_slug__catalogs__catalog_slug__volumes_get",
+        "operationId": "list_volumes_api_v1_projects__project_id__catalogs__catalog_name__volumes_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "catalog_slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Catalog Slug"
+              "title": "Catalog Name"
             }
           },
           {
@@ -1000,7 +1000,7 @@
                   "items": {
                     "$ref": "#/components/schemas/VolumeRead"
                   },
-                  "title": "Response List Volumes Api V1 Projects  Project Slug  Catalogs  Catalog Slug  Volumes Get"
+                  "title": "Response List Volumes Api V1 Projects  Project Id  Catalogs  Catalog Name  Volumes Get"
                 }
               }
             }
@@ -1022,24 +1022,24 @@
           "volumes"
         ],
         "summary": "Create Volume",
-        "operationId": "create_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes_post",
+        "operationId": "create_volume_api_v1_projects__project_id__catalogs__catalog_name__volumes_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "catalog_slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Catalog Slug"
+              "title": "Catalog Name"
             }
           }
         ],
@@ -1077,30 +1077,30 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes/{namespace}/{name}": {
       "get": {
         "tags": [
           "volumes"
         ],
         "summary": "Get Volume",
-        "operationId": "get_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__get",
+        "operationId": "get_volume_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "catalog_slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Catalog Slug"
+              "title": "Catalog Name"
             }
           },
           {
@@ -1150,24 +1150,24 @@
           "volumes"
         ],
         "summary": "Rename Volume",
-        "operationId": "rename_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__patch",
+        "operationId": "rename_volume_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__patch",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "catalog_slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Catalog Slug"
+              "title": "Catalog Name"
             }
           },
           {
@@ -1228,24 +1228,24 @@
         ],
         "summary": "Delete Volume",
         "description": "Deletes the volume and every file in it.",
-        "operationId": "delete_volume_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__delete",
+        "operationId": "delete_volume_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__delete",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "catalog_slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Catalog Slug"
+              "title": "Catalog Name"
             }
           },
           {
@@ -1295,31 +1295,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/folders": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes/{namespace}/{name}/folders": {
       "get": {
         "tags": [
           "volumes"
         ],
         "summary": "List Folder",
         "description": "One level of the folder: the folders and files directly in it.",
-        "operationId": "list_folder_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__folders_get",
+        "operationId": "list_folder_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__folders_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "catalog_slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Catalog Slug"
+              "title": "Catalog Name"
             }
           },
           {
@@ -1410,24 +1410,24 @@
         ],
         "summary": "Delete Folder",
         "description": "Deletes every file under the folder, in its subfolders too.",
-        "operationId": "delete_folder_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__folders_delete",
+        "operationId": "delete_folder_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__folders_delete",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "catalog_slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Catalog Slug"
+              "title": "Catalog Name"
             }
           },
           {
@@ -1484,31 +1484,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/files": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes/{namespace}/{name}/files": {
       "get": {
         "tags": [
           "volumes"
         ],
         "summary": "Get File",
         "description": "The file's details, not its content.",
-        "operationId": "get_file_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__files_get",
+        "operationId": "get_file_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__files_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "catalog_slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Catalog Slug"
+              "title": "Catalog Name"
             }
           },
           {
@@ -1569,24 +1569,24 @@
           "volumes"
         ],
         "summary": "Delete File",
-        "operationId": "delete_file_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__files_delete",
+        "operationId": "delete_file_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__files_delete",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "catalog_slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Catalog Slug"
+              "title": "Catalog Name"
             }
           },
           {
@@ -1636,31 +1636,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/files/content": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes/{namespace}/{name}/files/content": {
       "get": {
         "tags": [
           "volumes"
         ],
         "summary": "Download File",
         "description": "The file's content. PNG, JPEG, WebP and PDF files show in the browser; every other\nfile is downloaded.",
-        "operationId": "download_file_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__files_content_get",
+        "operationId": "download_file_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__files_content_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "catalog_slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Catalog Slug"
+              "title": "Catalog Name"
             }
           },
           {
@@ -1740,31 +1740,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/uploads": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes/{namespace}/{name}/uploads": {
       "post": {
         "tags": [
           "volumes"
         ],
         "summary": "Start Upload",
         "description": "Start uploading a file in parts. Send every part, then complete the upload; the\nfile replaces the one at its path then. An upload not completed within 24 hours is\naborted.",
-        "operationId": "start_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads_post",
+        "operationId": "start_upload_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__uploads_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "catalog_slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Catalog Slug"
+              "title": "Catalog Name"
             }
           },
           {
@@ -1820,31 +1820,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/uploads/{upload_id}": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes/{namespace}/{name}/uploads/{upload_id}": {
       "get": {
         "tags": [
           "volumes"
         ],
         "summary": "Get Upload",
         "description": "The upload and the parts it has received: to resume it, send the others.",
-        "operationId": "get_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__get",
+        "operationId": "get_upload_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__uploads__upload_id__get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "catalog_slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Catalog Slug"
+              "title": "Catalog Name"
             }
           },
           {
@@ -1905,24 +1905,24 @@
         ],
         "summary": "Abort Upload",
         "description": "Abort the upload and drop the parts sent.",
-        "operationId": "abort_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__delete",
+        "operationId": "abort_upload_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__uploads__upload_id__delete",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "catalog_slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Catalog Slug"
+              "title": "Catalog Name"
             }
           },
           {
@@ -1971,31 +1971,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/uploads/{upload_id}/parts/{number}": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes/{namespace}/{name}/uploads/{upload_id}/parts/{number}": {
       "put": {
         "tags": [
           "volumes"
         ],
         "summary": "Send Part",
         "description": "Send part `number` as the raw body: `part_size` bytes, the last part the rest.\nSending a part again replaces it.",
-        "operationId": "send_part_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__parts__number__put",
+        "operationId": "send_part_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__uploads__upload_id__parts__number__put",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "catalog_slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Catalog Slug"
+              "title": "Catalog Name"
             }
           },
           {
@@ -2078,31 +2078,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes/{namespace}/{name}/uploads/{upload_id}/complete": {
+    "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes/{namespace}/{name}/uploads/{upload_id}/complete": {
       "post": {
         "tags": [
           "volumes"
         ],
         "summary": "Complete Upload",
         "description": "Join the parts into the file. Fails, naming them, while parts are missing.",
-        "operationId": "complete_upload_api_v1_projects__project_slug__catalogs__catalog_slug__volumes__namespace___name__uploads__upload_id__complete_post",
+        "operationId": "complete_upload_api_v1_projects__project_id__catalogs__catalog_name__volumes__namespace___name__uploads__upload_id__complete_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "catalog_slug",
+            "name": "catalog_name",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Catalog Slug"
+              "title": "Catalog Name"
             }
           },
           {
@@ -2158,22 +2158,22 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/workspaces": {
+    "/api/v1/projects/{project_id}/workspaces": {
       "get": {
         "tags": [
           "workspaces"
         ],
         "summary": "List Workspaces",
         "description": "The caller's private workspace, if any, then the project's shared one.",
-        "operationId": "list_workspaces_api_v1_projects__project_slug__workspaces_get",
+        "operationId": "list_workspaces_api_v1_projects__project_id__workspaces_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -2187,7 +2187,7 @@
                   "items": {
                     "$ref": "#/components/schemas/WorkspaceRead"
                   },
-                  "title": "Response List Workspaces Api V1 Projects  Project Slug  Workspaces Get"
+                  "title": "Response List Workspaces Api V1 Projects  Project Id  Workspaces Get"
                 }
               }
             }
@@ -2205,21 +2205,21 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}": {
+    "/api/v1/projects/{project_id}/workspaces/{workspace_id}": {
       "get": {
         "tags": [
           "workspaces"
         ],
         "summary": "Get Workspace",
-        "operationId": "get_workspace_api_v1_projects__project_slug__workspaces__workspace_id__get",
+        "operationId": "get_workspace_api_v1_projects__project_id__workspaces__workspace_id__get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
@@ -2257,22 +2257,22 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}/folders": {
+    "/api/v1/projects/{project_id}/workspaces/{workspace_id}/folders": {
       "get": {
         "tags": [
           "workspaces"
         ],
         "summary": "List Folder",
         "description": "One level of the folder: the folders and files directly in it.",
-        "operationId": "list_folder_api_v1_projects__project_slug__workspaces__workspace_id__folders_get",
+        "operationId": "list_folder_api_v1_projects__project_id__workspaces__workspace_id__folders_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
@@ -2327,15 +2327,15 @@
         ],
         "summary": "Delete Folder",
         "description": "Deletes every file under the folder, in its subfolders too.",
-        "operationId": "delete_folder_api_v1_projects__project_slug__workspaces__workspace_id__folders_delete",
+        "operationId": "delete_folder_api_v1_projects__project_id__workspaces__workspace_id__folders_delete",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
@@ -2384,22 +2384,22 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}/folders/move": {
+    "/api/v1/projects/{project_id}/workspaces/{workspace_id}/folders/move": {
       "post": {
         "tags": [
           "workspaces"
         ],
         "summary": "Move Folder",
         "description": "Moves or renames a folder with everything in it, at once.",
-        "operationId": "move_folder_api_v1_projects__project_slug__workspaces__workspace_id__folders_move_post",
+        "operationId": "move_folder_api_v1_projects__project_id__workspaces__workspace_id__folders_move_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
@@ -2447,21 +2447,21 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}/files": {
+    "/api/v1/projects/{project_id}/workspaces/{workspace_id}/files": {
       "get": {
         "tags": [
           "workspaces"
         ],
         "summary": "Read File",
-        "operationId": "read_file_api_v1_projects__project_slug__workspaces__workspace_id__files_get",
+        "operationId": "read_file_api_v1_projects__project_id__workspaces__workspace_id__files_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
@@ -2515,15 +2515,15 @@
         ],
         "summary": "Create File",
         "description": "Creates a file, with its folders. Its extension must be a known file type.",
-        "operationId": "create_file_api_v1_projects__project_slug__workspaces__workspace_id__files_post",
+        "operationId": "create_file_api_v1_projects__project_id__workspaces__workspace_id__files_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
@@ -2576,15 +2576,15 @@
         ],
         "summary": "Save File",
         "description": "Saves new content over the revision it edits. If the file has changed since, the\nsave is refused with 409, and nothing is overwritten.",
-        "operationId": "save_file_api_v1_projects__project_slug__workspaces__workspace_id__files_put",
+        "operationId": "save_file_api_v1_projects__project_id__workspaces__workspace_id__files_put",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
@@ -2647,15 +2647,15 @@
           "workspaces"
         ],
         "summary": "Delete File",
-        "operationId": "delete_file_api_v1_projects__project_slug__workspaces__workspace_id__files_delete",
+        "operationId": "delete_file_api_v1_projects__project_id__workspaces__workspace_id__files_delete",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
@@ -2715,22 +2715,22 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/workspaces/{workspace_id}/files/move": {
+    "/api/v1/projects/{project_id}/workspaces/{workspace_id}/files/move": {
       "post": {
         "tags": [
           "workspaces"
         ],
         "summary": "Move File",
         "description": "Moves or renames a file.",
-        "operationId": "move_file_api_v1_projects__project_slug__workspaces__workspace_id__files_move_post",
+        "operationId": "move_file_api_v1_projects__project_id__workspaces__workspace_id__files_move_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
@@ -2804,21 +2804,21 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/query": {
+    "/api/v1/projects/{project_id}/query": {
       "post": {
         "tags": [
           "queries"
         ],
         "summary": "Run Query",
-        "operationId": "run_query_api_v1_projects__project_slug__query_post",
+        "operationId": "run_query_api_v1_projects__project_id__query_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -2904,21 +2904,21 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/connections": {
+    "/api/v1/projects/{project_id}/connections": {
       "get": {
         "tags": [
           "connections"
         ],
         "summary": "List Connections",
-        "operationId": "list_connections_api_v1_projects__project_slug__connections_get",
+        "operationId": "list_connections_api_v1_projects__project_id__connections_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -2958,7 +2958,7 @@
                       }
                     }
                   },
-                  "title": "Response List Connections Api V1 Projects  Project Slug  Connections Get"
+                  "title": "Response List Connections Api V1 Projects  Project Id  Connections Get"
                 }
               }
             }
@@ -2980,15 +2980,15 @@
           "connections"
         ],
         "summary": "Create Connection",
-        "operationId": "create_connection_api_v1_projects__project_slug__connections_post",
+        "operationId": "create_connection_api_v1_projects__project_id__connections_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -3062,7 +3062,7 @@
                       "custom": "#/components/schemas/CustomConnectionRead"
                     }
                   },
-                  "title": "Response Create Connection Api V1 Projects  Project Slug  Connections Post"
+                  "title": "Response Create Connection Api V1 Projects  Project Id  Connections Post"
                 }
               }
             }
@@ -3080,30 +3080,30 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/connections/{slug}": {
+    "/api/v1/projects/{project_id}/connections/{connection_id}": {
       "get": {
         "tags": [
           "connections"
         ],
         "summary": "Get Connection",
-        "operationId": "get_connection_api_v1_projects__project_slug__connections__slug__get",
+        "operationId": "get_connection_api_v1_projects__project_id__connections__connection_id__get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "connection_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Connection Id"
             }
           }
         ],
@@ -3140,7 +3140,7 @@
                       "custom": "#/components/schemas/CustomConnectionRead"
                     }
                   },
-                  "title": "Response Get Connection Api V1 Projects  Project Slug  Connections  Slug  Get"
+                  "title": "Response Get Connection Api V1 Projects  Project Id  Connections  Connection Id  Get"
                 }
               }
             }
@@ -3162,24 +3162,24 @@
           "connections"
         ],
         "summary": "Update Connection",
-        "operationId": "update_connection_api_v1_projects__project_slug__connections__slug__patch",
+        "operationId": "update_connection_api_v1_projects__project_id__connections__connection_id__patch",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "connection_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Connection Id"
             }
           }
         ],
@@ -3226,7 +3226,7 @@
                       "custom": "#/components/schemas/CustomConnectionRead"
                     }
                   },
-                  "title": "Response Update Connection Api V1 Projects  Project Slug  Connections  Slug  Patch"
+                  "title": "Response Update Connection Api V1 Projects  Project Id  Connections  Connection Id  Patch"
                 }
               }
             }
@@ -3248,24 +3248,24 @@
           "connections"
         ],
         "summary": "Delete Connection",
-        "operationId": "delete_connection_api_v1_projects__project_slug__connections__slug__delete",
+        "operationId": "delete_connection_api_v1_projects__project_id__connections__connection_id__delete",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "connection_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Connection Id"
             }
           }
         ],
@@ -3286,31 +3286,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/connections/{slug}/test": {
+    "/api/v1/projects/{project_id}/connections/{connection_id}/test": {
       "post": {
         "tags": [
           "connections"
         ],
         "summary": "Test Connection",
         "description": "Connects with the saved settings and secret, and signs in: for a REST API, calls its\ncheck path. 502 with the reason when that fails.",
-        "operationId": "test_connection_api_v1_projects__project_slug__connections__slug__test_post",
+        "operationId": "test_connection_api_v1_projects__project_id__connections__connection_id__test_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "connection_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Connection Id"
             }
           }
         ],
@@ -3331,31 +3331,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/connections/{slug}/objects": {
+    "/api/v1/projects/{project_id}/connections/{connection_id}/objects": {
       "get": {
         "tags": [
           "connections"
         ],
         "summary": "List Source Objects",
         "description": "The tables the connection may read, with their columns and primary keys. For kinds\nwith the list_objects capability.",
-        "operationId": "list_source_objects_api_v1_projects__project_slug__connections__slug__objects_get",
+        "operationId": "list_source_objects_api_v1_projects__project_id__connections__connection_id__objects_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "connection_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Connection Id"
             }
           },
           {
@@ -3388,7 +3388,7 @@
                   "items": {
                     "$ref": "#/components/schemas/SourceObjectRead"
                   },
-                  "title": "Response List Source Objects Api V1 Projects  Project Slug  Connections  Slug  Objects Get"
+                  "title": "Response List Source Objects Api V1 Projects  Project Id  Connections  Connection Id  Objects Get"
                 }
               }
             }
@@ -3406,31 +3406,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/connections/{slug}/sample": {
+    "/api/v1/projects/{project_id}/connections/{connection_id}/sample": {
       "post": {
         "tags": [
           "connections"
         ],
         "summary": "Sample Item",
         "description": "The first page of an item, as an ingestion would read it, to try one before saving\nit. For kinds with the sample capability. Nothing is saved. 502 with the reason when the\nsystem fails.",
-        "operationId": "sample_item_api_v1_projects__project_slug__connections__slug__sample_post",
+        "operationId": "sample_item_api_v1_projects__project_id__connections__connection_id__sample_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "connection_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Connection Id"
             }
           }
         ],
@@ -3468,21 +3468,21 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/ingestions": {
+    "/api/v1/projects/{project_id}/ingestions": {
       "get": {
         "tags": [
           "ingestions"
         ],
         "summary": "List Ingestions",
-        "operationId": "list_ingestions_api_v1_projects__project_slug__ingestions_get",
+        "operationId": "list_ingestions_api_v1_projects__project_id__ingestions_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -3496,7 +3496,7 @@
                   "items": {
                     "$ref": "#/components/schemas/IngestionRead"
                   },
-                  "title": "Response List Ingestions Api V1 Projects  Project Slug  Ingestions Get"
+                  "title": "Response List Ingestions Api V1 Projects  Project Id  Ingestions Get"
                 }
               }
             }
@@ -3518,15 +3518,15 @@
           "ingestions"
         ],
         "summary": "Create Ingestion",
-        "operationId": "create_ingestion_api_v1_projects__project_slug__ingestions_post",
+        "operationId": "create_ingestion_api_v1_projects__project_id__ingestions_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -3564,30 +3564,30 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/ingestions/{slug}": {
+    "/api/v1/projects/{project_id}/ingestions/{ingestion_id}": {
       "get": {
         "tags": [
           "ingestions"
         ],
         "summary": "Get Ingestion",
-        "operationId": "get_ingestion_api_v1_projects__project_slug__ingestions__slug__get",
+        "operationId": "get_ingestion_api_v1_projects__project_id__ingestions__ingestion_id__get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "ingestion_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Ingestion Id"
             }
           }
         ],
@@ -3619,24 +3619,24 @@
           "ingestions"
         ],
         "summary": "Update Ingestion",
-        "operationId": "update_ingestion_api_v1_projects__project_slug__ingestions__slug__patch",
+        "operationId": "update_ingestion_api_v1_projects__project_id__ingestions__ingestion_id__patch",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "ingestion_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Ingestion Id"
             }
           }
         ],
@@ -3679,24 +3679,24 @@
         ],
         "summary": "Delete Ingestion",
         "description": "Deletes the ingestion and its runs. The tables it wrote stay.",
-        "operationId": "delete_ingestion_api_v1_projects__project_slug__ingestions__slug__delete",
+        "operationId": "delete_ingestion_api_v1_projects__project_id__ingestions__ingestion_id__delete",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "ingestion_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Ingestion Id"
             }
           }
         ],
@@ -3717,31 +3717,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/ingestions/{slug}/versions": {
+    "/api/v1/projects/{project_id}/ingestions/{ingestion_id}/versions": {
       "post": {
         "tags": [
           "ingestions"
         ],
         "summary": "Publish Ingestion",
         "description": "Publishes a Python ingestion's workspace folder as the next version, for owners: runs\nrun it from then on, once its environment is built. 400 when its requirements.txt cannot\nbe resolved with wheels, 409 when nothing changed since the latest version.",
-        "operationId": "publish_ingestion_api_v1_projects__project_slug__ingestions__slug__versions_post",
+        "operationId": "publish_ingestion_api_v1_projects__project_id__ingestions__ingestion_id__versions_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "ingestion_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Ingestion Id"
             }
           }
         ],
@@ -3774,24 +3774,24 @@
         ],
         "summary": "List Ingestion Versions",
         "description": "The latest first.",
-        "operationId": "list_ingestion_versions_api_v1_projects__project_slug__ingestions__slug__versions_get",
+        "operationId": "list_ingestion_versions_api_v1_projects__project_id__ingestions__ingestion_id__versions_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "ingestion_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Ingestion Id"
             }
           }
         ],
@@ -3805,7 +3805,7 @@
                   "items": {
                     "$ref": "#/components/schemas/VersionRead"
                   },
-                  "title": "Response List Ingestion Versions Api V1 Projects  Project Slug  Ingestions  Slug  Versions Get"
+                  "title": "Response List Ingestion Versions Api V1 Projects  Project Id  Ingestions  Ingestion Id  Versions Get"
                 }
               }
             }
@@ -3823,30 +3823,30 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/ingestions/{slug}/versions/{number}": {
+    "/api/v1/projects/{project_id}/ingestions/{ingestion_id}/versions/{number}": {
       "get": {
         "tags": [
           "ingestions"
         ],
         "summary": "Get Ingestion Version",
-        "operationId": "get_ingestion_version_api_v1_projects__project_slug__ingestions__slug__versions__number__get",
+        "operationId": "get_ingestion_version_api_v1_projects__project_id__ingestions__ingestion_id__versions__number__get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "ingestion_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Ingestion Id"
             }
           },
           {
@@ -3883,31 +3883,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/ingestions/{slug}/changes": {
+    "/api/v1/projects/{project_id}/ingestions/{ingestion_id}/changes": {
       "get": {
         "tags": [
           "ingestions"
         ],
         "summary": "Get Ingestion Changes",
         "description": "What publishing now would change: the paths added, changed and removed since the\nlatest version.",
-        "operationId": "get_ingestion_changes_api_v1_projects__project_slug__ingestions__slug__changes_get",
+        "operationId": "get_ingestion_changes_api_v1_projects__project_id__ingestions__ingestion_id__changes_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "ingestion_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Ingestion Id"
             }
           }
         ],
@@ -3935,31 +3935,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/ingestions/{slug}/runs": {
+    "/api/v1/projects/{project_id}/ingestions/{ingestion_id}/runs": {
       "post": {
         "tags": [
           "ingestions"
         ],
         "summary": "Start Run",
-        "description": "Queues a run, of all the ingestion's tables unless the body names some. The\norchestrator starts it; follow it with GET /projects/{project_slug}/runs/{run_id}.",
-        "operationId": "start_run_api_v1_projects__project_slug__ingestions__slug__runs_post",
+        "description": "Queues a run, of all the ingestion's tables unless the body names some. The\norchestrator starts it; follow it with GET /projects/{project_id}/runs/{run_id}.",
+        "operationId": "start_run_api_v1_projects__project_id__ingestions__ingestion_id__runs_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "ingestion_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Ingestion Id"
             }
           }
         ],
@@ -4009,24 +4009,24 @@
         ],
         "summary": "List Runs",
         "description": "The latest runs first.",
-        "operationId": "list_runs_api_v1_projects__project_slug__ingestions__slug__runs_get",
+        "operationId": "list_runs_api_v1_projects__project_id__ingestions__ingestion_id__runs_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "ingestion_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Ingestion Id"
             }
           },
           {
@@ -4052,7 +4052,7 @@
                   "items": {
                     "$ref": "#/components/schemas/RunRead"
                   },
-                  "title": "Response List Runs Api V1 Projects  Project Slug  Ingestions  Slug  Runs Get"
+                  "title": "Response List Runs Api V1 Projects  Project Id  Ingestions  Ingestion Id  Runs Get"
                 }
               }
             }
@@ -4070,21 +4070,21 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/transformations": {
+    "/api/v1/projects/{project_id}/transformations": {
       "get": {
         "tags": [
           "transformations"
         ],
         "summary": "List Transformations",
-        "operationId": "list_transformations_api_v1_projects__project_slug__transformations_get",
+        "operationId": "list_transformations_api_v1_projects__project_id__transformations_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -4116,7 +4116,7 @@
                       }
                     }
                   },
-                  "title": "Response List Transformations Api V1 Projects  Project Slug  Transformations Get"
+                  "title": "Response List Transformations Api V1 Projects  Project Id  Transformations Get"
                 }
               }
             }
@@ -4138,15 +4138,15 @@
           "transformations"
         ],
         "summary": "Create Transformation",
-        "operationId": "create_transformation_api_v1_projects__project_slug__transformations_post",
+        "operationId": "create_transformation_api_v1_projects__project_id__transformations_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -4204,7 +4204,7 @@
                       "notebook": "#/components/schemas/NotebookTransformationRead"
                     }
                   },
-                  "title": "Response Create Transformation Api V1 Projects  Project Slug  Transformations Post"
+                  "title": "Response Create Transformation Api V1 Projects  Project Id  Transformations Post"
                 }
               }
             }
@@ -4222,30 +4222,30 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/transformations/{slug}": {
+    "/api/v1/projects/{project_id}/transformations/{transformation_id}": {
       "get": {
         "tags": [
           "transformations"
         ],
         "summary": "Get Transformation",
-        "operationId": "get_transformation_api_v1_projects__project_slug__transformations__slug__get",
+        "operationId": "get_transformation_api_v1_projects__project_id__transformations__transformation_id__get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "transformation_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Transformation Id"
             }
           }
         ],
@@ -4274,7 +4274,7 @@
                       "notebook": "#/components/schemas/NotebookTransformationRead"
                     }
                   },
-                  "title": "Response Get Transformation Api V1 Projects  Project Slug  Transformations  Slug  Get"
+                  "title": "Response Get Transformation Api V1 Projects  Project Id  Transformations  Transformation Id  Get"
                 }
               }
             }
@@ -4296,24 +4296,24 @@
           "transformations"
         ],
         "summary": "Update Transformation",
-        "operationId": "update_transformation_api_v1_projects__project_slug__transformations__slug__patch",
+        "operationId": "update_transformation_api_v1_projects__project_id__transformations__transformation_id__patch",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "transformation_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Transformation Id"
             }
           }
         ],
@@ -4352,7 +4352,7 @@
                       "notebook": "#/components/schemas/NotebookTransformationRead"
                     }
                   },
-                  "title": "Response Update Transformation Api V1 Projects  Project Slug  Transformations  Slug  Patch"
+                  "title": "Response Update Transformation Api V1 Projects  Project Id  Transformations  Transformation Id  Patch"
                 }
               }
             }
@@ -4375,24 +4375,24 @@
         ],
         "summary": "Delete Transformation",
         "description": "Deletes the transformation and its runs. The tables and views it built stay.",
-        "operationId": "delete_transformation_api_v1_projects__project_slug__transformations__slug__delete",
+        "operationId": "delete_transformation_api_v1_projects__project_id__transformations__transformation_id__delete",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "transformation_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Transformation Id"
             }
           }
         ],
@@ -4413,31 +4413,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/transformations/{slug}/versions": {
+    "/api/v1/projects/{project_id}/transformations/{transformation_id}/versions": {
       "post": {
         "tags": [
           "transformations"
         ],
         "summary": "Publish Transformation",
         "description": "Publishes the code's workspace folder as the next version, for owners: runs run it\nfrom then on, once its environment is built. 400 when its requirements.txt cannot be\nresolved with wheels, 409 when nothing changed since the latest version.",
-        "operationId": "publish_transformation_api_v1_projects__project_slug__transformations__slug__versions_post",
+        "operationId": "publish_transformation_api_v1_projects__project_id__transformations__transformation_id__versions_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "transformation_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Transformation Id"
             }
           }
         ],
@@ -4470,24 +4470,24 @@
         ],
         "summary": "List Transformation Versions",
         "description": "The latest first.",
-        "operationId": "list_transformation_versions_api_v1_projects__project_slug__transformations__slug__versions_get",
+        "operationId": "list_transformation_versions_api_v1_projects__project_id__transformations__transformation_id__versions_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "transformation_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Transformation Id"
             }
           }
         ],
@@ -4501,7 +4501,7 @@
                   "items": {
                     "$ref": "#/components/schemas/VersionRead"
                   },
-                  "title": "Response List Transformation Versions Api V1 Projects  Project Slug  Transformations  Slug  Versions Get"
+                  "title": "Response List Transformation Versions Api V1 Projects  Project Id  Transformations  Transformation Id  Versions Get"
                 }
               }
             }
@@ -4519,30 +4519,30 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/transformations/{slug}/versions/{number}": {
+    "/api/v1/projects/{project_id}/transformations/{transformation_id}/versions/{number}": {
       "get": {
         "tags": [
           "transformations"
         ],
         "summary": "Get Transformation Version",
-        "operationId": "get_transformation_version_api_v1_projects__project_slug__transformations__slug__versions__number__get",
+        "operationId": "get_transformation_version_api_v1_projects__project_id__transformations__transformation_id__versions__number__get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "transformation_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Transformation Id"
             }
           },
           {
@@ -4579,31 +4579,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/transformations/{slug}/changes": {
+    "/api/v1/projects/{project_id}/transformations/{transformation_id}/changes": {
       "get": {
         "tags": [
           "transformations"
         ],
         "summary": "Get Transformation Changes",
         "description": "What publishing now would change: the paths added, changed and removed since the\nlatest version.",
-        "operationId": "get_transformation_changes_api_v1_projects__project_slug__transformations__slug__changes_get",
+        "operationId": "get_transformation_changes_api_v1_projects__project_id__transformations__transformation_id__changes_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "transformation_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Transformation Id"
             }
           }
         ],
@@ -4631,31 +4631,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/transformations/{slug}/runs": {
+    "/api/v1/projects/{project_id}/transformations/{transformation_id}/runs": {
       "post": {
         "tags": [
           "transformations"
         ],
         "summary": "Start Transformation Run",
-        "description": "Queues a run, as the transformation's kind takes it: for dbt, a build of every node\nunless the body says otherwise. The orchestrator starts it; follow it with\nGET /projects/{project_slug}/runs/{run_id}.",
-        "operationId": "start_transformation_run_api_v1_projects__project_slug__transformations__slug__runs_post",
+        "description": "Queues a run, as the transformation's kind takes it: for dbt, a build of every node\nunless the body says otherwise. The orchestrator starts it; follow it with\nGET /projects/{project_id}/runs/{run_id}.",
+        "operationId": "start_transformation_run_api_v1_projects__project_id__transformations__transformation_id__runs_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "transformation_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Transformation Id"
             }
           }
         ],
@@ -4708,24 +4708,24 @@
         ],
         "summary": "List Transformation Runs",
         "description": "The latest runs first.",
-        "operationId": "list_transformation_runs_api_v1_projects__project_slug__transformations__slug__runs_get",
+        "operationId": "list_transformation_runs_api_v1_projects__project_id__transformations__transformation_id__runs_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "transformation_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Transformation Id"
             }
           },
           {
@@ -4751,7 +4751,7 @@
                   "items": {
                     "$ref": "#/components/schemas/RunRead"
                   },
-                  "title": "Response List Transformation Runs Api V1 Projects  Project Slug  Transformations  Slug  Runs Get"
+                  "title": "Response List Transformation Runs Api V1 Projects  Project Id  Transformations  Transformation Id  Runs Get"
                 }
               }
             }
@@ -4821,21 +4821,21 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/jobs": {
+    "/api/v1/projects/{project_id}/jobs": {
       "get": {
         "tags": [
           "jobs"
         ],
         "summary": "List Jobs",
-        "operationId": "list_jobs_api_v1_projects__project_slug__jobs_get",
+        "operationId": "list_jobs_api_v1_projects__project_id__jobs_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -4849,7 +4849,7 @@
                   "items": {
                     "$ref": "#/components/schemas/JobRead"
                   },
-                  "title": "Response List Jobs Api V1 Projects  Project Slug  Jobs Get"
+                  "title": "Response List Jobs Api V1 Projects  Project Id  Jobs Get"
                 }
               }
             }
@@ -4871,15 +4871,15 @@
           "jobs"
         ],
         "summary": "Create Job",
-        "operationId": "create_job_api_v1_projects__project_slug__jobs_post",
+        "operationId": "create_job_api_v1_projects__project_id__jobs_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -4917,30 +4917,30 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/jobs/{slug}": {
+    "/api/v1/projects/{project_id}/jobs/{job_id}": {
       "get": {
         "tags": [
           "jobs"
         ],
         "summary": "Get Job",
-        "operationId": "get_job_api_v1_projects__project_slug__jobs__slug__get",
+        "operationId": "get_job_api_v1_projects__project_id__jobs__job_id__get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "job_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Job Id"
             }
           }
         ],
@@ -4972,24 +4972,24 @@
           "jobs"
         ],
         "summary": "Update Job",
-        "operationId": "update_job_api_v1_projects__project_slug__jobs__slug__patch",
+        "operationId": "update_job_api_v1_projects__project_id__jobs__job_id__patch",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "job_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Job Id"
             }
           }
         ],
@@ -5032,24 +5032,24 @@
         ],
         "summary": "Delete Job",
         "description": "Deletes the job. Its runs stay in its target's history; those still waiting are\ncancelled.",
-        "operationId": "delete_job_api_v1_projects__project_slug__jobs__slug__delete",
+        "operationId": "delete_job_api_v1_projects__project_id__jobs__job_id__delete",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "job_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Job Id"
             }
           }
         ],
@@ -5070,31 +5070,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/jobs/{slug}/runs": {
+    "/api/v1/projects/{project_id}/jobs/{job_id}/runs": {
       "post": {
         "tags": [
           "jobs"
         ],
         "summary": "Start Job Run",
         "description": "Queues a run of the job's target with the job's parameters. A failed run is tried\nagain as the job says. Follow it on its target's runs.",
-        "operationId": "start_job_run_api_v1_projects__project_slug__jobs__slug__runs_post",
+        "operationId": "start_job_run_api_v1_projects__project_id__jobs__job_id__runs_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "job_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Job Id"
             }
           }
         ],
@@ -5127,24 +5127,24 @@
         ],
         "summary": "List Job Runs",
         "description": "The job's runs, the latest first: those its triggers started, its retries, and\nthose started with POST .../runs.",
-        "operationId": "list_job_runs_api_v1_projects__project_slug__jobs__slug__runs_get",
+        "operationId": "list_job_runs_api_v1_projects__project_id__jobs__job_id__runs_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "slug",
+            "name": "job_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Job Id"
             }
           },
           {
@@ -5170,7 +5170,7 @@
                   "items": {
                     "$ref": "#/components/schemas/RunRead"
                   },
-                  "title": "Response List Job Runs Api V1 Projects  Project Slug  Jobs  Slug  Runs Get"
+                  "title": "Response List Job Runs Api V1 Projects  Project Id  Jobs  Job Id  Runs Get"
                 }
               }
             }
@@ -5188,22 +5188,22 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/runs": {
+    "/api/v1/projects/{project_id}/runs": {
       "get": {
         "tags": [
           "runs"
         ],
         "summary": "List Runs",
-        "description": "The latest runs in the project first, optionally filtered by target kind or slug.",
-        "operationId": "list_runs_api_v1_projects__project_slug__runs_get",
+        "description": "The latest runs in the project first, optionally filtered by target kind or id.",
+        "operationId": "list_runs_api_v1_projects__project_id__runs_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
@@ -5223,20 +5223,19 @@
             }
           },
           {
-            "name": "target",
+            "name": "target_id",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "string",
-                  "maxLength": 40
+                  "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "title": "Target"
+              "title": "Target Id"
             }
           },
           {
@@ -5262,7 +5261,7 @@
                   "items": {
                     "$ref": "#/components/schemas/RunRead"
                   },
-                  "title": "Response List Runs Api V1 Projects  Project Slug  Runs Get"
+                  "title": "Response List Runs Api V1 Projects  Project Id  Runs Get"
                 }
               }
             }
@@ -5280,21 +5279,21 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/runs/{run_id}": {
+    "/api/v1/projects/{project_id}/runs/{run_id}": {
       "get": {
         "tags": [
           "runs"
         ],
         "summary": "Get Run",
-        "operationId": "get_run_api_v1_projects__project_slug__runs__run_id__get",
+        "operationId": "get_run_api_v1_projects__project_id__runs__run_id__get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
@@ -5332,22 +5331,22 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/runs/{run_id}/cancel": {
+    "/api/v1/projects/{project_id}/runs/{run_id}/cancel": {
       "post": {
         "tags": [
           "runs"
         ],
         "summary": "Cancel Run",
         "description": "Cancels a queued run at once. A running one is asked to stop: it ends as cancelled\nonce the orchestrator has stopped it.",
-        "operationId": "cancel_run_api_v1_projects__project_slug__runs__run_id__cancel_post",
+        "operationId": "cancel_run_api_v1_projects__project_id__runs__run_id__cancel_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
@@ -5385,22 +5384,22 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/runs/{run_id}/output": {
+    "/api/v1/projects/{project_id}/runs/{run_id}/output": {
       "get": {
         "tags": [
           "runs"
         ],
         "summary": "Get Run Output",
         "description": "What a run of a notebook kept: the executed notebook, up to the cell that failed if\none did. Its HTML and JavaScript outputs are the code's: show them only in a sandboxed\nframe.",
-        "operationId": "get_run_output_api_v1_projects__project_slug__runs__run_id__output_get",
+        "operationId": "get_run_output_api_v1_projects__project_id__runs__run_id__output_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
@@ -5441,22 +5440,22 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/runs/{run_id}/logs": {
+    "/api/v1/projects/{project_id}/runs/{run_id}/logs": {
       "get": {
         "tags": [
           "runs"
         ],
         "summary": "Get Run Logs",
         "description": "What the runner wrote while the run went on, in pieces, in order. Ask again with\nthe last seq as `after` for what came since.",
-        "operationId": "get_run_logs_api_v1_projects__project_slug__runs__run_id__logs_get",
+        "operationId": "get_run_logs_api_v1_projects__project_id__runs__run_id__logs_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
@@ -5505,7 +5504,7 @@
                   "items": {
                     "$ref": "#/components/schemas/RunLogRead"
                   },
-                  "title": "Response Get Run Logs Api V1 Projects  Project Slug  Runs  Run Id  Logs Get"
+                  "title": "Response Get Run Logs Api V1 Projects  Project Id  Runs  Run Id  Logs Get"
                 }
               }
             }
@@ -5523,21 +5522,21 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/shares": {
+    "/api/v1/projects/{project_id}/shares": {
       "get": {
         "tags": [
           "sharing"
         ],
         "summary": "List Shares",
-        "operationId": "list_shares_api_v1_projects__project_slug__shares_get",
+        "operationId": "list_shares_api_v1_projects__project_id__shares_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -5551,7 +5550,7 @@
                   "items": {
                     "$ref": "#/components/schemas/ShareRead"
                   },
-                  "title": "Response List Shares Api V1 Projects  Project Slug  Shares Get"
+                  "title": "Response List Shares Api V1 Projects  Project Id  Shares Get"
                 }
               }
             }
@@ -5573,15 +5572,15 @@
           "sharing"
         ],
         "summary": "Create Share",
-        "operationId": "create_share_api_v1_projects__project_slug__shares_post",
+        "operationId": "create_share_api_v1_projects__project_id__shares_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -5619,30 +5618,30 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/shares/{share_slug}": {
+    "/api/v1/projects/{project_id}/shares/{share_id}": {
       "get": {
         "tags": [
           "sharing"
         ],
         "summary": "Get Share",
-        "operationId": "get_share_api_v1_projects__project_slug__shares__share_slug__get",
+        "operationId": "get_share_api_v1_projects__project_id__shares__share_id__get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "share_slug",
+            "name": "share_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Share Slug"
+              "title": "Share Id"
             }
           }
         ],
@@ -5674,24 +5673,24 @@
           "sharing"
         ],
         "summary": "Update Share",
-        "operationId": "update_share_api_v1_projects__project_slug__shares__share_slug__patch",
+        "operationId": "update_share_api_v1_projects__project_id__shares__share_id__patch",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "share_slug",
+            "name": "share_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Share Slug"
+              "title": "Share Id"
             }
           }
         ],
@@ -5734,24 +5733,24 @@
         ],
         "summary": "Delete Share",
         "description": "Deletes the share and its endpoints.",
-        "operationId": "delete_share_api_v1_projects__project_slug__shares__share_slug__delete",
+        "operationId": "delete_share_api_v1_projects__project_id__shares__share_id__delete",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "share_slug",
+            "name": "share_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Share Slug"
+              "title": "Share Id"
             }
           }
         ],
@@ -5772,31 +5771,31 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/shares/{share_slug}/consumers": {
+    "/api/v1/projects/{project_id}/shares/{share_id}/consumers": {
       "get": {
         "tags": [
           "sharing"
         ],
         "summary": "List Consumers",
         "description": "Who may read the share besides the project's members.",
-        "operationId": "list_consumers_api_v1_projects__project_slug__shares__share_slug__consumers_get",
+        "operationId": "list_consumers_api_v1_projects__project_id__shares__share_id__consumers_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "share_slug",
+            "name": "share_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Share Slug"
+              "title": "Share Id"
             }
           }
         ],
@@ -5810,7 +5809,7 @@
                   "items": {
                     "$ref": "#/components/schemas/ConsumerRead"
                   },
-                  "title": "Response List Consumers Api V1 Projects  Project Slug  Shares  Share Slug  Consumers Get"
+                  "title": "Response List Consumers Api V1 Projects  Project Id  Shares  Share Id  Consumers Get"
                 }
               }
             }
@@ -5833,24 +5832,24 @@
         ],
         "summary": "Add Consumer",
         "description": "Gives the share to a person (by email) or a service account (by name). Owners\nonly. A person not registered yet is registered by this.",
-        "operationId": "add_consumer_api_v1_projects__project_slug__shares__share_slug__consumers_post",
+        "operationId": "add_consumer_api_v1_projects__project_id__shares__share_id__consumers_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "share_slug",
+            "name": "share_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Share Slug"
+              "title": "Share Id"
             }
           }
         ],
@@ -5888,30 +5887,30 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/shares/{share_slug}/consumers/{user_id}": {
+    "/api/v1/projects/{project_id}/shares/{share_id}/consumers/{user_id}": {
       "delete": {
         "tags": [
           "sharing"
         ],
         "summary": "Remove Consumer",
-        "operationId": "remove_consumer_api_v1_projects__project_slug__shares__share_slug__consumers__user_id__delete",
+        "operationId": "remove_consumer_api_v1_projects__project_id__shares__share_id__consumers__user_id__delete",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "share_slug",
+            "name": "share_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Share Slug"
+              "title": "Share Id"
             }
           },
           {
@@ -5942,30 +5941,30 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/shares/{share_slug}/endpoints": {
+    "/api/v1/projects/{project_id}/shares/{share_id}/endpoints": {
       "get": {
         "tags": [
           "sharing"
         ],
         "summary": "List Endpoints",
-        "operationId": "list_endpoints_api_v1_projects__project_slug__shares__share_slug__endpoints_get",
+        "operationId": "list_endpoints_api_v1_projects__project_id__shares__share_id__endpoints_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "share_slug",
+            "name": "share_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Share Slug"
+              "title": "Share Id"
             }
           }
         ],
@@ -5979,7 +5978,7 @@
                   "items": {
                     "$ref": "#/components/schemas/EndpointRead"
                   },
-                  "title": "Response List Endpoints Api V1 Projects  Project Slug  Shares  Share Slug  Endpoints Get"
+                  "title": "Response List Endpoints Api V1 Projects  Project Id  Shares  Share Id  Endpoints Get"
                 }
               }
             }
@@ -6001,24 +6000,24 @@
           "sharing"
         ],
         "summary": "Create Endpoint",
-        "operationId": "create_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints_post",
+        "operationId": "create_endpoint_api_v1_projects__project_id__shares__share_id__endpoints_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "share_slug",
+            "name": "share_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Share Slug"
+              "title": "Share Id"
             }
           }
         ],
@@ -6056,39 +6055,39 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/shares/{share_slug}/endpoints/{slug}": {
+    "/api/v1/projects/{project_id}/shares/{share_id}/endpoints/{endpoint_id}": {
       "get": {
         "tags": [
           "sharing"
         ],
         "summary": "Get Endpoint",
-        "operationId": "get_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__get",
+        "operationId": "get_endpoint_api_v1_projects__project_id__shares__share_id__endpoints__endpoint_id__get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "share_slug",
+            "name": "share_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Share Slug"
+              "title": "Share Id"
             }
           },
           {
-            "name": "slug",
+            "name": "endpoint_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Endpoint Id"
             }
           }
         ],
@@ -6120,33 +6119,33 @@
           "sharing"
         ],
         "summary": "Update Endpoint",
-        "operationId": "update_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__patch",
+        "operationId": "update_endpoint_api_v1_projects__project_id__shares__share_id__endpoints__endpoint_id__patch",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "share_slug",
+            "name": "share_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Share Slug"
+              "title": "Share Id"
             }
           },
           {
-            "name": "slug",
+            "name": "endpoint_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Endpoint Id"
             }
           }
         ],
@@ -6188,33 +6187,33 @@
           "sharing"
         ],
         "summary": "Delete Endpoint",
-        "operationId": "delete_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__delete",
+        "operationId": "delete_endpoint_api_v1_projects__project_id__shares__share_id__endpoints__endpoint_id__delete",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "share_slug",
+            "name": "share_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Share Slug"
+              "title": "Share Id"
             }
           },
           {
-            "name": "slug",
+            "name": "endpoint_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Endpoint Id"
             }
           }
         ],
@@ -6287,40 +6286,40 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/shares/{share_slug}/endpoints/{slug}/data": {
+    "/api/v1/projects/{project_id}/shares/{share_id}/endpoints/{endpoint_id}/data": {
       "get": {
         "tags": [
           "sharing"
         ],
         "summary": "Call Endpoint",
         "description": "Runs the endpoint's query and returns its rows. Give each of its parameters in the\nquery string, by name: ?customer_id=42&since=2026-01-01. A CSV answer has a header\nrow, and says in X-Result-Truncated whether rows were left out. For the project's\nmembers and the share's consumers, when the share enables HTTP.",
-        "operationId": "call_endpoint_api_v1_projects__project_slug__shares__share_slug__endpoints__slug__data_get",
+        "operationId": "call_endpoint_api_v1_projects__project_id__shares__share_id__endpoints__endpoint_id__data_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
-            "name": "share_slug",
+            "name": "share_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Share Slug"
+              "title": "Share Id"
             }
           },
           {
-            "name": "slug",
+            "name": "endpoint_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Slug"
+              "title": "Endpoint Id"
             }
           },
           {
@@ -6409,21 +6408,21 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/members": {
+    "/api/v1/projects/{project_id}/members": {
       "get": {
         "tags": [
           "members"
         ],
         "summary": "List Members",
-        "operationId": "list_members_api_v1_projects__project_slug__members_get",
+        "operationId": "list_members_api_v1_projects__project_id__members_get",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -6437,7 +6436,7 @@
                   "items": {
                     "$ref": "#/components/schemas/MemberRead"
                   },
-                  "title": "Response List Members Api V1 Projects  Project Slug  Members Get"
+                  "title": "Response List Members Api V1 Projects  Project Id  Members Get"
                 }
               }
             }
@@ -6459,15 +6458,15 @@
           "members"
         ],
         "summary": "Add Member",
-        "operationId": "add_member_api_v1_projects__project_slug__members_post",
+        "operationId": "add_member_api_v1_projects__project_id__members_post",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           }
         ],
@@ -6505,21 +6504,21 @@
         }
       }
     },
-    "/api/v1/projects/{project_slug}/members/{user_id}": {
+    "/api/v1/projects/{project_id}/members/{user_id}": {
       "patch": {
         "tags": [
           "members"
         ],
         "summary": "Update Member",
-        "operationId": "update_member_api_v1_projects__project_slug__members__user_id__patch",
+        "operationId": "update_member_api_v1_projects__project_id__members__user_id__patch",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
@@ -6571,15 +6570,15 @@
           "members"
         ],
         "summary": "Remove Member",
-        "operationId": "remove_member_api_v1_projects__project_slug__members__user_id__delete",
+        "operationId": "remove_member_api_v1_projects__project_id__members__user_id__delete",
         "parameters": [
           {
-            "name": "project_slug",
+            "name": "project_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Project Slug"
+              "title": "Project Id"
             }
           },
           {
@@ -7526,16 +7525,18 @@
       },
       "CatalogCreate": {
         "properties": {
-          "slug": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]{1,39}$",
-            "title": "Slug"
-          },
           "display_name": {
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
-            "title": "Display Name"
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
+          },
+          "sql_name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,39}$",
+            "title": "Sql Name",
+            "description": "Its name in SQL and in paths, for good. Unique in the project"
           },
           "description": {
             "type": "string",
@@ -7547,8 +7548,8 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "slug",
-          "display_name"
+          "display_name",
+          "sql_name"
         ],
         "title": "CatalogCreate"
       },
@@ -7559,13 +7560,13 @@
             "format": "uuid",
             "title": "Id"
           },
-          "slug": {
-            "type": "string",
-            "title": "Slug"
-          },
           "display_name": {
             "type": "string",
             "title": "Display Name"
+          },
+          "sql_name": {
+            "type": "string",
+            "title": "Sql Name"
           },
           "description": {
             "type": "string",
@@ -7603,8 +7604,8 @@
         "type": "object",
         "required": [
           "id",
-          "slug",
           "display_name",
+          "sql_name",
           "description",
           "status",
           "status_message",
@@ -7664,7 +7665,8 @@
               {
                 "type": "string",
                 "maxLength": 100,
-                "minLength": 1
+                "minLength": 1,
+                "description": "Unique among its kind in the same place, whatever the case"
               },
               {
                 "type": "null"
@@ -7838,7 +7840,8 @@
               {
                 "type": "string",
                 "maxLength": 100,
-                "minLength": 1
+                "minLength": 1,
+                "description": "Unique among its kind in the same place, whatever the case"
               },
               {
                 "type": "null"
@@ -8117,16 +8120,12 @@
       },
       "CustomConnectionCreate": {
         "properties": {
-          "slug": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
-            "title": "Slug"
-          },
           "display_name": {
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
-            "title": "Display Name"
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
           },
           "kind": {
             "type": "string",
@@ -8155,7 +8154,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "slug",
           "display_name",
           "kind",
           "settings"
@@ -8166,12 +8164,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid",
+            "pattern": "^[0-9a-f]{12}$",
             "title": "Id"
-          },
-          "slug": {
-            "type": "string",
-            "title": "Slug"
           },
           "display_name": {
             "type": "string",
@@ -8205,7 +8199,6 @@
         "type": "object",
         "required": [
           "id",
-          "slug",
           "display_name",
           "kind",
           "settings",
@@ -8303,16 +8296,12 @@
       },
       "DbtTransformationCreate": {
         "properties": {
-          "slug": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
-            "title": "Slug"
-          },
           "display_name": {
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
-            "title": "Display Name"
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
           },
           "kind": {
             "type": "string",
@@ -8361,7 +8350,7 @@
             "maxLength": 40,
             "minLength": 1,
             "title": "Catalog",
-            "description": "Slug of a catalog of the project, to write to"
+            "description": "Name in SQL of a catalog of the project, to write to"
           },
           "namespace": {
             "type": "string",
@@ -8374,7 +8363,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "slug",
           "display_name",
           "kind",
           "code",
@@ -8387,12 +8375,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid",
+            "pattern": "^[0-9a-f]{12}$",
             "title": "Id"
-          },
-          "slug": {
-            "type": "string",
-            "title": "Slug"
           },
           "display_name": {
             "type": "string",
@@ -8468,7 +8452,6 @@
         "type": "object",
         "required": [
           "id",
-          "slug",
           "display_name",
           "kind",
           "settings",
@@ -8523,16 +8506,12 @@
       },
       "EndpointCreate": {
         "properties": {
-          "slug": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
-            "title": "Slug"
-          },
           "display_name": {
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
-            "title": "Display Name"
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
           },
           "description": {
             "type": "string",
@@ -8568,7 +8547,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "slug",
           "display_name",
           "sql"
         ],
@@ -8618,12 +8596,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid",
+            "pattern": "^[0-9a-f]{12}$",
             "title": "Id"
-          },
-          "slug": {
-            "type": "string",
-            "title": "Slug"
           },
           "display_name": {
             "type": "string",
@@ -8662,7 +8636,6 @@
         "type": "object",
         "required": [
           "id",
-          "slug",
           "display_name",
           "description",
           "sql",
@@ -8680,7 +8653,8 @@
               {
                 "type": "string",
                 "maxLength": 100,
-                "minLength": 1
+                "minLength": 1,
+                "description": "Unique among its kind in the same place, whatever the case"
               },
               {
                 "type": "null"
@@ -9146,30 +9120,24 @@
       },
       "IngestionCreate": {
         "properties": {
-          "slug": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
-            "title": "Slug"
-          },
           "display_name": {
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
-            "title": "Display Name"
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
           },
-          "connection": {
+          "connection_id": {
             "anyOf": [
               {
-                "type": "string",
-                "maxLength": 40,
-                "minLength": 1
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Connection",
-            "description": "Slug of a connection of the project: of the source's kind, or of any kind for python, whose code gets its settings and secret. None for a volume source"
+            "title": "Connection Id",
+            "description": "A connection of the project: of the source's kind, or of any kind for python, whose code gets its settings and secret. None for a volume source"
           },
           "source": {
             "oneOf": [
@@ -9211,7 +9179,7 @@
             "maxLength": 40,
             "minLength": 1,
             "title": "Catalog",
-            "description": "Slug of a catalog of the project, to write to"
+            "description": "Name in SQL of a catalog of the project, to write to"
           },
           "namespace": {
             "type": "string",
@@ -9244,7 +9212,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "slug",
           "display_name",
           "source",
           "catalog",
@@ -9256,12 +9223,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid",
+            "pattern": "^[0-9a-f]{12}$",
             "title": "Id"
-          },
-          "slug": {
-            "type": "string",
-            "title": "Slug"
           },
           "display_name": {
             "type": "string",
@@ -9270,13 +9233,12 @@
           "connection": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/NamedRef"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Connection",
             "description": "None for a volume source"
           },
           "source": {
@@ -9372,7 +9334,6 @@
         "type": "object",
         "required": [
           "id",
-          "slug",
           "display_name",
           "connection",
           "source",
@@ -9443,7 +9404,8 @@
               {
                 "type": "string",
                 "maxLength": 100,
-                "minLength": 1
+                "minLength": 1,
+                "description": "Unique among its kind in the same place, whatever the case"
               },
               {
                 "type": "null"
@@ -9451,18 +9413,16 @@
             ],
             "title": "Display Name"
           },
-          "connection": {
+          "connection_id": {
             "anyOf": [
               {
-                "type": "string",
-                "maxLength": 40,
-                "minLength": 1
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Connection"
+            "title": "Connection Id"
           },
           "source": {
             "anyOf": [
@@ -9563,16 +9523,12 @@
       },
       "JobCreate": {
         "properties": {
-          "slug": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
-            "title": "Slug"
-          },
           "display_name": {
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
-            "title": "Display Name"
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
           },
           "target": {
             "$ref": "#/components/schemas/TargetRef",
@@ -9633,7 +9589,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "slug",
           "display_name",
           "target"
         ],
@@ -9643,19 +9598,15 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid",
+            "pattern": "^[0-9a-f]{12}$",
             "title": "Id"
-          },
-          "slug": {
-            "type": "string",
-            "title": "Slug"
           },
           "display_name": {
             "type": "string",
             "title": "Display Name"
           },
           "target": {
-            "$ref": "#/components/schemas/TargetRef"
+            "$ref": "#/components/schemas/TargetRead"
           },
           "parameters": {
             "additionalProperties": true,
@@ -9695,7 +9646,6 @@
         "type": "object",
         "required": [
           "id",
-          "slug",
           "display_name",
           "target",
           "parameters",
@@ -9715,7 +9665,8 @@
               {
                 "type": "string",
                 "maxLength": 100,
-                "minLength": 1
+                "minLength": 1,
+                "description": "Unique among its kind in the same place, whatever the case"
               },
               {
                 "type": "null"
@@ -10086,16 +10037,12 @@
       },
       "MysqlConnectionCreate": {
         "properties": {
-          "slug": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
-            "title": "Slug"
-          },
           "display_name": {
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
-            "title": "Display Name"
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
           },
           "kind": {
             "type": "string",
@@ -10117,7 +10064,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "slug",
           "display_name",
           "kind",
           "settings",
@@ -10129,12 +10075,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid",
+            "pattern": "^[0-9a-f]{12}$",
             "title": "Id"
-          },
-          "slug": {
-            "type": "string",
-            "title": "Slug"
           },
           "display_name": {
             "type": "string",
@@ -10168,7 +10110,6 @@
         "type": "object",
         "required": [
           "id",
-          "slug",
           "display_name",
           "kind",
           "settings",
@@ -10254,6 +10195,26 @@
           "user"
         ],
         "title": "MysqlSettings"
+      },
+      "NamedRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{12}$",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "title": "NamedRef",
+        "description": "Another thing, by its id and its name now."
       },
       "NamespaceCreate": {
         "properties": {
@@ -10399,16 +10360,12 @@
       },
       "NotebookTransformationCreate": {
         "properties": {
-          "slug": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
-            "title": "Slug"
-          },
           "display_name": {
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
-            "title": "Display Name"
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
           },
           "kind": {
             "type": "string",
@@ -10457,7 +10414,7 @@
             "maxLength": 40,
             "minLength": 1,
             "title": "Catalog",
-            "description": "Slug of a catalog of the project, to write to"
+            "description": "Name in SQL of a catalog of the project, to write to"
           },
           "namespace": {
             "type": "string",
@@ -10470,7 +10427,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "slug",
           "display_name",
           "kind",
           "code",
@@ -10483,12 +10439,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid",
+            "pattern": "^[0-9a-f]{12}$",
             "title": "Id"
-          },
-          "slug": {
-            "type": "string",
-            "title": "Slug"
           },
           "display_name": {
             "type": "string",
@@ -10564,7 +10516,6 @@
         "type": "object",
         "required": [
           "id",
-          "slug",
           "display_name",
           "kind",
           "settings",
@@ -10755,16 +10706,12 @@
       },
       "PostgresConnectionCreate": {
         "properties": {
-          "slug": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
-            "title": "Slug"
-          },
           "display_name": {
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
-            "title": "Display Name"
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
           },
           "kind": {
             "type": "string",
@@ -10786,7 +10733,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "slug",
           "display_name",
           "kind",
           "settings",
@@ -10798,12 +10744,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid",
+            "pattern": "^[0-9a-f]{12}$",
             "title": "Id"
-          },
-          "slug": {
-            "type": "string",
-            "title": "Slug"
           },
           "display_name": {
             "type": "string",
@@ -10837,7 +10779,6 @@
         "type": "object",
         "required": [
           "id",
-          "slug",
           "display_name",
           "kind",
           "settings",
@@ -10936,8 +10877,7 @@
       "ProjectAccess": {
         "properties": {
           "project": {
-            "type": "string",
-            "title": "Project"
+            "$ref": "#/components/schemas/NamedRef"
           },
           "role": {
             "$ref": "#/components/schemas/ProjectRole"
@@ -10952,22 +10892,17 @@
       },
       "ProjectCreate": {
         "properties": {
-          "slug": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
-            "title": "Slug"
-          },
           "display_name": {
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
-            "title": "Display Name"
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "slug",
           "display_name"
         ],
         "title": "ProjectCreate"
@@ -10976,12 +10911,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid",
+            "pattern": "^[0-9a-f]{12}$",
             "title": "Id"
-          },
-          "slug": {
-            "type": "string",
-            "title": "Slug"
           },
           "display_name": {
             "type": "string",
@@ -11015,7 +10946,6 @@
         "type": "object",
         "required": [
           "id",
-          "slug",
           "display_name",
           "status",
           "status_message",
@@ -11047,7 +10977,8 @@
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
-            "title": "Display Name"
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
           }
         },
         "additionalProperties": false,
@@ -11297,16 +11228,12 @@
       },
       "PythonTransformationCreate": {
         "properties": {
-          "slug": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
-            "title": "Slug"
-          },
           "display_name": {
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
-            "title": "Display Name"
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
           },
           "kind": {
             "type": "string",
@@ -11355,7 +11282,7 @@
             "maxLength": 40,
             "minLength": 1,
             "title": "Catalog",
-            "description": "Slug of a catalog of the project, to write to"
+            "description": "Name in SQL of a catalog of the project, to write to"
           },
           "namespace": {
             "type": "string",
@@ -11368,7 +11295,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "slug",
           "display_name",
           "kind",
           "code",
@@ -11381,12 +11307,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid",
+            "pattern": "^[0-9a-f]{12}$",
             "title": "Id"
-          },
-          "slug": {
-            "type": "string",
-            "title": "Slug"
           },
           "display_name": {
             "type": "string",
@@ -11462,7 +11384,6 @@
         "type": "object",
         "required": [
           "id",
-          "slug",
           "display_name",
           "kind",
           "settings",
@@ -11534,16 +11455,12 @@
       },
       "RestApiConnectionCreate": {
         "properties": {
-          "slug": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
-            "title": "Slug"
-          },
           "display_name": {
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
-            "title": "Display Name"
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
           },
           "kind": {
             "type": "string",
@@ -11572,7 +11489,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "slug",
           "display_name",
           "kind",
           "settings"
@@ -11583,12 +11499,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid",
+            "pattern": "^[0-9a-f]{12}$",
             "title": "Id"
-          },
-          "slug": {
-            "type": "string",
-            "title": "Slug"
           },
           "display_name": {
             "type": "string",
@@ -11622,7 +11534,6 @@
         "type": "object",
         "required": [
           "id",
-          "slug",
           "display_name",
           "kind",
           "settings",
@@ -11964,7 +11875,7 @@
             "title": "Id"
           },
           "target": {
-            "$ref": "#/components/schemas/TargetRef",
+            "$ref": "#/components/schemas/TargetRead",
             "description": "The target this run executes"
           },
           "status": {
@@ -11974,7 +11885,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "format": "uuid"
+                "pattern": "^[0-9a-f]{12}$"
               },
               {
                 "type": "null"
@@ -12204,16 +12115,12 @@
       },
       "S3ConnectionCreate": {
         "properties": {
-          "slug": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
-            "title": "Slug"
-          },
           "display_name": {
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
-            "title": "Display Name"
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
           },
           "kind": {
             "type": "string",
@@ -12235,7 +12142,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "slug",
           "display_name",
           "kind",
           "settings",
@@ -12247,12 +12153,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid",
+            "pattern": "^[0-9a-f]{12}$",
             "title": "Id"
-          },
-          "slug": {
-            "type": "string",
-            "title": "Slug"
           },
           "display_name": {
             "type": "string",
@@ -12286,7 +12188,6 @@
         "type": "object",
         "required": [
           "id",
-          "slug",
           "display_name",
           "kind",
           "settings",
@@ -12649,12 +12550,10 @@
       "ShareAccess": {
         "properties": {
           "project": {
-            "type": "string",
-            "title": "Project"
+            "$ref": "#/components/schemas/NamedRef"
           },
           "share": {
-            "type": "string",
-            "title": "Share"
+            "$ref": "#/components/schemas/NamedRef"
           }
         },
         "type": "object",
@@ -12666,16 +12565,12 @@
       },
       "ShareCreate": {
         "properties": {
-          "slug": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
-            "title": "Slug"
-          },
           "display_name": {
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
-            "title": "Display Name"
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
           },
           "description": {
             "type": "string",
@@ -12699,7 +12594,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "slug",
           "display_name"
         ],
         "title": "ShareCreate"
@@ -12708,12 +12602,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid",
+            "pattern": "^[0-9a-f]{12}$",
             "title": "Id"
-          },
-          "slug": {
-            "type": "string",
-            "title": "Slug"
           },
           "display_name": {
             "type": "string",
@@ -12745,7 +12635,6 @@
         "type": "object",
         "required": [
           "id",
-          "slug",
           "display_name",
           "description",
           "protocols",
@@ -12761,7 +12650,8 @@
               {
                 "type": "string",
                 "maxLength": 100,
-                "minLength": 1
+                "minLength": 1,
+                "description": "Unique among its kind in the same place, whatever the case"
               },
               {
                 "type": "null"
@@ -12805,9 +12695,10 @@
       },
       "SharedEndpointRead": {
         "properties": {
-          "slug": {
+          "id": {
             "type": "string",
-            "title": "Slug"
+            "pattern": "^[0-9a-f]{12}$",
+            "title": "Id"
           },
           "display_name": {
             "type": "string",
@@ -12831,7 +12722,7 @@
         },
         "type": "object",
         "required": [
-          "slug",
+          "id",
           "display_name",
           "description",
           "parameters",
@@ -12843,13 +12734,13 @@
       "SharedShareRead": {
         "properties": {
           "project": {
-            "type": "string",
-            "title": "Project",
-            "description": "Slug of the project it belongs to"
+            "$ref": "#/components/schemas/NamedRef",
+            "description": "The project it belongs to"
           },
-          "slug": {
+          "id": {
             "type": "string",
-            "title": "Slug"
+            "pattern": "^[0-9a-f]{12}$",
+            "title": "Id"
           },
           "display_name": {
             "type": "string",
@@ -12878,7 +12769,7 @@
         "type": "object",
         "required": [
           "project",
-          "slug",
+          "id",
           "display_name",
           "description",
           "protocols",
@@ -13142,26 +13033,48 @@
         ],
         "title": "TargetKind"
       },
+      "TargetRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{12}$",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TargetKind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "kind"
+        ],
+        "title": "TargetRead",
+        "description": "A runnable target, with its name."
+      },
       "TargetRef": {
         "properties": {
           "kind": {
             "$ref": "#/components/schemas/TargetKind"
           },
-          "slug": {
+          "id": {
             "type": "string",
-            "maxLength": 40,
-            "minLength": 1,
-            "title": "Slug"
+            "title": "Id"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "kind",
-          "slug"
+          "id"
         ],
         "title": "TargetRef",
-        "description": "Identifies a runnable target within a project by its kind and slug."
+        "description": "Identifies a runnable target within a project by its kind and id."
       },
       "TokenCreate": {
         "properties": {
@@ -13413,7 +13326,8 @@
               {
                 "type": "string",
                 "maxLength": 100,
-                "minLength": 1
+                "minLength": 1,
+                "description": "Unique among its kind in the same place, whatever the case"
               },
               {
                 "type": "null"
@@ -13557,7 +13471,7 @@
           "target": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/TargetRef"
+                "$ref": "#/components/schemas/TargetRead"
               },
               {
                 "type": "null"

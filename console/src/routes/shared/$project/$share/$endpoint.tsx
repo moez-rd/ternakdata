@@ -16,10 +16,10 @@ export const Route = createFileRoute('/shared/$project/$share/$endpoint')({
 })
 
 function SharedEndpointPage() {
-  const { project, share: shareSlug, endpoint: slug } = Route.useParams()
+  const { project, share: shareId, endpoint: id } = Route.useParams()
   const { data: shares } = useSuspenseQuery(sharedWithMeQuery())
-  const share = shares.find((s) => s.project === project && s.slug === shareSlug)
-  const endpoint = share?.endpoints.find((e) => e.slug === slug)
+  const share = shares.find((s) => s.project.id === project && s.id === shareId)
+  const endpoint = share?.endpoints.find((e) => e.id === id)
 
   if (!share || !endpoint) {
     return (
@@ -34,7 +34,7 @@ function SharedEndpointPage() {
             </Link>
           }
         >
-          No endpoint <code>{slug}</code> of share <code>{shareSlug}</code> in project{' '}
+          No endpoint <code>{id}</code> of share <code>{shareId}</code> in project{' '}
           <code>{project}</code> is shared with you.
         </EmptyState>
       </>
@@ -46,7 +46,7 @@ function SharedEndpointPage() {
       kind="Shared endpoint"
       breadcrumb={[
         { label: 'Shared with me', to: '/shared' },
-        { label: `${project} / ${share.display_name}` },
+        { label: `${share.project.display_name} / ${share.display_name}` },
         { label: endpoint.display_name },
       ]}
       title={endpoint.display_name}
@@ -54,12 +54,10 @@ function SharedEndpointPage() {
     >
       <Details>
         <dt>Project</dt>
-        <dd>
-          <code>{project}</code>
-        </dd>
+        <dd>{share.project.display_name}</dd>
         <dt>Share</dt>
         <dd>
-          {share.display_name} (<code>{share.slug}</code>)
+          {share.display_name}
         </dd>
         <dt>Most rows</dt>
         <dd>{endpoint.max_rows.toLocaleString()} per call</dd>
@@ -84,7 +82,7 @@ function SharedEndpointPage() {
       </Details>
       {share.protocols.includes('http') ? (
         <EndpointCall
-          place={{ project, share: shareSlug, slug }}
+          place={{ project, share: shareId, id }}
           parameters={endpoint.parameters}
           maxRows={endpoint.max_rows}
         />

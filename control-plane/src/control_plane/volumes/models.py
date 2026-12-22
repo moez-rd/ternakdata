@@ -47,7 +47,7 @@ class Volume(Base):
     @property
     def full_name(self) -> str:
         """catalog.namespace.volume, as people name it."""
-        return f"{self.catalog.slug}.{self.namespace}.{self.name}"
+        return f"{self.catalog.sql_name}.{self.namespace}.{self.name}"
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

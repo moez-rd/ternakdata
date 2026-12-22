@@ -1,11 +1,12 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
-from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+from control_plane.ids import NamedRef, ShortId, short_id
 from control_plane.ingestions.models import Ingestion
-from control_plane.projects.schemas import DisplayName, Slug
+from control_plane.projects.schemas import DisplayName
+from control_plane.targets.schemas import CatalogName
 from control_plane.volumes.paths import logical_path
 from control_plane.volumes.schemas import VolumeName
 from ternakdata_connectors.base import Source
@@ -14,13 +15,11 @@ from ternakdata_connectors.registry import READERS, variants
 from ternakdata_connectors.types import Identifier
 from ternakdata_connectors.volume import VolumeSource
 
-# Catalog slugs use underscores, project-style slugs hyphens: take either, check in the service.
-Reference = Annotated[str, Field(min_length=1, max_length=40)]
 # A folder in a volume, checked in the service as volumes/paths.py checks folders.
 Folder = Annotated[str, Field(max_length=900)]
 VOLUME = "For a connector that reads files: the volume, in the namespace, to copy them into"
 FOLDER = "The folder in the volume they go below, such as landing/shop. Empty: the volume"
-# catalog.namespace.volume: a catalog slug, a namespace and a volume name.
+# catalog.namespace.volume: a catalog's name in SQL, a namespace and a volume name.
 VolumeReference = Annotated[
     str, Field(pattern=r"^[a-z][a-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*\.[a-z_][a-z0-9_]*$")
 ]
@@ -73,8 +72,8 @@ def target_of(ingestion: Ingestion) -> str:
     path."""
     volume = ingestion.volume
     if volume is None:
-        return f"{ingestion.catalog.slug}.{ingestion.namespace}"
-    return logical_path(volume.catalog.slug, volume.namespace, volume.name, ingestion.folder)
+        return f"{ingestion.catalog.sql_name}.{ingestion.namespace}"
+    return logical_path(volume.catalog.sql_name, volume.namespace, volume.name, ingestion.folder)
 
 
 def stored(source: IngestionSource) -> dict[str, Any]:
@@ -86,18 +85,17 @@ def stored(source: IngestionSource) -> dict[str, Any]:
 class IngestionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    slug: Slug
     display_name: DisplayName
-    connection: Reference | None = Field(
+    connection_id: ShortId | None = Field(
         default=None,
-        description="Slug of a connection of the project: of the source's kind, or of any "
+        description="A connection of the project: of the source's kind, or of any "
         "kind for python, whose code gets its settings and secret. None for a volume source",
     )
     source: IngestionSource = Field(
         description="What to read: of the connection's kind, of kind volume, or of kind "
         "python: code that gives a dlt source"
     )
-    catalog: Reference = Field(description="Slug of a catalog of the project, to write to")
+    catalog: CatalogName = Field(description="Name in SQL of a catalog of the project, to write to")
     namespace: Identifier = Field(
         description="For tables, created on the first run if it does not exist. For files, "
         "the volume's"
@@ -115,19 +113,18 @@ class IngestionUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     display_name: DisplayName | None = None
-    connection: Reference | None = None
+    connection_id: ShortId | None = None
     source: IngestionSource | None = None
-    catalog: Reference | None = None
+    catalog: CatalogName | None = None
     namespace: Identifier | None = None
     volume: VolumeName | None = None
     folder: Folder | None = None
 
 
 class IngestionRead(BaseModel):
-    id: UUID
-    slug: str
+    id: ShortId
     display_name: str
-    connection: str | None = Field(description="None for a volume source")
+    connection: NamedRef | None = Field(description="None for a volume source")
     source: IngestionSource
     tables: list[str] = Field(
         description="What it writes, one per item of its source: tables, or for files the "
@@ -148,16 +145,17 @@ class IngestionRead(BaseModel):
     def of(cls, ingestion: Ingestion) -> Self:
         source = source_of(ingestion)
         return cls(
-            id=ingestion.id,
-            slug=ingestion.slug,
+            id=short_id(ingestion.id),
             display_name=ingestion.display_name,
-            connection=ingestion.connection.slug if ingestion.connection is not None else None,
+            connection=NamedRef.model_validate(ingestion.connection)
+            if ingestion.connection is not None
+            else None,
             source=source,
             tables=source.table_names,
             published_version=ingestion.published_version
             if ingestion.workspace_code() is not None
             else None,
-            catalog=ingestion.catalog.slug,
+            catalog=ingestion.catalog.sql_name,
             namespace=ingestion.namespace,
             volume=ingestion.volume.name if ingestion.volume is not None else None,
             folder=ingestion.folder,

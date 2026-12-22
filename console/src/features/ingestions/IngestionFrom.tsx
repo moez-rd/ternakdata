@@ -26,7 +26,7 @@ export function IngestionFrom({
       </Link>
     )
   }
-  const connection = ingestion.connection ?? ''
+  const { connection } = ingestion
   if (ingestion.source.kind === 'python') {
     return (
       <>
@@ -37,18 +37,21 @@ export function IngestionFrom({
           <>
             {' '}
             with{' '}
-            <Link to="/p/$project/connections/$connection" params={{ project, connection }}>
-              {connection}
+            <Link to="/p/$project/connections/$connection" params={{ project, connection: connection.id }}>
+              {connection.display_name}
             </Link>
           </>
         )}
       </>
     )
   }
+  if (!connection) {
+    return null
+  }
   return (
     <>
-      <Link to="/p/$project/connections/$connection" params={{ project, connection }}>
-        {connection}
+      <Link to="/p/$project/connections/$connection" params={{ project, connection: connection.id }}>
+        {connection.display_name}
       </Link>
       {title && ` (${title})`}
     </>

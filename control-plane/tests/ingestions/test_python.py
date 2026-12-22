@@ -10,9 +10,9 @@ from tests.conftest import FakeOrchestrator
 
 pytestmark = pytest.mark.anyio
 
-PROJECT = "/api/v1/projects/sales"
+PROJECT = "/api/v1/projects/@sales"
 INGESTIONS = f"{PROJECT}/ingestions"
-EVENTS = f"{INGESTIONS}/events"
+EVENTS = f"{INGESTIONS}/@events"
 SOURCE = {"kind": "python", "folder": "ingest", "main": "events.py", "function": "events"}
 CODE = "import dlt\n\ndef events(settings, secret):\n    return dlt.resource([], name='e')\n"
 
@@ -21,13 +21,12 @@ CODE = "import dlt\n\ndef events(settings, secret):\n    return dlt.resource([],
 async def sales(client: httpx.AsyncClient) -> None:
     """Project sales with catalog lab, custom connection api, and ingest/events.py in the
     shared workspace."""
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
-    await client.post(f"{PROJECT}/catalogs", json={"slug": "lab", "display_name": "Lab"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
     response = await client.post(
         f"{PROJECT}/connections",
         json={
-            "slug": "api",
-            "display_name": "API",
+            "display_name": "api",
             "kind": "custom",
             "settings": {"values": [{"name": "base_url", "value": "https://api.example.com"}]},
             "secret": "api-key-1",
@@ -45,9 +44,8 @@ async def create(client: httpx.AsyncClient, **change: Any) -> httpx.Response:
     return await client.post(
         INGESTIONS,
         json={
-            "slug": "events",
-            "display_name": "Events",
-            "connection": "api",
+            "display_name": "events",
+            "connection_id": "@api",
             "catalog": "lab",
             "namespace": "events_raw",
             "source": SOURCE,
@@ -62,16 +60,17 @@ async def test_a_python_ingestion_takes_any_connection_or_none(
     created = await create(client)
     assert created.status_code == 201, created.text
     body = created.json()
-    assert (body["connection"], body["tables"], body["published_version"]) == ("api", [], None)
+    assert body["connection"]["display_name"] == "api"
+    assert (body["tables"], body["published_version"]) == ([], None)
     assert body["source"]["kind"] == "python"
 
-    response = await client.patch(EVENTS, json={"connection": None})
+    response = await client.patch(EVENTS, json={"connection_id": None})
     assert response.status_code == 200, response.text
     assert response.json()["connection"] is None
 
 
 async def test_a_custom_connection_cannot_be_tested(client: httpx.AsyncClient) -> None:
-    response = await client.post(f"{PROJECT}/connections/api/test")
+    response = await client.post(f"{PROJECT}/connections/@api/test")
 
     assert response.status_code == 400
     assert "lacks the check capability" in response.json()["detail"]

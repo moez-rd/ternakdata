@@ -16,7 +16,7 @@ from tests.conftest import FakeRestApiProbe
 
 pytestmark = pytest.mark.anyio
 
-CONNECTIONS = "/api/v1/projects/sales/connections"
+CONNECTIONS = "/api/v1/projects/@sales/connections"
 SETTINGS: dict[str, Any] = {
     "base_url": "https://api.example.com/v1",
     "auth": {"type": "bearer"},
@@ -24,8 +24,7 @@ SETTINGS: dict[str, Any] = {
     "check_path": "me",
 }
 SHOP_API = {
-    "slug": "shop-api",
-    "display_name": "Shop API",
+    "display_name": "shop-api",
     "kind": "rest_api",
     "settings": SETTINGS,
     "secret": "t0ken",
@@ -35,7 +34,7 @@ ORDERS = {"name": "orders", "path": "orders", "mode": "replace"}
 
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient) -> None:
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
 
 
 async def create(client: httpx.AsyncClient, **change: Any) -> httpx.Response:
@@ -43,7 +42,9 @@ async def create(client: httpx.AsyncClient, **change: Any) -> httpx.Response:
 
 
 async def stored(session: AsyncSession) -> Connection:
-    connection = await session.scalar(select(Connection).where(Connection.slug == "shop-api"))
+    connection = await session.scalar(
+        select(Connection).where(Connection.display_name == "shop-api")
+    )
     assert connection is not None
     await session.refresh(connection)
     return connection
@@ -95,7 +96,7 @@ async def test_without_auth_there_is_no_secret(
     settings = {"base_url": "https://api.example.com"}
 
     response = await create(client, settings=settings, secret=None)
-    await client.post(f"{CONNECTIONS}/shop-api/test")
+    await client.post(f"{CONNECTIONS}/@shop-api/test")
 
     assert response.status_code == 201
     assert response.json()["settings"]["auth"] == {"type": "none"}
@@ -108,8 +109,8 @@ async def test_update_keeps_the_secret_for_the_same_auth(
     await create(client)
     settings = SETTINGS | {"base_url": "https://api.example.com/v2"}
 
-    response = await client.patch(f"{CONNECTIONS}/shop-api", json={"settings": settings})
-    await client.post(f"{CONNECTIONS}/shop-api/test")
+    response = await client.patch(f"{CONNECTIONS}/@shop-api", json={"settings": settings})
+    await client.post(f"{CONNECTIONS}/@shop-api/test")
 
     assert response.status_code == 200
     login = rest_api_probe.logins[-1]
@@ -122,8 +123,8 @@ async def test_a_new_server_needs_a_new_secret(
     await create(client)
     elsewhere = SETTINGS | {"base_url": "https://evil.example.com/v1"}
 
-    refused = await client.patch(f"{CONNECTIONS}/shop-api", json={"settings": elsewhere})
-    await client.post(f"{CONNECTIONS}/shop-api/test")
+    refused = await client.patch(f"{CONNECTIONS}/@shop-api", json={"settings": elsewhere})
+    await client.post(f"{CONNECTIONS}/@shop-api/test")
 
     assert refused.status_code == 400
     assert rest_api_probe.logins[-1].settings.base_url == "https://api.example.com/v1"
@@ -135,9 +136,11 @@ async def test_changing_the_auth_needs_its_secret(
     await create(client)
     basic = SETTINGS | {"auth": {"type": "basic", "username": "me"}}
 
-    refused = await client.patch(f"{CONNECTIONS}/shop-api", json={"settings": basic})
-    done = await client.patch(f"{CONNECTIONS}/shop-api", json={"settings": basic, "secret": "pa55"})
-    await client.post(f"{CONNECTIONS}/shop-api/test")
+    refused = await client.patch(f"{CONNECTIONS}/@shop-api", json={"settings": basic})
+    done = await client.patch(
+        f"{CONNECTIONS}/@shop-api", json={"settings": basic, "secret": "pa55"}
+    )
+    await client.post(f"{CONNECTIONS}/@shop-api/test")
 
     assert refused.status_code == 400
     assert done.status_code == 200
@@ -151,7 +154,7 @@ async def test_settings_stay_of_the_connections_kind(client: httpx.AsyncClient) 
     await create(client)
     postgres = {"host": "db", "database": "shop", "user": "reader"}
 
-    response = await client.patch(f"{CONNECTIONS}/shop-api", json={"settings": postgres})
+    response = await client.patch(f"{CONNECTIONS}/@shop-api", json={"settings": postgres})
 
     assert response.status_code == 400
 
@@ -161,9 +164,9 @@ async def test_test_calls_the_api(
 ) -> None:
     await create(client)
 
-    ok = await client.post(f"{CONNECTIONS}/shop-api/test")
+    ok = await client.post(f"{CONNECTIONS}/@shop-api/test")
     rest_api_probe.error = "GET https://api.example.com/v1/me answered 401: bad token"
-    failed = await client.post(f"{CONNECTIONS}/shop-api/test")
+    failed = await client.post(f"{CONNECTIONS}/@shop-api/test")
 
     assert ok.status_code == 204
     login = rest_api_probe.logins[0]
@@ -179,7 +182,7 @@ async def test_test_calls_the_api(
 async def test_a_rest_api_lists_no_objects(client: httpx.AsyncClient) -> None:
     await create(client)
 
-    response = await client.get(f"{CONNECTIONS}/shop-api/objects")
+    response = await client.get(f"{CONNECTIONS}/@shop-api/objects")
 
     assert response.status_code == 400
     assert "lacks the list_objects capability" in response.text
@@ -188,7 +191,7 @@ async def test_a_rest_api_lists_no_objects(client: httpx.AsyncClient) -> None:
 async def test_sample(client: httpx.AsyncClient) -> None:
     await create(client)
 
-    response = await client.post(f"{CONNECTIONS}/shop-api/sample", json={"item": ORDERS})
+    response = await client.post(f"{CONNECTIONS}/@shop-api/sample", json={"item": ORDERS})
 
     assert response.status_code == 200
     assert response.json() == {
@@ -203,9 +206,9 @@ async def test_a_child_is_tried_with_its_parent(client: httpx.AsyncClient) -> No
     await create(client)
     items = {"name": "items", "path": "orders/{orders.id}/items", "mode": "append"}
 
-    alone = await client.post(f"{CONNECTIONS}/shop-api/sample", json={"item": items})
+    alone = await client.post(f"{CONNECTIONS}/@shop-api/sample", json={"item": items})
     with_parent = await client.post(
-        f"{CONNECTIONS}/shop-api/sample", json={"item": items, "parent": ORDERS}
+        f"{CONNECTIONS}/@shop-api/sample", json={"item": items, "parent": ORDERS}
     )
 
     assert alone.status_code == 400
@@ -217,15 +220,14 @@ async def test_postgres_connections_have_no_sample(client: httpx.AsyncClient) ->
     await client.post(
         CONNECTIONS,
         json={
-            "slug": "pg-db",
-            "display_name": "DB",
+            "display_name": "pg-db",
             "kind": "postgres",
             "settings": {"host": "db", "database": "shop", "user": "reader"},
             "secret": "x",
         },
     )
 
-    response = await client.post(f"{CONNECTIONS}/pg-db/sample", json={"item": ORDERS})
+    response = await client.post(f"{CONNECTIONS}/@pg-db/sample", json={"item": ORDERS})
 
     assert response.status_code == 400
 
@@ -237,19 +239,17 @@ async def test_undecryptable_secret_returns_conflict_until_replaced(
     other_key = SecretBox("another-test-key-that-is-long-enough")
     app.state.runtime = replace(app.state.runtime, secret_box=other_key)
 
-    tested = await client.post(f"{CONNECTIONS}/shop-api/test")
-    sampled = await client.post(f"{CONNECTIONS}/shop-api/sample", json={"item": ORDERS})
-    renamed = await client.patch(f"{CONNECTIONS}/shop-api", json={"display_name": "Renamed"})
+    tested = await client.post(f"{CONNECTIONS}/@shop-api/test")
+    sampled = await client.post(f"{CONNECTIONS}/@shop-api/sample", json={"item": ORDERS})
+    changed = await client.patch(f"{CONNECTIONS}/@shop-api", json={"display_name": "shop-api"})
 
     expected = {"detail": "The secret of connection 'shop-api' cannot be decrypted: enter it again"}
     assert (tested.status_code, tested.json()) == (409, expected)
     assert (sampled.status_code, sampled.json()) == (409, expected)
-    assert (renamed.status_code, renamed.json()) == (409, expected)
+    assert (changed.status_code, changed.json()) == (409, expected)
 
-    replaced = await client.patch(
-        f"{CONNECTIONS}/shop-api", json={"display_name": "Renamed", "secret": "fresh-t0ken"}
-    )
-    retested = await client.post(f"{CONNECTIONS}/shop-api/test")
+    replaced = await client.patch(f"{CONNECTIONS}/@shop-api", json={"secret": "fresh-t0ken"})
+    retested = await client.post(f"{CONNECTIONS}/@shop-api/test")
 
     assert replaced.status_code == 200
     assert retested.status_code == 204

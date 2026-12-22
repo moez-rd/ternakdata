@@ -54,7 +54,7 @@ The installer is for trying Ternakdata, not for production.
 
 ## 2. Create a project and a catalog
 
-1. Click **Create project**, enter name `Sales` (slug `sales`), and create it.
+1. Click **Create project**, enter name `Sales`, and create it.
 2. Inside `Sales`, open **Catalog**, click **+** (Create catalog), enter display name `Lab`
    (name in SQL `lab`), and create it. Ternakdata creates a warehouse in Lakekeeper and a
    dedicated bucket in RustFS.
@@ -129,10 +129,10 @@ Tables are always addressed in full: `catalog.namespace.table`.
    | `since` | Date (`date`) | `2000-01-01` |
 
 4. Save the endpoint and test it on its page (**Call it** with `customer = 7`), or call it
-   over HTTP:
+   over HTTP. Its page shows the address, with the ids in it:
 
    ```sh
-   curl "http://localhost:8000/api/v1/projects/sales/shares/partners/endpoints/customer-orders/data?customer=7&format=csv"
+   curl "http://localhost:8000/api/v1/projects/<project>/shares/<share>/endpoints/<endpoint>/data?customer=7&format=csv"
    ```
 
 5. To give it to someone outside the project, add them under **Consumers** on the share's

@@ -38,7 +38,7 @@ its [connector](#connectors).
 
 - A **project** is a Lakekeeper project with the same id. Everything else belongs to one.
 - A **catalog** is a Lakekeeper warehouse with the same id. It has its own bucket in RustFS
-  and is called by its slug in Spark SQL.
+  and is called by its name in SQL.
 - A **namespace** is an Iceberg namespace, which Spark SQL and dbt call a schema. A table
   is addressed in full as `catalog.namespace.table`.
 - A **volume** is a folder of files in a namespace, beside its tables, kept in the

@@ -19,6 +19,7 @@ import {
 import { FullRefreshNotice } from '@/features/ingestions/FullRefreshNotice'
 import { IngestionTarget } from '@/features/ingestions/IngestionTarget'
 import { useCanManageProject } from '@/features/projects/api'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { TargetRunActions, TargetRunBanners } from '@/features/versions/TargetRunControls'
 import { usePublishedTarget } from '@/features/versions/usePublishedTarget'
 import { createdSearch } from '@/lib/created'
@@ -45,18 +46,19 @@ export const Route = createFileRoute('/p/$project/ingestions/$ingestion')({
 })
 
 function IngestionPage() {
-  const { project, ingestion: slug } = Route.useParams()
+  const { project, ingestion: id } = Route.useParams()
+  const projectCrumb = useProjectCrumb(project)
   const { created } = Route.useSearch()
-  const { data: ingestion } = useSuspenseQuery(ingestionQuery(project, slug))
-  const runs = useQuery(runsQuery(project, slug))
-  const start = useStartRun(project, slug)
-  const remove = useDeleteIngestion(project, slug)
+  const { data: ingestion } = useSuspenseQuery(ingestionQuery(project, id))
+  const runs = useQuery(runsQuery(project, id))
+  const start = useStartRun(project, id)
+  const remove = useDeleteIngestion(project, id)
   const navigate = useNavigate()
   const canManage = useCanManageProject(project)
   // Python code runs only once an owner publishes a version of it, and its packages are
   // installed. It names its tables itself: a full refresh starts them all over.
   const python = ingestion.source.kind === 'python'
-  const owner = { project, family: 'ingestions' as const, slug }
+  const owner = { project, family: 'ingestions' as const, id }
   const target = usePublishedTarget({
     owner,
     published: python,
@@ -66,7 +68,7 @@ function IngestionPage() {
   })
   const [refreshing, setRefreshing] = useState<string[] | null>(null)
   const allNames = ingestion.tables
-  const params = { project, ingestion: slug }
+  const params = { project, ingestion: id }
 
   function startFullRefresh(tables: string[]) {
     start.mutate(
@@ -88,7 +90,7 @@ function IngestionPage() {
     <DetailPage
       kind="Ingestion"
       breadcrumb={[
-        { label: project, to: '/p/$project', params: { project } },
+        projectCrumb,
         { label: 'Ingestions', to: '/p/$project/ingestions', params: { project } },
         { label: ingestion.display_name },
       ]}
@@ -127,7 +129,7 @@ function IngestionPage() {
         canManage
           ? {
               noun: 'ingestion',
-              slug,
+              name: ingestion.display_name,
               remove,
               onDeleted: () => void navigate({ to: '/p/$project/ingestions', params: { project } }),
               children: (
@@ -245,12 +247,12 @@ function ConnectorFrom({ project, ingestion }: { project: string; ingestion: Ing
 }
 
 function IngestionNotFound() {
-  const { ingestion: slug } = Route.useParams()
+  const { ingestion: id } = Route.useParams()
   return (
     <>
       <h1 className="sr-only">Ingestion</h1>
       <EmptyState title="Ingestion not found" className="m-8">
-        There is no ingestion with the slug <code>{slug}</code> in this project.
+        There is no ingestion with the id <code>{id}</code> in this project.
       </EmptyState>
     </>
   )

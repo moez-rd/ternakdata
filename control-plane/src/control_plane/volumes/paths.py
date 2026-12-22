@@ -21,7 +21,7 @@ SCHEME = "volume://"
 VOLUMES_PREFIX = "volumes/"
 # S3 keys hold at most 1024 bytes; the rest is for `volumes/<uuid>/`.
 MAX_PATH_BYTES = 900
-# Catalog slugs, namespaces and volume names are plain identifiers.
+# Names of catalogs in SQL, namespaces and volume names are plain identifiers.
 NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 

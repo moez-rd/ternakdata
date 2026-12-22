@@ -64,7 +64,7 @@ export function TargetEditorActions({ project, path }: { project: string; path: 
           <MenuContent align="end" className="min-w-56">
             {matches.map((target) => (
               <TargetRunItem
-                key={`${target.owner.family}:${target.owner.slug}`}
+                key={`${target.owner.family}:${target.owner.id}`}
                 target={target}
                 onAsk={setAsking}
               />
@@ -72,7 +72,7 @@ export function TargetEditorActions({ project, path }: { project: string; path: 
             {canManage &&
               matches.map((target) => (
                 <MenuItem
-                  key={`publish-${target.owner.family}:${target.owner.slug}`}
+                  key={`publish-${target.owner.family}:${target.owner.id}`}
                   onClick={() => setPublishing(target)}
                 >
                   <Icon name="upload" />

@@ -6,11 +6,9 @@ import {
   toDraft,
   type ParameterDraft,
 } from '@/features/sharing/endpoints'
-import { slugify } from '@/lib/slug'
 
 export type EndpointValues = {
   display_name: string
-  slug: string
   description: string
   sql: string
   parameters: EndpointParameter[]
@@ -23,7 +21,6 @@ export type EndpointValues = {
  */
 export function useEndpointForm(endpoint?: Endpoint) {
   const [displayName, setDisplayName] = useState('')
-  const [editedSlug, setEditedSlug] = useState<string | null>(null)
   const [description, setDescription] = useState(endpoint?.description ?? '')
   const [sql, setSql] = useState(endpoint?.sql ?? '')
   const [parameters, setParameters] = useState<ParameterDraft[]>(
@@ -31,7 +28,6 @@ export function useEndpointForm(endpoint?: Endpoint) {
   )
   const [maxRows, setMaxRows] = useState(endpoint?.max_rows ?? 1000)
 
-  const slug = editedSlug ?? slugify(displayName)
   const declared = new Set(parameters.map((parameter) => parameter.name))
   const missing = parametersInSql(sql).filter((name) => !declared.has(name))
 
@@ -42,7 +38,6 @@ export function useEndpointForm(endpoint?: Endpoint) {
   function buildValues(): EndpointValues {
     return {
       display_name: displayName,
-      slug,
       description,
       sql,
       parameters: parameters.map(fromDraft),
@@ -61,8 +56,6 @@ export function useEndpointForm(endpoint?: Endpoint) {
     isEditing: Boolean(endpoint),
     displayName,
     setDisplayName,
-    slug,
-    setEditedSlug,
     description,
     setDescription,
     sql,

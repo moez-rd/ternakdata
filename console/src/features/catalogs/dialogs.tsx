@@ -28,15 +28,15 @@ interface DialogProps {
   finalFocus?: FinalFocus
 }
 
-// As SLUG_PATTERN in control_plane/catalogs/models.py: the slug is the catalog name in SQL.
-const SLUG_PATTERN = '[a-z][a-z0-9_]{1,39}'
+// As SQL_NAME_PATTERN in control_plane/catalogs/models.py.
+const SQL_NAME_PATTERN = '[a-z][a-z0-9_]{1,39}'
 // A plain SQL identifier, as Identifier in ternakdata_connectors/types.py.
 const IDENTIFIER_PATTERN = '[A-Za-z_][A-Za-z0-9_]{0,62}'
 // As NAME_PATTERN in control_plane/volumes/models.py.
 const VOLUME_PATTERN = '[a-z_][a-z0-9_]{0,62}'
 
-/** Suggests a slug from the display name: "Sales Sandbox" becomes "sales_sandbox". */
-function slugify(name: string): string {
+/** Suggests a name in SQL from the display name: "Sales Sandbox" becomes "sales_sandbox". */
+function sqlNameOf(name: string): string {
   return name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
@@ -50,17 +50,17 @@ export function CreateCatalogDialog({ project, open, onOpenChange, finalFocus }:
   const { data: details } = useQuery(projectQuery(project))
   const create = useCreateCatalog(project)
   const [displayName, setDisplayName] = useState('')
-  // null until the slug is edited; until then it follows the display name.
-  const [editedSlug, setEditedSlug] = useState<string | null>(null)
+  // null until the name in SQL is edited; until then it follows the display name.
+  const [editedSqlName, setEditedSqlName] = useState<string | null>(null)
   const [description, setDescription] = useState('')
-  const slug = editedSlug ?? slugify(displayName)
+  const sqlName = editedSqlName ?? sqlNameOf(displayName)
   const ready = details?.status === 'active'
 
   function onChange(next: boolean) {
     onOpenChange(next)
     if (!next) {
       setDisplayName('')
-      setEditedSlug(null)
+      setEditedSqlName(null)
       setDescription('')
       create.reset()
     }
@@ -84,11 +84,11 @@ export function CreateCatalogDialog({ project, open, onOpenChange, finalFocus }:
           disabled={!ready}
           onSubmit={() =>
             create.mutate(
-              { slug, display_name: displayName, description },
+              { display_name: displayName, sql_name: sqlName, description },
               {
                 onSuccess: (catalog) => {
                   onChange(false)
-                  void navigate(catalogLink(project, catalog.slug))
+                  void navigate(catalogLink(project, catalog.sql_name))
                 },
               },
             )
@@ -107,12 +107,12 @@ export function CreateCatalogDialog({ project, open, onOpenChange, finalFocus }:
             <FieldLabel>Name in SQL</FieldLabel>
             <FieldInput
               required
-              pattern={SLUG_PATTERN}
-              value={slug}
-              onChange={(event) => setEditedSlug(event.target.value)}
+              pattern={SQL_NAME_PATTERN}
+              value={sqlName}
+              onChange={(event) => setEditedSqlName(event.target.value)}
             />
             <FieldDescription>
-              Tables are named <code>{slug || 'catalog'}.namespace.table</code>. 2 to 40 lowercase
+              Tables are named <code>{sqlName || 'catalog'}.namespace.table</code>. 2 to 40 lowercase
               letters, digits or underscores, starting with a letter. It cannot be changed later.
             </FieldDescription>
           </Field>
@@ -323,7 +323,7 @@ export function DeleteCatalogDialog({
 }: DialogProps & { project: string; catalog: string; onDeleted: () => void }) {
   const remove = useDeleteCatalog(project, catalog)
   return (
-    <DeleteDialog noun="catalog" slug={catalog} remove={remove} onDeleted={onDeleted} {...props}>
+    <DeleteDialog noun="catalog" name={catalog} remove={remove} onDeleted={onDeleted} {...props}>
       <p>
         This deletes the catalog on the catalog server (Lakekeeper) and its bucket, with every
         file in it, its volumes' too. It cannot be undone. The catalog server refuses while the
@@ -344,7 +344,7 @@ export function DeleteNamespaceDialog({
   return (
     <DeleteDialog
       noun="namespace"
-      slug={namespace.join('.')}
+      name={namespace.join('.')}
       remove={remove}
       onDeleted={onDeleted}
       {...props}
@@ -361,7 +361,7 @@ export function DeleteVolumeDialog({
 }: DialogProps & { volume: VolumeRef; onDeleted: () => void }) {
   const remove = useDeleteVolume(volume)
   return (
-    <DeleteDialog noun="volume" slug={volume.volume} remove={remove} onDeleted={onDeleted} {...props}>
+    <DeleteDialog noun="volume" name={volume.volume} remove={remove} onDeleted={onDeleted} {...props}>
       <p>This deletes the volume and every file in it, and stops its uploads. It cannot be undone.</p>
     </DeleteDialog>
   )

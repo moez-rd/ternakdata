@@ -11,9 +11,9 @@ export const Route = createFileRoute('/p/$project/transformations/$transformatio
 })
 
 function TransformationRuns() {
-  const { project, transformation: slug } = Route.useParams()
-  const runs = useQuery(transformationRunsQuery(project, slug))
-  const cancel = useCancelTransformationRun(project, slug)
+  const { project, transformation: id } = Route.useParams()
+  const runs = useQuery(transformationRunsQuery(project, id))
+  const cancel = useCancelTransformationRun(project, id)
 
   return (
     <TargetRunsTable

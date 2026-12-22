@@ -3,22 +3,23 @@ from datetime import datetime
 from enum import StrEnum
 
 from sqlalchemy import (
-    CheckConstraint,
     DateTime,
     Enum,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     Integer,
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from control_plane.catalogs.models import Catalog
 from control_plane.code_sources.workspace import WorkspaceSettings
 from control_plane.db import Base
-from control_plane.projects.models import SLUG_PATTERN
+from control_plane.ids import short_id_column
 
 
 class TargetKind(StrEnum):
@@ -37,8 +38,13 @@ class Target(Base):
 
     __tablename__ = "targets"
     __table_args__ = (
-        CheckConstraint(f"slug ~ '{SLUG_PATTERN}'", name="slug_format"),
-        UniqueConstraint("project_id", "kind", "slug"),
+        Index(
+            "uq_targets_project_id_kind_name",
+            "project_id",
+            "kind",
+            text("lower(display_name)"),
+            unique=True,
+        ),
         UniqueConstraint("project_id", "id"),
         # CASCADE: a catalog can only be deleted once it is empty, and then nothing is left
         # for its targets to keep.
@@ -65,7 +71,7 @@ class Target(Base):
             values_callable=lambda kinds: [k.value for k in kinds],
         )
     )
-    slug: Mapped[str] = mapped_column(String(40))
+    short_id: Mapped[str] = short_id_column()
     display_name: Mapped[str] = mapped_column(String(100))
     catalog_id: Mapped[uuid.UUID] = mapped_column(index=True)
     namespace: Mapped[str] = mapped_column(String(63))
@@ -85,8 +91,8 @@ class Target(Base):
 
     @property
     def label(self) -> str:
-        """Human-readable label such as "Ingestion 'shop'"."""
-        return f"{self.kind.value.capitalize()} '{self.slug}'"
+        """Human-readable label such as "Ingestion 'Shop'"."""
+        return f"{self.kind.value.capitalize()} '{self.display_name}'"
 
     def workspace_code(self) -> WorkspaceSettings | None:
         """Where its code is in the shared workspace, for code that an owner publishes and
@@ -95,5 +101,5 @@ class Target(Base):
 
     @property
     def runner_name(self) -> str:
-        """Stable identifier used by runners for state and logs, independent of slug."""
+        """Stable identifier used by runners for state and logs, independent of its name."""
         return f"{self.kind.value}_{self.id.hex}"

@@ -57,7 +57,7 @@ export function settingsToSave(kind: string, settings: Values, code: Values, cat
       saved.main = main
     }
     for (const list of ['reads', 'writes']) {
-      saved[list] = ((saved[list] as string[] | undefined) ?? []).filter((slug) => slug !== catalog)
+      saved[list] = ((saved[list] as string[] | undefined) ?? []).filter((name) => name !== catalog)
     }
   }
   return saved

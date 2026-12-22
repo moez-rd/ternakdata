@@ -96,7 +96,7 @@ function NamespacePage() {
         canManage
           ? {
               noun: 'namespace',
-              slug: namespace.join('.'),
+              name: namespace.join('.'),
               remove,
               onDeleted: () =>
                 void navigate(

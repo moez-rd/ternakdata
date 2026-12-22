@@ -10,7 +10,7 @@ from tests.conftest import RUN_ENVIRONMENT, FakeOrchestrator
 
 pytestmark = pytest.mark.anyio
 
-PROJECT = "/api/v1/projects/sales"
+PROJECT = "/api/v1/projects/@sales"
 INGESTIONS = f"{PROJECT}/ingestions"
 ORDERS = {
     "name": "orders",
@@ -21,9 +21,8 @@ ORDERS = {
 }
 ITEMS = {"name": "order_items", "path": "orders/{orders.id}/items", "mode": "append"}
 SHOP = {
-    "slug": "shop",
-    "display_name": "Shop",
-    "connection": "shop-api",
+    "display_name": "shop",
+    "connection_id": "@shop-api",
     "catalog": "lab",
     "namespace": "shop_raw",
     "source": {"kind": "rest_api", "resources": [ORDERS, ITEMS]},
@@ -33,13 +32,12 @@ SHOP = {
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient) -> None:
     """Project sales with catalog lab, REST connection shop-api and PostgreSQL one db."""
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
-    await client.post(f"{PROJECT}/catalogs", json={"slug": "lab", "display_name": "Lab"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
     await client.post(
         f"{PROJECT}/connections",
         json={
-            "slug": "shop-api",
-            "display_name": "Shop API",
+            "display_name": "shop-api",
             "kind": "rest_api",
             "settings": {
                 "base_url": "https://api.example.com/v1",
@@ -52,8 +50,7 @@ async def sales(client: httpx.AsyncClient) -> None:
     await client.post(
         f"{PROJECT}/connections",
         json={
-            "slug": "pg-db",
-            "display_name": "DB",
+            "display_name": "pg-db",
             "kind": "postgres",
             "settings": {"host": "db", "database": "shop", "user": "reader"},
             "secret": "x",
@@ -104,10 +101,12 @@ async def test_the_source_matches_the_connection(client: httpx.AsyncClient) -> N
     tables = {"kind": "postgres", "tables": [{"name": "orders", "mode": "replace"}]}
 
     wrong_source = await create(client, source=tables)
-    wrong_connection = await create(client, connection="pg-db")
+    wrong_connection = await create(client, connection_id="@pg-db")
     await create(client)
-    changed = await client.patch(f"{INGESTIONS}/shop", json={"connection": "pg-db"})
-    both = await client.patch(f"{INGESTIONS}/shop", json={"connection": "pg-db", "source": tables})
+    changed = await client.patch(f"{INGESTIONS}/@shop", json={"connection_id": "@pg-db"})
+    both = await client.patch(
+        f"{INGESTIONS}/@shop", json={"connection_id": "@pg-db", "source": tables}
+    )
 
     assert wrong_source.status_code == 400
     assert wrong_connection.status_code == 400
@@ -125,7 +124,7 @@ async def test_spec_of_a_run(
     app.state.runtime = replace(
         app.state.runtime, run_environment=replace(RUN_ENVIRONMENT, allow_private_sources=True)
     )
-    queued = await client.post(f"{INGESTIONS}/shop/runs", json={"tables": ["orders"]})
+    queued = await client.post(f"{INGESTIONS}/@shop/runs", json={"tables": ["orders"]})
 
     spec = (await orchestrator.claimed_spec(queued.json()["id"]))["spec"]
 
@@ -143,6 +142,6 @@ async def test_spec_of_a_run(
 async def test_a_run_of_a_resource_it_does_not_have(client: httpx.AsyncClient) -> None:
     await create(client)
 
-    response = await client.post(f"{INGESTIONS}/shop/runs", json={"tables": ["payments"]})
+    response = await client.post(f"{INGESTIONS}/@shop/runs", json={"tables": ["payments"]})
 
     assert response.status_code == 400

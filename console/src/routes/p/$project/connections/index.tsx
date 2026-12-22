@@ -6,6 +6,7 @@ import { ListPage, type ListColumn } from '@/components/templates/ListPage'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { connectionsQuery, connectorsQuery } from '@/features/connections/api'
 import { useCanManageProject } from '@/features/projects/api'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { buttonStyles } from '@/lib/styles'
 
 export const Route = createFileRoute('/p/$project/connections/')({
@@ -20,6 +21,7 @@ export const Route = createFileRoute('/p/$project/connections/')({
 
 function ConnectionsPage() {
   const { project } = Route.useParams()
+  const projectCrumb = useProjectCrumb(project)
   const { data: connections } = useSuspenseQuery(connectionsQuery(project))
   const { data: connectors } = useSuspenseQuery(connectorsQuery)
   const canManage = useCanManageProject(project)
@@ -39,16 +41,10 @@ function ConnectionsPage() {
       width: '28%',
       sortValue: (connection) => connection.display_name,
       cell: (connection) => (
-        <Link to="/p/$project/connections/$connection" params={{ project, connection: connection.slug }}>
+        <Link to="/p/$project/connections/$connection" params={{ project, connection: connection.id }}>
           {connection.display_name}
         </Link>
       ),
-    },
-    {
-      header: 'Slug',
-      width: '20%',
-      sortValue: (connection) => connection.slug,
-      cell: (connection) => <code>{connection.slug}</code>,
     },
     {
       header: 'Kind',
@@ -65,7 +61,7 @@ function ConnectionsPage() {
 
   return (
     <ListPage
-      breadcrumb={[{ label: project, to: '/p/$project', params: { project } }, { label: 'Connections' }]}
+      breadcrumb={[projectCrumb, { label: 'Connections' }]}
       title="Connections"
       action={create}
       noun={['connection', 'connections']}
@@ -73,7 +69,7 @@ function ConnectionsPage() {
       columns={columns}
       rowKey={(connection) => connection.id}
       filterText={(connection) =>
-        `${connection.display_name} ${connection.slug} ${kindTitle(connection.kind)} ${connection.address}`
+        `${connection.display_name} ${kindTitle(connection.kind)} ${connection.address}`
       }
       filterPlaceholder="Filter by name, kind or address"
       initialSort={{ column: 0, direction: 'ascending' }}

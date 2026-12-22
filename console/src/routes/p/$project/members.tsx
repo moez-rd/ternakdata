@@ -15,6 +15,7 @@ import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Select } from '@/components/ui/Select'
 import { useWhoFields } from '@/components/WhoFields'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import {
   membersQuery,
   useAddMember,
@@ -35,6 +36,7 @@ const ROLES: { value: ProjectRole; label: string }[] = [
 
 function MembersPage() {
   const { project } = Route.useParams()
+  const projectCrumb = useProjectCrumb(project)
   const { data: members } = useSuspenseQuery(membersQuery(project))
   const { data: me } = useSuspenseQuery(meQuery())
   const canManage = useCanManageProject(project)
@@ -139,7 +141,7 @@ function MembersPage() {
   return (
     <>
       <ListPage
-        breadcrumb={[{ label: project, to: '/p/$project', params: { project } }, { label: 'Members' }]}
+        breadcrumb={[projectCrumb, { label: 'Members' }]}
         title="Members"
         action={
           canManage && (

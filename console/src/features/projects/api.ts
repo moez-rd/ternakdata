@@ -23,15 +23,15 @@ export const projectsQuery = () =>
     queryFn: () => unwrap(api.GET('/api/v1/projects')),
   })
 
-export const projectQuery = (slug: string) =>
+export const projectQuery = (id: string) =>
   queryOptions({
-    queryKey: ['projects', slug],
-    queryFn: () => unwrap(api.GET('/api/v1/projects/{slug}', { params: { path: { slug } } })),
+    queryKey: ['projects', id],
+    queryFn: () => unwrap(api.GET('/api/v1/projects/{project_id}', { params: { path: { project_id: id } } })),
   })
 
 /** Puts the project the API returned into the cache and refreshes the list. */
 function saved(queryClient: QueryClient, project: Project) {
-  queryClient.setQueryData(projectQuery(project.slug).queryKey, project)
+  queryClient.setQueryData(projectQuery(project.id).queryKey, project)
   return queryClient.invalidateQueries({ queryKey: projectsQuery().queryKey, exact: true })
 }
 
@@ -43,13 +43,13 @@ export function useCreateProject() {
   })
 }
 
-export function useRenameProject(slug: string) {
+export function useRenameProject(id: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (displayName: string) =>
       unwrap(
-        api.PATCH('/api/v1/projects/{slug}', {
-          params: { path: { slug } },
+        api.PATCH('/api/v1/projects/{project_id}', {
+          params: { path: { project_id: id } },
           body: { display_name: displayName },
         }),
       ),
@@ -57,29 +57,29 @@ export function useRenameProject(slug: string) {
   })
 }
 
-export function useRetryProject(slug: string) {
+export function useRetryProject(id: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () =>
-      unwrap(api.POST('/api/v1/projects/{slug}/retry', { params: { path: { slug } } })),
+      unwrap(api.POST('/api/v1/projects/{project_id}/retry', { params: { path: { project_id: id } } })),
     onSuccess: (project) => saved(queryClient, project),
   })
 }
 
-export function useDeleteProject(slug: string) {
+export function useDeleteProject(id: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (confirmSlug: string) =>
+    mutationFn: (confirmName: string) =>
       unwrap(
-        api.DELETE('/api/v1/projects/{slug}', {
-          params: { path: { slug }, query: { confirm_slug: confirmSlug } },
+        api.DELETE('/api/v1/projects/{project_id}', {
+          params: { path: { project_id: id }, query: { confirm_name: confirmName } },
         }),
       ),
     onSuccess: () => {
       // The project's own cache entry is left for garbage collection: removing it now
       // would make the still-mounted project page fetch it again and get a 404.
       queryClient.setQueryData(projectsQuery().queryKey, (projects) =>
-        projects?.filter((project) => project.slug !== slug),
+        projects?.filter((project) => project.id !== id),
       )
       return queryClient.invalidateQueries({ queryKey: projectsQuery().queryKey, exact: true })
     },
@@ -91,8 +91,8 @@ export const membersQuery = (project: string) =>
     queryKey: ['projects', project, 'members'],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/members', {
-          params: { path: { project_slug: project } },
+        api.GET('/api/v1/projects/{project_id}/members', {
+          params: { path: { project_id: project } },
         }),
       ),
   })
@@ -124,8 +124,8 @@ export function useAddMember(project: string) {
   return useMutation({
     mutationFn: (body: MemberAdd) =>
       unwrap(
-        api.POST('/api/v1/projects/{project_slug}/members', {
-          params: { path: { project_slug: project } },
+        api.POST('/api/v1/projects/{project_id}/members', {
+          params: { path: { project_id: project } },
           body,
         }),
       ),
@@ -138,8 +138,8 @@ export function useChangeRole(project: string) {
   return useMutation({
     mutationFn: ({ userId, role }: { userId: string; role: ProjectRole }) =>
       unwrap(
-        api.PATCH('/api/v1/projects/{project_slug}/members/{user_id}', {
-          params: { path: { project_slug: project, user_id: userId } },
+        api.PATCH('/api/v1/projects/{project_id}/members/{user_id}', {
+          params: { path: { project_id: project, user_id: userId } },
           body: { role },
         }),
       ),
@@ -153,8 +153,8 @@ export function useRemoveMember(project: string) {
   return useMutation({
     mutationFn: (userId: string) =>
       unwrap(
-        api.DELETE('/api/v1/projects/{project_slug}/members/{user_id}', {
-          params: { path: { project_slug: project, user_id: userId } },
+        api.DELETE('/api/v1/projects/{project_id}/members/{user_id}', {
+          params: { path: { project_id: project, user_id: userId } },
         }),
       ),
     // Removing yourself can take the project away: the list of projects changes too.

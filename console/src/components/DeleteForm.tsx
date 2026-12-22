@@ -28,7 +28,8 @@ export type DeleteNoun =
 
 export interface DeleteProps {
   noun: DeleteNoun
-  slug: string
+  /** What to type to confirm: its name. */
+  name: string
   remove: UseMutationResult<unknown, Error, string>
   onDeleted: () => void
   /** What the delete removes, shown inside the confirmation dialog. */
@@ -38,7 +39,7 @@ export interface DeleteProps {
 /** The confirmation dialog, opened by its caller, such as the Delete item of a detail page's menu. */
 export function DeleteDialog({
   noun,
-  slug,
+  name,
   remove,
   onDeleted,
   children,
@@ -51,22 +52,22 @@ export function DeleteDialog({
   /** Where focus goes once it closes, when not back to what opened it. */
   finalFocus?: ComponentProps<typeof AlertDialogContent>['finalFocus']
 }) {
-  const [confirmSlug, setConfirmSlug] = useState('')
+  const [typed, setTyped] = useState('')
 
   function onOpenChange(next: boolean) {
     setOpen(next)
     if (!next) {
-      setConfirmSlug('')
+      setTyped('')
       remove.reset()
     }
   }
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    remove.mutate(confirmSlug, {
+    remove.mutate(typed, {
       onSuccess: () => {
         setOpen(false)
-        toast.add({ title: `Deleted ${noun} ${slug}.` })
+        toast.add({ title: `Deleted ${noun} ${name}.` })
         onDeleted()
       },
     })
@@ -82,14 +83,14 @@ export function DeleteDialog({
             <FieldLabel>
               {/* One span: a form label stacks its children. */}
               <span>
-                Type <code>{slug}</code> to confirm
+                Type <strong>{name}</strong> to confirm
               </span>
             </FieldLabel>
             <FieldInput
               autoComplete="off"
               autoFocus
-              value={confirmSlug}
-              onChange={(event) => setConfirmSlug(event.target.value)}
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
             />
           </Field>
           <ErrorMessage error={remove.error} />
@@ -100,7 +101,7 @@ export function DeleteDialog({
             <Button
               type="submit"
               variant="danger"
-              disabled={confirmSlug !== slug || remove.isPending}
+              disabled={typed !== name || remove.isPending}
             >
               <Icon name="delete" />
               {remove.isPending ? 'Deleting…' : `Delete ${noun}`}

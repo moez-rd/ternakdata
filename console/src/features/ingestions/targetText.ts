@@ -30,7 +30,7 @@ export function sourceText(ingestion: Ingestion): string {
   }
   const volume = sourceVolume(ingestion)
   if (!volume) {
-    return ingestion.connection ?? ''
+    return ingestion.connection?.display_name ?? ''
   }
   return `volume://${volume.catalog}/${volume.namespace}/${volume.volume}/`
 }

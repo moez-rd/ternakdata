@@ -9,8 +9,8 @@ export const Route = createFileRoute('/p/$project/ingestions/$ingestion/versions
 })
 
 function IngestionVersions() {
-  const { project, ingestion: slug } = Route.useParams()
-  const { data: ingestion } = useSuspenseQuery(ingestionQuery(project, slug))
+  const { project, ingestion: id } = Route.useParams()
+  const { data: ingestion } = useSuspenseQuery(ingestionQuery(project, id))
 
   if (ingestion.source.kind !== 'python') {
     return (
@@ -20,6 +20,6 @@ function IngestionVersions() {
     )
   }
   return (
-    <Versions owner={{ project, family: 'ingestions', slug }} current={ingestion.published_version} />
+    <Versions owner={{ project, family: 'ingestions', id }} current={ingestion.published_version} />
   )
 }

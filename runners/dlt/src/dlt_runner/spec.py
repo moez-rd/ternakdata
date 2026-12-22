@@ -55,7 +55,7 @@ class TableTarget(Strict):
 
     kind: Literal["tables"]
     catalog_uri: str
-    # Lakekeeper names a warehouse by its project: "<project id>/<catalog slug>".
+    # Lakekeeper names a warehouse by its project: "<project id>/<catalog>".
     warehouse: str
     namespace: Identifier
     # The catalog's bucket. dlt keeps its own state files there too, beside the tables.

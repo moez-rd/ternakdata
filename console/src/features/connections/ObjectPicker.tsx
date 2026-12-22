@@ -18,13 +18,13 @@ import { modeOptions } from '@/features/connections/modes'
  * as a schema), so only owners can use it: it uses the connection's secret.
  */
 export function ObjectPicker({
-  projectSlug,
+  project,
   connection,
   connector,
   source,
   onChange,
 }: {
-  projectSlug: string
+  project: string
   connection: string
   connector: SourceConnector
   source: Values
@@ -36,7 +36,7 @@ export function ObjectPicker({
   const item = itemSchema(connector.source_schema as JsonSchema, itemsField)
   const properties = item.properties ?? {}
   const chosen = (source[itemsField] ?? []) as Item[]
-  const objects = useSourceObjects(projectSlug, connection, scope, connection !== '' && scope !== '')
+  const objects = useSourceObjects(project, connection, scope, connection !== '' && scope !== '')
   const incremental = can(connector, 'incremental') && 'cursor' in properties
 
   const setItems = (items: Item[]) => onChange({ ...source, [itemsField]: items })
@@ -196,17 +196,17 @@ export function ObjectPicker({
  * list_objects capability.
  */
 export function ObjectBrowser({
-  projectSlug,
+  project,
   connection,
   connector,
 }: {
-  projectSlug: string
+  project: string
   connection: string
   connector: SourceConnector
 }) {
   // The scope to list: set when asked, so typing does not query each letter.
   const [shown, setShown] = useState<string | null>(connector.source_scope ? null : '')
-  const objects = useSourceObjects(projectSlug, connection, shown || undefined, shown !== null)
+  const objects = useSourceObjects(project, connection, shown || undefined, shown !== null)
   const files = connector.reads === 'files'
 
   return (

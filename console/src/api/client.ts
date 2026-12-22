@@ -37,9 +37,9 @@ export type FileType = components['schemas']['WorkspaceFileTypeRead']
 export type Editor = components['schemas']['Editor']
 // One variant per connector, as the API declares them.
 export type Connection =
-  paths['/api/v1/projects/{project_slug}/connections/{slug}']['get']['responses'][200]['content']['application/json']
+  paths['/api/v1/projects/{project_id}/connections/{connection_id}']['get']['responses'][200]['content']['application/json']
 export type ConnectionCreate = NonNullable<
-  paths['/api/v1/projects/{project_slug}/connections']['post']['requestBody']
+  paths['/api/v1/projects/{project_id}/connections']['post']['requestBody']
 >['content']['application/json']
 export type ConnectionUpdate = components['schemas']['ConnectionUpdate']
 export type RestApiSettings = components['schemas']['RestApiSettings']
@@ -171,7 +171,7 @@ export async function unwrap<T>(request: Promise<FetchResult<T>>): Promise<T> {
 /** The API's message from an error answer, or its status. */
 export function errorMessage(error: unknown, response: Response): string {
   const detail = (error as { detail?: unknown } | undefined)?.detail
-  // Our own errors: {"detail": "Slug 'sales' is already taken"}.
+  // Our own errors: {"detail": "Catalog 'lab' not found"}.
   if (typeof detail === 'string') {
     return detail
   }

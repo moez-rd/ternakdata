@@ -4,9 +4,8 @@ import { useState } from 'react'
 import type { Me, Project } from '@/api/client'
 import { SidebarMobileBar, SidebarView } from './Sidebar'
 
-const project = (slug: string, display_name: string, status: Project['status'] = 'active'): Project => ({
-  id: slug,
-  slug,
+const project = (id: string, display_name: string, status: Project['status'] = 'active'): Project => ({
+  id,
   display_name,
   status,
   status_message: null,

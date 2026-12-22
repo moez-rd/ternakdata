@@ -10,12 +10,11 @@ from tests.conftest import FakeOrchestrator, FakeRunOutputStorage
 
 pytestmark = pytest.mark.anyio
 
-TRANSFORMATIONS = "/api/v1/projects/sales/transformations"
-RUNS = "/api/v1/projects/sales/runs"
+TRANSFORMATIONS = "/api/v1/projects/@sales/transformations"
+RUNS = "/api/v1/projects/@sales/runs"
 OUTPUT = "/run-outputs/v1/output"
 DAILY: dict[str, Any] = {
-    "slug": "daily",
-    "display_name": "Daily",
+    "display_name": "daily",
     "kind": "notebook",
     "settings": {
         "main": "jobs/daily.ipynb",
@@ -37,10 +36,10 @@ def executed(text: str = "42\n") -> bytes:
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient) -> None:
     """Project sales with catalogs lab and raw."""
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
-    for slug in ("raw", "lab"):
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
+    for name in ("raw", "lab"):
         await client.post(
-            "/api/v1/projects/sales/catalogs", json={"slug": slug, "display_name": slug}
+            "/api/v1/projects/@sales/catalogs", json={"display_name": name, "sql_name": name}
         )
 
 
@@ -51,10 +50,10 @@ async def create(client: httpx.AsyncClient, **change: Any) -> dict[str, Any]:
 
 
 async def running(
-    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, slug: str = "daily"
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, name: str = "daily"
 ) -> tuple[str, dict[str, str]]:
-    """Starts a run of `slug`: its id, and its run tokens by catalog."""
-    queued = await client.post(f"{TRANSFORMATIONS}/{slug}/runs", json={})
+    """Starts a run of `name`: its id, and its run tokens by catalog."""
+    queued = await client.post(f"{TRANSFORMATIONS}/@{name}/runs", json={})
     assert queued.status_code == 202, queued.text
     run_id = queued.json()["id"]
     spec = (await orchestrator.claimed_spec(run_id))["spec"]
@@ -82,7 +81,7 @@ async def test_a_run_is_told_where_to_keep_its_output(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:
     await create(client)
-    queued = await client.post(f"{TRANSFORMATIONS}/daily/runs", json={})
+    queued = await client.post(f"{TRANSFORMATIONS}/@daily/runs", json={})
 
     body = await orchestrator.claimed_spec(queued.json()["id"])
 
@@ -225,14 +224,14 @@ async def test_outputs_go_with_their_transformation(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator, run_outputs: FakeRunOutputStorage
 ) -> None:
     await create(client)
-    await create(client, slug="weekly")
+    await create(client, display_name="weekly")
     runs = {}
-    for slug in ("daily", "weekly"):
-        runs[slug], tokens = await running(client, orchestrator, slug)
+    for name in ("daily", "weekly"):
+        runs[name], tokens = await running(client, orchestrator, name)
         await put(client, tokens["lab"], executed())
-        await orchestrator.finish(runs[slug], RunStatus.SUCCEEDED)
+        await orchestrator.finish(runs[name], RunStatus.SUCCEEDED)
 
-    deleted = await client.delete(f"{TRANSFORMATIONS}/daily")
+    deleted = await client.delete(f"{TRANSFORMATIONS}/@daily")
 
     assert deleted.status_code == 204
     assert [run for _, run in run_outputs.outputs] == [UUID(runs["weekly"])]
@@ -247,7 +246,7 @@ async def test_outputs_go_with_their_catalog(
     await orchestrator.finish(run_id, RunStatus.SUCCEEDED)
 
     deleted = await client.delete(
-        "/api/v1/projects/sales/catalogs/lab", params={"confirm_slug": "lab"}
+        "/api/v1/projects/@sales/catalogs/lab", params={"confirm_sql_name": "lab"}
     )
 
     assert deleted.status_code == 204, deleted.text

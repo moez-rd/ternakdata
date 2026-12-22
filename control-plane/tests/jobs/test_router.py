@@ -13,19 +13,17 @@ from tests.conftest import FakeCatalogServer
 
 pytestmark = pytest.mark.anyio
 
-PROJECT = "/api/v1/projects/sales"
+PROJECT = "/api/v1/projects/@sales"
 JOBS = f"{PROJECT}/jobs"
 NIGHTLY = {
-    "slug": "nightly",
-    "display_name": "Nightly",
-    "target": {"kind": "ingestion", "slug": "shop"},
+    "display_name": "nightly",
+    "target": {"kind": "ingestion", "id": "@shop"},
     "triggers": [{"kind": "schedule", "cron": "0 2 * * *", "timezone": "Asia/Jakarta"}],
 }
 MART = {
-    "slug": "mart",
-    "display_name": "Mart",
-    "target": {"kind": "transformation", "slug": "mart"},
-    "triggers": [{"kind": "after", "target": {"kind": "ingestion", "slug": "shop"}}],
+    "display_name": "mart",
+    "target": {"kind": "transformation", "id": "@mart"},
+    "triggers": [{"kind": "after", "target": {"kind": "ingestion", "id": "@shop"}}],
 }
 
 
@@ -33,13 +31,12 @@ MART = {
 async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) -> None:
     """Project sales with catalog lab, ingestion shop (tables orders and customers) and
     transformation mart."""
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
-    await client.post(f"{PROJECT}/catalogs", json={"slug": "lab", "display_name": "Lab"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
     await client.post(
         f"{PROJECT}/connections",
         json={
-            "slug": "shop",
-            "display_name": "Shop",
+            "display_name": "shop",
             "kind": "postgres",
             "settings": {"host": "db.internal", "database": "shop", "user": "reader"},
             "secret": "s3cret",
@@ -48,9 +45,8 @@ async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) ->
     response = await client.post(
         f"{PROJECT}/ingestions",
         json={
-            "slug": "shop",
-            "display_name": "Shop",
-            "connection": "shop",
+            "display_name": "shop",
+            "connection_id": "@shop",
             "catalog": "lab",
             "namespace": "shop_raw",
             "source": {
@@ -66,8 +62,7 @@ async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) ->
     response = await client.post(
         f"{PROJECT}/transformations",
         json={
-            "slug": "mart",
-            "display_name": "Mart",
+            "display_name": "mart",
             "kind": "dbt",
             "code": {"kind": "git", "url": "https://git.example.com/analytics.git"},
             "catalog": "lab",
@@ -93,11 +88,11 @@ async def refused(client: httpx.AsyncClient, job: dict[str, Any]) -> tuple[int, 
 
 async def test_create(client: httpx.AsyncClient) -> None:
     job = await create(client, NIGHTLY, retries=2)
+    shop = (await client.get(f"{PROJECT}/ingestions/@shop")).json()
 
     assert {k: v for k, v in job.items() if k not in ("id", "created_at", "updated_at")} == {
-        "slug": "nightly",
-        "display_name": "Nightly",
-        "target": {"kind": "ingestion", "slug": "shop"},
+        "display_name": "nightly",
+        "target": {"kind": "ingestion", "id": shop["id"], "display_name": "shop"},
         "parameters": {"full_refresh": False},
         "retries": 2,
         "retry_delay_seconds": 60,
@@ -118,12 +113,14 @@ async def test_list_and_get(client: httpx.AsyncClient) -> None:
     await create(client, NIGHTLY)
     await create(client, MART)
 
-    assert [j["slug"] for j in (await client.get(JOBS)).json()] == ["mart", "nightly"]
-    assert (await client.get(f"{JOBS}/mart")).json()["triggers"][0]["target"] == {
+    assert [j["display_name"] for j in (await client.get(JOBS)).json()] == ["mart", "nightly"]
+    shop = (await client.get(f"{PROJECT}/ingestions/@shop")).json()
+    assert (await client.get(f"{JOBS}/@mart")).json()["triggers"][0]["target"] == {
         "kind": "ingestion",
-        "slug": "shop",
+        "id": shop["id"],
+        "display_name": "shop",
     }
-    assert (await client.get(f"{JOBS}/nope")).status_code == 404
+    assert (await client.get(f"{JOBS}/@nope")).status_code == 404
 
 
 @pytest.mark.parametrize(
@@ -159,7 +156,7 @@ async def test_schedules_are_tidied(client: httpx.AsyncClient, cron: str, tidy: 
         {"kind": "schedule", "cron": "@reboot"},
         {"kind": "schedule", "cron": "0 0 * * *", "timezone": "Mars/Olympus"},
         {"kind": "after"},
-        {"kind": "after", "target": {"kind": "unknown", "slug": "shop"}},
+        {"kind": "after", "target": {"kind": "unknown", "id": "@shop"}},
         {"kind": "never"},
     ],
 )
@@ -171,10 +168,10 @@ async def test_invalid_triggers_are_rejected(client: httpx.AsyncClient, trigger:
     "change",
     [
         {"target": None},
-        {"target": {"kind": "maintenance", "slug": "mart"}},
+        {"target": {"kind": "maintenance", "id": "@mart"}},
         {"retries": 11},
         {"retry_delay_seconds": -1},
-        {"slug": "Nightly"},
+        {"slug": "nightly"},
     ],
 )
 async def test_invalid_fields_are_rejected(client: httpx.AsyncClient, change: dict) -> None:
@@ -185,12 +182,12 @@ async def test_invalid_fields_are_rejected(client: httpx.AsyncClient, change: di
     ("change", "message"),
     [
         (
-            {"target": {"kind": "ingestion", "slug": "crm"}},
-            "Project 'sales' has no ingestion 'crm'",
+            {"target": {"kind": "ingestion", "id": "@crm"}},
+            "Project 'sales' has no ingestion '000000000000'",
         ),
         (
-            {"triggers": [{"kind": "after", "target": {"kind": "transformation", "slug": "crm"}}]},
-            "Project 'sales' has no transformation 'crm'",
+            {"triggers": [{"kind": "after", "target": {"kind": "transformation", "id": "@crm"}}]},
+            "Project 'sales' has no transformation '000000000000'",
         ),
         ({"parameters": {"tables": ["payments"]}}, "Ingestion 'shop' has no table payments"),
         (
@@ -225,7 +222,7 @@ async def test_transformation_parameters_are_checked_and_filled_in(
     }
 
 
-async def test_duplicate_slug_is_a_conflict(client: httpx.AsyncClient) -> None:
+async def test_duplicate_name_is_a_conflict(client: httpx.AsyncClient) -> None:
     await create(client, NIGHTLY)
 
     assert (await client.post(JOBS, json=NIGHTLY)).status_code == 409
@@ -236,7 +233,7 @@ async def test_duplicate_slug_is_a_conflict(client: httpx.AsyncClient) -> None:
 
 async def test_a_target_cannot_start_itself(client: httpx.AsyncClient) -> None:
     job = NIGHTLY | {
-        "triggers": [{"kind": "after", "target": {"kind": "ingestion", "slug": "shop"}}]
+        "triggers": [{"kind": "after", "target": {"kind": "ingestion", "id": "@shop"}}]
     }
 
     assert await refused(client, job) == (
@@ -248,7 +245,7 @@ async def test_a_target_cannot_start_itself(client: httpx.AsyncClient) -> None:
 async def test_triggers_cannot_loop(client: httpx.AsyncClient) -> None:
     await create(client, MART)
     job = NIGHTLY | {
-        "triggers": [{"kind": "after", "target": {"kind": "transformation", "slug": "mart"}}]
+        "triggers": [{"kind": "after", "target": {"kind": "transformation", "id": "@mart"}}]
     }
 
     assert await refused(client, job) == (
@@ -263,12 +260,12 @@ async def test_a_job_may_change_the_triggers_it_loops_with(client: httpx.AsyncCl
     await create(client, MART)
 
     response = await client.patch(
-        f"{JOBS}/mart", json={"triggers": [{"kind": "schedule", "cron": "@hourly"}]}
+        f"{JOBS}/@mart", json={"triggers": [{"kind": "schedule", "cron": "@hourly"}]}
     )
     response_nightly = await client.post(
         JOBS,
         json=NIGHTLY
-        | {"triggers": [{"kind": "after", "target": {"kind": "transformation", "slug": "mart"}}]},
+        | {"triggers": [{"kind": "after", "target": {"kind": "transformation", "id": "@mart"}}]},
     )
 
     assert response.status_code == 200, response.text
@@ -292,7 +289,7 @@ async def test_unchanged_schedules_keep_their_next_time(
     await set_next_run(session, when)
     triggers = [*NIGHTLY["triggers"], {"kind": "schedule", "cron": "@hourly"}]
 
-    job = (await client.patch(f"{JOBS}/nightly", json={"triggers": triggers})).json()
+    job = (await client.patch(f"{JOBS}/@nightly", json={"triggers": triggers})).json()
 
     assert [(t["cron"], t["next_run_at"]) for t in job["triggers"]] == [
         ("0 2 * * *", "2030-01-01T19:00:00Z"),
@@ -305,7 +302,7 @@ async def test_update(client: httpx.AsyncClient) -> None:
 
     job = (
         await client.patch(
-            f"{JOBS}/nightly",
+            f"{JOBS}/@nightly",
             json={"display_name": "Night", "parameters": {"tables": ["orders"]}, "retries": 3},
         )
     ).json()
@@ -322,7 +319,7 @@ async def test_the_target_is_fixed(client: httpx.AsyncClient) -> None:
     await create(client, NIGHTLY)
 
     response = await client.patch(
-        f"{JOBS}/nightly", json={"target": {"kind": "ingestion", "slug": "other"}}
+        f"{JOBS}/@nightly", json={"target": {"kind": "ingestion", "id": "@other"}}
     )
 
     assert response.status_code == 422
@@ -333,11 +330,11 @@ async def test_disabling_cancels_waiting_runs_and_enabling_starts_schedules_over
 ) -> None:
     await create(client, NIGHTLY)
     await set_next_run(session, datetime(2030, 1, 1, tzinfo=UTC))
-    run = (await client.post(f"{JOBS}/nightly/runs")).json()
+    run = (await client.post(f"{JOBS}/@nightly/runs")).json()
 
-    disabled = (await client.patch(f"{JOBS}/nightly", json={"enabled": False})).json()
+    disabled = (await client.patch(f"{JOBS}/@nightly", json={"enabled": False})).json()
     await set_next_run(session, datetime(2030, 1, 1, tzinfo=UTC))
-    enabled = (await client.patch(f"{JOBS}/nightly", json={"enabled": True})).json()
+    enabled = (await client.patch(f"{JOBS}/@nightly", json={"enabled": True})).json()
     row = await session.get_one(JobTrigger, (await session.scalars(select(JobTrigger.id))).one())
 
     assert (await client.get(f"{PROJECT}/runs/{run['id']}")).json()["status"] == "cancelled"
@@ -350,14 +347,14 @@ async def test_delete_cancels_waiting_runs_and_keeps_history(
     client: httpx.AsyncClient, session: AsyncSession
 ) -> None:
     await create(client, NIGHTLY)
-    run = (await client.post(f"{JOBS}/nightly/runs")).json()
+    run = (await client.post(f"{JOBS}/@nightly/runs")).json()
 
-    response = await client.delete(f"{JOBS}/nightly")
+    response = await client.delete(f"{JOBS}/@nightly")
     kept = (await client.get(f"{PROJECT}/runs/{run['id']}")).json()
 
     assert response.status_code == 204
     assert (kept["status"], kept["job_id"]) == ("cancelled", None)
-    assert (await client.get(f"{JOBS}/nightly")).status_code == 404
+    assert (await client.get(f"{JOBS}/@nightly")).status_code == 404
 
 
 # --- Running a job ----------------------------------------------------------------------
@@ -366,9 +363,9 @@ async def test_delete_cancels_waiting_runs_and_keeps_history(
 async def test_run_a_job_now(client: httpx.AsyncClient) -> None:
     job = await create(client, NIGHTLY, parameters={"tables": ["orders"]})
 
-    run = (await client.post(f"{JOBS}/nightly/runs")).json()
-    again = await client.post(f"{JOBS}/nightly/runs")
-    runs = (await client.get(f"{JOBS}/nightly/runs")).json()
+    run = (await client.post(f"{JOBS}/@nightly/runs")).json()
+    again = await client.post(f"{JOBS}/@nightly/runs")
+    runs = (await client.get(f"{JOBS}/@nightly/runs")).json()
 
     assert {
         k: run[k]
@@ -383,7 +380,7 @@ async def test_run_a_job_now(client: httpx.AsyncClient) -> None:
             "parameters",
         )
     } == {
-        "target": {"kind": "ingestion", "slug": "shop"},
+        "target": job["target"],
         "status": "queued",
         "job_id": job["id"],
         "cause": "manual",
@@ -402,10 +399,10 @@ async def test_run_a_job_now(client: httpx.AsyncClient) -> None:
 async def test_runs_of_the_target_itself_belong_to_no_job(client: httpx.AsyncClient) -> None:
     await create(client, NIGHTLY)
 
-    run = (await client.post(f"{PROJECT}/ingestions/shop/runs")).json()
+    run = (await client.post(f"{PROJECT}/ingestions/@shop/runs")).json()
 
     assert (run["job_id"], run["cause"], run["attempt"]) == (None, "manual", 1)
-    assert (await client.get(f"{JOBS}/nightly/runs")).json() == []
+    assert (await client.get(f"{JOBS}/@nightly/runs")).json() == []
 
 
 # --- Deleting targets -------------------------------------------------------------------
@@ -414,7 +411,7 @@ async def test_runs_of_the_target_itself_belong_to_no_job(client: httpx.AsyncCli
 async def test_a_target_that_starts_jobs_cannot_be_deleted(client: httpx.AsyncClient) -> None:
     await create(client, MART)
 
-    response = await client.delete(f"{PROJECT}/ingestions/shop")
+    response = await client.delete(f"{PROJECT}/ingestions/@shop")
 
     assert (response.status_code, response.json()["detail"]) == (
         409,
@@ -427,11 +424,11 @@ async def test_deleting_a_target_deletes_its_jobs(
 ) -> None:
     await create(client, NIGHTLY)
     await create(client, MART)
-    run = (await client.post(f"{JOBS}/mart/runs")).json()
+    run = (await client.post(f"{JOBS}/@mart/runs")).json()
     await client.post(f"{PROJECT}/runs/{run['id']}/cancel")
 
-    response = await client.delete(f"{PROJECT}/transformations/mart")
+    response = await client.delete(f"{PROJECT}/transformations/@mart")
 
     assert response.status_code == 204, response.text
-    assert [j["slug"] for j in (await client.get(JOBS)).json()] == ["nightly"]
+    assert [j["display_name"] for j in (await client.get(JOBS)).json()] == ["nightly"]
     assert await session.scalar(select(Run.id).where(Run.id == uuid.UUID(run["id"]))) is None

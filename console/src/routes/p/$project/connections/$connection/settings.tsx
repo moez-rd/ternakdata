@@ -22,11 +22,11 @@ export const Route = createFileRoute('/p/$project/connections/$connection/settin
 })
 
 function ConnectionSettings() {
-  const { project, connection: slug } = Route.useParams()
-  const { data: connection } = useSuspenseQuery(connectionQuery(project, slug))
+  const { project, connection: id } = Route.useParams()
+  const { data: connection } = useSuspenseQuery(connectionQuery(project, id))
   const connector = useConnector(connection.kind)
   const canManage = useCanManageProject(project)
-  const rename = useRenameConnection(project, slug)
+  const rename = useRenameConnection(project, id)
 
   if (!canManage) {
     return <p className="m-0 text-muted">Only the project owners change a connection.</p>
@@ -35,9 +35,9 @@ function ConnectionSettings() {
   return (
     <div className="flex max-w-[40rem] flex-col gap-4">
       <SettingsForm
-        key={slug}
+        key={id}
         project={project}
-        slug={slug}
+        id={id}
         connector={connector}
         saved={connection.settings}
       />
@@ -48,16 +48,16 @@ function ConnectionSettings() {
 
 function SettingsForm({
   project,
-  slug,
+  id,
   connector,
   saved,
 }: {
   project: string
-  slug: string
+  id: string
   connector: Connector
   saved: Values
 }) {
-  const update = useUpdateConnection(project, slug)
+  const update = useUpdateConnection(project, id)
   const [settings, setSettings] = useState(saved)
   const [secret, setSecret] = useState('')
 

@@ -6,20 +6,20 @@ from tests.conftest import FakeCatalogServer, FakeQueryEngine
 
 pytestmark = pytest.mark.anyio
 
-QUERY = "/api/v1/projects/sales/query"
+QUERY = "/api/v1/projects/@sales/query"
 SQL = "SELECT * FROM prod.bronze.orders"
 
 
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) -> None:
     """Project sales with catalogs prod (active) and broken (failed)."""
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
     await client.post(
-        "/api/v1/projects/sales/catalogs", json={"slug": "prod", "display_name": "Production"}
+        "/api/v1/projects/@sales/catalogs", json={"display_name": "prod", "sql_name": "prod"}
     )
     catalog_server.fail = True
     await client.post(
-        "/api/v1/projects/sales/catalogs", json={"slug": "broken", "display_name": "Broken"}
+        "/api/v1/projects/@sales/catalogs", json={"display_name": "broken", "sql_name": "broken"}
     )
     catalog_server.fail = False
 
@@ -87,6 +87,6 @@ async def test_engine_errors(
 
 
 async def test_unknown_project_returns_404(client: httpx.AsyncClient) -> None:
-    response = await client.post("/api/v1/projects/missing/query", json={"sql": "SELECT 1"})
+    response = await client.post("/api/v1/projects/@missing/query", json={"sql": "SELECT 1"})
 
     assert response.status_code == 404

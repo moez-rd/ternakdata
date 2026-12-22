@@ -1,30 +1,22 @@
 from datetime import datetime
 from typing import Annotated
-from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from control_plane.projects.models import SLUG_PATTERN, ProjectStatus
+from control_plane.ids import ShortId
+from control_plane.projects.models import ProjectStatus
 
-# The console shows the form for a new resource at <list>/new.
-RESERVED_SLUGS = frozenset({"new"})
-
-
-def _not_reserved(slug: str) -> str:
-    if slug in RESERVED_SLUGS:
-        raise ValueError(f"'{slug}' is reserved")
-    return slug
-
-
-Slug = Annotated[str, StringConstraints(pattern=SLUG_PATTERN), AfterValidator(_not_reserved)]
-DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+DisplayName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
+    Field(description="Unique among its kind in the same place, whatever the case"),
+]
 
 
 class ProjectCreate(BaseModel):
     # Unknown fields are rejected instead of silently ignored.
     model_config = ConfigDict(extra="forbid")
 
-    slug: Slug
     display_name: DisplayName
 
 
@@ -39,8 +31,7 @@ class ProjectRead(BaseModel):
     # catalog_server_project_id is left out on purpose: it is an internal detail.
     model_config = ConfigDict(from_attributes=True)
 
-    id: UUID
-    slug: str
+    id: ShortId
     display_name: str
     status: ProjectStatus
     status_message: str | None

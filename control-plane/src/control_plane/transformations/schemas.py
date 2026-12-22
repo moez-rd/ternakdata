@@ -1,12 +1,13 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, Any
-from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter
 
 from control_plane.code_sources.registry import Code, code_settings
-from control_plane.ingestions.schemas import Identifier, Reference
-from control_plane.projects.schemas import DisplayName, Slug
+from control_plane.ids import ShortId
+from control_plane.ingestions.schemas import Identifier
+from control_plane.projects.schemas import DisplayName
+from control_plane.targets.schemas import CatalogName
 from control_plane.transformations.kinds.registry import variants
 from control_plane.transformations.models import Transformation
 
@@ -19,7 +20,6 @@ class TransformationCreateBase(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    slug: Slug
     display_name: DisplayName
     kind: str
     settings: BaseModel
@@ -28,15 +28,14 @@ class TransformationCreateBase(BaseModel):
         default=None,
         description="The code source's secret, such as a Git access token. Never shown again",
     )
-    catalog: Reference = Field(description="Slug of a catalog of the project, to write to")
+    catalog: CatalogName = Field(description="Name in SQL of a catalog of the project, to write to")
     namespace: Identifier = Field(
         description="Where tables are written when the code names no namespace of its own"
     )
 
 
 class TransformationReadBase(BaseModel):
-    id: UUID
-    slug: str
+    id: ShortId
     display_name: str
     kind: str
     settings: BaseModel
@@ -76,14 +75,13 @@ def transformation_read(transformation: Transformation) -> TransformationReadBas
     return _read.validate_python(
         {
             "id": transformation.id,
-            "slug": transformation.slug,
             "display_name": transformation.display_name,
             "kind": transformation.transformation_kind,
             "settings": transformation.settings,
             "code": transformation.code,
             "code_location": code_settings(transformation.code).location(),
             "has_code_secret": transformation.sealed_code_secret is not None,
-            "catalog": transformation.catalog.slug,
+            "catalog": transformation.catalog.sql_name,
             "namespace": transformation.namespace,
             "published_version": transformation.published_version
             if code_settings(transformation.code).published
@@ -107,5 +105,5 @@ class TransformationUpdate(BaseModel):
     )
     code: Code | None = None
     code_secret: CodeSecret | None = Field(default=None, description="Empty to remove it")
-    catalog: Reference | None = None
+    catalog: CatalogName | None = None
     namespace: Identifier | None = None

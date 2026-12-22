@@ -22,9 +22,9 @@ export function PythonSourceFields({
   source: PythonSource
   onChange: (source: PythonSource) => void
   connections: Connection[]
-  /** A connection's slug, or empty for none. */
+  /** A connection's id, or empty for none. */
   connection: string
-  onConnectionChange: (slug: string) => void
+  onConnectionChange: (id: string) => void
 }) {
   return (
     <>
@@ -70,8 +70,8 @@ export function PythonSourceFields({
           options={[
             { value: NO_CONNECTION, label: 'None' },
             ...connections.map((c) => ({
-              value: c.slug,
-              label: `${c.display_name} (${c.slug})`,
+              value: c.id,
+              label: c.display_name,
             })),
           ]}
         />

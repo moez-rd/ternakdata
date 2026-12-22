@@ -29,12 +29,14 @@ from control_plane.auth.principal import Principal
 from control_plane.catalogs.schemas import TableDescription
 from control_plane.catalogs.service import CatalogService
 from control_plane.errors import AppError
+from control_plane.ids import NamedRef, ShortId, short_id
 from control_plane.ingestions.models import Ingestion
 from control_plane.ingestions.schemas import IngestionSource, source_of, target_of
 from control_plane.ingestions.service import IngestionService
 from control_plane.oauth.protocol import RESOURCE_METADATA_PATH, base_url, mcp_url
 from control_plane.oauth.tokens import SCOPE
 from control_plane.ports import QueryResult
+from control_plane.projects.models import Project
 from control_plane.projects.service import ProjectService
 from control_plane.queries.schemas import MAX_ROWS
 from control_plane.queries.service import QueryService
@@ -53,7 +55,8 @@ INSTRUCTIONS = """\
 Ternakdata is a lakehouse. Data is organised as Project > Catalog > Namespace > Table.
 A project groups catalogs. A catalog is what Spark SQL calls a catalog: a table is
 addressed as catalog.namespace.table, and namespaces can be nested (catalog.a.b.table).
-Projects and catalogs are identified by their slug.
+A catalog is identified by its name in SQL (sql_name); projects, shares, endpoints and
+ingestions by their id. Names are for people: show those, not ids.
 
 Start with list_projects, then list_catalogs, list_namespaces and list_tables to find
 data, and describe_table for a table's columns, partitioning and latest snapshot.
@@ -93,11 +96,11 @@ OpenServices = Callable[[Principal], AbstractAsyncContextManager[Services]]
 # Who is calling a tool.
 Caller = Callable[[Context], Principal]
 
-ProjectSlug = Annotated[str, Field(description="Project slug, from list_projects")]
-CatalogSlug = Annotated[str, Field(description="Catalog slug, from list_catalogs")]
-IngestionSlug = Annotated[str, Field(description="Ingestion slug, from list_ingestions")]
-ShareSlug = Annotated[str, Field(description="Share slug, from list_shares or list_shared_with_me")]
-EndpointSlug = Annotated[str, Field(description="Endpoint slug, from the share's endpoints")]
+ProjectId = Annotated[str, Field(description="Project id, from list_projects")]
+CatalogName = Annotated[str, Field(description="The catalog's sql_name, from list_catalogs")]
+IngestionId = Annotated[str, Field(description="Ingestion id, from list_ingestions")]
+ShareId = Annotated[str, Field(description="Share id, from list_shares or list_shared_with_me")]
+EndpointId = Annotated[str, Field(description="Endpoint id, from the share's endpoints")]
 NamespacePath = Annotated[
     list[str],
     Field(
@@ -109,14 +112,14 @@ NamespacePath = Annotated[
 
 
 class ProjectSummary(BaseModel):
-    slug: str
+    id: ShortId
     display_name: str
     status: str
 
 
 class CatalogSummary(BaseModel):
-    slug: str = Field(description="Also the catalog name in SQL")
     display_name: str
+    sql_name: str = Field(description="Its name in SQL, and in these tools")
     status: str = Field(description="Only active catalogs can be explored")
     status_message: str | None
 
@@ -136,7 +139,7 @@ class QueryOutput(BaseModel):
 
 
 class EndpointSummary(BaseModel):
-    slug: str
+    id: ShortId
     display_name: str
     description: str
     parameters: list[EndpointParameter] = Field(
@@ -146,18 +149,18 @@ class EndpointSummary(BaseModel):
 
 
 class ShareSummary(BaseModel):
-    project: str = Field(description="Slug of the project that gives it")
-    slug: str
+    project: NamedRef = Field(description="The project that gives it")
+    id: ShortId
     display_name: str
     description: str
     endpoints: list[EndpointSummary]
 
 
 class IngestionSummary(BaseModel):
-    slug: str
+    id: ShortId
     display_name: str
     connection: str | None = Field(
-        description="The connection it reads with. None: it reads files of source.volume"
+        description="Name of the connection it reads with. None: it reads files of source.volume"
     )
     source: IngestionSource = Field(
         description="What it reads: tables, a REST API's resources, files"
@@ -200,7 +203,7 @@ def create_mcp_server(
         return [ProjectSummary.model_validate(p, from_attributes=True) for p in projects]
 
     @server.tool(annotations=READ_ONLY)
-    async def list_catalogs(project: ProjectSlug, ctx: Context) -> list[CatalogSummary]:
+    async def list_catalogs(project: ProjectId, ctx: Context) -> list[CatalogSummary]:
         """List the catalogs of a project."""
         with _app_errors():
             async with open_services(caller(ctx)) as services:
@@ -209,8 +212,8 @@ def create_mcp_server(
 
     @server.tool(annotations=READ_ONLY)
     async def list_namespaces(
-        project: ProjectSlug,
-        catalog: CatalogSlug,
+        project: ProjectId,
+        catalog: CatalogName,
         parent: Annotated[
             list[str] | None,
             Field(description="List the namespaces inside this one; omit for the top level"),
@@ -228,7 +231,7 @@ def create_mcp_server(
 
     @server.tool(annotations=READ_ONLY)
     async def list_tables(
-        project: ProjectSlug, catalog: CatalogSlug, namespace: NamespacePath, ctx: Context
+        project: ProjectId, catalog: CatalogName, namespace: NamespacePath, ctx: Context
     ) -> list[str]:
         """List the tables in a namespace (not in its child namespaces)."""
         with _app_errors():
@@ -238,8 +241,8 @@ def create_mcp_server(
 
     @server.tool(annotations=READ_ONLY)
     async def describe_table(
-        project: ProjectSlug,
-        catalog: CatalogSlug,
+        project: ProjectId,
+        catalog: CatalogName,
         namespace: NamespacePath,
         table: Annotated[str, Field(description="Table name, from list_tables")],
         ctx: Context,
@@ -254,7 +257,7 @@ def create_mcp_server(
 
     @server.tool(annotations=READ_ONLY)
     async def run_query(
-        project: ProjectSlug,
+        project: ProjectId,
         sql: Annotated[
             str,
             Field(
@@ -282,14 +285,17 @@ def create_mcp_server(
         return [_shared_share(s) for s in shared]
 
     @server.tool(annotations=READ_ONLY)
-    async def list_shares(project: ProjectSlug, ctx: Context) -> list[ShareSummary]:
+    async def list_shares(project: ProjectId, ctx: Context) -> list[ShareSummary]:
         """List the shares of a project you are a member of, with their query endpoints."""
         with _app_errors():
             async with open_services(caller(ctx)) as services:
+                found = await services.projects.get(project)
                 shares = await services.sharing.list_shares(project)
                 summaries = [
                     _share(
-                        project, share, await services.sharing.list_endpoints(project, share.slug)
+                        found,
+                        share,
+                        await services.sharing.list_endpoints(project, short_id(share.id)),
                     )
                     for share in shares
                 ]
@@ -297,9 +303,9 @@ def create_mcp_server(
 
     @server.tool(annotations=READ_ONLY)
     async def call_endpoint(
-        project: ProjectSlug,
-        share: ShareSlug,
-        endpoint: EndpointSlug,
+        project: ProjectId,
+        share: ShareId,
+        endpoint: EndpointId,
         parameters: Annotated[
             dict[str, str | int | float | bool] | None,
             Field(
@@ -325,7 +331,7 @@ def create_mcp_server(
         return _output(result)
 
     @server.tool(annotations=READ_ONLY)
-    async def list_ingestions(project: ProjectSlug, ctx: Context) -> list[IngestionSummary]:
+    async def list_ingestions(project: ProjectId, ctx: Context) -> list[IngestionSummary]:
         """List the ingestions of a project: what each copies, from where to where."""
         with _app_errors():
             async with open_services(caller(ctx)) as services:
@@ -333,9 +339,7 @@ def create_mcp_server(
         return [_ingestion(p) for p in ingestions]
 
     @server.tool(annotations=RUNS_INGESTION)
-    async def run_ingestion(
-        project: ProjectSlug, ingestion: IngestionSlug, ctx: Context
-    ) -> RunSummary:
+    async def run_ingestion(project: ProjectId, ingestion: IngestionId, ctx: Context) -> RunSummary:
         """Queue a run of an ingestion, to refresh the tables it writes. Returns at once: the
         orchestrator starts the run when the ingestion is free, so follow it with list_runs."""
         with _app_errors():
@@ -345,8 +349,8 @@ def create_mcp_server(
 
     @server.tool(annotations=READ_ONLY)
     async def list_runs(
-        project: ProjectSlug,
-        ingestion: IngestionSlug,
+        project: ProjectId,
+        ingestion: IngestionId,
         limit: Annotated[int, Field(ge=1, le=100, description="Runs to return")] = 5,
         *,
         ctx: Context,
@@ -492,15 +496,15 @@ def _shared_share(share: SharedShareRead) -> ShareSummary:
     return ShareSummary.model_validate(share.model_dump())
 
 
-def _share(project: str, share: Share, endpoints: Iterable[QueryEndpoint]) -> ShareSummary:
+def _share(project: Project, share: Share, endpoints: Iterable[QueryEndpoint]) -> ShareSummary:
     return ShareSummary(
-        project=project,
-        slug=share.slug,
+        project=NamedRef.model_validate(project),
+        id=short_id(share.id),
         display_name=share.display_name,
         description=share.description,
         endpoints=[
             EndpointSummary(
-                slug=e.slug,
+                id=short_id(e.id),
                 display_name=e.display_name,
                 description=e.description,
                 parameters=parameters_of(e.parameters),
@@ -513,9 +517,9 @@ def _share(project: str, share: Share, endpoints: Iterable[QueryEndpoint]) -> Sh
 
 def _ingestion(ingestion: Ingestion) -> IngestionSummary:
     return IngestionSummary(
-        slug=ingestion.slug,
+        id=short_id(ingestion.id),
         display_name=ingestion.display_name,
-        connection=ingestion.connection.slug if ingestion.connection is not None else None,
+        connection=ingestion.connection.display_name if ingestion.connection is not None else None,
         source=source_of(ingestion),
         target=target_of(ingestion),
     )

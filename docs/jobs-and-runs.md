@@ -91,7 +91,7 @@ A job binds to either one ingestion or one transformation (fixed at creation) an
 
 | Field | Description |
 |---|---|
-| `target` | Target to execute (`{"kind": "ingestion" \| "transformation", "slug": "…"}`) |
+| `target` | Target to execute (`{"kind": "ingestion" \| "transformation", "id": "…"}`) |
 | `parameters` | Run parameters passed to every run of this job (`tables` / `full_refresh` for ingestions; `command` / `select` / `exclude` / `full_refresh` for dbt transformations; `parameters` for Python ones) |
 | `triggers` | Up to 20 `schedule` and/or `after` triggers |
 | `retries` | Number of automatic retry attempts after a `failed` run (`0`–`10`, default `0`). Cancelled runs are never retried |

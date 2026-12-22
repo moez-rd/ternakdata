@@ -15,7 +15,7 @@ export interface SettingsFieldsProps {
 
 export interface SourceFieldsProps {
   connector: SourceConnector
-  projectSlug: string
+  project: string
   connection: string
   // Without its kind, which is its connection's.
   source: Values

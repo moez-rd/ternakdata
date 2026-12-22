@@ -152,12 +152,12 @@ async def test_lakekeeper_refusing_is_an_error(lakekeeper: FakeAssignments) -> N
 async def test_reapply_grants_active_catalogs_and_syncs_admins(
     session: AsyncSession, catalog_server: FakeCatalogServer
 ) -> None:
-    project = Project(slug="sales", display_name="Sales")
+    project = Project(display_name="Sales")
     session.add(project)
     await session.flush()
-    active = Catalog(project_id=project.id, slug="prod", display_name="P", bucket="b1")
+    active = Catalog(project_id=project.id, sql_name="prod", display_name="P", bucket="b1")
     active.status = CatalogStatus.ACTIVE
-    failed = Catalog(project_id=project.id, slug="lab", display_name="L", bucket="b2")
+    failed = Catalog(project_id=project.id, sql_name="lab", display_name="L", bucket="b2")
     failed.status = CatalogStatus.FAILED
     admin = User(email="ada@example.com", is_platform_admin=True)
     member = User(email="max@example.com")

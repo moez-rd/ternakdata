@@ -24,19 +24,19 @@ export const connectionsQuery = (project: string) =>
     queryKey: ['projects', project, 'connections'],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/connections', {
-          params: { path: { project_slug: project } },
+        api.GET('/api/v1/projects/{project_id}/connections', {
+          params: { path: { project_id: project } },
         }),
       ),
   })
 
-export const connectionQuery = (project: string, slug: string) =>
+export const connectionQuery = (project: string, id: string) =>
   queryOptions({
-    queryKey: ['projects', project, 'connections', slug],
+    queryKey: ['projects', project, 'connections', id],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/connections/{slug}', {
-          params: { path: { project_slug: project, slug } },
+        api.GET('/api/v1/projects/{project_id}/connections/{connection_id}', {
+          params: { path: { project_id: project, connection_id: id } },
         }),
       ),
   })
@@ -48,16 +48,16 @@ export const connectionQuery = (project: string, slug: string) =>
  */
 export function useSourceObjects(
   project: string,
-  slug: string,
+  id: string,
   scope: string | undefined,
   enabled: boolean,
 ) {
   return useQuery({
-    queryKey: ['projects', project, 'connections', slug, 'objects', scope],
+    queryKey: ['projects', project, 'connections', id, 'objects', scope],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/connections/{slug}/objects', {
-          params: { path: { project_slug: project, slug }, query: { scope } },
+        api.GET('/api/v1/projects/{project_id}/connections/{connection_id}/objects', {
+          params: { path: { project_id: project, connection_id: id }, query: { scope } },
         }),
       ),
     enabled,
@@ -68,7 +68,7 @@ export function useSourceObjects(
 }
 
 function saved(queryClient: QueryClient, project: string, connection: Connection) {
-  queryClient.setQueryData(connectionQuery(project, connection.slug).queryKey, connection)
+  queryClient.setQueryData(connectionQuery(project, connection.id).queryKey, connection)
   return queryClient.invalidateQueries({
     queryKey: connectionsQuery(project).queryKey,
     exact: true,
@@ -80,8 +80,8 @@ export function useCreateConnection(project: string) {
   return useMutation({
     mutationFn: (body: ConnectionCreate) =>
       unwrap(
-        api.POST('/api/v1/projects/{project_slug}/connections', {
-          params: { path: { project_slug: project } },
+        api.POST('/api/v1/projects/{project_id}/connections', {
+          params: { path: { project_id: project } },
           body,
         }),
       ),
@@ -89,13 +89,13 @@ export function useCreateConnection(project: string) {
   })
 }
 
-export function useUpdateConnection(project: string, slug: string) {
+export function useUpdateConnection(project: string, id: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body: ConnectionUpdate) =>
       unwrap(
-        api.PATCH('/api/v1/projects/{project_slug}/connections/{slug}', {
-          params: { path: { project_slug: project, slug } },
+        api.PATCH('/api/v1/projects/{project_id}/connections/{connection_id}', {
+          params: { path: { project_id: project, connection_id: id } },
           body,
         }),
       ),
@@ -104,13 +104,13 @@ export function useUpdateConnection(project: string, slug: string) {
 }
 
 /** For DisplayNameForm: an update of the display name alone. */
-export function useRenameConnection(project: string, slug: string) {
+export function useRenameConnection(project: string, id: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (displayName: string) =>
       unwrap(
-        api.PATCH('/api/v1/projects/{project_slug}/connections/{slug}', {
-          params: { path: { project_slug: project, slug } },
+        api.PATCH('/api/v1/projects/{project_id}/connections/{connection_id}', {
+          params: { path: { project_id: project, connection_id: id } },
           body: { display_name: displayName },
         }),
       ),
@@ -118,12 +118,12 @@ export function useRenameConnection(project: string, slug: string) {
   })
 }
 
-export function useTestConnection(project: string, slug: string) {
+export function useTestConnection(project: string, id: string) {
   return useMutation({
     mutationFn: () =>
       unwrap(
-        api.POST('/api/v1/projects/{project_slug}/connections/{slug}/test', {
-          params: { path: { project_slug: project, slug } },
+        api.POST('/api/v1/projects/{project_id}/connections/{connection_id}/test', {
+          params: { path: { project_id: project, connection_id: id } },
         }),
       ),
   })
@@ -133,31 +133,31 @@ export function useTestConnection(project: string, slug: string) {
  * The first page of an item, as an ingestion would read it. Nothing is saved. A child item,
  * such as a REST API resource under another, is tried with the first row of its parent.
  */
-export function useSampleItem(project: string, slug: string) {
+export function useSampleItem(project: string, id: string) {
   return useMutation({
     mutationFn: (body: SampleRequest) =>
       unwrap(
-        api.POST('/api/v1/projects/{project_slug}/connections/{slug}/sample', {
-          params: { path: { project_slug: project, slug } },
+        api.POST('/api/v1/projects/{project_id}/connections/{connection_id}/sample', {
+          params: { path: { project_id: project, connection_id: id } },
           body,
         }),
       ),
   })
 }
 
-export function useDeleteConnection(project: string, slug: string) {
+export function useDeleteConnection(project: string, id: string) {
   const queryClient = useQueryClient()
-  // Takes the typed slug, as DeleteForm passes it, but the API asks for no confirmation.
+  // Takes the typed name, as DeleteForm passes it, but the API asks for no confirmation.
   return useMutation<void, Error, string>({
     mutationFn: () =>
       unwrap(
-        api.DELETE('/api/v1/projects/{project_slug}/connections/{slug}', {
-          params: { path: { project_slug: project, slug } },
+        api.DELETE('/api/v1/projects/{project_id}/connections/{connection_id}', {
+          params: { path: { project_id: project, connection_id: id } },
         }),
       ),
     onSuccess: () => {
       queryClient.setQueryData(connectionsQuery(project).queryKey, (connections) =>
-        connections?.filter((connection) => connection.slug !== slug),
+        connections?.filter((connection) => connection.id !== id),
       )
       return queryClient.invalidateQueries({
         queryKey: connectionsQuery(project).queryKey,

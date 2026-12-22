@@ -26,10 +26,10 @@ export const Route = createFileRoute('/p/$project/sharing/$share/_tabs/consumers
 })
 
 function ShareConsumers() {
-  const { project, share: slug } = Route.useParams()
-  const { data: consumers } = useSuspenseQuery(consumersQuery(project, slug))
+  const { project, share: id } = Route.useParams()
+  const { data: consumers } = useSuspenseQuery(consumersQuery(project, id))
   const canManage = useCanManageProject(project)
-  const remove = useRemoveConsumer(project, slug)
+  const remove = useRemoveConsumer(project, id)
 
   return (
     <div className="flex flex-col gap-4">
@@ -97,7 +97,7 @@ function ShareConsumers() {
         </Table>
       )}
       <ErrorMessage error={remove.error} />
-      {canManage && <AddConsumerForm project={project} share={slug} />}
+      {canManage && <AddConsumerForm project={project} share={id} />}
     </div>
   )
 }

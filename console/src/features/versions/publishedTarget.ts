@@ -14,7 +14,7 @@ import type {
 export type VersionOwner = {
   project: string
   family: 'transformations' | 'ingestions'
-  slug: string
+  id: string
 }
 
 /** The workspace path of a target's main file, relative to the shared workspace root. */
@@ -55,7 +55,7 @@ export function targetsForWorkspaceFile(
       continue
     }
     matchedTransformations.push({
-      owner: { project, family: 'transformations', slug: transformation.slug },
+      owner: { project, family: 'transformations', id: transformation.id },
       displayName: transformation.display_name,
       mainFile,
       publishedVersion: transformation.published_version,
@@ -73,7 +73,7 @@ export function targetsForWorkspaceFile(
       continue
     }
     matchedIngestions.push({
-      owner: { project, family: 'ingestions', slug: ingestion.slug },
+      owner: { project, family: 'ingestions', id: ingestion.id },
       displayName: ingestion.display_name,
       mainFile,
       publishedVersion: ingestion.published_version,

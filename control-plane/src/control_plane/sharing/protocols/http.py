@@ -22,14 +22,14 @@ def _router() -> APIRouter:
     router = APIRouter(tags=["sharing"])
 
     @router.get(
-        "/projects/{project_slug}/shares/{share_slug}/endpoints/{slug}/data",
+        "/projects/{project_id}/shares/{share_id}/endpoints/{endpoint_id}/data",
         response_model=QueryResultRead,
         responses={200: {"content": {"text/csv": {}}}},
     )
     async def call_endpoint(
-        project_slug: str,
-        share_slug: str,
-        slug: str,
+        project_id: str,
+        share_id: str,
+        endpoint_id: str,
         request: Request,
         service: SharingServiceDep,
         format: Literal["json", "csv"] = "json",
@@ -42,14 +42,16 @@ def _router() -> APIRouter:
         row, and says in X-Result-Truncated whether rows were left out. For the project's
         members and the share's consumers, when the share enables HTTP."""
         values = [(k, v) for k, v in request.query_params.multi_items() if k not in RESERVED_NAMES]
-        result = await service.call(project_slug, share_slug, slug, values, limit, protocol="http")
+        result = await service.call(
+            project_id, share_id, endpoint_id, values, limit, protocol="http"
+        )
         if format == "csv":
             return Response(
                 _csv(result),
                 media_type="text/csv; charset=utf-8",
                 headers={
                     TRUNCATED_HEADER: "true" if result.truncated else "false",
-                    "Content-Disposition": f'inline; filename="{slug}.csv"',
+                    "Content-Disposition": f'inline; filename="{endpoint_id}.csv"',
                 },
             )
         return QueryResultRead.model_validate(result)

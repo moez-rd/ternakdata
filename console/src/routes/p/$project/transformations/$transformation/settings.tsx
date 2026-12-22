@@ -27,10 +27,10 @@ export const Route = createFileRoute('/p/$project/transformations/$transformatio
 })
 
 function TransformationSettings() {
-  const { project, transformation: slug } = Route.useParams()
-  const { data: transformation } = useSuspenseQuery(transformationQuery(project, slug))
+  const { project, transformation: id } = Route.useParams()
+  const { data: transformation } = useSuspenseQuery(transformationQuery(project, id))
   const canManage = useCanManageProject(project)
-  const rename = useRenameTransformation(project, slug)
+  const rename = useRenameTransformation(project, id)
 
   if (!canManage) {
     return <p className="m-0 text-muted">Only the project owners change a transformation.</p>
@@ -54,7 +54,7 @@ function SettingsForm({
   project: string
   transformation: Transformation
 }) {
-  const update = useUpdateTransformation(project, transformation.slug)
+  const update = useUpdateTransformation(project, transformation.id)
   const kind = useTransformationKind(transformation.kind)
   const source = useCodeSource(transformation.code.kind)
   const { data: catalogs } = useQuery(catalogsQuery(project))
@@ -132,8 +132,8 @@ function SettingsForm({
           value={catalog}
           onValueChange={setCatalog}
           options={activeCatalogs.map((c) => ({
-            value: c.slug,
-            label: `${c.display_name} (${c.slug})`,
+            value: c.sql_name,
+              label: c.sql_name,
           }))}
         />
       </label>

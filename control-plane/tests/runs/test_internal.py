@@ -22,7 +22,7 @@ from tests.fake_idp import CONFIG
 
 pytestmark = pytest.mark.anyio
 
-PROJECT = "/api/v1/projects/sales"
+PROJECT = "/api/v1/projects/@sales"
 RUNNERS_DIR = Path(__file__).resolve().parents[3] / "runners"
 
 
@@ -41,13 +41,12 @@ def _load_runner_spec(module_name: str, relative_path: str) -> ModuleType:
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient) -> None:
     """Project sales with catalog lab, ingestion shop and transformation shop."""
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
-    await client.post(f"{PROJECT}/catalogs", json={"slug": "lab", "display_name": "Lab"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
     await client.post(
         f"{PROJECT}/connections",
         json={
-            "slug": "shop",
-            "display_name": "Shop",
+            "display_name": "shop",
             "kind": "postgres",
             "settings": {"host": "db", "database": "shop", "user": "reader"},
             "secret": "s3cret",
@@ -56,9 +55,8 @@ async def sales(client: httpx.AsyncClient) -> None:
     await client.post(
         f"{PROJECT}/ingestions",
         json={
-            "slug": "shop",
-            "display_name": "Shop",
-            "connection": "shop",
+            "display_name": "shop",
+            "connection_id": "@shop",
             "catalog": "lab",
             "namespace": "shop_raw",
             "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "replace"}]},
@@ -67,8 +65,7 @@ async def sales(client: httpx.AsyncClient) -> None:
     await client.post(
         f"{PROJECT}/transformations",
         json={
-            "slug": "shop",
-            "display_name": "Shop",
+            "display_name": "shop",
             "kind": "dbt",
             "code": {"kind": "git", "url": "https://git.example.com/analytics.git"},
             "code_secret": "glpat-s3cret",
@@ -79,13 +76,13 @@ async def sales(client: httpx.AsyncClient) -> None:
 
 
 async def queue(client: httpx.AsyncClient, kind: str) -> str:
-    response = await client.post(f"{PROJECT}/{kind}/shop/runs")
+    response = await client.post(f"{PROJECT}/{kind}/@shop/runs")
     assert response.status_code == 202, response.text
     return response.json()["id"]
 
 
-async def catalog_id(client: httpx.AsyncClient, slug: str) -> str:
-    return (await client.get(f"{PROJECT}/catalogs/{slug}")).json()["id"]
+async def catalog_id(client: httpx.AsyncClient, name: str) -> str:
+    return (await client.get(f"{PROJECT}/catalogs/{name}")).json()["id"]
 
 
 def walk(value: Any) -> list[tuple[str, Any]]:
@@ -218,7 +215,7 @@ async def test_a_run_does_not_start_without_storage_keys(
 async def test_a_transformation_writes_its_catalog_and_reads_the_others(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator, issuer: Issuer
 ) -> None:
-    await client.post(f"{PROJECT}/catalogs", json={"slug": "raw", "display_name": "Raw"})
+    await client.post(f"{PROJECT}/catalogs", json={"display_name": "raw", "sql_name": "raw"})
     run_id = await queue(client, "transformations")
 
     catalogs = (await orchestrator.claimed_spec(run_id))["spec"]["spark"]["catalogs"]
@@ -253,7 +250,7 @@ async def test_postgres_ingestion_spec_matches_dlt_runner_contract(
 ) -> None:
     ingest_spec = _load_runner_spec("_contract_dlt_spec", "dlt/src/dlt_runner/spec.py")
     queued = await client.post(
-        f"{PROJECT}/ingestions/shop/runs",
+        f"{PROJECT}/ingestions/@shop/runs",
         json={"tables": ["orders"], "full_refresh": True},
     )
 
@@ -275,8 +272,7 @@ async def test_rest_api_ingestion_spec_matches_dlt_runner_contract(
     await client.post(
         f"{PROJECT}/connections",
         json={
-            "slug": "shop-api",
-            "display_name": "Shop API",
+            "display_name": "shop-api",
             "kind": "rest_api",
             "settings": {
                 "base_url": "https://api.example.com/v1",
@@ -294,9 +290,8 @@ async def test_rest_api_ingestion_spec_matches_dlt_runner_contract(
     await client.post(
         f"{PROJECT}/ingestions",
         json={
-            "slug": "shop-api",
-            "display_name": "Shop API",
-            "connection": "shop-api",
+            "display_name": "shop-api",
+            "connection_id": "@shop-api",
             "catalog": "lab",
             "namespace": "shop_api_raw",
             "source": {
@@ -326,7 +321,7 @@ async def test_rest_api_ingestion_spec_matches_dlt_runner_contract(
             },
         },
     )
-    queued = await client.post(f"{PROJECT}/ingestions/shop-api/runs")
+    queued = await client.post(f"{PROJECT}/ingestions/@shop-api/runs")
 
     body = await orchestrator.claimed_spec(queued.json()["id"])
     parsed = ingest_spec.parse_spec(json.dumps(body["spec"]))
@@ -342,9 +337,9 @@ async def test_transformation_spec_matches_dbt_runner_contract(
 ) -> None:
     # The JSON Schema the dbt runner exports (dbt-runner --print-schema).
     schema = json.loads((RUNNERS_DIR / "dbt" / "spec.schema.json").read_text(encoding="utf-8"))
-    await client.post(f"{PROJECT}/catalogs", json={"slug": "raw", "display_name": "Raw"})
+    await client.post(f"{PROJECT}/catalogs", json={"display_name": "raw", "sql_name": "raw"})
     queued = await client.post(
-        f"{PROJECT}/transformations/shop/runs",
+        f"{PROJECT}/transformations/@shop/runs",
         json={
             "command": "run",
             "select": ["+fct_daily_sales"],
@@ -378,9 +373,9 @@ async def test_workspace_code_spec_matches_dbt_runner_contract(
             f"{PROJECT}/workspaces/{shared['id']}/files", json={"path": path, "content": "x"}
         )
     code = {"kind": "workspace", "folder": "dbt", "main": "dbt_project.yml"}
-    await client.patch(f"{PROJECT}/transformations/shop", json={"code": code})
-    await client.post(f"{PROJECT}/transformations/shop/versions")
-    queued = await client.post(f"{PROJECT}/transformations/shop/runs")
+    await client.patch(f"{PROJECT}/transformations/@shop", json={"code": code})
+    await client.post(f"{PROJECT}/transformations/@shop/versions")
+    queued = await client.post(f"{PROJECT}/transformations/@shop/runs")
 
     spec = (await orchestrator.claimed_spec(queued.json()["id"]))["spec"]
 
@@ -397,13 +392,12 @@ async def test_python_spec_matches_python_runner_contract(
 ) -> None:
     # The JSON Schema the Python runner exports (python-runner --print-schema).
     schema = json.loads((RUNNERS_DIR / "python" / "spec.schema.json").read_text(encoding="utf-8"))
-    for slug in ("raw", "mart", "other"):
-        await client.post(f"{PROJECT}/catalogs", json={"slug": slug, "display_name": slug})
+    for name in ("raw", "mart", "other"):
+        await client.post(f"{PROJECT}/catalogs", json={"display_name": name, "sql_name": name})
     await client.post(
         f"{PROJECT}/transformations",
         json={
-            "slug": "daily",
-            "display_name": "Daily",
+            "display_name": "daily",
             "kind": "python",
             "settings": {
                 "main": "jobs/daily.py",
@@ -417,7 +411,7 @@ async def test_python_spec_matches_python_runner_contract(
         },
     )
     queued = await client.post(
-        f"{PROJECT}/transformations/daily/runs", json={"parameters": {"day": "2026-12-19"}}
+        f"{PROJECT}/transformations/@daily/runs", json={"parameters": {"day": "2026-12-19"}}
     )
 
     body = await orchestrator.claimed_spec(queued.json()["id"])
@@ -446,8 +440,7 @@ async def test_notebook_spec_matches_python_runner_contract(
     await client.post(
         f"{PROJECT}/transformations",
         json={
-            "slug": "daily",
-            "display_name": "Daily",
+            "display_name": "daily",
             "kind": "notebook",
             "settings": {"main": "jobs/daily.ipynb"},
             "code": {"kind": "git", "url": "https://git.example.com/jobs.git"},
@@ -455,7 +448,7 @@ async def test_notebook_spec_matches_python_runner_contract(
             "namespace": "analytics",
         },
     )
-    queued = await client.post(f"{PROJECT}/transformations/daily/runs", json={})
+    queued = await client.post(f"{PROJECT}/transformations/@daily/runs", json={})
 
     body = await orchestrator.claimed_spec(queued.json()["id"])
     spec = body["spec"]

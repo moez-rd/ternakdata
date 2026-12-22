@@ -19,6 +19,7 @@ import {
   useStartTransformationRun,
   useTransformationKind,
 } from '@/features/transformations/api'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { needsValues, parametersOf } from '@/features/transformations/parameters'
 import { RunParametersDialog } from '@/features/transformations/RunParametersDialog'
 import { TargetRunActions, TargetRunBanners } from '@/features/versions/TargetRunControls'
@@ -49,19 +50,20 @@ export const Route = createFileRoute('/p/$project/transformations/$transformatio
 })
 
 function TransformationPage() {
-  const { project, transformation: slug } = Route.useParams()
+  const { project, transformation: id } = Route.useParams()
+  const projectCrumb = useProjectCrumb(project)
   const { created } = Route.useSearch()
-  const { data: transformation } = useSuspenseQuery(transformationQuery(project, slug))
-  const runs = useQuery(transformationRunsQuery(project, slug))
-  const start = useStartTransformationRun(project, slug)
-  const remove = useDeleteTransformation(project, slug)
+  const { data: transformation } = useSuspenseQuery(transformationQuery(project, id))
+  const runs = useQuery(transformationRunsQuery(project, id))
+  const start = useStartTransformationRun(project, id)
+  const remove = useDeleteTransformation(project, id)
   const navigate = useNavigate()
   const canManage = useCanManageProject(project)
   const kind = useTransformationKind(transformation.kind)
   const source = useCodeSource(transformation.code.kind)
   // Code from a workspace runs only once an owner publishes a version of it, and its
   // packages are installed.
-  const owner = { project, family: 'transformations' as const, slug }
+  const owner = { project, family: 'transformations' as const, id }
   const target = usePublishedTarget({
     owner,
     published: source.published,
@@ -73,13 +75,13 @@ function TransformationPage() {
   // A Python transformation's parameters, asked for before a run that sets them.
   const parameters = parametersOf(transformation)
   const [askingValues, setAskingValues] = useState(false)
-  const params = { project, transformation: slug }
+  const params = { project, transformation: id }
 
   return (
     <DetailPage
       kind="Transformation"
       breadcrumb={[
-        { label: project, to: '/p/$project', params: { project } },
+        projectCrumb,
         { label: 'Transformations', to: '/p/$project/transformations', params: { project } },
         { label: transformation.display_name },
       ]}
@@ -125,7 +127,7 @@ function TransformationPage() {
         canManage
           ? {
               noun: 'transformation',
-              slug,
+              name: transformation.display_name,
               remove,
               onDeleted: () =>
                 void navigate({ to: '/p/$project/transformations', params: { project } }),
@@ -237,12 +239,12 @@ function TransformationPage() {
 }
 
 function TransformationNotFound() {
-  const { transformation: slug } = Route.useParams()
+  const { transformation: id } = Route.useParams()
   return (
     <>
       <h1 className="sr-only">Transformation</h1>
       <EmptyState title="Transformation not found" className="m-8">
-        There is no transformation with the slug <code>{slug}</code> in this project.
+        There is no transformation with the id <code>{id}</code> in this project.
       </EmptyState>
     </>
   )

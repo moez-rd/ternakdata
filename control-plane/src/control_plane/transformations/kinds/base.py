@@ -18,7 +18,7 @@ class SpecParts:
 @dataclass(frozen=True)
 class Catalogs:
     """The catalogs of the project a run gets besides its transformation's own, which it
-    always writes: by slug."""
+    always writes: by name in SQL."""
 
     reads: frozenset[str] = field(default_factory=frozenset)
     writes: frozenset[str] = field(default_factory=frozenset)

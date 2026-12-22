@@ -8,7 +8,6 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from typing import Annotated, Any, Self
-from uuid import UUID
 
 from pydantic import (
     AfterValidator,
@@ -19,8 +18,9 @@ from pydantic import (
     model_validator,
 )
 
+from control_plane.ids import ShortId
 from control_plane.ports import QueryArg
-from control_plane.projects.schemas import DisplayName, Slug
+from control_plane.projects.schemas import DisplayName
 from control_plane.queries.schemas import MAX_ROWS
 
 
@@ -125,7 +125,6 @@ MaxRows = Annotated[int, Field(ge=1, le=MAX_ROWS, description="The most rows one
 class EndpointCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    slug: Slug
     display_name: DisplayName
     description: Description = ""
     sql: Sql = Field(
@@ -152,8 +151,7 @@ class EndpointUpdate(BaseModel):
 class EndpointRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: UUID
-    slug: str
+    id: ShortId
     display_name: str
     description: str
     sql: str
@@ -168,7 +166,7 @@ class SharedEndpointRead(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    slug: str
+    id: ShortId
     display_name: str
     description: str
     parameters: list[EndpointParameter]

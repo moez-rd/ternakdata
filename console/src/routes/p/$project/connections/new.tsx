@@ -9,8 +9,8 @@ import { RadioGroup, RadioItem } from '@/components/ui/RadioGroup'
 import { connectorsQuery, useCreateConnection } from '@/features/connections/api'
 import { ConnectionFields } from '@/features/connections/ConnectionFields'
 import { useCanManageProject } from '@/features/projects/api'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { initial, type JsonSchema, type Values } from '@/lib/jsonSchema'
-import { SLUG_PATTERN, slugify } from '@/lib/slug'
 
 export const Route = createFileRoute('/p/$project/connections/new')({
   staticData: { template: true },
@@ -20,9 +20,10 @@ export const Route = createFileRoute('/p/$project/connections/new')({
 
 function NewConnectionPage() {
   const { project } = Route.useParams()
+  const projectCrumb = useProjectCrumb(project)
   const canManage = useCanManageProject(project)
   const breadcrumb: BreadcrumbItem[] = [
-    { label: project, to: '/p/$project', params: { project } },
+    projectCrumb,
     { label: 'Connections', to: '/p/$project/connections', params: { project } },
     { label: 'Create' },
   ]
@@ -50,12 +51,10 @@ function CreateConnectionForm({
   const { data: connectors } = useSuspenseQuery(connectorsQuery)
   const createConnection = useCreateConnection(project)
   const [displayName, setDisplayName] = useState('')
-  const [editedSlug, setEditedSlug] = useState<string | null>(null)
   const [kind, setKind] = useState(connectors[0].kind)
   const connector = connectors.find((c) => c.kind === kind) ?? connectors[0]
   const [settings, setSettings] = useState(() => newSettings(connector))
   const [secret, setSecret] = useState('')
-  const slug = editedSlug ?? slugify(displayName)
 
   function onKindChange(next: string) {
     setKind(next)
@@ -65,12 +64,12 @@ function CreateConnectionForm({
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const body = { slug, display_name: displayName, kind, settings, secret: secret || null }
+    const body = { display_name: displayName, kind, settings, secret: secret || null }
     createConnection.mutate(body as ConnectionCreate, {
       onSuccess: (connection) =>
         navigate({
           to: '/p/$project/connections/$connection',
-          params: { project, connection: connection.slug },
+          params: { project, connection: connection.id },
           search: { created: true },
         }),
     })
@@ -95,19 +94,6 @@ function CreateConnectionForm({
             value={displayName}
             onChange={(event) => setDisplayName(event.target.value)}
           />
-        </label>
-        <label>
-          Slug
-          <input
-            required
-            pattern={SLUG_PATTERN}
-            value={slug}
-            onChange={(event) => setEditedSlug(event.target.value)}
-          />
-          <small className="text-muted">
-            3 to 40 lowercase letters, digits or hyphens, starting with a letter. It cannot be
-            changed later.
-          </small>
         </label>
         <fieldset>
           <legend className="mb-2 font-medium">Reads from</legend>

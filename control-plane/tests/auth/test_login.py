@@ -14,6 +14,7 @@ from control_plane.auth.router import LOGIN_COOKIE
 from control_plane.auth.sessions import SESSION_COOKIE
 from control_plane.oauth.protocol import RESOURCE_METADATA_PATH
 from tests.fake_idp import ALICE, BOB, CONFIG, ISSUER, FakeIdp
+from tests.naming import NamingTransport
 
 pytestmark = pytest.mark.anyio
 
@@ -51,7 +52,7 @@ async def log_in(
 @pytest.fixture
 async def alice(app: FastAPI, idp: FakeIdp) -> AsyncGenerator[httpx.AsyncClient]:
     """A browser of its own, logged in as Alice, the platform admin."""
-    transport = httpx.ASGITransport(app=app)
+    transport = NamingTransport(app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as browser:
         await log_in(browser, idp)
         yield browser
@@ -244,7 +245,7 @@ async def test_api_with_bad_authorization(
 
 async def test_cross_origin_change_is_refused(client: httpx.AsyncClient, idp: FakeIdp) -> None:
     await log_in(client, idp)
-    body = {"slug": "sales", "display_name": "Sales"}
+    body = {"display_name": "sales"}
 
     foreign = await client.post(
         "/api/v1/projects", json=body, headers={"Origin": "http://localhost:3000"}
@@ -257,7 +258,7 @@ async def test_cross_origin_change_is_refused(client: httpx.AsyncClient, idp: Fa
 
 async def test_cross_origin_upload_is_refused(client: httpx.AsyncClient, idp: FakeIdp) -> None:
     await log_in(client, idp)
-    volume = "/api/v1/projects/sales/catalogs/prod/volumes/shop_raw/landing"
+    volume = "/api/v1/projects/@sales/catalogs/prod/volumes/shop_raw/landing"
     foreign = {"Origin": "http://evil.test"}
 
     for method, url in [
@@ -402,9 +403,9 @@ async def test_picture_is_synced_and_returned(
     (user,) = (await client.get("/api/v1/users")).json()
     assert user["picture"] == picture
 
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
-    await client.post("/api/v1/projects/sales/members", json={"email": "alice@example.com"})
-    (member,) = (await client.get("/api/v1/projects/sales/members")).json()
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post("/api/v1/projects/@sales/members", json={"email": "alice@example.com"})
+    (member,) = (await client.get("/api/v1/projects/@sales/members")).json()
     assert member["picture"] == picture
 
     # Logging in again without a picture clears it to match the IdP.
@@ -479,9 +480,9 @@ async def test_mcp_refuses_idp_tokens(mcp_client: httpx.AsyncClient, idp: FakeId
 async def test_mcp_with_a_service_account_token(
     app: FastAPI, mcp_client: httpx.AsyncClient, alice: httpx.AsyncClient
 ) -> None:
-    await alice.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    await alice.post("/api/v1/projects", json={"display_name": "sales"})
     _, token = await service_account_token(alice, "bot")
-    await alice.post("/api/v1/projects/sales/members", json={"name": "bot"})
+    await alice.post("/api/v1/projects/@sales/members", json={"name": "bot"})
 
     async with app.state.mcp_server.session_manager.run():
         response = await mcp_client.post(
@@ -498,7 +499,7 @@ async def test_mcp_with_a_service_account_token(
 
     assert response.status_code == 200, response.text
     projects = response.json()["result"]["structuredContent"]["result"]
-    assert [p["slug"] for p in projects] == ["sales"]
+    assert [p["display_name"] for p in projects] == ["sales"]
 
 
 async def test_mcp_resource_metadata(mcp_client: httpx.AsyncClient) -> None:

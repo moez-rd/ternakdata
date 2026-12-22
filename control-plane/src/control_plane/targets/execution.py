@@ -15,6 +15,7 @@ from control_plane.errors import ConflictError, InvalidRequestError
 from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import Access
 from control_plane.jobs.models import Job, JobTrigger
+from control_plane.names import Names
 from control_plane.ports import ObjectStorage, StorageKeys
 from control_plane.projects.models import Project
 from control_plane.runs import queue
@@ -22,7 +23,7 @@ from control_plane.runs.environment import RunEnvironment
 from control_plane.runs.models import ACTIVE_STATUSES, Run, RunCause
 from control_plane.runs.tokens import issue_run_token
 from control_plane.sealing import SecretBox
-from control_plane.targets.models import Target
+from control_plane.targets.models import Target, TargetKind
 
 
 class RunCannotStart(Exception):
@@ -73,7 +74,7 @@ class RunContext:
 
     def require_active(self, catalog: Catalog) -> None:
         if catalog.status != CatalogStatus.ACTIVE:
-            raise RunCannotStart(f"Catalog '{catalog.slug}' is not active")
+            raise RunCannotStart(f"Catalog '{catalog.sql_name}' is not active")
 
     async def storage_keys(self, catalog: Catalog, prefix: str) -> StorageKeys:
         """Temporary object storage keys scoped to `prefix` inside `catalog`'s bucket."""
@@ -99,14 +100,18 @@ def invalid_parameters(target: Target, error: ValidationError) -> InvalidRequest
     return InvalidRequestError(f"Not valid parameters for {target.label}: {problems}")
 
 
-async def find_active_catalog(session: AsyncSession, project: Project, slug: str) -> Catalog:
+def target_names(project_id: uuid.UUID, kind: TargetKind) -> Names:
+    return Names(kind.value, Target, (Target.project_id == project_id, Target.kind == kind))
+
+
+async def find_active_catalog(session: AsyncSession, project: Project, name: str) -> Catalog:
     catalog = await session.scalar(
-        select(Catalog).where(Catalog.project_id == project.id, Catalog.slug == slug)
+        select(Catalog).where(Catalog.project_id == project.id, Catalog.sql_name == name)
     )
     if catalog is None:
-        raise InvalidRequestError(f"Project '{project.slug}' has no catalog '{slug}'")
+        raise InvalidRequestError(f"Project '{project.display_name}' has no catalog '{name}'")
     if catalog.status != CatalogStatus.ACTIVE:
-        raise InvalidRequestError(f"Catalog '{slug}' is not active")
+        raise InvalidRequestError(f"Catalog '{name}' is not active")
     return catalog
 
 
@@ -121,21 +126,21 @@ async def ensure_no_active_run(session: AsyncSession, target: Target) -> None:
 async def check_starts_no_job(session: AsyncSession, target: Target) -> None:
     """Refuses deletion while after triggers of other targets' jobs point at `target`:
     deleting it would take those triggers away unseen."""
-    slugs = (
+    names = (
         await session.scalars(
-            select(Job.slug)
+            select(Job.display_name)
             .join(JobTrigger, JobTrigger.job_id == Job.id)
             .where(
                 JobTrigger.after_target_id == target.id,
                 Job.target_id != target.id,
             )
             .distinct()
-            .order_by(Job.slug)
+            .order_by(Job.display_name)
         )
     ).all()
-    if slugs:
+    if names:
         raise ConflictError(
-            f"{target.label} starts jobs {', '.join(slugs)}: remove their after "
+            f"{target.label} starts jobs {', '.join(names)}: remove their after "
             "triggers on it first"
         )
 

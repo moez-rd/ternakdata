@@ -23,26 +23,26 @@ export const catalogsQuery = (project: string) =>
     queryKey: ['projects', project, 'catalogs'],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/catalogs', {
-          params: { path: { project_slug: project } },
+        api.GET('/api/v1/projects/{project_id}/catalogs', {
+          params: { path: { project_id: project } },
         }),
       ),
   })
 
-export const catalogQuery = (project: string, slug: string) =>
+export const catalogQuery = (project: string, name: string) =>
   queryOptions({
-    queryKey: ['projects', project, 'catalogs', slug],
+    queryKey: ['projects', project, 'catalogs', name],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/catalogs/{slug}', {
-          params: { path: { project_slug: project, slug } },
+        api.GET('/api/v1/projects/{project_id}/catalogs/{catalog_name}', {
+          params: { path: { project_id: project, catalog_name: name } },
         }),
       ),
   })
 
 /** Puts the catalog the API returned into the cache and refreshes the project's list. */
 function saved(queryClient: QueryClient, project: string, catalog: Catalog) {
-  queryClient.setQueryData(catalogQuery(project, catalog.slug).queryKey, catalog)
+  queryClient.setQueryData(catalogQuery(project, catalog.sql_name).queryKey, catalog)
   return queryClient.invalidateQueries({ queryKey: catalogsQuery(project).queryKey, exact: true })
 }
 
@@ -51,8 +51,8 @@ export function useCreateCatalog(project: string) {
   return useMutation({
     mutationFn: (body: CatalogCreate) =>
       unwrap(
-        api.POST('/api/v1/projects/{project_slug}/catalogs', {
-          params: { path: { project_slug: project } },
+        api.POST('/api/v1/projects/{project_id}/catalogs', {
+          params: { path: { project_id: project } },
           body,
         }),
       ),
@@ -60,13 +60,13 @@ export function useCreateCatalog(project: string) {
   })
 }
 
-export function useUpdateCatalog(project: string, slug: string) {
+export function useUpdateCatalog(project: string, name: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body: CatalogUpdate) =>
       unwrap(
-        api.PATCH('/api/v1/projects/{project_slug}/catalogs/{slug}', {
-          params: { path: { project_slug: project, slug } },
+        api.PATCH('/api/v1/projects/{project_id}/catalogs/{catalog_name}', {
+          params: { path: { project_id: project, catalog_name: name } },
           body,
         }),
       ),
@@ -74,33 +74,33 @@ export function useUpdateCatalog(project: string, slug: string) {
   })
 }
 
-export function useRetryCatalog(project: string, slug: string) {
+export function useRetryCatalog(project: string, name: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () =>
       unwrap(
-        api.POST('/api/v1/projects/{project_slug}/catalogs/{slug}/retry', {
-          params: { path: { project_slug: project, slug } },
+        api.POST('/api/v1/projects/{project_id}/catalogs/{catalog_name}/retry', {
+          params: { path: { project_id: project, catalog_name: name } },
         }),
       ),
     onSuccess: (catalog) => saved(queryClient, project, catalog),
   })
 }
 
-export function useDeleteCatalog(project: string, slug: string) {
+export function useDeleteCatalog(project: string, name: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (confirmSlug: string) =>
+    mutationFn: (confirmName: string) =>
       unwrap(
-        api.DELETE('/api/v1/projects/{project_slug}/catalogs/{slug}', {
-          params: { path: { project_slug: project, slug }, query: { confirm_slug: confirmSlug } },
+        api.DELETE('/api/v1/projects/{project_id}/catalogs/{catalog_name}', {
+          params: { path: { project_id: project, catalog_name: name }, query: { confirm_sql_name: confirmName } },
         }),
       ),
     onSuccess: () => {
       // As with projects: the catalog's own entry is left for garbage collection, so the
       // still-mounted catalog page does not fetch it again and get a 404.
       queryClient.setQueryData(catalogsQuery(project).queryKey, (catalogs) =>
-        catalogs?.filter((catalog) => catalog.slug !== slug),
+        catalogs?.filter((catalog) => catalog.sql_name !== name),
       )
       return queryClient.invalidateQueries({
         queryKey: catalogsQuery(project).queryKey,
@@ -118,8 +118,8 @@ export const namespacesQuery = (project: string, catalog: string, parent: string
     queryKey: ['projects', project, 'catalogs', catalog, 'namespaces', parent],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/catalogs/{slug}/namespaces', {
-          params: { path: { project_slug: project, slug: catalog }, query: { parent } },
+        api.GET('/api/v1/projects/{project_id}/catalogs/{catalog_name}/namespaces', {
+          params: { path: { project_id: project, catalog_name: catalog }, query: { parent } },
         }),
       ),
   })
@@ -130,8 +130,8 @@ export function useCreateNamespace(project: string, catalog: string) {
   return useMutation({
     mutationFn: (namespace: string[]) =>
       unwrap(
-        api.POST('/api/v1/projects/{project_slug}/catalogs/{slug}/namespaces', {
-          params: { path: { project_slug: project, slug: catalog } },
+        api.POST('/api/v1/projects/{project_id}/catalogs/{catalog_name}/namespaces', {
+          params: { path: { project_id: project, catalog_name: catalog } },
           body: { namespace },
         }),
       ),
@@ -149,8 +149,8 @@ export function useDeleteNamespace(project: string, catalog: string, namespace: 
   return useMutation<void, Error, string>({
     mutationFn: () =>
       unwrap(
-        api.DELETE('/api/v1/projects/{project_slug}/catalogs/{slug}/namespaces', {
-          params: { path: { project_slug: project, slug: catalog }, query: { namespace } },
+        api.DELETE('/api/v1/projects/{project_id}/catalogs/{catalog_name}/namespaces', {
+          params: { path: { project_id: project, catalog_name: catalog }, query: { namespace } },
         }),
       ),
     onSuccess: () =>
@@ -166,8 +166,8 @@ export const tablesQuery = (project: string, catalog: string, namespace: string[
     queryKey: ['projects', project, 'catalogs', catalog, 'tables', namespace],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/catalogs/{slug}/tables', {
-          params: { path: { project_slug: project, slug: catalog }, query: { namespace } },
+        api.GET('/api/v1/projects/{project_id}/catalogs/{catalog_name}/tables', {
+          params: { path: { project_id: project, catalog_name: catalog }, query: { namespace } },
         }),
       ),
   })
@@ -177,9 +177,9 @@ export const tableQuery = (project: string, catalog: string, namespace: string[]
     queryKey: ['projects', project, 'catalogs', catalog, 'tables', namespace, table],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/catalogs/{slug}/tables/{table}', {
+        api.GET('/api/v1/projects/{project_id}/catalogs/{catalog_name}/tables/{table}', {
           params: {
-            path: { project_slug: project, slug: catalog, table },
+            path: { project_id: project, catalog_name: catalog, table },
             query: { namespace },
           },
         }),
@@ -198,8 +198,8 @@ export const sampleQuery = (project: string, catalog: string, namespace: string[
     queryKey: [...tableQuery(project, catalog, namespace, table).queryKey, 'sample'],
     queryFn: () =>
       unwrap(
-        api.POST('/api/v1/projects/{project_slug}/query', {
-          params: { path: { project_slug: project } },
+        api.POST('/api/v1/projects/{project_id}/query', {
+          params: { path: { project_id: project } },
           body: { sql, max_rows: SAMPLE_ROWS },
         }),
       ),
@@ -211,12 +211,12 @@ export const sampleQuery = (project: string, catalog: string, namespace: string[
 // folder's path ends with "/" ("" is the volume itself).
 export type VolumeRef = { project: string; catalog: string; namespace: string; volume: string }
 
-const VOLUMES = '/api/v1/projects/{project_slug}/catalogs/{catalog_slug}/volumes'
+const VOLUMES = '/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes'
 const VOLUME = `${VOLUMES}/{namespace}/{name}` as const
 
 const pathParams = (ref: VolumeRef) => ({
-  project_slug: ref.project,
-  catalog_slug: ref.catalog,
+  project_id: ref.project,
+  catalog_name: ref.catalog,
   namespace: ref.namespace,
   name: ref.volume,
 })
@@ -234,7 +234,7 @@ export const volumesQuery = (project: string, catalog: string) =>
     queryFn: () =>
       unwrap(
         api.GET(VOLUMES, {
-          params: { path: { project_slug: project, catalog_slug: catalog } },
+          params: { path: { project_id: project, catalog_name: catalog } },
         }),
       ),
   })
@@ -276,7 +276,7 @@ export function useCreateVolume(project: string, catalog: string) {
     mutationFn: (body: { namespace: string; name: string }) =>
       unwrap(
         api.POST(VOLUMES, {
-          params: { path: { project_slug: project, catalog_slug: catalog } },
+          params: { path: { project_id: project, catalog_name: catalog } },
           body,
         }),
       ),

@@ -13,14 +13,13 @@ from tests.conftest import FakeQueryEngine
 
 pytestmark = pytest.mark.anyio
 
-PROJECT = "/api/v1/projects/sales"
+PROJECT = "/api/v1/projects/@sales"
 SHARES = f"{PROJECT}/shares"
-SHARE = f"{SHARES}/partners"
+SHARE = f"{SHARES}/@partners"
 ENDPOINTS = f"{SHARE}/endpoints"
 SQL = "SELECT * FROM lab.shop.orders WHERE customer_id = :customer AND day >= :since"
 ORDERS: dict[str, Any] = {
-    "slug": "orders",
-    "display_name": "Orders",
+    "display_name": "orders",
     "description": "A customer's orders",
     "sql": SQL,
     "parameters": [
@@ -34,9 +33,9 @@ ORDERS: dict[str, Any] = {
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient) -> None:
     """Project sales with catalog lab and share partners."""
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
-    await client.post(f"{PROJECT}/catalogs", json={"slug": "lab", "display_name": "Lab"})
-    response = await client.post(SHARES, json={"slug": "partners", "display_name": "Partners"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
+    await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
+    response = await client.post(SHARES, json={"display_name": "partners"})
     assert response.status_code == 201, response.text
 
 
@@ -52,13 +51,9 @@ async def create(client: httpx.AsyncClient, **change: Any) -> dict[str, Any]:
 async def test_a_share_is_read_over_http_by_default(client: httpx.AsyncClient) -> None:
     share = (await client.get(SHARE)).json()
 
-    assert (share["slug"], share["display_name"], share["description"]) == (
-        "partners",
-        "Partners",
-        "",
-    )
+    assert (share["display_name"], share["description"]) == ("partners", "")
     assert share["protocols"] == ["http"]
-    assert [s["slug"] for s in (await client.get(SHARES)).json()] == ["partners"]
+    assert [s["display_name"] for s in (await client.get(SHARES)).json()] == ["partners"]
 
 
 async def test_protocols_are_listed(client: httpx.AsyncClient) -> None:
@@ -89,18 +84,18 @@ async def test_update_and_delete_a_share(client: httpx.AsyncClient) -> None:
     assert (await client.get(ENDPOINTS)).status_code == 404
 
 
-async def test_share_slugs_are_unique_in_a_project(client: httpx.AsyncClient) -> None:
-    response = await client.post(SHARES, json={"slug": "partners", "display_name": "Again"})
+async def test_share_names_are_unique_in_a_project(client: httpx.AsyncClient) -> None:
+    response = await client.post(SHARES, json={"display_name": "partners"})
 
     assert response.status_code == 409
 
 
-async def test_endpoint_slugs_are_unique_in_a_share_only(client: httpx.AsyncClient) -> None:
-    await client.post(SHARES, json={"slug": "finance", "display_name": "Finance"})
+async def test_endpoint_names_are_unique_in_a_share_only(client: httpx.AsyncClient) -> None:
+    await client.post(SHARES, json={"display_name": "finance"})
     await create(client)
 
     again = await client.post(ENDPOINTS, json=ORDERS)
-    elsewhere = await client.post(f"{SHARES}/finance/endpoints", json=ORDERS)
+    elsewhere = await client.post(f"{SHARES}/@finance/endpoints", json=ORDERS)
 
     assert again.status_code == 409
     assert elsewhere.status_code == 201
@@ -112,14 +107,14 @@ async def test_endpoint_slugs_are_unique_in_a_share_only(client: httpx.AsyncClie
 async def test_create_and_read(client: httpx.AsyncClient) -> None:
     created = await create(client)
 
-    assert created["slug"] == "orders"
+    assert created["display_name"] == "orders"
     assert created["sql"] == SQL
     assert created["parameters"] == [
         {"name": "customer", "type": "integer", "default": None, "description": ""},
         {"name": "since", "type": "date", "default": "2026-01-01", "description": ""},
     ]
-    assert (await client.get(f"{ENDPOINTS}/orders")).json() == created
-    assert [e["slug"] for e in (await client.get(ENDPOINTS)).json()] == ["orders"]
+    assert (await client.get(f"{ENDPOINTS}/@orders")).json() == created
+    assert [e["display_name"] for e in (await client.get(ENDPOINTS)).json()] == ["orders"]
 
 
 @pytest.mark.parametrize(
@@ -175,7 +170,7 @@ async def test_update(client: httpx.AsyncClient) -> None:
     await create(client)
 
     response = await client.patch(
-        f"{ENDPOINTS}/orders",
+        f"{ENDPOINTS}/@orders",
         json={
             "display_name": "All orders",
             "sql": "SELECT * FROM lab.shop.orders LIMIT :n",
@@ -198,19 +193,19 @@ async def test_a_new_query_is_checked_against_the_parameters_it_keeps(
     await create(client)
 
     response = await client.patch(
-        f"{ENDPOINTS}/orders", json={"sql": "SELECT * FROM lab.shop.orders"}
+        f"{ENDPOINTS}/@orders", json={"sql": "SELECT * FROM lab.shop.orders"}
     )
 
     assert response.status_code == 400
     assert "does not use the parameters customer, since" in response.json()["detail"]
-    assert (await client.get(f"{ENDPOINTS}/orders")).json()["sql"] == SQL
+    assert (await client.get(f"{ENDPOINTS}/@orders")).json()["sql"] == SQL
 
 
 async def test_delete(client: httpx.AsyncClient) -> None:
     await create(client)
 
-    assert (await client.delete(f"{ENDPOINTS}/orders")).status_code == 204
-    assert (await client.get(f"{ENDPOINTS}/orders")).status_code == 404
+    assert (await client.delete(f"{ENDPOINTS}/@orders")).status_code == 204
+    assert (await client.get(f"{ENDPOINTS}/@orders")).status_code == 404
 
 
 # --- Calling them ----------------------------------------------------------------------
@@ -219,7 +214,7 @@ async def test_delete(client: httpx.AsyncClient) -> None:
 async def test_call(client: httpx.AsyncClient, query_engine: FakeQueryEngine) -> None:
     await create(client)
 
-    response = await client.get(f"{ENDPOINTS}/orders/data", params={"customer": "42"})
+    response = await client.get(f"{ENDPOINTS}/@orders/data", params={"customer": "42"})
 
     assert response.status_code == 200, response.text
     assert response.json() == {
@@ -241,7 +236,7 @@ async def test_a_limit_lowers_max_rows_but_never_raises_it(
 ) -> None:
     await create(client)
 
-    await client.get(f"{ENDPOINTS}/orders/data", params={"customer": "42", "limit": limit})
+    await client.get(f"{ENDPOINTS}/@orders/data", params={"customer": "42", "limit": limit})
 
     assert query_engine.runs[0][2] == rows
 
@@ -260,7 +255,7 @@ async def test_every_type(client: httpx.AsyncClient, query_engine: FakeQueryEngi
     )
 
     response = await client.get(
-        f"{ENDPOINTS}/orders/data",
+        f"{ENDPOINTS}/@orders/data",
         params={"s": "x' OR 1=1", "i": "-7", "n": "12.50", "b": "TRUE", "d": "2026-12-31"},
     )
 
@@ -288,7 +283,7 @@ async def test_wrong_values(
 ) -> None:
     await create(client)
 
-    response = await client.get(f"{ENDPOINTS}/orders/data", params=params)
+    response = await client.get(f"{ENDPOINTS}/@orders/data", params=params)
 
     assert response.status_code == 400
     assert message in response.json()["detail"]
@@ -309,7 +304,7 @@ async def test_csv(client: httpx.AsyncClient, query_engine: FakeQueryEngine) -> 
     )
 
     response = await client.get(
-        f"{ENDPOINTS}/orders/data", params={"customer": "42", "format": "csv"}
+        f"{ENDPOINTS}/@orders/data", params={"customer": "42", "format": "csv"}
     )
 
     assert response.status_code == 200
@@ -326,7 +321,7 @@ async def test_a_share_without_http_cannot_be_called_over_it(
     await create(client)
     await client.patch(SHARE, json={"protocols": []})
 
-    response = await client.get(f"{ENDPOINTS}/orders/data", params={"customer": "42"})
+    response = await client.get(f"{ENDPOINTS}/@orders/data", params={"customer": "42"})
 
     assert response.status_code == 403
     assert response.json()["detail"] == "Share 'partners' is not read over HTTP"
@@ -339,7 +334,7 @@ async def test_a_query_whose_catalog_is_gone_cannot_run(
     await create(client)
     await session.execute(update(Catalog).values(status=CatalogStatus.FAILED))
 
-    response = await client.get(f"{ENDPOINTS}/orders/data", params={"customer": "42"})
+    response = await client.get(f"{ENDPOINTS}/@orders/data", params={"customer": "42"})
 
     assert response.status_code == 409
     assert "cannot run now" in response.json()["detail"]

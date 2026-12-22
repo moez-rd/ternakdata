@@ -6,11 +6,11 @@ import { NeedsAttention, OverviewShortcuts } from './ProjectOverview'
 const PROJECT = 'sales-analytics'
 
 const ITEMS: AttentionItem[] = [
-  { kind: 'catalog', slug: 'staging', reason: 'The catalog is not ready', status: 'failed' },
-  { kind: 'ingestion', slug: 'payments_api', reason: 'Failed 3 times in a row', status: 'failed' },
+  { kind: 'catalog', id: 'staging', name: 'staging', reason: 'The catalog is not ready', status: 'failed' },
+  { kind: 'ingestion', id: 'payments_api', name: 'payments_api', reason: 'Failed 3 times in a row', status: 'failed' },
   {
     kind: 'transformation',
-    slug: 'churn_features',
+    id: 'churn_features', name: 'churn_features',
     reason: 'Code changed since version 3',
     status: 'unpublished',
   },

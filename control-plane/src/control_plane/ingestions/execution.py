@@ -156,7 +156,7 @@ def _volume_source(
         # Keys of its files start with it.
         "prefix": object_key(volume.id, ""),
         # The same as people name it, for _file_path and messages.
-        "path": logical_path(catalog.slug, volume.namespace, volume.name, ""),
+        "path": logical_path(catalog.sql_name, volume.namespace, volume.name, ""),
         "signer_uri": environment.volume_signer_uri,
         "auth": catalog_auth,
     }
@@ -175,7 +175,7 @@ def _table_target(
         "kind": "tables",
         "catalog_uri": environment.catalog_uri,
         # Lakekeeper finds a warehouse by its project and name.
-        "warehouse": f"{catalog.project_id}/{catalog.slug}",
+        "warehouse": f"{catalog.project_id}/{catalog.sql_name}",
         "namespace": ingestion.namespace,
         "bucket": catalog.bucket,
         "auth": catalog_auth,
@@ -206,7 +206,7 @@ def _volume_target(
         # Keys of the copies start with it; each item's files go in a folder of its name.
         "prefix": object_key(volume.id, ingestion.folder),
         # For logs and errors: where the files go, as people name it.
-        "path": logical_path(catalog.slug, volume.namespace, volume.name, ingestion.folder),
+        "path": logical_path(catalog.sql_name, volume.namespace, volume.name, ingestion.folder),
         "signer_uri": environment.volume_signer_uri,
         "auth": catalog_auth,
     }

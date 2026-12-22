@@ -28,12 +28,12 @@ function ShareLayout() {
 }
 
 function ShareNotFound() {
-  const { share: slug } = Route.useParams()
+  const { share: id } = Route.useParams()
   return (
     <>
       <h1 className="sr-only">Share</h1>
       <EmptyState title="Share not found" className="m-8">
-        There is no share with the slug <code>{slug}</code> in this project.
+        There is no share with the id <code>{id}</code> in this project.
       </EmptyState>
     </>
   )

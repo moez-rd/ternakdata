@@ -15,38 +15,38 @@ export const ingestionsQuery = (project: string) =>
     queryKey: ['projects', project, 'ingestions'],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/ingestions', {
-          params: { path: { project_slug: project } },
+        api.GET('/api/v1/projects/{project_id}/ingestions', {
+          params: { path: { project_id: project } },
         }),
       ),
   })
 
-export const ingestionQuery = (project: string, slug: string) =>
+export const ingestionQuery = (project: string, id: string) =>
   queryOptions({
-    queryKey: ['projects', project, 'ingestions', slug],
+    queryKey: ['projects', project, 'ingestions', id],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/ingestions/{slug}', {
-          params: { path: { project_slug: project, slug } },
+        api.GET('/api/v1/projects/{project_id}/ingestions/{ingestion_id}', {
+          params: { path: { project_id: project, ingestion_id: id } },
         }),
       ),
   })
 
 /** The latest runs. Polls while one of them is still queued or running. */
-export const runsQuery = (project: string, slug: string) =>
+export const runsQuery = (project: string, id: string) =>
   queryOptions({
-    queryKey: targetRunsKey({ project, family: 'ingestions', slug }),
+    queryKey: targetRunsKey({ project, family: 'ingestions', id }),
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/ingestions/{slug}/runs', {
-          params: { path: { project_slug: project, slug }, query: { limit: 20 } },
+        api.GET('/api/v1/projects/{project_id}/ingestions/{ingestion_id}/runs', {
+          params: { path: { project_id: project, ingestion_id: id }, query: { limit: 20 } },
         }),
       ),
     refetchInterval: (query) => (query.state.data?.some(isActive) ? 2000 : false),
   })
 
 function saved(queryClient: QueryClient, project: string, ingestion: Ingestion) {
-  queryClient.setQueryData(ingestionQuery(project, ingestion.slug).queryKey, ingestion)
+  queryClient.setQueryData(ingestionQuery(project, ingestion.id).queryKey, ingestion)
   return queryClient.invalidateQueries({ queryKey: ingestionsQuery(project).queryKey, exact: true })
 }
 
@@ -55,8 +55,8 @@ export function useCreateIngestion(project: string) {
   return useMutation({
     mutationFn: (body: IngestionCreate) =>
       unwrap(
-        api.POST('/api/v1/projects/{project_slug}/ingestions', {
-          params: { path: { project_slug: project } },
+        api.POST('/api/v1/projects/{project_id}/ingestions', {
+          params: { path: { project_id: project } },
           body,
         }),
       ),
@@ -64,13 +64,13 @@ export function useCreateIngestion(project: string) {
   })
 }
 
-export function useUpdateIngestion(project: string, slug: string) {
+export function useUpdateIngestion(project: string, id: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body: IngestionUpdate) =>
       unwrap(
-        api.PATCH('/api/v1/projects/{project_slug}/ingestions/{slug}', {
-          params: { path: { project_slug: project, slug } },
+        api.PATCH('/api/v1/projects/{project_id}/ingestions/{ingestion_id}', {
+          params: { path: { project_id: project, ingestion_id: id } },
           body,
         }),
       ),
@@ -79,13 +79,13 @@ export function useUpdateIngestion(project: string, slug: string) {
 }
 
 /** For DisplayNameForm: an update of the display name alone. */
-export function useRenameIngestion(project: string, slug: string) {
+export function useRenameIngestion(project: string, id: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (displayName: string) =>
       unwrap(
-        api.PATCH('/api/v1/projects/{project_slug}/ingestions/{slug}', {
-          params: { path: { project_slug: project, slug } },
+        api.PATCH('/api/v1/projects/{project_id}/ingestions/{ingestion_id}', {
+          params: { path: { project_id: project, ingestion_id: id } },
           body: { display_name: displayName },
         }),
       ),
@@ -93,19 +93,19 @@ export function useRenameIngestion(project: string, slug: string) {
   })
 }
 
-export function useDeleteIngestion(project: string, slug: string) {
+export function useDeleteIngestion(project: string, id: string) {
   const queryClient = useQueryClient()
-  // Takes the typed slug, as DeleteForm passes it, but the API asks for no confirmation.
+  // Takes the typed name, as DeleteForm passes it, but the API asks for no confirmation.
   return useMutation<void, Error, string>({
     mutationFn: () =>
       unwrap(
-        api.DELETE('/api/v1/projects/{project_slug}/ingestions/{slug}', {
-          params: { path: { project_slug: project, slug } },
+        api.DELETE('/api/v1/projects/{project_id}/ingestions/{ingestion_id}', {
+          params: { path: { project_id: project, ingestion_id: id } },
         }),
       ),
     onSuccess: () => {
       queryClient.setQueryData(ingestionsQuery(project).queryKey, (ingestions) =>
-        ingestions?.filter((ingestion) => ingestion.slug !== slug),
+        ingestions?.filter((ingestion) => ingestion.id !== id),
       )
       return queryClient.invalidateQueries({
         queryKey: ingestionsQuery(project).queryKey,
@@ -115,14 +115,14 @@ export function useDeleteIngestion(project: string, slug: string) {
   })
 }
 
-export function useStartRun(project: string, slug: string) {
+export function useStartRun(project: string, id: string) {
   const queryClient = useQueryClient()
-  const listKey = targetRunsKey({ project, family: 'ingestions', slug })
+  const listKey = targetRunsKey({ project, family: 'ingestions', id })
   return useMutation({
     mutationFn: (body?: IngestionRunRequest) =>
       unwrap(
-        api.POST('/api/v1/projects/{project_slug}/ingestions/{slug}/runs', {
-          params: { path: { project_slug: project, slug } },
+        api.POST('/api/v1/projects/{project_id}/ingestions/{ingestion_id}/runs', {
+          params: { path: { project_id: project, ingestion_id: id } },
           body,
         }),
       ),
@@ -130,6 +130,6 @@ export function useStartRun(project: string, slug: string) {
   })
 }
 
-export function useCancelRun(project: string, slug: string) {
-  return useCancelListRun(project, targetRunsKey({ project, family: 'ingestions', slug }))
+export function useCancelRun(project: string, id: string) {
+  return useCancelListRun(project, targetRunsKey({ project, family: 'ingestions', id }))
 }

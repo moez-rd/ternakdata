@@ -86,7 +86,7 @@ function VolumePage() {
         canManage
           ? {
               noun: 'volume',
-              slug: name,
+              name,
               remove,
               onDeleted: () => void navigate(namespaceLink(project, catalog, [namespace])),
               children: (

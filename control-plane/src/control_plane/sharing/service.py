@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.errors import ConflictError, ForbiddenError, InvalidRequestError, NotFoundError
+from control_plane.ids import NamedRef, new_id, short_id
+from control_plane.names import Names, commit_named
 from control_plane.ports import QueryEngine, QueryResult
 from control_plane.projects.models import Project
 from control_plane.queries.service import (
@@ -37,6 +39,14 @@ from control_plane.users.models import User
 from control_plane.users.service import find_or_register
 
 
+def _share_names(project_id: uuid.UUID) -> Names:
+    return Names("share", Share, (Share.project_id == project_id,))
+
+
+def _endpoint_names(share_id: uuid.UUID) -> Names:
+    return Names("endpoint", QueryEndpoint, (QueryEndpoint.share_id == share_id,))
+
+
 class SharingService:
     """A project's shares: what it gives to consumers, who they are, and calling the query
     endpoints shares hold.
@@ -59,58 +69,57 @@ class SharingService:
 
     # --- Shares ---------------------------------------------------------------------------
 
-    async def list_shares(self, project_slug: str) -> Sequence[Share]:
-        project = await self._project(project_slug)
+    async def list_shares(self, project_id: str) -> Sequence[Share]:
+        project = await self._project(project_id)
         found = await self.session.scalars(
-            select(Share).where(Share.project_id == project.id).order_by(Share.slug)
+            select(Share)
+            .where(Share.project_id == project.id)
+            .order_by(func.lower(Share.display_name))
         )
         return found.all()
 
-    async def get_share(self, project_slug: str, slug: str) -> Share:
-        return await self._share(await self._project(project_slug), slug)
+    async def get_share(self, project_id: str, share_id: str) -> Share:
+        return await self._share(await self._project(project_id), share_id)
 
-    async def create_share(self, project_slug: str, data: ShareCreate) -> Share:
-        project = await self._project(project_slug, owner=True)
+    async def create_share(self, project_id: str, data: ShareCreate) -> Share:
+        project = await self._project(project_id, owner=True)
+        await _share_names(project.id).check_free(self.session, data.display_name)
         share = Share(
+            id=await new_id(self.session, Share),
             project_id=project.id,
-            slug=data.slug,
             display_name=data.display_name,
             description=data.description,
             protocols=list(data.protocols),
         )
         self.session.add(share)
-        try:
-            await self.session.commit()
-        except IntegrityError:
-            await self.session.rollback()
-            raise ConflictError(
-                f"Share '{data.slug}' already exists in project '{project_slug}'"
-            ) from None
+        await commit_named(self.session)
         return share
 
-    async def update_share(self, project_slug: str, slug: str, data: ShareUpdate) -> Share:
-        share = await self._share(await self._project(project_slug, owner=True), slug)
+    async def update_share(self, project_id: str, share_id: str, data: ShareUpdate) -> Share:
+        share = await self._share(await self._project(project_id, owner=True), share_id)
         if data.display_name is not None:
+            names = _share_names(share.project_id)
+            await names.check_free(self.session, data.display_name, besides=share.id)
             share.display_name = data.display_name
         if data.description is not None:
             share.description = data.description
         if data.protocols is not None:
             share.protocols = list(data.protocols)
         share.updated_at = func.now()
-        await self.session.commit()
+        await commit_named(self.session)
         await self.session.refresh(share)
         return share
 
-    async def delete_share(self, project_slug: str, slug: str) -> None:
+    async def delete_share(self, project_id: str, share_id: str) -> None:
         """Deletes the share and its endpoints: its consumers can no longer read them."""
-        share = await self._share(await self._project(project_slug, owner=True), slug)
+        share = await self._share(await self._project(project_id, owner=True), share_id)
         await self.session.delete(share)
         await self.session.commit()
 
     # --- Consumers ------------------------------------------------------------------------
 
-    async def list_consumers(self, project_slug: str, slug: str) -> Sequence[ConsumerRead]:
-        share = await self._share(await self._project(project_slug), slug)
+    async def list_consumers(self, project_id: str, share_id: str) -> Sequence[ConsumerRead]:
+        share = await self._share(await self._project(project_id), share_id)
         rows = await self.session.execute(
             select(ShareConsumer, User)
             .join(User, User.id == ShareConsumer.user_id)
@@ -119,50 +128,52 @@ class SharingService:
         )
         return [_consumer(consumer, user) for consumer, user in rows]
 
-    async def add_consumer(self, project_slug: str, slug: str, data: ConsumerAdd) -> ConsumerRead:
+    async def add_consumer(self, project_id: str, share_id: str, data: ConsumerAdd) -> ConsumerRead:
         """Gives the share to someone; registers them if they are not yet."""
-        share = await self._share(await self._project(project_slug, owner=True), slug)
+        share = await self._share(await self._project(project_id, owner=True), share_id)
+        name = share.display_name
         user = await find_or_register(self.session, data)
         await self.session.flush()
         if await self.session.get(ShareConsumer, (share.id, user.id)) is not None:
-            raise ConflictError(f"Already a consumer of share '{slug}'")
+            raise ConflictError(f"Already a consumer of share '{name}'")
         consumer = ShareConsumer(share_id=share.id, user_id=user.id)
         self.session.add(consumer)
         try:
             await self.session.commit()
         except IntegrityError:
             await self.session.rollback()
-            raise ConflictError(f"Already a consumer of share '{slug}'") from None
+            raise ConflictError(f"Already a consumer of share '{name}'") from None
         await self.session.refresh(consumer)
         return _consumer(consumer, user)
 
-    async def remove_consumer(self, project_slug: str, slug: str, user_id: uuid.UUID) -> None:
-        share = await self._share(await self._project(project_slug, owner=True), slug)
+    async def remove_consumer(self, project_id: str, share_id: str, user_id: uuid.UUID) -> None:
+        share = await self._share(await self._project(project_id, owner=True), share_id)
         consumer = await self.session.get(ShareConsumer, (share.id, user_id))
         if consumer is None:
-            raise NotFoundError(f"User '{user_id}' is not a consumer of share '{slug}'")
+            raise NotFoundError(f"User '{user_id}' is not a consumer of share '{share_id}'")
         await self.session.delete(consumer)
         await self.session.commit()
 
     # --- Query endpoints ------------------------------------------------------------------
 
-    async def list_endpoints(self, project_slug: str, share_slug: str) -> Sequence[QueryEndpoint]:
-        share = await self._share(await self._project(project_slug), share_slug)
+    async def list_endpoints(self, project_id: str, share_id: str) -> Sequence[QueryEndpoint]:
+        share = await self._share(await self._project(project_id), share_id)
         return await self._endpoints([share.id])
 
-    async def get_endpoint(self, project_slug: str, share_slug: str, slug: str) -> QueryEndpoint:
-        share = await self._share(await self._project(project_slug), share_slug)
-        return await self._endpoint(share, slug)
+    async def get_endpoint(self, project_id: str, share_id: str, endpoint_id: str) -> QueryEndpoint:
+        share = await self._share(await self._project(project_id), share_id)
+        return await self._endpoint(share, endpoint_id)
 
     async def create_endpoint(
-        self, project_slug: str, share_slug: str, data: EndpointCreate
+        self, project_id: str, share_id: str, data: EndpointCreate
     ) -> QueryEndpoint:
-        project = await self._project(project_slug, owner=True)
-        share = await self._share(project, share_slug)
+        project = await self._project(project_id, owner=True)
+        share = await self._share(project, share_id)
         await self._check(project, data.sql, data.parameters)
+        await _endpoint_names(share.id).check_free(self.session, data.display_name)
         endpoint = QueryEndpoint(
+            id=await new_id(self.session, QueryEndpoint),
             share_id=share.id,
-            slug=data.slug,
             display_name=data.display_name,
             description=data.description,
             sql=data.sql,
@@ -170,20 +181,14 @@ class SharingService:
             max_rows=data.max_rows,
         )
         self.session.add(endpoint)
-        try:
-            await self.session.commit()
-        except IntegrityError:
-            await self.session.rollback()
-            raise ConflictError(
-                f"Endpoint '{data.slug}' already exists in share '{share_slug}'"
-            ) from None
+        await commit_named(self.session)
         return endpoint
 
     async def update_endpoint(
-        self, project_slug: str, share_slug: str, slug: str, data: EndpointUpdate
+        self, project_id: str, share_id: str, endpoint_id: str, data: EndpointUpdate
     ) -> QueryEndpoint:
-        project = await self._project(project_slug, owner=True)
-        endpoint = await self._endpoint(await self._share(project, share_slug), slug)
+        project = await self._project(project_id, owner=True)
+        endpoint = await self._endpoint(await self._share(project, share_id), endpoint_id)
         if data.sql is not None or data.parameters is not None:
             sql = data.sql if data.sql is not None else endpoint.sql
             parameters = (
@@ -195,19 +200,21 @@ class SharingService:
             endpoint.sql = sql
             endpoint.parameters = stored(parameters)
         if data.display_name is not None:
+            names = _endpoint_names(endpoint.share_id)
+            await names.check_free(self.session, data.display_name, besides=endpoint.id)
             endpoint.display_name = data.display_name
         if data.description is not None:
             endpoint.description = data.description
         if data.max_rows is not None:
             endpoint.max_rows = data.max_rows
         endpoint.updated_at = func.now()
-        await self.session.commit()
+        await commit_named(self.session)
         await self.session.refresh(endpoint)
         return endpoint
 
-    async def delete_endpoint(self, project_slug: str, share_slug: str, slug: str) -> None:
-        project = await self._project(project_slug, owner=True)
-        endpoint = await self._endpoint(await self._share(project, share_slug), slug)
+    async def delete_endpoint(self, project_id: str, share_id: str, endpoint_id: str) -> None:
+        project = await self._project(project_id, owner=True)
+        endpoint = await self._endpoint(await self._share(project, share_id), endpoint_id)
         await self.session.delete(endpoint)
         await self.session.commit()
 
@@ -219,18 +226,18 @@ class SharingService:
             return []
         rows = (
             await self.session.execute(
-                select(Share, Project.slug)
+                select(Share, Project)
                 .join(Project, Project.id == Share.project_id)
                 .join(ShareConsumer, ShareConsumer.share_id == Share.id)
                 .where(ShareConsumer.user_id == self.principal.user_id)
-                .order_by(Project.slug, Share.slug)
+                .order_by(func.lower(Project.display_name), func.lower(Share.display_name))
             )
         ).all()
         endpoints = await self._endpoints([share.id for share, _ in rows])
         return [
             SharedShareRead(
-                project=project,
-                slug=share.slug,
+                project=NamedRef.model_validate(project),
+                id=short_id(share.id),
                 display_name=share.display_name,
                 description=share.description,
                 protocols=share.protocols,
@@ -245,9 +252,9 @@ class SharingService:
 
     async def call(
         self,
-        project_slug: str,
-        share_slug: str,
-        slug: str,
+        project_id: str,
+        share_id: str,
+        endpoint_id: str,
         values: Sequence[tuple[str, str]],
         limit: int | None = None,
         *,
@@ -257,12 +264,12 @@ class SharingService:
         (a query string), and returns at most `limit` rows, and never more than the
         endpoint's max_rows. For the project's members and the share's consumers, over a
         protocol the share enables."""
-        project, share = await self._readable(project_slug, share_slug)
+        project, share = await self._readable(project_id, share_id)
         if protocol not in share.protocols:
             raise ForbiddenError(
-                f"Share '{share.slug}' is not read over {PROTOCOLS[protocol].title}"
+                f"Share '{share.display_name}' is not read over {PROTOCOLS[protocol].title}"
             )
-        endpoint = await self._endpoint(share, slug)
+        endpoint = await self._endpoint(share, endpoint_id)
         try:
             args = call_args(parameters_of(endpoint.parameters), values)
         except ValueError as error:
@@ -278,13 +285,13 @@ class SharingService:
 
     # --- Helpers --------------------------------------------------------------------------
 
-    async def _project(self, slug: str, *, owner: bool = False) -> Project:
-        return await find_project(self.session, self.principal, slug, owner=owner)
+    async def _project(self, project_id: str, *, owner: bool = False) -> Project:
+        return await find_project(self.session, self.principal, project_id, owner=owner)
 
-    async def _readable(self, project_slug: str, share_slug: str) -> tuple[Project, Share]:
+    async def _readable(self, project_id: str, share_id: str) -> tuple[Project, Share]:
         """The share, for a member of its project or one of its consumers."""
         try:
-            project = await self._project(project_slug)
+            project = await self._project(project_id)
         except NotFoundError:
             if self.principal.user_id is None:
                 raise
@@ -294,8 +301,8 @@ class SharingService:
                     .join(Share, Share.project_id == Project.id)
                     .join(ShareConsumer, ShareConsumer.share_id == Share.id)
                     .where(
-                        Project.slug == project_slug,
-                        Share.slug == share_slug,
+                        Project.short_id == project_id,
+                        Share.short_id == share_id,
                         ShareConsumer.user_id == self.principal.user_id,
                     )
                 )
@@ -305,24 +312,26 @@ class SharingService:
                 raise
             project, share = row
             return project, share
-        return project, await self._share(project, share_slug)
+        return project, await self._share(project, share_id)
 
-    async def _share(self, project: Project, slug: str) -> Share:
+    async def _share(self, project: Project, share_id: str) -> Share:
         share = await self.session.scalar(
-            select(Share).where(Share.project_id == project.id, Share.slug == slug)
+            select(Share).where(Share.project_id == project.id, Share.short_id == share_id)
         )
         if share is None:
-            raise NotFoundError(f"Share '{slug}' not found in project '{project.slug}'")
+            raise NotFoundError(f"Share '{share_id}' not found in project '{project.display_name}'")
         return share
 
-    async def _endpoint(self, share: Share, slug: str) -> QueryEndpoint:
+    async def _endpoint(self, share: Share, endpoint_id: str) -> QueryEndpoint:
         endpoint = await self.session.scalar(
             select(QueryEndpoint).where(
-                QueryEndpoint.share_id == share.id, QueryEndpoint.slug == slug
+                QueryEndpoint.share_id == share.id, QueryEndpoint.short_id == endpoint_id
             )
         )
         if endpoint is None:
-            raise NotFoundError(f"Endpoint '{slug}' not found in share '{share.slug}'")
+            raise NotFoundError(
+                f"Endpoint '{endpoint_id}' not found in share '{share.display_name}'"
+            )
         return endpoint
 
     async def _endpoints(self, share_ids: Sequence[uuid.UUID]) -> Sequence[QueryEndpoint]:
@@ -331,7 +340,7 @@ class SharingService:
         found = await self.session.scalars(
             select(QueryEndpoint)
             .where(QueryEndpoint.share_id.in_(share_ids))
-            .order_by(QueryEndpoint.slug)
+            .order_by(func.lower(QueryEndpoint.display_name))
         )
         return found.all()
 

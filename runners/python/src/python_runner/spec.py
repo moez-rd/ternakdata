@@ -95,7 +95,7 @@ class SparkCatalog(Strict):
 
     name: Identifier
     uri: str
-    # Lakekeeper names a warehouse by its project: "<project id>/<catalog slug>".
+    # Lakekeeper names a warehouse by its project: "<project id>/<catalog>".
     warehouse: str
     auth: CatalogAuth
 

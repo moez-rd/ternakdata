@@ -3,19 +3,20 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
-    CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     LargeBinary,
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from control_plane.db import Base
-from control_plane.projects.models import SLUG_PATTERN
+from control_plane.ids import short_id_column
 
 
 class Connection(Base):
@@ -23,8 +24,12 @@ class Connection(Base):
 
     __tablename__ = "connections"
     __table_args__ = (
-        CheckConstraint(f"slug ~ '{SLUG_PATTERN}'", name="slug_format"),
-        UniqueConstraint("project_id", "slug"),
+        Index(
+            "uq_connections_project_id_name",
+            "project_id",
+            text("lower(display_name)"),
+            unique=True,
+        ),
         UniqueConstraint("project_id", "id"),
     )
     __mapper_args__ = {"eager_defaults": True}
@@ -32,7 +37,7 @@ class Connection(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
     # CASCADE: a connection holds nothing outside this row.
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
-    slug: Mapped[str] = mapped_column(String(40))
+    short_id: Mapped[str] = short_id_column()
     display_name: Mapped[str] = mapped_column(String(100))
     # The connector, a key of ternakdata_connectors.registry.CONNECTORS. The API takes only
     # those, so the database does not list them: a new connector needs no migration.

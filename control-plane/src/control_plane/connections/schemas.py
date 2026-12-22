@@ -1,10 +1,10 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, Any
-from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, PlainValidator, SecretStr, computed_field
 
-from control_plane.projects.schemas import DisplayName, Slug
+from control_plane.ids import ShortId
+from control_plane.projects.schemas import DisplayName
 from ternakdata_connectors.base import Settings
 from ternakdata_connectors.registry import CONNECTORS, any_of, variants
 
@@ -16,7 +16,6 @@ class ConnectionCreateBase(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    slug: Slug
     display_name: DisplayName
     kind: str
     settings: Settings
@@ -27,8 +26,7 @@ class ConnectionCreateBase(BaseModel):
 class ConnectionReadBase(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: UUID
-    slug: str
+    id: ShortId
     display_name: str
     kind: str
     settings: Settings

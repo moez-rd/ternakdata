@@ -13,14 +13,14 @@ export const Route = createFileRoute('/p/$project/catalog/$catalog/_tabs/')({
 })
 
 function CatalogOverview() {
-  const { project, catalog: slug } = Route.useParams()
-  const { data: catalog } = useSuspenseQuery(catalogQuery(project, slug))
+  const { project, catalog: name } = Route.useParams()
+  const { data: catalog } = useSuspenseQuery(catalogQuery(project, name))
   const canManage = useCanManageProject(project)
-  const retry = useRetryCatalog(project, slug)
+  const retry = useRetryCatalog(project, name)
   const active = catalog.status === 'active'
   // Read from the catalog server, so only once it holds the catalog.
-  const namespaces = useQuery({ ...namespacesQuery(project, slug, []), enabled: active })
-  const volumes = useQuery({ ...volumesQuery(project, slug), enabled: active })
+  const namespaces = useQuery({ ...namespacesQuery(project, name, []), enabled: active })
+  const volumes = useQuery({ ...volumesQuery(project, name), enabled: active })
 
   return (
     <>
@@ -40,7 +40,7 @@ function CatalogOverview() {
       <Details>
         <dt>In queries</dt>
         <dd>
-          <code>{catalog.slug}.namespace.table</code>
+          <code>{catalog.sql_name}.namespace.table</code>
         </dd>
         <dt>Namespaces</dt>
         <dd>{active ? count(namespaces.data) : '-'}</dd>

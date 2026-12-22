@@ -11,6 +11,7 @@ from control_plane.auth.principal import LOCAL_PRINCIPAL, Identity, Principal
 from control_plane.catalogs.schemas import CatalogCreate, CatalogUpdate
 from control_plane.catalogs.service import CatalogService
 from control_plane.code_sources.registry import code_settings
+from control_plane.connections.models import Connection
 from control_plane.connections.schemas import ConnectionCreate, ConnectionUpdate
 from control_plane.connections.service import ConnectionService
 from control_plane.errors import ConflictError, ForbiddenError, NotFoundError
@@ -34,6 +35,7 @@ from control_plane.sharing.schemas import ConsumerAdd, ShareCreate, ShareUpdate
 from control_plane.sharing.service import SharingService
 from control_plane.targets.models import TargetKind
 from control_plane.targets.schemas import TargetRef
+from control_plane.transformations.models import Transformation
 from control_plane.transformations.schemas import TransformationCreate, TransformationUpdate
 from control_plane.transformations.service import TransformationService
 from control_plane.users.admission import admit, principal_of
@@ -90,15 +92,19 @@ class Actors:
         self.query_engine = query_engine
         self.postgres_probe = postgres_probe
         self.users: dict[str, Principal] = {}
+        self.sales = ""  # its id
 
     async def setup(self) -> None:
         admin = LOCAL_PRINCIPAL
-        await self.projects(admin).create(ProjectCreate(slug="sales", display_name="Sales"))
-        await self.projects(admin).create(ProjectCreate(slug="finance", display_name="Finance"))
-        await self.catalogs(admin).create("sales", CatalogCreate(slug="prod", display_name="P"))
+        sales = await self.projects(admin).create(ProjectCreate(display_name="Sales"))
+        self.sales = sales.short_id
+        await self.projects(admin).create(ProjectCreate(display_name="Finance"))
+        await self.catalogs(admin).create(
+            self.sales, CatalogCreate(sql_name="prod", display_name="P")
+        )
         members = self.members(admin)
-        await members.add("sales", MemberAdd(email="olivia@example.com", role=ProjectRole.OWNER))
-        await members.add("sales", MemberAdd(email="max@example.com"))
+        await members.add(self.sales, MemberAdd(email="olivia@example.com", role=ProjectRole.OWNER))
+        await members.add(self.sales, MemberAdd(email="max@example.com"))
         await self.users_of(admin).create(UserCreate(email="nina@example.com"))
         for name in ("olivia", "max", "nina"):
             user = await admit(self.session, identity(name), frozenset())
@@ -164,7 +170,9 @@ async def actors(
 
 async def test_people_see_only_their_projects(actors: Actors) -> None:
     for name in ("olivia", "max"):
-        assert [p.slug for p in await actors.projects(actors.users[name]).list()] == ["sales"]
+        assert [p.display_name for p in await actors.projects(actors.users[name]).list()] == [
+            "Sales"
+        ]
     assert await actors.projects(actors.users["nina"]).list() == []
     assert len(await actors.projects(LOCAL_PRINCIPAL).list()) == 2
 
@@ -172,27 +180,27 @@ async def test_people_see_only_their_projects(actors: Actors) -> None:
 async def test_other_projects_do_not_exist_for_them(actors: Actors) -> None:
     nina = actors.users["nina"]
 
-    with pytest.raises(NotFoundError, match="Project 'sales' not found"):
-        await actors.projects(nina).get("sales")
+    with pytest.raises(NotFoundError, match=f"Project '{actors.sales}' not found"):
+        await actors.projects(nina).get(actors.sales)
     with pytest.raises(NotFoundError):
-        await actors.catalogs(nina).list("sales")
+        await actors.catalogs(nina).list(actors.sales)
 
 
 async def test_only_platform_admins_create_and_delete_projects(actors: Actors) -> None:
     olivia = actors.users["olivia"]
 
     with pytest.raises(ForbiddenError):
-        await actors.projects(olivia).create(ProjectCreate(slug="mine", display_name="Mine"))
+        await actors.projects(olivia).create(ProjectCreate(display_name="Mine"))
     with pytest.raises(ForbiddenError):
-        await actors.projects(olivia).delete("sales", confirm_slug="sales")
+        await actors.projects(olivia).delete(actors.sales, confirm_name="Sales")
 
 
 async def test_only_owners_rename_a_project(actors: Actors) -> None:
     update = ProjectUpdate(display_name="Sales Team")
 
     with pytest.raises(ForbiddenError):
-        await actors.projects(actors.users["max"]).rename("sales", update)
-    renamed = await actors.projects(actors.users["olivia"]).rename("sales", update)
+        await actors.projects(actors.users["max"]).rename(actors.sales, update)
+    renamed = await actors.projects(actors.users["olivia"]).rename(actors.sales, update)
 
     assert renamed.display_name == "Sales Team"
 
@@ -203,8 +211,8 @@ async def test_only_owners_rename_a_project(actors: Actors) -> None:
 async def test_members_work_with_catalogs(actors: Actors) -> None:
     catalogs = actors.catalogs(actors.users["max"])
 
-    assert [c.slug for c in await catalogs.list("sales")] == ["prod"]
-    assert await catalogs.list_namespaces("sales", "prod") == []
+    assert [c.sql_name for c in await catalogs.list(actors.sales)] == ["prod"]
+    assert await catalogs.list_namespaces(actors.sales, "prod") == []
 
 
 async def test_owners_manage_volumes_and_members_work_with_their_files(actors: Actors) -> None:
@@ -212,23 +220,25 @@ async def test_owners_manage_volumes_and_members_work_with_their_files(actors: A
     landing = VolumeCreate(namespace="shop_raw", name="landing")
 
     with pytest.raises(ForbiddenError):
-        await actors.volumes(max_).create("sales", "prod", landing)
-    catalog, volume = await actors.volumes(olivia).create("sales", "prod", landing)
+        await actors.volumes(max_).create(actors.sales, "prod", landing)
+    catalog, volume = await actors.volumes(olivia).create(actors.sales, "prod", landing)
     await actors.volume_storage.write(catalog.bucket, volume.id, "raw/a.csv", b"a")
 
     files = actors.volumes(max_)
-    assert [v.name for v in (await files.list("sales", "prod"))[1]] == ["landing"]
-    listing = (await files.list_folder("sales", "prod", "shop_raw", "landing", "raw", None, 10))[2]
+    assert [v.name for v in (await files.list(actors.sales, "prod"))[1]] == ["landing"]
+    listing = (
+        await files.list_folder(actors.sales, "prod", "shop_raw", "landing", "raw", None, 10)
+    )[2]
     assert [e.path for e in listing.entries] == ["raw/a.csv"]
-    await files.delete_file("sales", "prod", "shop_raw", "landing", "raw/a.csv")
+    await files.delete_file(actors.sales, "prod", "shop_raw", "landing", "raw/a.csv")
     with pytest.raises(ForbiddenError):
-        await files.rename("sales", "prod", "shop_raw", "landing", VolumeUpdate(name="inbox"))
+        await files.rename(actors.sales, "prod", "shop_raw", "landing", VolumeUpdate(name="inbox"))
     with pytest.raises(ForbiddenError):
-        await files.delete("sales", "prod", "shop_raw", "landing", "landing")
+        await files.delete(actors.sales, "prod", "shop_raw", "landing", "landing")
 
     for call in [
-        actors.volumes(nina).list("sales", "prod"),
-        actors.volumes(nina).list_folder("sales", "prod", "shop_raw", "landing", "", None, 10),
+        actors.volumes(nina).list(actors.sales, "prod"),
+        actors.volumes(nina).list_folder(actors.sales, "prod", "shop_raw", "landing", "", None, 10),
     ]:
         with pytest.raises(NotFoundError):
             await call
@@ -236,9 +246,9 @@ async def test_owners_manage_volumes_and_members_work_with_their_files(actors: A
 
 async def test_an_upload_is_its_starters_alone(actors: Actors) -> None:
     olivia, max_ = actors.users["olivia"], actors.users["max"]
-    volume = ("sales", "prod", "shop_raw", "landing")
+    volume = (actors.sales, "prod", "shop_raw", "landing")
     await actors.volumes(olivia).create(
-        "sales", "prod", VolumeCreate(namespace="shop_raw", name="landing")
+        actors.sales, "prod", VolumeCreate(namespace="shop_raw", name="landing")
     )
     upload = (
         await actors.volumes(olivia).start_upload(*volume, UploadCreate(path="a.csv", size=3))
@@ -267,69 +277,79 @@ async def test_an_upload_is_its_starters_alone(actors: Actors) -> None:
 
 async def test_each_member_gets_a_private_workspace_no_one_else_sees(actors: Actors) -> None:
     olivia, max_, nina = (actors.users[name] for name in ("olivia", "max", "nina"))
-    [own, shared] = await actors.workspaces(max_).list("sales")
+    [own, shared] = await actors.workspaces(max_).list(actors.sales)
     assert own.user_id == max_.user_id and shared.user_id is None
-    await actors.workspaces(max_).create_file("sales", own.id, WorkspaceFileCreate(path="a.sql"))
+    await actors.workspaces(max_).create_file(
+        actors.sales, own.id, WorkspaceFileCreate(path="a.sql")
+    )
 
     # Not even owners or platform admins: a private workspace is its member's alone.
     for other in (olivia, LOCAL_PRINCIPAL):
-        assert own.id not in [w.id for w in await actors.workspaces(other).list("sales")]
+        assert own.id not in [w.id for w in await actors.workspaces(other).list(actors.sales)]
         workspaces = actors.workspaces(other)
         for call in (
-            workspaces.get("sales", own.id),
-            workspaces.list_folder("sales", own.id, ""),
-            workspaces.read("sales", own.id, "a.sql"),
-            workspaces.create_file("sales", own.id, WorkspaceFileCreate(path="b.sql")),
-            workspaces.save("sales", own.id, "a.sql", WorkspaceFileSave(content="x", revision=1)),
-            workspaces.delete_file("sales", own.id, "a.sql", None),
+            workspaces.get(actors.sales, own.id),
+            workspaces.list_folder(actors.sales, own.id, ""),
+            workspaces.read(actors.sales, own.id, "a.sql"),
+            workspaces.create_file(actors.sales, own.id, WorkspaceFileCreate(path="b.sql")),
+            workspaces.save(
+                actors.sales, own.id, "a.sql", WorkspaceFileSave(content="x", revision=1)
+            ),
+            workspaces.delete_file(actors.sales, own.id, "a.sql", None),
         ):
             with pytest.raises(NotFoundError):
                 await call
     with pytest.raises(NotFoundError):
-        await actors.workspaces(nina).list("sales")
+        await actors.workspaces(nina).list(actors.sales)
 
 
 async def test_a_private_workspace_goes_when_its_member_leaves(actors: Actors) -> None:
     max_ = actors.users["max"]
     assert max_.user_id is not None
-    [own, shared] = await actors.workspaces(max_).list("sales")
-    await actors.workspaces(max_).create_file("sales", own.id, WorkspaceFileCreate(path="a.sql"))
+    [own, shared] = await actors.workspaces(max_).list(actors.sales)
+    await actors.workspaces(max_).create_file(
+        actors.sales, own.id, WorkspaceFileCreate(path="a.sql")
+    )
 
-    await actors.members(actors.users["olivia"]).remove("sales", max_.user_id)
-    await actors.members(actors.users["olivia"]).add("sales", MemberAdd(email="max@example.com"))
+    await actors.members(actors.users["olivia"]).remove(actors.sales, max_.user_id)
+    await actors.members(actors.users["olivia"]).add(
+        actors.sales, MemberAdd(email="max@example.com")
+    )
 
-    [again, still_shared] = await actors.workspaces(max_).list("sales")
+    [again, still_shared] = await actors.workspaces(max_).list(actors.sales)
     assert again.id != own.id and still_shared.id == shared.id
-    assert await actors.workspaces(max_).list_folder("sales", again.id, "") == []
+    assert await actors.workspaces(max_).list_folder(actors.sales, again.id, "") == []
 
 
 async def test_every_member_reads_and_writes_the_projects_shared_workspace(actors: Actors) -> None:
     olivia, max_, nina = (actors.users[name] for name in ("olivia", "max", "nina"))
-    [_, shared] = await actors.workspaces(max_).list("sales")
-    [_, olivia_shared] = await actors.workspaces(olivia).list("sales")
+    [_, shared] = await actors.workspaces(max_).list(actors.sales)
+    [_, olivia_shared] = await actors.workspaces(olivia).list(actors.sales)
     assert shared.id == olivia_shared.id
 
     files = actors.workspaces(max_)
     file, _ = await files.create_file(
-        "sales", shared.id, WorkspaceFileCreate(path="q.sql", content="1")
+        actors.sales, shared.id, WorkspaceFileCreate(path="q.sql", content="1")
     )
     assert file.editor is not None and file.editor.display_name == "Max"
     await files.save(
-        "sales", shared.id, "q.sql", WorkspaceFileSave(content="2", revision=file.revision)
+        actors.sales, shared.id, "q.sql", WorkspaceFileSave(content="2", revision=file.revision)
     )
-    _, content = await actors.workspaces(olivia).read("sales", shared.id, "q.sql")
+    _, content = await actors.workspaces(olivia).read(actors.sales, shared.id, "q.sql")
     assert content == b"2"
-    assert [w.user_id for w in await actors.workspaces(LOCAL_PRINCIPAL).list("sales")] == [None]
+    assert [w.user_id for w in await actors.workspaces(LOCAL_PRINCIPAL).list(actors.sales)] == [
+        None
+    ]
     with pytest.raises(NotFoundError):
-        await actors.workspaces(nina).read("sales", shared.id, "q.sql")
+        await actors.workspaces(nina).read(actors.sales, shared.id, "q.sql")
 
 
 async def test_members_query_their_projects_only(actors: Actors) -> None:
     sql = "SELECT * FROM prod.bronze.orders"
 
-    await actors.queries(actors.users["max"]).run("sales", sql, 10)
+    await actors.queries(actors.users["max"]).run(actors.sales, sql, 10)
     with pytest.raises(NotFoundError):
-        await actors.queries(actors.users["nina"]).run("sales", sql, 10)
+        await actors.queries(actors.users["nina"]).run(actors.sales, sql, 10)
 
     assert len(actors.query_engine.runs) == 1
 
@@ -337,27 +357,26 @@ async def test_members_query_their_projects_only(actors: Actors) -> None:
 async def test_only_owners_manage_catalogs(actors: Actors) -> None:
     max_ = actors.catalogs(actors.users["max"])
     olivia = actors.catalogs(actors.users["olivia"])
-    new = CatalogCreate(slug="dev", display_name="Dev")
+    new = CatalogCreate(sql_name="dev", display_name="Dev")
 
     with pytest.raises(ForbiddenError):
-        await max_.create("sales", new)
+        await max_.create(actors.sales, new)
     with pytest.raises(ForbiddenError):
-        await max_.update("sales", "prod", CatalogUpdate(display_name="Production"))
+        await max_.update(actors.sales, "prod", CatalogUpdate(display_name="Production"))
     with pytest.raises(ForbiddenError):
-        await max_.delete("sales", "prod", confirm_slug="prod")
+        await max_.delete(actors.sales, "prod", confirm_sql_name="prod")
     with pytest.raises(ForbiddenError):
-        await max_.create_namespace("sales", "prod", ("bronze",))
-    await olivia.create_namespace("sales", "prod", ("bronze",))
+        await max_.create_namespace(actors.sales, "prod", ("bronze",))
+    await olivia.create_namespace(actors.sales, "prod", ("bronze",))
     with pytest.raises(ForbiddenError):
-        await max_.delete_namespace("sales", "prod", ("bronze",))
-    assert (await olivia.create("sales", new)).slug == "dev"
+        await max_.delete_namespace(actors.sales, "prod", ("bronze",))
+    assert (await olivia.create(actors.sales, new)).sql_name == "dev"
 
 
 # --- Connections ------------------------------------------------------------------------
 
 SHOP: ConnectionCreate = TypeAdapter(ConnectionCreate).validate_python(
     {
-        "slug": "shop",
         "kind": "postgres",
         "display_name": "Shop",
         "settings": {"host": "db.internal", "database": "shop", "user": "reader"},
@@ -371,53 +390,58 @@ async def test_only_owners_manage_connections(actors: Actors) -> None:
     olivia = actors.connections(actors.users["olivia"])
 
     with pytest.raises(ForbiddenError):
-        await max_.create("sales", SHOP)
-    await olivia.create("sales", SHOP)
+        await max_.create(actors.sales, SHOP)
+    connection = await olivia.create(actors.sales, SHOP)
     with pytest.raises(ForbiddenError):
-        await max_.update("sales", "shop", ConnectionUpdate(display_name="Shop DB"))
+        await max_.update(
+            actors.sales, connection.short_id, ConnectionUpdate(display_name="Shop DB")
+        )
     with pytest.raises(ForbiddenError):
-        await max_.delete("sales", "shop")
+        await max_.delete(actors.sales, connection.short_id)
 
 
 async def test_members_see_connections_but_cannot_use_them(actors: Actors) -> None:
-    await actors.connections(actors.users["olivia"]).create("sales", SHOP)
+    connection = await actors.connections(actors.users["olivia"]).create(actors.sales, SHOP)
     max_ = actors.connections(actors.users["max"])
 
-    assert [c.slug for c in await max_.list("sales")] == ["shop"]
+    assert [c.display_name for c in await max_.list(actors.sales)] == ["Shop"]
     with pytest.raises(ForbiddenError):
-        await max_.test("sales", "shop")
+        await max_.test(actors.sales, connection.short_id)
     with pytest.raises(ForbiddenError):
-        await max_.list_objects("sales", "shop", "public")
+        await max_.list_objects(actors.sales, connection.short_id, "public")
     with pytest.raises(NotFoundError):
-        await actors.connections(actors.users["nina"]).list("sales")
+        await actors.connections(actors.users["nina"]).list(actors.sales)
     assert actors.postgres_probe.logins == []
 
 
 # --- Ingestions --------------------------------------------------------------------------
 
-SHOP_INGESTION = IngestionCreate.model_validate(
-    {
-        "slug": "shop",
-        "display_name": "Shop",
-        "connection": "shop",
-        "catalog": "prod",
-        "namespace": "shop_raw",
-        "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "replace"}]},
-    }
-)
+
+def shop_ingestion(connection: Connection) -> IngestionCreate:
+    return IngestionCreate.model_validate(
+        {
+            "display_name": "Shop",
+            "connection_id": connection.short_id,
+            "catalog": "prod",
+            "namespace": "shop_raw",
+            "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "replace"}]},
+        }
+    )
 
 
 async def test_only_owners_define_ingestions(actors: Actors) -> None:
-    await actors.connections(actors.users["olivia"]).create("sales", SHOP)
+    connection = await actors.connections(actors.users["olivia"]).create(actors.sales, SHOP)
     max_ = actors.ingestions(actors.users["max"])
 
     with pytest.raises(ForbiddenError):
-        await max_.create("sales", SHOP_INGESTION)
-    await actors.ingestions(actors.users["olivia"]).create("sales", SHOP_INGESTION)
+        await max_.create(actors.sales, shop_ingestion(connection))
+    ingestion = await actors.ingestions(actors.users["olivia"]).create(
+        actors.sales, shop_ingestion(connection)
+    )
     with pytest.raises(ForbiddenError):
-        await max_.update("sales", "shop", IngestionUpdate(namespace="other"))
+        await max_.update(actors.sales, ingestion.short_id, IngestionUpdate(namespace="other"))
     with pytest.raises(ForbiddenError):
-        await max_.delete("sales", "shop")
+        await max_.delete(actors.sales, ingestion.short_id)
 
 
 # Who started the runs Max starts, as a run tells it.
@@ -425,32 +449,33 @@ MAX = RunStarter(display_name="Max", email="max@example.com", name=None)
 
 
 async def test_members_run_ingestions(actors: Actors) -> None:
-    await actors.connections(actors.users["olivia"]).create("sales", SHOP)
-    await actors.ingestions(actors.users["olivia"]).create("sales", SHOP_INGESTION)
+    connection = await actors.connections(actors.users["olivia"]).create(actors.sales, SHOP)
+    ingestion = await actors.ingestions(actors.users["olivia"]).create(
+        actors.sales, shop_ingestion(connection)
+    )
     max_ = actors.ingestions(actors.users["max"])
     max_runs = actors.runs(actors.users["max"])
 
-    run = await max_.start_run("sales", "shop")
-    cancelled = await max_runs.cancel("sales", run.id)
+    run = await max_.start_run(actors.sales, ingestion.short_id)
+    cancelled = await max_runs.cancel(actors.sales, run.id)
 
-    assert [p.slug for p in await max_.list("sales")] == ["shop"]
-    assert [r.id for r in await max_.list_runs("sales", "shop", 5)] == [run.id]
+    assert [p.display_name for p in await max_.list(actors.sales)] == ["Shop"]
+    assert [r.id for r in await max_.list_runs(actors.sales, ingestion.short_id, 5)] == [run.id]
     assert cancelled.status == RunStatus.CANCELLED
     assert RunRead.model_validate(run).started_by == MAX
     assert RunRead.model_validate(cancelled).started_by == MAX
     nina = actors.ingestions(actors.users["nina"])
     nina_runs = actors.runs(actors.users["nina"])
     with pytest.raises(NotFoundError):
-        await nina.start_run("sales", "shop")
+        await nina.start_run(actors.sales, ingestion.short_id)
     with pytest.raises(NotFoundError):
-        await nina_runs.logs("sales", run.id, after=0, limit=10)
+        await nina_runs.logs(actors.sales, run.id, after=0, limit=10)
 
 
 # --- Transformations --------------------------------------------------------------------
 
 SHOP_TRANSFORMATION = TypeAdapter[Any](TransformationCreate).validate_python(
     {
-        "slug": "shop",
         "display_name": "Shop",
         "kind": "dbt",
         "code": {"kind": "git", "url": "https://git.example.com/analytics.git"},
@@ -464,61 +489,74 @@ async def test_only_owners_define_transformations(actors: Actors) -> None:
     max_ = actors.transformations(actors.users["max"])
 
     with pytest.raises(ForbiddenError):
-        await max_.create("sales", SHOP_TRANSFORMATION)
-    await actors.transformations(actors.users["olivia"]).create("sales", SHOP_TRANSFORMATION)
+        await max_.create(actors.sales, SHOP_TRANSFORMATION)
+    transformation = await actors.transformations(actors.users["olivia"]).create(
+        actors.sales, SHOP_TRANSFORMATION
+    )
     with pytest.raises(ForbiddenError):
-        await max_.update("sales", "shop", TransformationUpdate(namespace="dev"))
+        await max_.update(
+            actors.sales, transformation.short_id, TransformationUpdate(namespace="dev")
+        )
     with pytest.raises(ForbiddenError):
-        await max_.delete("sales", "shop")
+        await max_.delete(actors.sales, transformation.short_id)
 
 
 async def test_members_run_transformations(actors: Actors) -> None:
-    await actors.transformations(actors.users["olivia"]).create("sales", SHOP_TRANSFORMATION)
+    transformation = await actors.transformations(actors.users["olivia"]).create(
+        actors.sales, SHOP_TRANSFORMATION
+    )
     max_ = actors.transformations(actors.users["max"])
     max_runs = actors.runs(actors.users["max"])
 
-    run = await max_.start_run("sales", "shop", {})
-    cancelled = await max_runs.cancel("sales", run.id)
+    run = await max_.start_run(actors.sales, transformation.short_id, {})
+    cancelled = await max_runs.cancel(actors.sales, run.id)
 
-    assert [t.slug for t in await max_.list("sales")] == ["shop"]
-    assert [r.id for r in await max_.list_runs("sales", "shop", 5)] == [run.id]
+    assert [t.display_name for t in await max_.list(actors.sales)] == ["Shop"]
+    assert [r.id for r in await max_.list_runs(actors.sales, transformation.short_id, 5)] == [
+        run.id
+    ]
     assert cancelled.status == RunStatus.CANCELLED
     assert RunRead.model_validate(run).started_by == MAX
     nina = actors.transformations(actors.users["nina"])
     nina_runs = actors.runs(actors.users["nina"])
     with pytest.raises(NotFoundError):
-        await nina.start_run("sales", "shop", {})
+        await nina.start_run(actors.sales, transformation.short_id, {})
     with pytest.raises(NotFoundError):
-        await nina_runs.cancel("sales", run.id)
+        await nina_runs.cancel(actors.sales, run.id)
 
 
 async def test_only_owners_publish_workspace_code(actors: Actors) -> None:
     olivia, max_ = actors.users["olivia"], actors.users["max"]
-    [_, shared] = await actors.workspaces(max_).list("sales")
+    [_, shared] = await actors.workspaces(max_).list(actors.sales)
     await actors.workspaces(max_).create_file(
-        "sales", shared.id, WorkspaceFileCreate(path="shop/dbt_project.yml", content="name: shop")
+        actors.sales,
+        shared.id,
+        WorkspaceFileCreate(path="shop/dbt_project.yml", content="name: shop"),
     )
     code = {"kind": "workspace", "folder": "shop", "main": "dbt_project.yml"}
-    await actors.transformations(olivia).create(
-        "sales", SHOP_TRANSFORMATION.model_copy(update={"code": code_settings(code)})
+    transformation = await actors.transformations(olivia).create(
+        actors.sales, SHOP_TRANSFORMATION.model_copy(update={"code": code_settings(code)})
     )
     max_transformations = actors.transformations(max_)
 
     with pytest.raises(ForbiddenError):
-        await max_transformations.publish("sales", "shop")
-    version = await actors.transformations(olivia).publish("sales", "shop")
+        await max_transformations.publish(actors.sales, transformation.short_id)
+    version = await actors.transformations(olivia).publish(actors.sales, transformation.short_id)
 
     # Members see the versions and what publishing would change, and run the latest.
-    assert [v.number for v in await max_transformations.list_versions("sales", "shop")] == [1]
-    assert (await max_transformations.changes("sales", "shop")).version == 1
-    await max_transformations.start_run("sales", "shop", {})
+    assert [
+        v.number
+        for v in await max_transformations.list_versions(actors.sales, transformation.short_id)
+    ] == [1]
+    assert (await max_transformations.changes(actors.sales, transformation.short_id)).version == 1
+    await max_transformations.start_run(actors.sales, transformation.short_id, {})
     assert (version.number, version.published_by) == (1, olivia.user_id)
     nina = actors.transformations(actors.users["nina"])
     for call in (
-        nina.publish("sales", "shop"),
-        nina.list_versions("sales", "shop"),
-        nina.get_version("sales", "shop", 1),
-        nina.changes("sales", "shop"),
+        nina.publish(actors.sales, transformation.short_id),
+        nina.list_versions(actors.sales, transformation.short_id),
+        nina.get_version(actors.sales, transformation.short_id, 1),
+        nina.changes(actors.sales, transformation.short_id),
     ):
         with pytest.raises(NotFoundError):
             await call
@@ -526,46 +564,49 @@ async def test_only_owners_publish_workspace_code(actors: Actors) -> None:
 
 # --- Jobs -------------------------------------------------------------------------------
 
-NIGHTLY = JobCreate(
-    slug="nightly",
-    display_name="Nightly",
-    target=TargetRef(kind=TargetKind.TRANSFORMATION, slug="shop"),
-)
+
+def nightly(transformation: Transformation) -> JobCreate:
+    return JobCreate(
+        display_name="Nightly",
+        target=TargetRef(kind=TargetKind.TRANSFORMATION, id=transformation.short_id),
+    )
 
 
 async def test_only_owners_define_jobs(actors: Actors) -> None:
-    await actors.transformations(actors.users["olivia"]).create("sales", SHOP_TRANSFORMATION)
+    transformation = await actors.transformations(actors.users["olivia"]).create(
+        actors.sales, SHOP_TRANSFORMATION
+    )
     max_ = actors.jobs(actors.users["max"])
 
     with pytest.raises(ForbiddenError):
-        await max_.create("sales", NIGHTLY)
-    await actors.jobs(actors.users["olivia"]).create("sales", NIGHTLY)
+        await max_.create(actors.sales, nightly(transformation))
+    job = await actors.jobs(actors.users["olivia"]).create(actors.sales, nightly(transformation))
     with pytest.raises(ForbiddenError):
-        await max_.update("sales", "nightly", JobUpdate(enabled=False))
+        await max_.update(actors.sales, job.short_id, JobUpdate(enabled=False))
     with pytest.raises(ForbiddenError):
-        await max_.delete("sales", "nightly")
+        await max_.delete(actors.sales, job.short_id)
 
 
 async def test_members_run_jobs(actors: Actors) -> None:
-    await actors.transformations(actors.users["olivia"]).create("sales", SHOP_TRANSFORMATION)
-    await actors.jobs(actors.users["olivia"]).create("sales", NIGHTLY)
+    transformation = await actors.transformations(actors.users["olivia"]).create(
+        actors.sales, SHOP_TRANSFORMATION
+    )
+    job = await actors.jobs(actors.users["olivia"]).create(actors.sales, nightly(transformation))
     max_ = actors.jobs(actors.users["max"])
 
-    run = await max_.start_run("sales", "nightly")
+    run = await max_.start_run(actors.sales, job.short_id)
 
-    assert [j.slug for j in await max_.list("sales")] == ["nightly"]
-    assert [r.id for r in await max_.list_runs("sales", "nightly", 5)] == [run.id]
+    assert [j.display_name for j in await max_.list(actors.sales)] == ["Nightly"]
+    assert [r.id for r in await max_.list_runs(actors.sales, job.short_id, 5)] == [run.id]
     assert RunRead.model_validate(run).started_by == MAX
     with pytest.raises(NotFoundError):
-        await actors.jobs(actors.users["nina"]).start_run("sales", "nightly")
+        await actors.jobs(actors.users["nina"]).start_run(actors.sales, job.short_id)
 
 
 # --- Shares ---------------------------------------------------------------------------
 
-PARTNERS = ShareCreate(slug="partners", display_name="Partners")
-ORDERS = EndpointCreate(
-    slug="orders", display_name="Orders", sql="SELECT * FROM prod.bronze.orders"
-)
+PARTNERS = ShareCreate(display_name="Partners")
+ORDERS = EndpointCreate(display_name="Orders", sql="SELECT * FROM prod.bronze.orders")
 
 
 async def test_only_owners_define_shares_and_their_endpoints(actors: Actors) -> None:
@@ -573,45 +614,58 @@ async def test_only_owners_define_shares_and_their_endpoints(actors: Actors) -> 
     olivia = actors.sharing(actors.users["olivia"])
 
     with pytest.raises(ForbiddenError):
-        await max_.create_share("sales", PARTNERS)
-    await olivia.create_share("sales", PARTNERS)
+        await max_.create_share(actors.sales, PARTNERS)
+    partners = await olivia.create_share(actors.sales, PARTNERS)
     with pytest.raises(ForbiddenError):
-        await max_.update_share("sales", "partners", ShareUpdate(display_name="All"))
+        await max_.update_share(actors.sales, partners.short_id, ShareUpdate(display_name="All"))
     with pytest.raises(ForbiddenError):
-        await max_.create_endpoint("sales", "partners", ORDERS)
-    await olivia.create_endpoint("sales", "partners", ORDERS)
+        await max_.create_endpoint(actors.sales, partners.short_id, ORDERS)
+    orders = await olivia.create_endpoint(actors.sales, partners.short_id, ORDERS)
     with pytest.raises(ForbiddenError):
         await max_.update_endpoint(
-            "sales", "partners", "orders", EndpointUpdate(display_name="All orders")
+            actors.sales,
+            partners.short_id,
+            orders.short_id,
+            EndpointUpdate(display_name="All orders"),
         )
     with pytest.raises(ForbiddenError):
-        await max_.delete_endpoint("sales", "partners", "orders")
+        await max_.delete_endpoint(actors.sales, partners.short_id, orders.short_id)
     with pytest.raises(ForbiddenError):
-        await max_.delete_share("sales", "partners")
+        await max_.delete_share(actors.sales, partners.short_id)
 
-    await max_.call("sales", "partners", "orders", [], protocol="http")
-    assert [s.slug for s in await max_.list_shares("sales")] == ["partners"]
-    assert [e.slug for e in await max_.list_endpoints("sales", "partners")] == ["orders"]
-    assert (await max_.get_endpoint("sales", "partners", "orders")).sql == ORDERS.sql
-    await olivia.delete_share("sales", "partners")
+    await max_.call(actors.sales, partners.short_id, orders.short_id, [], protocol="http")
+    assert [s.display_name for s in await max_.list_shares(actors.sales)] == ["Partners"]
+    assert [e.display_name for e in await max_.list_endpoints(actors.sales, partners.short_id)] == [
+        "Orders"
+    ]
+    assert (
+        await max_.get_endpoint(actors.sales, partners.short_id, orders.short_id)
+    ).sql == ORDERS.sql
+    await olivia.delete_share(actors.sales, partners.short_id)
     with pytest.raises(NotFoundError):
-        await actors.sharing(actors.users["nina"]).create_share("sales", PARTNERS)
+        await actors.sharing(actors.users["nina"]).create_share(actors.sales, PARTNERS)
 
 
 async def test_only_owners_give_shares(actors: Actors) -> None:
-    await actors.sharing(actors.users["olivia"]).create_share("sales", PARTNERS)
+    partners = await actors.sharing(actors.users["olivia"]).create_share(actors.sales, PARTNERS)
     nina = ConsumerAdd(email="nina@example.com")
 
     with pytest.raises(ForbiddenError):
-        await actors.sharing(actors.users["max"]).add_consumer("sales", "partners", nina)
-    added = await actors.sharing(actors.users["olivia"]).add_consumer("sales", "partners", nina)
+        await actors.sharing(actors.users["max"]).add_consumer(
+            actors.sales, partners.short_id, nina
+        )
+    added = await actors.sharing(actors.users["olivia"]).add_consumer(
+        actors.sales, partners.short_id, nina
+    )
 
     # Members see who else may read it.
-    consumers = await actors.sharing(actors.users["max"]).list_consumers("sales", "partners")
+    consumers = await actors.sharing(actors.users["max"]).list_consumers(
+        actors.sales, partners.short_id
+    )
     assert [c.email for c in consumers] == ["nina@example.com"]
     with pytest.raises(ForbiddenError):
         await actors.sharing(actors.users["max"]).remove_consumer(
-            "sales", "partners", added.user_id
+            actors.sales, partners.short_id, added.user_id
         )
 
 
@@ -619,39 +673,42 @@ async def test_consumers_call_what_is_given_to_them_and_see_nothing_else(
     actors: Actors,
 ) -> None:
     olivia = actors.sharing(actors.users["olivia"])
-    for share in ("partners", "secret"):
-        await olivia.create_share("sales", PARTNERS.model_copy(update={"slug": share}))
-        await olivia.create_endpoint("sales", share, ORDERS)
+    partners = await olivia.create_share(actors.sales, PARTNERS)
+    orders = await olivia.create_endpoint(actors.sales, partners.short_id, ORDERS)
+    secret = await olivia.create_share(actors.sales, ShareCreate(display_name="Secret"))
+    await olivia.create_endpoint(actors.sales, secret.short_id, ORDERS)
     nina = actors.sharing(actors.users["nina"])
 
-    with pytest.raises(NotFoundError, match="Project 'sales' not found"):
-        await nina.call("sales", "partners", "orders", [], protocol="http")
+    with pytest.raises(NotFoundError, match=f"Project '{actors.sales}' not found"):
+        await nina.call(actors.sales, partners.short_id, orders.short_id, [], protocol="http")
     assert await nina.shared() == []
 
-    added = await olivia.add_consumer("sales", "partners", ConsumerAdd(email="nina@example.com"))
+    added = await olivia.add_consumer(
+        actors.sales, partners.short_id, ConsumerAdd(email="nina@example.com")
+    )
 
-    await nina.call("sales", "partners", "orders", [], protocol="http")
+    await nina.call(actors.sales, partners.short_id, orders.short_id, [], protocol="http")
     shared = await nina.shared()
-    assert [(s.project, s.slug, [e.slug for e in s.endpoints]) for s in shared] == [
-        ("sales", "partners", ["orders"])
-    ]
-    for other in ("secret", "missing"):
-        with pytest.raises(NotFoundError, match="Project 'sales' not found"):
-            await nina.call("sales", other, "orders", [], protocol="http")
+    assert [
+        (s.project.id, s.display_name, [e.display_name for e in s.endpoints]) for s in shared
+    ] == [(actors.sales, "Partners", ["Orders"])]
+    for other in (secret.short_id, "missing"):
+        with pytest.raises(NotFoundError, match=f"Project '{actors.sales}' not found"):
+            await nina.call(actors.sales, other, orders.short_id, [], protocol="http")
     with pytest.raises(NotFoundError, match="Endpoint 'missing' not found"):
-        await nina.call("sales", "partners", "missing", [], protocol="http")
+        await nina.call(actors.sales, partners.short_id, "missing", [], protocol="http")
     with pytest.raises(NotFoundError):
-        await nina.get_share("sales", "partners")
+        await nina.get_share(actors.sales, partners.short_id)
     with pytest.raises(NotFoundError):
-        await nina.get_endpoint("sales", "partners", "orders")
+        await nina.get_endpoint(actors.sales, partners.short_id, orders.short_id)
     with pytest.raises(NotFoundError):
-        await nina.list_consumers("sales", "partners")
+        await nina.list_consumers(actors.sales, partners.short_id)
     with pytest.raises(NotFoundError):
-        await nina.update_share("sales", "partners", ShareUpdate(display_name="Mine"))
+        await nina.update_share(actors.sales, partners.short_id, ShareUpdate(display_name="Mine"))
 
-    await olivia.remove_consumer("sales", "partners", added.user_id)
+    await olivia.remove_consumer(actors.sales, partners.short_id, added.user_id)
     with pytest.raises(NotFoundError):
-        await nina.call("sales", "partners", "orders", [], protocol="http")
+        await nina.call(actors.sales, partners.short_id, orders.short_id, [], protocol="http")
     assert len(actors.query_engine.runs) == 1
 
 
@@ -659,7 +716,7 @@ async def test_consumers_call_what_is_given_to_them_and_see_nothing_else(
 
 
 async def test_members_see_who_is_in_the_project(actors: Actors) -> None:
-    members = await actors.members(actors.users["max"]).list("sales")
+    members = await actors.members(actors.users["max"]).list(actors.sales)
 
     assert {(m.email, m.role) for m in members} == {
         ("olivia@example.com", ProjectRole.OWNER),
@@ -669,7 +726,7 @@ async def test_members_see_who_is_in_the_project(actors: Actors) -> None:
 
 async def test_owner_invites_someone_new(actors: Actors) -> None:
     added = await actors.members(actors.users["olivia"]).add(
-        "sales", MemberAdd(email="New.Person@Example.com")
+        actors.sales, MemberAdd(email="New.Person@Example.com")
     )
 
     assert (added.email, added.pending, added.role) == (
@@ -685,15 +742,15 @@ async def test_members_cannot_change_members(actors: Actors) -> None:
     max_ = actors.members(actors.users["max"])
 
     with pytest.raises(ForbiddenError):
-        await max_.add("sales", MemberAdd(email="friend@example.com"))
+        await max_.add(actors.sales, MemberAdd(email="friend@example.com"))
     with pytest.raises(ForbiddenError):
-        await max_.update("sales", max_id, MemberUpdate(role=ProjectRole.OWNER))
+        await max_.update(actors.sales, max_id, MemberUpdate(role=ProjectRole.OWNER))
 
 
 async def test_adding_a_member_twice_is_a_conflict(actors: Actors) -> None:
     with pytest.raises(ConflictError):
         await actors.members(actors.users["olivia"]).add(
-            "sales", MemberAdd(email="max@example.com")
+            actors.sales, MemberAdd(email="max@example.com")
         )
 
 
@@ -703,9 +760,9 @@ async def test_the_last_owner_stays(actors: Actors) -> None:
     members = actors.members(olivia)
 
     with pytest.raises(ConflictError, match="needs an owner"):
-        await members.update("sales", olivia.user_id, MemberUpdate(role=ProjectRole.MEMBER))
+        await members.update(actors.sales, olivia.user_id, MemberUpdate(role=ProjectRole.MEMBER))
     with pytest.raises(ConflictError, match="needs an owner"):
-        await members.remove("sales", olivia.user_id)
+        await members.remove(actors.sales, olivia.user_id)
 
 
 async def test_owner_hands_over_and_leaves(actors: Actors) -> None:
@@ -713,8 +770,8 @@ async def test_owner_hands_over_and_leaves(actors: Actors) -> None:
     assert olivia.user_id is not None and max_.user_id is not None
     members = actors.members(olivia)
 
-    await members.update("sales", max_.user_id, MemberUpdate(role=ProjectRole.OWNER))
-    await members.remove("sales", olivia.user_id)
+    await members.update(actors.sales, max_.user_id, MemberUpdate(role=ProjectRole.OWNER))
+    await members.remove(actors.sales, olivia.user_id)
 
     assert await actors.projects(olivia).list() == []
 
@@ -774,7 +831,7 @@ async def test_removing_a_user_removes_their_memberships(actors: Actors) -> None
 
     await actors.users_of(LOCAL_PRINCIPAL).delete(max_.user_id)
 
-    members = await actors.members(LOCAL_PRINCIPAL).list("sales")
+    members = await actors.members(LOCAL_PRINCIPAL).list(actors.sales)
     assert [m.email for m in members] == ["olivia@example.com"]
 
 

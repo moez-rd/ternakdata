@@ -30,14 +30,14 @@ class RunService:
 
     async def list(
         self,
-        project_slug: str,
+        project_id: str,
         *,
         kind: TargetKind | None = None,
-        target_slug: str | None = None,
+        target_id: str | None = None,
         limit: int = 20,
     ) -> Sequence[Run]:
         """The latest runs in the project first, optionally filtered by target."""
-        project = await find_project(self.session, self.principal, project_slug)
+        project = await find_project(self.session, self.principal, project_id)
         query = (
             select(Run)
             .join(Target, Target.id == Run.target_id)
@@ -45,37 +45,37 @@ class RunService:
         )
         if kind is not None:
             query = query.where(Target.kind == kind)
-        if target_slug is not None:
-            query = query.where(Target.slug == target_slug)
+        if target_id is not None:
+            query = query.where(Target.short_id == target_id)
         result = await self.session.scalars(
             query.order_by(Run.created_at.desc(), Run.id.desc()).limit(limit)
         )
         return result.all()
 
-    async def get(self, project_slug: str, run_id: uuid.UUID) -> Run:
-        project = await find_project(self.session, self.principal, project_slug)
+    async def get(self, project_id: str, run_id: uuid.UUID) -> Run:
+        project = await find_project(self.session, self.principal, project_id)
         run = await self.session.scalar(
             select(Run)
             .join(Target, Target.id == Run.target_id)
             .where(Run.id == run_id, Target.project_id == project.id)
         )
         if run is None:
-            raise NotFoundError(f"Run {run_id} not found in project '{project_slug}'")
+            raise NotFoundError(f"Run {run_id} not found in project '{project_id}'")
         return run
 
-    async def cancel(self, project_slug: str, run_id: uuid.UUID) -> Run:
+    async def cancel(self, project_id: str, run_id: uuid.UUID) -> Run:
         """Cancels a queued run, or asks a running one to stop."""
-        return await queue.cancel(self.session, await self.get(project_slug, run_id))
+        return await queue.cancel(self.session, await self.get(project_id, run_id))
 
-    async def output(self, project_slug: str, run_id: uuid.UUID) -> tuple[Run, Target, bytes]:
+    async def output(self, project_id: str, run_id: uuid.UUID) -> tuple[Run, Target, bytes]:
         """The output the run kept, with the run and its target. Raises
         RunOutputNotFoundError when it kept none."""
-        run = await self.get(project_slug, run_id)
+        run = await self.get(project_id, run_id)
         target = await self.session.get_one(Target, run.target_id)
         return run, target, await read_output(self.run_outputs, run, target)
 
     async def logs(
-        self, project_slug: str, run_id: uuid.UUID, *, after: int, limit: int
+        self, project_id: str, run_id: uuid.UUID, *, after: int, limit: int
     ) -> Sequence[RunLog]:
-        run = await self.get(project_slug, run_id)
+        run = await self.get(project_id, run_id)
         return await queue.logs(self.session, run, after=after, limit=limit)

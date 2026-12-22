@@ -23,31 +23,31 @@ export const transformationsQuery = (project: string) =>
     queryKey: ['projects', project, 'transformations'],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/transformations', {
-          params: { path: { project_slug: project } },
+        api.GET('/api/v1/projects/{project_id}/transformations', {
+          params: { path: { project_id: project } },
         }),
       ),
   })
 
-export const transformationQuery = (project: string, slug: string) =>
+export const transformationQuery = (project: string, id: string) =>
   queryOptions({
-    queryKey: ['projects', project, 'transformations', slug],
+    queryKey: ['projects', project, 'transformations', id],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/transformations/{slug}', {
-          params: { path: { project_slug: project, slug } },
+        api.GET('/api/v1/projects/{project_id}/transformations/{transformation_id}', {
+          params: { path: { project_id: project, transformation_id: id } },
         }),
       ),
   })
 
 /** The latest runs. Polls while one of them is still queued or running. */
-export const transformationRunsQuery = (project: string, slug: string) =>
+export const transformationRunsQuery = (project: string, id: string) =>
   queryOptions({
-    queryKey: targetRunsKey({ project, family: 'transformations', slug }),
+    queryKey: targetRunsKey({ project, family: 'transformations', id }),
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/transformations/{slug}/runs', {
-          params: { path: { project_slug: project, slug }, query: { limit: 20 } },
+        api.GET('/api/v1/projects/{project_id}/transformations/{transformation_id}/runs', {
+          params: { path: { project_id: project, transformation_id: id }, query: { limit: 20 } },
         }),
       ),
     refetchInterval: (query) => (query.state.data?.some(isActive) ? 2000 : false),
@@ -55,7 +55,7 @@ export const transformationRunsQuery = (project: string, slug: string) =>
 
 function saved(queryClient: QueryClient, project: string, transformation: Transformation) {
   queryClient.setQueryData(
-    transformationQuery(project, transformation.slug).queryKey,
+    transformationQuery(project, transformation.id).queryKey,
     transformation,
   )
   return queryClient.invalidateQueries({
@@ -69,8 +69,8 @@ export function useCreateTransformation(project: string) {
   return useMutation({
     mutationFn: (body: TransformationCreate) =>
       unwrap(
-        api.POST('/api/v1/projects/{project_slug}/transformations', {
-          params: { path: { project_slug: project } },
+        api.POST('/api/v1/projects/{project_id}/transformations', {
+          params: { path: { project_id: project } },
           body,
         }),
       ),
@@ -78,13 +78,13 @@ export function useCreateTransformation(project: string) {
   })
 }
 
-export function useUpdateTransformation(project: string, slug: string) {
+export function useUpdateTransformation(project: string, id: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body: TransformationUpdate) =>
       unwrap(
-        api.PATCH('/api/v1/projects/{project_slug}/transformations/{slug}', {
-          params: { path: { project_slug: project, slug } },
+        api.PATCH('/api/v1/projects/{project_id}/transformations/{transformation_id}', {
+          params: { path: { project_id: project, transformation_id: id } },
           body,
         }),
       ),
@@ -93,13 +93,13 @@ export function useUpdateTransformation(project: string, slug: string) {
 }
 
 /** For DisplayNameForm: an update of the display name alone. */
-export function useRenameTransformation(project: string, slug: string) {
+export function useRenameTransformation(project: string, id: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (displayName: string) =>
       unwrap(
-        api.PATCH('/api/v1/projects/{project_slug}/transformations/{slug}', {
-          params: { path: { project_slug: project, slug } },
+        api.PATCH('/api/v1/projects/{project_id}/transformations/{transformation_id}', {
+          params: { path: { project_id: project, transformation_id: id } },
           body: { display_name: displayName },
         }),
       ),
@@ -107,19 +107,19 @@ export function useRenameTransformation(project: string, slug: string) {
   })
 }
 
-export function useDeleteTransformation(project: string, slug: string) {
+export function useDeleteTransformation(project: string, id: string) {
   const queryClient = useQueryClient()
-  // Takes the typed slug, as DeleteForm passes it, but the API asks for no confirmation.
+  // Takes the typed name, as DeleteForm passes it, but the API asks for no confirmation.
   return useMutation<void, Error, string>({
     mutationFn: () =>
       unwrap(
-        api.DELETE('/api/v1/projects/{project_slug}/transformations/{slug}', {
-          params: { path: { project_slug: project, slug } },
+        api.DELETE('/api/v1/projects/{project_id}/transformations/{transformation_id}', {
+          params: { path: { project_id: project, transformation_id: id } },
         }),
       ),
     onSuccess: () => {
       queryClient.setQueryData(transformationsQuery(project).queryKey, (transformations) =>
-        transformations?.filter((transformation) => transformation.slug !== slug),
+        transformations?.filter((transformation) => transformation.id !== id),
       )
       return queryClient.invalidateQueries({
         queryKey: transformationsQuery(project).queryKey,
@@ -129,14 +129,14 @@ export function useDeleteTransformation(project: string, slug: string) {
   })
 }
 
-export function useStartTransformationRun(project: string, slug: string) {
+export function useStartTransformationRun(project: string, id: string) {
   const queryClient = useQueryClient()
-  const listKey = targetRunsKey({ project, family: 'transformations', slug })
+  const listKey = targetRunsKey({ project, family: 'transformations', id })
   return useMutation({
     mutationFn: (body?: TransformationRunRequest) =>
       unwrap(
-        api.POST('/api/v1/projects/{project_slug}/transformations/{slug}/runs', {
-          params: { path: { project_slug: project, slug } },
+        api.POST('/api/v1/projects/{project_id}/transformations/{transformation_id}/runs', {
+          params: { path: { project_id: project, transformation_id: id } },
           body,
         }),
       ),
@@ -144,8 +144,8 @@ export function useStartTransformationRun(project: string, slug: string) {
   })
 }
 
-export function useCancelTransformationRun(project: string, slug: string) {
-  return useCancelListRun(project, targetRunsKey({ project, family: 'transformations', slug }))
+export function useCancelTransformationRun(project: string, id: string) {
+  return useCancelListRun(project, targetRunsKey({ project, family: 'transformations', id }))
 }
 
 /** Every kind of transformation, with the JSON Schemas of its settings and run requests. */

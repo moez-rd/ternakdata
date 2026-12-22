@@ -9,8 +9,8 @@ export function useRunQuery(project: string) {
   return useMutation({
     mutationFn: (body: QueryRun) =>
       unwrap(
-        api.POST('/api/v1/projects/{project_slug}/query', {
-          params: { path: { project_slug: project } },
+        api.POST('/api/v1/projects/{project_id}/query', {
+          params: { path: { project_id: project } },
           body,
         }),
       ),

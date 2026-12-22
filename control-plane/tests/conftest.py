@@ -63,6 +63,7 @@ from ternakdata_connectors.base import (
     SourceError,
     SourceObject,
 )
+from tests.naming import NamingTransport
 
 
 def make_table(namespace: Namespace = ("bronze",), name: str = "orders") -> Table:
@@ -766,7 +767,7 @@ def app(authenticator: Authenticator, runtime: Runtime) -> FastAPI:
 
 @pytest.fixture
 async def client(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient]:
-    transport = httpx.ASGITransport(app=app)
+    transport = NamingTransport(app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
 

@@ -27,9 +27,18 @@ class ForbiddenError(AppError):
 
 
 class ConflictError(AppError):
-    """The request clashes with the current state, e.g. a slug that is already taken."""
+    """The request clashes with the current state, e.g. a name that is already taken."""
 
     status_code = 409
+
+
+class NameTakenError(ConflictError):
+    """The name is another one's. The answer names the `field` of the request that gave it,
+    so that a form can show the message there."""
+
+    def __init__(self, message: str, *, field: str = "display_name") -> None:
+        super().__init__(message)
+        self.field = field
 
 
 class UnreadableSecretError(ConflictError):
@@ -57,7 +66,10 @@ class UpstreamError(AppError):
 async def handle_app_error(request: Request, exc: Exception) -> JSONResponse:
     status_code = exc.status_code if isinstance(exc, AppError) else 500
     # Same shape as FastAPI's own errors: {"detail": ...}.
-    return JSONResponse({"detail": str(exc)}, status_code=status_code)
+    body = {"detail": str(exc)}
+    if isinstance(exc, NameTakenError):
+        body["field"] = exc.field
+    return JSONResponse(body, status_code=status_code)
 
 
 def register_error_handlers(app: FastAPI) -> None:

@@ -112,7 +112,7 @@ written in Python, from a folder of the project's shared [workspace](./workspace
 |---|---|
 | The code | `function` in `main`, a `.py` file of `folder`. It returns a `@dlt.source`, a `@dlt.resource` or a list of resources. Its resources name the tables, and their write modes, incremental cursors and schema evolution work as dlt says, as for connectors |
 | What it gets | `settings` and `secret`, if the function takes them: its `connection`'s settings (a [custom](./connectors/custom.md) one's values by name) and secret. The connection may be of any kind, or none |
-| Versions | It runs the version an owner published last, as a transformation does ([Publishing workspace code](./transformations.md#publishing-workspace-code)): `POST`, `GET /versions`, `GET /versions/{number}` and `GET /changes` under `/api/v1/projects/{project}/ingestions/{slug}`. A `requirements.txt` in the folder gives it packages |
+| Versions | It runs the version an owner published last, as a transformation does ([Publishing workspace code](./transformations.md#publishing-workspace-code)): `POST`, `GET /versions`, `GET /versions/{number}` and `GET /changes` under `/api/v1/projects/{project}/ingestions/{ingestion}`. A `requirements.txt` in the folder gives it packages |
 | Runs | Reach the internet for the whole run, as every ingestion does. stdout and stderr go to the run's log, without the secret. A run takes no `tables`: it loads every resource the code gives; a full refresh starts them all over |
 
 In the console: **Create ingestion**, From **Python code from the workspace**, picks the file

@@ -58,7 +58,7 @@ function TablePage() {
       {loadedBy && (
         <>
           Loaded by the ingestion{' '}
-          <Link to="/p/$project/ingestions/$ingestion" params={{ project, ingestion: loadedBy.slug }}>
+          <Link to="/p/$project/ingestions/$ingestion" params={{ project, ingestion: loadedBy.id }}>
             {loadedBy.display_name}
           </Link>
         </>

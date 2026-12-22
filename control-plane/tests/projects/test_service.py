@@ -19,8 +19,8 @@ def service(
     return ProjectService(session, catalog_server, principal)
 
 
-def new_project(slug: str = "sales") -> ProjectCreate:
-    return ProjectCreate(slug=slug, display_name="Sales")
+def new_project() -> ProjectCreate:
+    return ProjectCreate(display_name="Sales")
 
 
 async def test_create_provisions_catalog_server_project(
@@ -30,7 +30,7 @@ async def test_create_provisions_catalog_server_project(
 
     assert project.status == ProjectStatus.ACTIVE
     assert project.catalog_server_project_id == str(project.id)
-    assert catalog_server.projects == {project.id: "sales"}
+    assert catalog_server.projects == {project.id: project.short_id}
 
 
 async def test_create_marks_failed_when_catalog_server_is_down(
@@ -49,23 +49,23 @@ async def test_retry_after_failure_activates(
     service: ProjectService, catalog_server: FakeCatalogServer
 ) -> None:
     catalog_server.fail = True
-    await service.create(new_project())
+    created = await service.create(new_project())
     catalog_server.fail = False
 
-    project = await service.retry("sales")
+    project = await service.retry(created.short_id)
 
     assert project.status == ProjectStatus.ACTIVE
     assert project.status_message is None
 
 
 async def test_retry_rejects_active_project(service: ProjectService) -> None:
-    await service.create(new_project())
+    created = await service.create(new_project())
 
     with pytest.raises(ConflictError):
-        await service.retry("sales")
+        await service.retry(created.short_id)
 
 
-async def test_duplicate_slug_is_a_conflict(service: ProjectService) -> None:
+async def test_duplicate_name_is_a_conflict(service: ProjectService) -> None:
     await service.create(new_project())
 
     with pytest.raises(ConflictError):
@@ -73,39 +73,39 @@ async def test_duplicate_slug_is_a_conflict(service: ProjectService) -> None:
 
 
 async def test_rename_changes_display_name_only(service: ProjectService) -> None:
-    await service.create(new_project())
+    created = await service.create(new_project())
 
-    project = await service.rename("sales", ProjectUpdate(display_name="Sales Team"))
+    project = await service.rename(created.short_id, ProjectUpdate(display_name="Sales Team"))
 
-    assert (project.slug, project.display_name) == ("sales", "Sales Team")
+    assert (project.id, project.display_name) == (created.id, "Sales Team")
 
 
 async def test_delete_requires_matching_confirmation(service: ProjectService) -> None:
-    await service.create(new_project())
+    created = await service.create(new_project())
 
     with pytest.raises(InvalidRequestError):
-        await service.delete("sales", confirm_slug="wrong")
+        await service.delete(created.short_id, confirm_name="wrong")
 
 
 async def test_delete_removes_project_and_catalog_server_project(
     service: ProjectService, catalog_server: FakeCatalogServer
 ) -> None:
-    await service.create(new_project())
+    created = await service.create(new_project())
 
-    await service.delete("sales", confirm_slug="sales")
+    await service.delete(created.short_id, confirm_name="Sales")
 
     assert catalog_server.projects == {}
     with pytest.raises(NotFoundError):
-        await service.get("sales")
+        await service.get(created.short_id)
 
 
 async def test_delete_keeps_project_when_catalog_server_fails(
     service: ProjectService, catalog_server: FakeCatalogServer
 ) -> None:
-    await service.create(new_project())
+    created = await service.create(new_project())
     catalog_server.fail = True
 
     with pytest.raises(CatalogServerError):
-        await service.delete("sales", confirm_slug="sales")
+        await service.delete(created.short_id, confirm_name="Sales")
 
-    assert (await service.get("sales")).status == ProjectStatus.ACTIVE
+    assert (await service.get(created.short_id)).status == ProjectStatus.ACTIVE

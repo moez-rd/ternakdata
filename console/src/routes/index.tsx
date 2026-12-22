@@ -7,7 +7,7 @@ export const Route = createFileRoute('/')({
     const projects = await context.queryClient.ensureQueryData(projectsQuery())
     const target = pickDefaultProject(projects)
     if (target) {
-      throw redirect({ to: '/p/$project', params: { project: target.slug } })
+      throw redirect({ to: '/p/$project', params: { project: target.id } })
     }
     throw redirect({ to: '/projects' })
   },

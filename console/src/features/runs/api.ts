@@ -44,8 +44,8 @@ export function isQueued(run: Run): boolean {
 /** Cancels a queued run, or asks a running one to stop. */
 export function cancelRun(project: string, runId: string): Promise<Run> {
   return unwrap(
-    api.POST('/api/v1/projects/{project_slug}/runs/{run_id}/cancel', {
-      params: { path: { project_slug: project, run_id: runId } },
+    api.POST('/api/v1/projects/{project_id}/runs/{run_id}/cancel', {
+      params: { path: { project_id: project, run_id: runId } },
     }),
   )
 }
@@ -55,9 +55,9 @@ const LOG_PAGE = 1000
 
 function logPage(project: string, runId: string, after: number): Promise<RunLog[]> {
   return unwrap(
-    api.GET('/api/v1/projects/{project_slug}/runs/{run_id}/logs', {
+    api.GET('/api/v1/projects/{project_id}/runs/{run_id}/logs', {
       params: {
-        path: { project_slug: project, run_id: runId },
+        path: { project_id: project, run_id: runId },
         query: { after, limit: LOG_PAGE },
       },
     }),
@@ -112,8 +112,8 @@ export const runOutputQuery = (project: string, run: Run) =>
     queryFn: async (): Promise<ExecutedNotebook | null> => {
       try {
         const data = await unwrap(
-          api.GET('/api/v1/projects/{project_slug}/runs/{run_id}/output', {
-            params: { path: { project_slug: project, run_id: run.id } },
+          api.GET('/api/v1/projects/{project_id}/runs/{run_id}/output', {
+            params: { path: { project_id: project, run_id: run.id } },
             parseAs: 'json',
           }),
         )
@@ -145,8 +145,8 @@ export const projectRunsQuery = (project: string) =>
     queryKey: projectRunsKey(project),
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/runs', {
-          params: { path: { project_slug: project }, query: { limit: 100 } },
+        api.GET('/api/v1/projects/{project_id}/runs', {
+          params: { path: { project_id: project }, query: { limit: 100 } },
         }),
       ),
     refetchInterval: (query) => (query.state.data?.some(isActive) ? 3000 : false),
@@ -158,8 +158,8 @@ export const runQuery = (project: string, runId: string) =>
     queryKey: runKey(project, runId),
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_slug}/runs/{run_id}', {
-          params: { path: { project_slug: project, run_id: runId } },
+        api.GET('/api/v1/projects/{project_id}/runs/{run_id}', {
+          params: { path: { project_id: project, run_id: runId } },
         }),
       ),
     refetchInterval: (query) => (query.state.data && isActive(query.state.data) ? 2000 : false),
@@ -193,12 +193,12 @@ export function useStartTargetRun(owner: VersionOwner) {
     mutationFn: (body?: IngestionRunRequest | TransformationRunRequest) =>
       unwrap(
         owner.family === 'ingestions'
-          ? api.POST('/api/v1/projects/{project_slug}/ingestions/{slug}/runs', {
-              params: { path: { project_slug: owner.project, slug: owner.slug } },
+          ? api.POST('/api/v1/projects/{project_id}/ingestions/{ingestion_id}/runs', {
+              params: { path: { project_id: owner.project, ingestion_id: owner.id } },
               body: body as IngestionRunRequest | undefined,
             })
-          : api.POST('/api/v1/projects/{project_slug}/transformations/{slug}/runs', {
-              params: { path: { project_slug: owner.project, slug: owner.slug } },
+          : api.POST('/api/v1/projects/{project_id}/transformations/{transformation_id}/runs', {
+              params: { path: { project_id: owner.project, transformation_id: owner.id } },
               body: body as TransformationRunRequest | undefined,
             }),
       ),

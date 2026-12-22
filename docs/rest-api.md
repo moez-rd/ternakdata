@@ -36,7 +36,7 @@ Errors return standard HTTP status codes with a JSON `detail` message:
 | `401` | Missing, expired or invalid token / session |
 | `403` | Caller lacks permission for the operation (or user is not registered) |
 | `404` | Resource does not exist, or caller is not a member of the project |
-| `409` | Slug conflict, non-empty catalog/project deletion, or target state conflict |
+| `409` | Name already taken (`field` says which one), non-empty catalog/project deletion, or target state conflict |
 | `422` | Request body failed schema validation |
 | `502` / `504` | Upstream service (Lakekeeper, RustFS, Spark Connect or data source) failed or timed out |
 

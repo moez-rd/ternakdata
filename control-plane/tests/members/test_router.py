@@ -5,12 +5,12 @@ import pytest
 
 pytestmark = pytest.mark.anyio
 
-MEMBERS = "/api/v1/projects/sales/members"
+MEMBERS = "/api/v1/projects/@sales/members"
 
 
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient) -> None:
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
 
 
 async def test_add_change_and_remove_a_member(client: httpx.AsyncClient) -> None:

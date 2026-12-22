@@ -19,14 +19,14 @@ function makeRun(id: string, status: Run['status']): Run {
 
 describe('runCache', () => {
   test('builds consistent target run keys for ingestions and transformations', () => {
-    expect(targetRunsKey({ project: 'demo', family: 'ingestions', slug: 'orders' })).toEqual([
+    expect(targetRunsKey({ project: 'demo', family: 'ingestions', id: 'orders' })).toEqual([
       'projects',
       'demo',
       'ingestions',
       'orders',
       'runs',
     ])
-    expect(targetRunsKey({ project: 'demo', family: 'transformations', slug: 'marts' })).toEqual([
+    expect(targetRunsKey({ project: 'demo', family: 'transformations', id: 'marts' })).toEqual([
       'projects',
       'demo',
       'transformations',
@@ -46,7 +46,7 @@ describe('runCache', () => {
 
   test('recordStartedRun prepends run, seeds detail cache, and invalidates project runs', () => {
     const queryClient = new QueryClient()
-    const listKey = targetRunsKey({ project: 'demo', family: 'ingestions', slug: 'py-ingest' })
+    const listKey = targetRunsKey({ project: 'demo', family: 'ingestions', id: 'py-ingest' })
     const oldRun = makeRun('r1', 'succeeded')
     const newRun = makeRun('r2', 'queued')
 
@@ -64,7 +64,7 @@ describe('runCache', () => {
 
   test('recordCanceledRun updates list and detail cache and invalidates project runs', () => {
     const queryClient = new QueryClient()
-    const listKey = targetRunsKey({ project: 'demo', family: 'transformations', slug: 'marts' })
+    const listKey = targetRunsKey({ project: 'demo', family: 'transformations', id: 'marts' })
     const r1 = makeRun('r1', 'running')
     const r2 = makeRun('r2', 'succeeded')
     const r1Canceled = makeRun('r1', 'cancelled')

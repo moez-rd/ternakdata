@@ -18,8 +18,8 @@ export const Route = createFileRoute('/p/$project/ingestions/$ingestion/')({
 })
 
 function IngestionOverview() {
-  const { project, ingestion: slug } = Route.useParams()
-  const { data: ingestion } = useSuspenseQuery(ingestionQuery(project, slug))
+  const { project, ingestion: id } = Route.useParams()
+  const { data: ingestion } = useSuspenseQuery(ingestionQuery(project, id))
   const source = ingestion.source
 
   return source.kind === 'python' ? (
@@ -60,10 +60,6 @@ function Overview({
 }) {
   return (
     <Details>
-      <dt>Slug</dt>
-      <dd>
-        <code>{ingestion.slug}</code>
-      </dd>
       <dt>From</dt>
       <dd>
         <IngestionFrom project={project} ingestion={ingestion} title={title} />

@@ -14,11 +14,10 @@ from tests.runs.test_internal import _load_runner_spec
 
 pytestmark = pytest.mark.anyio
 
-VOLUMES = "/api/v1/projects/sales/catalogs/lab/volumes"
+VOLUMES = "/api/v1/projects/@sales/catalogs/lab/volumes"
 INVOICES = {
-    "slug": "invoices",
-    "display_name": "Invoices",
-    "connection": "files",
+    "display_name": "invoices",
+    "connection_id": "@files",
     "catalog": "lab",
     "namespace": "landing",
     "volume": "files",
@@ -31,23 +30,23 @@ INVOICES = {
 async def files(client: httpx.AsyncClient) -> None:
     """Project sales with catalog lab, holding volume landing.files, and connections shop
     to a database and files to a bucket."""
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
-    await client.post("/api/v1/projects/sales/catalogs", json={"slug": "lab", "display_name": "L"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
     await client.post(
-        "/api/v1/projects/sales/connections",
+        "/api/v1/projects/@sales/catalogs", json={"display_name": "lab", "sql_name": "lab"}
+    )
+    await client.post(
+        "/api/v1/projects/@sales/connections",
         json={
-            "slug": "shop",
-            "display_name": "Shop",
+            "display_name": "shop",
             "kind": "postgres",
             "settings": {"host": "db.internal", "database": "shop", "user": "reader"},
             "secret": "s3cret",
         },
     )
     created = await client.post(
-        "/api/v1/projects/sales/connections",
+        "/api/v1/projects/@sales/connections",
         json={
-            "slug": "files",
-            "display_name": "Files",
+            "display_name": "files",
             "kind": "s3",
             "settings": {"bucket": "shop-files", "access_key_id": "reader"},
             "secret": "s3cret",
@@ -71,7 +70,7 @@ async def test_files_are_copied_into_a_folder_of_a_volume(client: httpx.AsyncCli
     # Kept as a folder, as volumes name them.
     assert ingestion["folder"] == "shop/"
     assert ingestion["tables"] == ["pdfs"]
-    assert (await client.get(f"{INGESTIONS}/invoices")).json()["volume"] == "files"
+    assert (await client.get(f"{INGESTIONS}/@invoices")).json()["volume"] == "files"
 
 
 @pytest.mark.parametrize(
@@ -104,9 +103,9 @@ async def test_moving_the_copies_checks_the_new_place(client: httpx.AsyncClient)
     await client.post(VOLUMES, json={"namespace": "archive", "name": "files"})
 
     moved = await client.patch(
-        f"{INGESTIONS}/invoices", json={"namespace": "archive", "folder": ""}
+        f"{INGESTIONS}/@invoices", json={"namespace": "archive", "folder": ""}
     )
-    elsewhere = await client.patch(f"{INGESTIONS}/invoices", json={"namespace": "landing_2"})
+    elsewhere = await client.patch(f"{INGESTIONS}/@invoices", json={"namespace": "landing_2"})
 
     assert moved.status_code == 200, moved.text
     assert (moved.json()["namespace"], moved.json()["folder"]) == ("archive", "")
@@ -121,7 +120,7 @@ async def test_a_volume_an_ingestion_copies_into_stays(client: httpx.AsyncClient
 
     assert response.status_code == 409
     assert "Ingestion 'invoices' copies into volume 'files'" in response.json()["detail"]
-    assert (await client.delete(f"{INGESTIONS}/invoices")).status_code == 204
+    assert (await client.delete(f"{INGESTIONS}/@invoices")).status_code == 204
     deleted = await client.delete(f"{VOLUMES}/landing/files", params={"confirm_name": "files"})
     assert deleted.status_code == 204
 
@@ -131,7 +130,7 @@ async def test_a_run_copies_through_the_volume_signer_with_no_storage_key(
 ) -> None:
     await create(client)
     volume = (await client.get(f"{VOLUMES}/landing/files")).json()
-    queued = await client.post(f"{INGESTIONS}/invoices/runs", json={"full_refresh": True})
+    queued = await client.post(f"{INGESTIONS}/@invoices/runs", json={"full_refresh": True})
 
     body = await orchestrator.claimed_spec(queued.json()["id"])
 
@@ -154,7 +153,7 @@ async def test_a_run_says_how_many_files_it_copied(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:
     await create(client)
-    run = (await client.post(f"{INGESTIONS}/invoices/runs")).json()
+    run = (await client.post(f"{INGESTIONS}/@invoices/runs")).json()
     await orchestrator.claim(run["id"])
     files = [{"name": "pdfs", "copied": 3, "skipped": 10, "failed": 1}]
     await orchestrator.finish(

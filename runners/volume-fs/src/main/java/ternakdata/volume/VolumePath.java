@@ -20,7 +20,7 @@ import org.apache.hadoop.fs.PathIOException;
 record VolumePath(String catalog, String namespace, String volume, String path) {
 
   static final String SCHEME = "volume";
-  // Catalog slugs, namespaces and volume names.
+  // Catalogs, namespaces and volume names.
   static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
   // S3 keys hold at most 1024 bytes; the rest is for `volumes/<uuid>/`.
   static final int MAX_PATH_BYTES = 900;

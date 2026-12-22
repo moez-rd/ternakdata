@@ -8,7 +8,7 @@ from tests.conftest import FakeCatalogServer, FakeVolumeStorage
 
 pytestmark = pytest.mark.anyio
 
-CATALOG = "/api/v1/projects/sales/catalogs/prod"
+CATALOG = "/api/v1/projects/@sales/catalogs/prod"
 VOLUMES = f"{CATALOG}/volumes"
 LANDING = f"{VOLUMES}/shop_raw/landing"
 NOW = datetime.now(UTC)
@@ -16,9 +16,9 @@ NOW = datetime.now(UTC)
 
 @pytest.fixture(autouse=True)
 async def prod(client: httpx.AsyncClient) -> None:
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
     await client.post(
-        "/api/v1/projects/sales/catalogs", json={"slug": "prod", "display_name": "Production"}
+        "/api/v1/projects/@sales/catalogs", json={"display_name": "prod", "sql_name": "prod"}
     )
 
 
@@ -122,9 +122,9 @@ async def test_delete_deletes_its_files_and_only_its_own(
 async def test_deleting_the_catalog_deletes_its_volumes(client: httpx.AsyncClient) -> None:
     await create(client)
 
-    await client.delete(CATALOG, params={"confirm_slug": "prod"})
+    await client.delete(CATALOG, params={"confirm_sql_name": "prod"})
     await client.post(
-        "/api/v1/projects/sales/catalogs", json={"slug": "prod", "display_name": "Production"}
+        "/api/v1/projects/@sales/catalogs", json={"display_name": "prod", "sql_name": "prod"}
     )
 
     assert (await client.get(VOLUMES)).json() == []
@@ -226,5 +226,5 @@ async def test_paths_cannot_leave_the_volume(
 async def test_a_volume_of_another_project_is_not_found(client: httpx.AsyncClient) -> None:
     await create(client)
 
-    assert (await client.get("/api/v1/projects/other/catalogs/prod/volumes")).status_code == 404
+    assert (await client.get("/api/v1/projects/@other/catalogs/prod/volumes")).status_code == 404
     assert (await client.get(f"{VOLUMES}/shop_raw/missing/folders")).status_code == 404

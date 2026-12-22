@@ -24,18 +24,18 @@ export const Route = createFileRoute('/p/$project/settings')({
 })
 
 function ProjectSettings() {
-  const { project: slug } = Route.useParams()
-  const { data: project } = useSuspenseQuery(projectQuery(slug))
+  const { project: id } = Route.useParams()
+  const { data: project } = useSuspenseQuery(projectQuery(id))
   const { data: me } = useSuspenseQuery(meQuery())
-  const canManage = useCanManageProject(slug)
+  const canManage = useCanManageProject(id)
   const navigate = useNavigate()
-  const rename = useRenameProject(slug)
-  const remove = useDeleteProject(slug)
+  const rename = useRenameProject(id)
+  const remove = useDeleteProject(id)
   const [displayName, setDisplayName] = useState(project.display_name)
   const [deleting, setDeleting] = useState(false)
 
   const breadcrumb: BreadcrumbItem[] = [
-    { label: project.display_name, to: '/p/$project', params: { project: slug } },
+    { label: project.display_name, to: '/p/$project', params: { project: id } },
     { label: 'Settings' },
   ]
 
@@ -63,7 +63,7 @@ function ProjectSettings() {
         submitLabel={rename.isPending ? 'Saving…' : 'Save settings'}
         pending={rename.isPending || displayName.trim() === project.display_name}
         error={rename.error}
-        cancel={{ to: '/p/$project', params: { project: slug } }}
+        cancel={{ to: '/p/$project', params: { project: id } }}
         onSubmit={onSubmit}
       >
         {rename.isSuccess && !rename.isPending && (
@@ -82,10 +82,6 @@ function ProjectSettings() {
             />
           </label>
           <Details>
-            <dt>Slug</dt>
-            <dd>
-              <code>{project.slug}</code>
-            </dd>
             <dt>ID</dt>
             <dd>
               <code>{project.id}</code>
@@ -105,7 +101,7 @@ function ProjectSettings() {
             <p className="m-0 text-muted">
               This deletes the project here and on the catalog server (Lakekeeper). It cannot be
               undone. Delete its{' '}
-              <Link to="/p/$project/catalog" params={{ project: slug }}>
+              <Link to="/p/$project/catalog" params={{ project: id }}>
                 catalogs
               </Link>{' '}
               first.
@@ -119,7 +115,7 @@ function ProjectSettings() {
           </section>
           <DeleteDialog
             noun="project"
-            slug={slug}
+            name={project.display_name}
             remove={remove}
             open={deleting}
             onOpenChange={setDeleting}
@@ -128,7 +124,7 @@ function ProjectSettings() {
             <p>
               This deletes the project here and on the catalog server (Lakekeeper). It cannot be
               undone. Delete its{' '}
-              <Link to="/p/$project/catalog" params={{ project: slug }}>
+              <Link to="/p/$project/catalog" params={{ project: id }}>
                 catalogs
               </Link>{' '}
               first.

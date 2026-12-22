@@ -9,6 +9,7 @@ import { JobFormSections } from '@/features/jobs/JobForm'
 import { toJobCreate } from '@/features/jobs/jobs'
 import { useJobForm } from '@/features/jobs/useJobForm'
 import { useCanManageProject } from '@/features/projects/api'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { transformationsQuery } from '@/features/transformations/api'
 
 export const Route = createFileRoute('/p/$project/jobs/new')({
@@ -24,9 +25,10 @@ export const Route = createFileRoute('/p/$project/jobs/new')({
 
 function NewJobPage() {
   const { project } = Route.useParams()
+  const projectCrumb = useProjectCrumb(project)
   const canManage = useCanManageProject(project)
   const breadcrumb: BreadcrumbItem[] = [
-    { label: project, to: '/p/$project', params: { project } },
+    projectCrumb,
     { label: 'Jobs', to: '/p/$project/jobs', params: { project } },
     { label: 'Create' },
   ]
@@ -87,7 +89,7 @@ function CreateJobForm({
           onSuccess: (job) =>
             navigate({
               to: '/p/$project/jobs/$job',
-              params: { project, job: job.slug },
+              params: { project, job: job.id },
               search: { created: true },
             }),
         })

@@ -20,8 +20,8 @@ interface SampleFile {
  * Try for a source of files: picks one set of files and lists the first files it copies,
  * read live from the system. For connectors that read files, with the sample capability.
  */
-export function FilesTry({ connector, projectSlug, connection, source }: SourceFieldsProps) {
-  const sample = useSampleItem(projectSlug, connection)
+export function FilesTry({ connector, project, connection, source }: SourceFieldsProps) {
+  const sample = useSampleItem(project, connection)
   const items = ((source[connector.source_items] ?? []) as Item[]).filter((item) => item.name)
   const [chosen, setChosen] = useState('')
   const item = items.find((it) => it.name === chosen) ?? items[0]

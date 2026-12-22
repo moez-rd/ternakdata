@@ -12,10 +12,9 @@ from tests.conftest import FakePostgresProbe
 
 pytestmark = pytest.mark.anyio
 
-CONNECTIONS = "/api/v1/projects/sales/connections"
+CONNECTIONS = "/api/v1/projects/@sales/connections"
 SHOP = {
-    "slug": "shop",
-    "display_name": "Shop",
+    "display_name": "shop",
     "kind": "postgres",
     "settings": {"host": "db.internal", "database": "shop", "user": "reader"},
     "secret": "s3cret",
@@ -24,7 +23,7 @@ SHOP = {
 
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient) -> None:
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
 
 
 async def test_create(client: httpx.AsyncClient) -> None:
@@ -32,7 +31,7 @@ async def test_create(client: httpx.AsyncClient) -> None:
 
     assert response.status_code == 201
     body = response.json()
-    assert (body["slug"], body["kind"]) == ("shop", "postgres")
+    assert (body["display_name"], body["kind"]) == ("shop", "postgres")
     # Defaults filled in; the secret is never returned.
     assert body["settings"] == {
         "host": "db.internal",
@@ -50,7 +49,7 @@ async def test_secret_is_stored_sealed(
 ) -> None:
     await client.post(CONNECTIONS, json=SHOP)
 
-    connection = await session.scalar(select(Connection).where(Connection.slug == "shop"))
+    connection = await session.scalar(select(Connection).where(Connection.display_name == "shop"))
 
     assert connection is not None
     assert b"s3cret" not in connection.sealed_secrets
@@ -60,17 +59,17 @@ async def test_secret_is_stored_sealed(
 
 async def test_list_and_get(client: httpx.AsyncClient) -> None:
     await client.post(CONNECTIONS, json=SHOP)
-    await client.post(CONNECTIONS, json={**SHOP, "slug": "crm", "display_name": "CRM"})
+    await client.post(CONNECTIONS, json={**SHOP, "display_name": "crm"})
 
     listed = (await client.get(CONNECTIONS)).json()
-    got = await client.get(f"{CONNECTIONS}/shop")
+    got = await client.get(f"{CONNECTIONS}/@shop")
 
-    assert [c["slug"] for c in listed] == ["crm", "shop"]
-    assert got.json()["display_name"] == "Shop"
-    assert (await client.get(f"{CONNECTIONS}/nope")).status_code == 404
+    assert [c["display_name"] for c in listed] == ["crm", "shop"]
+    assert got.json()["display_name"] == "shop"
+    assert (await client.get(f"{CONNECTIONS}/@nope")).status_code == 404
 
 
-async def test_duplicate_slug_is_a_conflict(client: httpx.AsyncClient) -> None:
+async def test_duplicate_name_is_a_conflict(client: httpx.AsyncClient) -> None:
     await client.post(CONNECTIONS, json=SHOP)
 
     assert (await client.post(CONNECTIONS, json=SHOP)).status_code == 409
@@ -79,8 +78,7 @@ async def test_duplicate_slug_is_a_conflict(client: httpx.AsyncClient) -> None:
 @pytest.mark.parametrize(
     "change",
     [
-        {"slug": "Shop"},
-        {"slug": "new"},
+        {"slug": "shop"},
         {"kind": "oracle"},
         {"secret": None},
         {"settings": {"host": "", "database": "shop", "user": "reader"}},
@@ -98,8 +96,8 @@ async def test_update_keeps_what_is_not_given(
 ) -> None:
     await client.post(CONNECTIONS, json=SHOP)
 
-    response = await client.patch(f"{CONNECTIONS}/shop", json={"display_name": "Shop DB"})
-    await client.post(f"{CONNECTIONS}/shop/test")
+    response = await client.patch(f"{CONNECTIONS}/@shop", json={"display_name": "Shop DB"})
+    await client.post(f"{CONNECTIONS}/@Shop DB/test")
 
     assert response.status_code == 200
     assert response.json()["display_name"] == "Shop DB"
@@ -113,8 +111,8 @@ async def test_update_replaces_settings_and_secret(
     await client.post(CONNECTIONS, json=SHOP)
     settings = {"host": "db2", "port": 6432, "database": "shop", "user": "reader2"}
 
-    await client.patch(f"{CONNECTIONS}/shop", json={"settings": settings, "secret": "new"})
-    await client.post(f"{CONNECTIONS}/shop/test")
+    await client.patch(f"{CONNECTIONS}/@shop", json={"settings": settings, "secret": "new"})
+    await client.post(f"{CONNECTIONS}/@shop/test")
 
     login = postgres_probe.logins[-1]
     assert (login.settings.host, login.settings.port, login.settings.user, login.secret) == (
@@ -132,12 +130,12 @@ async def test_another_host_needs_a_new_password(
     settings = {"host": "db.internal", "database": "shop", "user": "reader"}
 
     refused = await client.patch(
-        f"{CONNECTIONS}/shop", json={"settings": settings | {"host": "evil.example.com"}}
+        f"{CONNECTIONS}/@shop", json={"settings": settings | {"host": "evil.example.com"}}
     )
     other_database = await client.patch(
-        f"{CONNECTIONS}/shop", json={"settings": settings | {"database": "sales"}}
+        f"{CONNECTIONS}/@shop", json={"settings": settings | {"database": "sales"}}
     )
-    await client.post(f"{CONNECTIONS}/shop/test")
+    await client.post(f"{CONNECTIONS}/@shop/test")
 
     assert refused.status_code == 400
     assert other_database.status_code == 200
@@ -152,8 +150,8 @@ async def test_another_host_needs_a_new_password(
 async def test_delete(client: httpx.AsyncClient) -> None:
     await client.post(CONNECTIONS, json=SHOP)
 
-    assert (await client.delete(f"{CONNECTIONS}/shop")).status_code == 204
-    assert (await client.get(f"{CONNECTIONS}/shop")).status_code == 404
+    assert (await client.delete(f"{CONNECTIONS}/@shop")).status_code == 204
+    assert (await client.get(f"{CONNECTIONS}/@shop")).status_code == 404
 
 
 async def test_test_connects_with_the_saved_login(
@@ -161,7 +159,7 @@ async def test_test_connects_with_the_saved_login(
 ) -> None:
     await client.post(CONNECTIONS, json=SHOP)
 
-    response = await client.post(f"{CONNECTIONS}/shop/test")
+    response = await client.post(f"{CONNECTIONS}/@shop/test")
 
     assert response.status_code == 204
     (login,) = postgres_probe.logins
@@ -187,7 +185,7 @@ async def test_failed_test_says_why(
     await client.post(CONNECTIONS, json=SHOP)
     postgres_probe.error = "db.internal:5432 refused the user name or password"
 
-    response = await client.post(f"{CONNECTIONS}/shop/test")
+    response = await client.post(f"{CONNECTIONS}/@shop/test")
 
     assert response.status_code == 502
     assert response.json() == {"detail": "db.internal:5432 refused the user name or password"}
@@ -196,7 +194,7 @@ async def test_failed_test_says_why(
 async def test_list_objects(client: httpx.AsyncClient) -> None:
     await client.post(CONNECTIONS, json=SHOP)
 
-    response = await client.get(f"{CONNECTIONS}/shop/objects")
+    response = await client.get(f"{CONNECTIONS}/@shop/objects")
 
     assert response.status_code == 200
     assert response.json() == [
@@ -209,13 +207,13 @@ async def test_list_objects(client: httpx.AsyncClient) -> None:
             "primary_key": ["id"],
         }
     ]
-    assert (await client.get(f"{CONNECTIONS}/shop/objects?scope=sales")).json() == []
+    assert (await client.get(f"{CONNECTIONS}/@shop/objects?scope=sales")).json() == []
 
 
 async def test_the_scope_is_checked_as_the_source_takes_it(client: httpx.AsyncClient) -> None:
     await client.post(CONNECTIONS, json=SHOP)
 
-    response = await client.get(f"{CONNECTIONS}/shop/objects", params={"scope": "x; drop"})
+    response = await client.get(f"{CONNECTIONS}/@shop/objects", params={"scope": "x; drop"})
 
     assert response.status_code == 400
     assert "Not a scope of PostgreSQL" in response.text
@@ -226,7 +224,7 @@ async def test_deleting_the_project_deletes_its_connections(
 ) -> None:
     await client.post(CONNECTIONS, json=SHOP)
 
-    response = await client.delete("/api/v1/projects/sales", params={"confirm_slug": "sales"})
+    response = await client.delete("/api/v1/projects/@sales", params={"confirm_name": "sales"})
 
     assert response.status_code == 204
     assert await session.scalar(select(Connection)) is None
@@ -239,15 +237,15 @@ async def test_undecryptable_secret_returns_conflict_until_replaced(
     other_key = SecretBox("another-test-key-that-is-long-enough")
     app.state.runtime = replace(app.state.runtime, secret_box=other_key)
 
-    tested = await client.post(f"{CONNECTIONS}/shop/test")
-    listed = await client.get(f"{CONNECTIONS}/shop/objects")
+    tested = await client.post(f"{CONNECTIONS}/@shop/test")
+    listed = await client.get(f"{CONNECTIONS}/@shop/objects")
 
     expected = {"detail": "The secret of connection 'shop' cannot be decrypted: enter it again"}
     assert (tested.status_code, tested.json()) == (409, expected)
     assert (listed.status_code, listed.json()) == (409, expected)
 
-    replaced = await client.patch(f"{CONNECTIONS}/shop", json={"secret": "fresh"})
-    retested = await client.post(f"{CONNECTIONS}/shop/test")
+    replaced = await client.patch(f"{CONNECTIONS}/@shop", json={"secret": "fresh"})
+    retested = await client.post(f"{CONNECTIONS}/@shop/test")
 
     assert replaced.status_code == 200
     assert retested.status_code == 204

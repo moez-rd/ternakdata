@@ -18,10 +18,10 @@ export const Route = createFileRoute('/p/$project/sharing/$share/_tabs/settings'
 })
 
 function ShareSettings() {
-  const { project, share: slug } = Route.useParams()
-  const { data: share } = useSuspenseQuery(shareQuery(project, slug))
+  const { project, share: id } = Route.useParams()
+  const { data: share } = useSuspenseQuery(shareQuery(project, id))
   const canManage = useCanManageProject(project)
-  const rename = useRenameShare(project, slug)
+  const rename = useRenameShare(project, id)
 
   if (!canManage) {
     return <p className="m-0 text-muted">Only the project owners change a share.</p>
@@ -30,10 +30,6 @@ function ShareSettings() {
   return (
     <div className="flex max-w-[40rem] flex-col gap-4">
       <Details>
-        <dt>Slug</dt>
-        <dd>
-          <code>{share.slug}</code>
-        </dd>
         <dt>Created</dt>
         <dd>{formatDateTime(share.created_at)}</dd>
         <dt>Updated</dt>
@@ -46,7 +42,7 @@ function ShareSettings() {
 }
 
 function SettingsForm({ project, share }: { project: string; share: Share }) {
-  const update = useUpdateShare(project, share.slug)
+  const update = useUpdateShare(project, share.id)
   const [description, setDescription] = useState(share.description)
   const [protocols, setProtocols] = useState<ProtocolKind[]>(share.protocols)
 

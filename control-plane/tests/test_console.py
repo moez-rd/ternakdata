@@ -6,6 +6,7 @@ import pytest
 from fastapi import FastAPI
 
 from control_plane.console import IMMUTABLE, REVALIDATE, mount_console
+from tests.naming import NamingTransport
 
 pytestmark = pytest.mark.anyio
 
@@ -31,7 +32,7 @@ async def client(build: Path) -> AsyncGenerator[httpx.AsyncClient]:
         return "pong"
 
     mount_console(app, build)
-    transport = httpx.ASGITransport(app=app)
+    transport = NamingTransport(app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
 

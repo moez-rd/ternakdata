@@ -1,8 +1,8 @@
-import uuid
 from typing import Any
 
 import httpx
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.runs.models import RunStatus
@@ -12,12 +12,11 @@ from tests.conftest import FakeCatalogServer, FakeOrchestrator
 
 pytestmark = pytest.mark.anyio
 
-TRANSFORMATIONS = "/api/v1/projects/sales/transformations"
-RUNS = "/api/v1/projects/sales/runs"
+TRANSFORMATIONS = "/api/v1/projects/@sales/transformations"
+RUNS = "/api/v1/projects/@sales/runs"
 GIT = {"kind": "git", "url": "https://git.example.com/analytics.git"}
 SHOP = {
-    "slug": "shop",
-    "display_name": "Shop",
+    "display_name": "shop",
     "kind": "dbt",
     "settings": {"project_dir": "dbt/shop/"},
     "code": GIT,
@@ -33,14 +32,14 @@ def code(**change: Any) -> dict[str, Any]:
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) -> None:
     """Project sales with catalogs lab and raw (active) and broken (failed)."""
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
-    for slug in ("raw", "lab"):
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
+    for name in ("raw", "lab"):
         await client.post(
-            "/api/v1/projects/sales/catalogs", json={"slug": slug, "display_name": slug}
+            "/api/v1/projects/@sales/catalogs", json={"display_name": name, "sql_name": name}
         )
     catalog_server.fail = True
     await client.post(
-        "/api/v1/projects/sales/catalogs", json={"slug": "broken", "display_name": "B"}
+        "/api/v1/projects/@sales/catalogs", json={"display_name": "broken", "sql_name": "broken"}
     )
     catalog_server.fail = False
 
@@ -53,7 +52,7 @@ async def create(client: httpx.AsyncClient, **change: Any) -> dict[str, Any]:
 
 async def queue(client: httpx.AsyncClient, **body: Any) -> dict[str, Any]:
     """Queues a run of shop and returns it."""
-    response = await client.post(f"{TRANSFORMATIONS}/shop/runs", json=body or None)
+    response = await client.post(f"{TRANSFORMATIONS}/@shop/runs", json=body or None)
     assert response.status_code == 202, response.text
     return response.json()
 
@@ -65,9 +64,10 @@ async def test_create(client: httpx.AsyncClient) -> None:
     transformation = await create(client)
 
     assert {
-        k: transformation[k] for k in ("slug", "kind", "settings", "code", "has_code_secret")
+        k: transformation[k]
+        for k in ("display_name", "kind", "settings", "code", "has_code_secret")
     } == {
-        "slug": "shop",
+        "display_name": "shop",
         "kind": "dbt",
         "settings": {"project_dir": "dbt/shop"},
         "code": GIT | {"ref": "main", "username": None},
@@ -78,11 +78,14 @@ async def test_create(client: httpx.AsyncClient) -> None:
 
 async def test_list_and_get(client: httpx.AsyncClient) -> None:
     await create(client)
-    await create(client, slug="crm", display_name="CRM")
+    await create(client, display_name="crm")
 
-    assert [t["slug"] for t in (await client.get(TRANSFORMATIONS)).json()] == ["crm", "shop"]
-    assert (await client.get(f"{TRANSFORMATIONS}/shop")).json()["namespace"] == "analytics"
-    assert (await client.get(f"{TRANSFORMATIONS}/nope")).status_code == 404
+    assert [t["display_name"] for t in (await client.get(TRANSFORMATIONS)).json()] == [
+        "crm",
+        "shop",
+    ]
+    assert (await client.get(f"{TRANSFORMATIONS}/@shop")).json()["namespace"] == "analytics"
+    assert (await client.get(f"{TRANSFORMATIONS}/@nope")).status_code == 404
 
 
 async def test_kinds_and_code_sources_are_listed(client: httpx.AsyncClient) -> None:
@@ -141,7 +144,7 @@ async def test_refused(client: httpx.AsyncClient, change: dict, message: str) ->
     assert (response.status_code, response.json()["detail"]) == (400, message)
 
 
-async def test_duplicate_slug_is_a_conflict(client: httpx.AsyncClient) -> None:
+async def test_duplicate_name_is_a_conflict(client: httpx.AsyncClient) -> None:
     await create(client)
 
     assert (await client.post(TRANSFORMATIONS, json=SHOP)).status_code == 409
@@ -152,7 +155,11 @@ async def test_the_secret_is_sealed_and_never_shown(
 ) -> None:
     created = await create(client, code=code(username="ci"), code_secret="glpat-s3cret")
 
-    row = await session.get_one(Transformation, uuid.UUID(created["id"]))
+    row = (
+        await session.scalars(
+            select(Transformation).where(Transformation.short_id == created["id"])
+        )
+    ).one()
     assert row.sealed_code_secret is not None
     assert b"glpat-s3cret" not in row.sealed_code_secret
     assert secret_box.open(row.sealed_code_secret, row.id.bytes) == {"secret": "glpat-s3cret"}
@@ -164,10 +171,10 @@ async def test_update_keeps_or_removes_the_secret(client: httpx.AsyncClient) -> 
     await create(client, code=code(username="ci"), code_secret="glpat-s3cret")
 
     kept = await client.patch(
-        f"{TRANSFORMATIONS}/shop",
+        f"{TRANSFORMATIONS}/@shop",
         json={"code": code(ref="v2", username="ci"), "settings": {}, "namespace": "a2"},
     )
-    removed = await client.patch(f"{TRANSFORMATIONS}/shop", json={"code_secret": ""})
+    removed = await client.patch(f"{TRANSFORMATIONS}/@shop", json={"code_secret": ""})
 
     assert kept.status_code == 200, kept.text
     body = kept.json()
@@ -183,7 +190,7 @@ async def test_update_keeps_or_removes_the_secret(client: httpx.AsyncClient) -> 
 async def test_settings_are_checked_by_the_kind(client: httpx.AsyncClient) -> None:
     await create(client)
 
-    response = await client.patch(f"{TRANSFORMATIONS}/shop", json={"settings": {"x": 1}})
+    response = await client.patch(f"{TRANSFORMATIONS}/@shop", json={"settings": {"x": 1}})
 
     assert response.status_code == 400
     assert response.json()["detail"].startswith("Not valid dbt settings")
@@ -192,12 +199,12 @@ async def test_settings_are_checked_by_the_kind(client: httpx.AsyncClient) -> No
 async def test_a_new_repository_drops_the_old_secret(client: httpx.AsyncClient) -> None:
     await create(client, code_secret="glpat-s3cret")
 
-    same = await client.patch(f"{TRANSFORMATIONS}/shop", json={"code": code(ref="dev")})
+    same = await client.patch(f"{TRANSFORMATIONS}/@shop", json={"code": code(ref="dev")})
     moved = await client.patch(
-        f"{TRANSFORMATIONS}/shop", json={"code": code(url="https://evil.example.com/x.git")}
+        f"{TRANSFORMATIONS}/@shop", json={"code": code(url="https://evil.example.com/x.git")}
     )
     with_secret = await client.patch(
-        f"{TRANSFORMATIONS}/shop",
+        f"{TRANSFORMATIONS}/@shop",
         json={"code": code(url="https://git.example.com/y.git"), "code_secret": "new"},
     )
 
@@ -211,7 +218,7 @@ async def test_delete_removes_its_runs(client: httpx.AsyncClient) -> None:
     run = await queue(client)
     await client.post(f"{RUNS}/{run['id']}/cancel")
 
-    assert (await client.delete(f"{TRANSFORMATIONS}/shop")).status_code == 204
+    assert (await client.delete(f"{TRANSFORMATIONS}/@shop")).status_code == 204
     await create(client)
     response = await client.get(f"{RUNS}/{run['id']}")
     assert response.status_code == 404
@@ -221,7 +228,7 @@ async def test_delete_removes_its_runs(client: httpx.AsyncClient) -> None:
 
 
 async def test_spec_of_a_claimed_run(
-    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, session: AsyncSession
 ) -> None:
     transformation = await create(client, code=code(username="ci"), code_secret="glpat-s3cret")
     run = await queue(client)
@@ -236,7 +243,12 @@ async def test_spec_of_a_claimed_run(
     }
     assert (body["runner"], body["internet"]) == ("dbt", "fetch")
     spec = body["spec"]
-    assert spec["transformation"] == f"transformation_{uuid.UUID(transformation['id']).hex}"
+    # The runner names its state after the full UUID.
+    full = await session.scalar(
+        select(Transformation.id).where(Transformation.short_id == transformation["id"])
+    )
+    assert full is not None
+    assert spec["transformation"] == f"transformation_{full.hex}"
     assert spec["code"] == {
         "kind": "git",
         "url": "https://git.example.com/analytics.git",
@@ -294,7 +306,7 @@ async def test_run_with_a_command_and_selection(
 async def test_run_parameters_are_checked(client: httpx.AsyncClient, body: dict[str, Any]) -> None:
     await create(client)
 
-    response = await client.post(f"{TRANSFORMATIONS}/shop/runs", json=body)
+    response = await client.post(f"{TRANSFORMATIONS}/@shop/runs", json=body)
 
     assert response.status_code == 422
 
@@ -345,11 +357,11 @@ async def test_one_running_and_one_queued_run(
     await create(client)
 
     first = await queue(client)
-    waiting = await client.post(f"{TRANSFORMATIONS}/shop/runs")
+    waiting = await client.post(f"{TRANSFORMATIONS}/@shop/runs")
     await orchestrator.claim(first["id"])
-    second = await client.post(f"{TRANSFORMATIONS}/shop/runs")
-    third = await client.post(f"{TRANSFORMATIONS}/shop/runs")
-    deleted = await client.delete(f"{TRANSFORMATIONS}/shop")
+    second = await client.post(f"{TRANSFORMATIONS}/@shop/runs")
+    third = await client.post(f"{TRANSFORMATIONS}/@shop/runs")
+    deleted = await client.delete(f"{TRANSFORMATIONS}/@shop")
 
     assert waiting.status_code == 409
     assert waiting.json()["detail"] == "Transformation 'shop' already has a run waiting"
@@ -379,16 +391,20 @@ async def test_list_runs_newest_first(client: httpx.AsyncClient) -> None:
         await client.post(f"{RUNS}/{run['id']}/cancel")
         ids.append(run["id"])
 
-    listed = (await client.get(f"{TRANSFORMATIONS}/shop/runs")).json()
+    listed = (await client.get(f"{TRANSFORMATIONS}/@shop/runs")).json()
 
     assert [r["id"] for r in listed] == ids[::-1]
 
 
 async def test_runs_report_their_transformation_target(client: httpx.AsyncClient) -> None:
-    await create(client)
-    await create(client, slug="crm", display_name="CRM")
+    shop = await create(client)
+    await create(client, display_name="crm")
     run = await queue(client)
 
-    assert run["target"] == {"kind": "transformation", "slug": "shop"}
-    assert (await client.get(f"{TRANSFORMATIONS}/crm/runs")).json() == []
-    assert (await client.get(RUNS, params={"kind": "ingestion", "target": "shop"})).json() == []
+    assert run["target"] == {
+        "kind": "transformation",
+        "id": shop["id"],
+        "display_name": "shop",
+    }
+    assert (await client.get(f"{TRANSFORMATIONS}/@crm/runs")).json() == []
+    assert (await client.get(RUNS, params={"kind": "ingestion", "target_id": "@shop"})).json() == []

@@ -5,6 +5,7 @@ import { TemplateHeader } from '@/components/templates/TemplateHeader'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { catalogsQuery } from '@/features/catalogs/api'
 import { useCanManageProject } from '@/features/projects/api'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { shareQuery, useCreateEndpoint } from '@/features/sharing/api'
 import { EndpointFormSections } from '@/features/sharing/EndpointForm'
 import { useEndpointForm } from '@/features/sharing/useEndpointForm'
@@ -22,10 +23,11 @@ export const Route = createFileRoute('/p/$project/sharing/$share/endpoints/new')
 
 function NewEndpointPage() {
   const { project, share } = Route.useParams()
+  const projectCrumb = useProjectCrumb(project)
   const { data: shareRead } = useSuspenseQuery(shareQuery(project, share))
   const canManage = useCanManageProject(project)
   const breadcrumb: BreadcrumbItem[] = [
-    { label: project, to: '/p/$project', params: { project } },
+    projectCrumb,
     { label: 'Data sharing', to: '/p/$project/sharing', params: { project } },
     { label: shareRead.display_name, to: '/p/$project/sharing/$share', params: { project, share } },
     { label: 'Create endpoint' },
@@ -55,7 +57,7 @@ function CreateEndpointForm({
   const navigate = useNavigate()
   const create = useCreateEndpoint(project, share)
   const { data: catalogs } = useSuspenseQuery(catalogsQuery(project))
-  const activeCatalogs = catalogs.filter((c) => c.status === 'active').map((c) => c.slug)
+  const activeCatalogs = catalogs.filter((c) => c.status === 'active').map((c) => c.sql_name)
   const form = useEndpointForm()
 
   return (
@@ -72,7 +74,7 @@ function CreateEndpointForm({
           onSuccess: (endpoint) =>
             navigate({
               to: '/p/$project/sharing/$share/endpoints/$endpoint',
-              params: { project, share, endpoint: endpoint.slug },
+              params: { project, share, endpoint: endpoint.id },
               search: { created: true },
             }),
         })

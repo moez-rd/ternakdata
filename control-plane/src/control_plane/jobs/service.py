@@ -4,14 +4,15 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 
 from sqlalchemy import func, select, update
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
-from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.errors import InvalidRequestError, NotFoundError
+from control_plane.ids import new_id
 from control_plane.jobs.models import Job, JobTrigger, TriggerKind
 from control_plane.jobs.schemas import JobCreate, JobUpdate, ScheduleTrigger, Trigger
+from control_plane.names import Names, commit_named
 from control_plane.projects.models import Project
 from control_plane.runs.models import Run, RunCause, RunStatus
 from control_plane.targets.execution import enqueue_run
@@ -20,6 +21,10 @@ from control_plane.targets.registry import validate_parameters
 from control_plane.targets.schemas import TargetRef
 
 type _TriggerList = list[JobTrigger]
+
+
+def _names(project: Project) -> Names:
+    return Names("job", Job, (Job.project_id == project.id,))
 
 
 class JobService:
@@ -33,28 +38,29 @@ class JobService:
         self.session = session
         self.principal = principal
 
-    async def list(self, project_slug: str) -> Sequence[Job]:
-        project = await self._project(project_slug)
+    async def list(self, project_id: str) -> Sequence[Job]:
+        project = await self._project(project_id)
         result = await self.session.scalars(
-            select(Job).where(Job.project_id == project.id).order_by(Job.slug)
+            select(Job).where(Job.project_id == project.id).order_by(func.lower(Job.display_name))
         )
         return result.unique().all()
 
-    async def get(self, project_slug: str, slug: str, *, owner: bool = False) -> Job:
-        project = await self._project(project_slug, owner=owner)
+    async def get(self, project_id: str, job_id: str, *, owner: bool = False) -> Job:
+        project = await self._project(project_id, owner=owner)
         job = await self.session.scalar(
-            select(Job).where(Job.project_id == project.id, Job.slug == slug)
+            select(Job).where(Job.project_id == project.id, Job.short_id == job_id)
         )
         if job is None:
-            raise NotFoundError(f"Job '{slug}' not found in project '{project_slug}'")
+            raise NotFoundError(f"Job '{job_id}' not found in project '{project_id}'")
         return job
 
-    async def create(self, project_slug: str, data: JobCreate) -> Job:
-        project = await self._project(project_slug, owner=True)
+    async def create(self, project_id: str, data: JobCreate) -> Job:
+        project = await self._project(project_id, owner=True)
         target = await self._find_target(project, data.target)
+        await _names(project).check_free(self.session, data.display_name)
         job = Job(
+            id=await new_id(self.session, Job),
             project_id=project.id,
-            slug=data.slug,
             display_name=data.display_name,
             target=target,
             parameters=validate_parameters(target, data.parameters),
@@ -65,20 +71,15 @@ class JobService:
         )
         job.triggers = await self._triggers(project, job, target, [], data.triggers)
         self.session.add(job)
-        try:
-            await self.session.commit()
-        except IntegrityError:
-            await self.session.rollback()
-            raise ConflictError(
-                f"Slug '{data.slug}' is already taken in project '{project_slug}'"
-            ) from None
+        await commit_named(self.session)
         return job
 
-    async def update(self, project_slug: str, slug: str, data: JobUpdate) -> Job:
-        job = await self.get(project_slug, slug, owner=True)
+    async def update(self, project_id: str, job_id: str, data: JobUpdate) -> Job:
+        job = await self.get(project_id, job_id, owner=True)
         project = await self.session.get_one(Project, job.project_id)
         target = job.target
         if data.display_name is not None:
+            await _names(project).check_free(self.session, data.display_name, besides=job.id)
             job.display_name = data.display_name
         if data.parameters is not None:
             job.parameters = validate_parameters(target, data.parameters)
@@ -97,21 +98,21 @@ class JobService:
                     trigger.next_run_at = None
             else:
                 await self._cancel_waiting_runs(job)
-        await self.session.commit()
+        await commit_named(self.session)
         return job
 
-    async def delete(self, project_slug: str, slug: str) -> None:
+    async def delete(self, project_id: str, job_id: str) -> None:
         """Deletes the job. Its runs stay in its target's history; those that still wait
         are cancelled."""
-        job = await self.get(project_slug, slug, owner=True)
+        job = await self.get(project_id, job_id, owner=True)
         await self._cancel_waiting_runs(job)
         await self.session.delete(job)
         await self.session.commit()
 
-    async def start_run(self, project_slug: str, slug: str) -> Run:
+    async def start_run(self, project_id: str, job_id: str) -> Run:
         """Queues a run of the job's target with the job's parameters, as if a trigger had
         fired; a disabled job too. A failed run is retried as the job says."""
-        job = await self.get(project_slug, slug)
+        job = await self.get(project_id, job_id)
         return await enqueue_run(
             self.session,
             job.target,
@@ -121,9 +122,9 @@ class JobService:
             cause=RunCause.MANUAL,
         )
 
-    async def list_runs(self, project_slug: str, slug: str, limit: int) -> Sequence[Run]:
+    async def list_runs(self, project_id: str, job_id: str, limit: int) -> Sequence[Run]:
         """The latest runs first."""
-        job = await self.get(project_slug, slug)
+        job = await self.get(project_id, job_id)
         result = await self.session.scalars(
             select(Run)
             .where(Run.job_id == job.id)
@@ -222,17 +223,17 @@ class JobService:
             select(Target).where(
                 Target.project_id == project.id,
                 Target.kind == ref.kind,
-                Target.slug == ref.slug,
+                Target.short_id == ref.id,
             )
         )
         if target is None:
             raise InvalidRequestError(
-                f"Project '{project.slug}' has no {ref.kind.value} '{ref.slug}'"
+                f"Project '{project.display_name}' has no {ref.kind.value} '{ref.id}'"
             )
         return target
 
-    async def _project(self, slug: str, *, owner: bool = False) -> Project:
-        return await find_project(self.session, self.principal, slug, owner=owner)
+    async def _project(self, project_id: str, *, owner: bool = False) -> Project:
+        return await find_project(self.session, self.principal, project_id, owner=owner)
 
 
 def _key(trigger: JobTrigger) -> tuple[Any, ...]:

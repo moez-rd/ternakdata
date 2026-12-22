@@ -26,8 +26,8 @@ import {
 import { SourceFields } from '@/features/ingestions/SourceFields'
 import { newSource, sourceProblem } from '@/features/ingestions/sources'
 import { useCanManageProject } from '@/features/projects/api'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { workspacesQuery } from '@/features/workspaces/api'
-import { SLUG_PATTERN, slugify } from '@/lib/slug'
 
 /** From the catalog explorer's Load into table: the volume, as catalog.namespace.volume, and
  * a folder in it, to read. */
@@ -52,9 +52,10 @@ export const Route = createFileRoute('/p/$project/ingestions/new')({
 
 function NewIngestionPage() {
   const { project } = Route.useParams()
+  const projectCrumb = useProjectCrumb(project)
   const canManage = useCanManageProject(project)
   const breadcrumb: BreadcrumbItem[] = [
-    { label: project, to: '/p/$project', params: { project } },
+    projectCrumb,
     { label: 'Ingestions', to: '/p/$project/ingestions', params: { project } },
     { label: 'Create' },
   ]
@@ -73,7 +74,7 @@ function NewIngestionPage() {
 
 /** A SQL identifier, as the API accepts for namespaces. */
 const IDENTIFIER_PATTERN = '[A-Za-z_][A-Za-z0-9_]*'
-/** "From" for the volume source and for Python code: no connection slug starts with a colon. */
+/** "From" for the volume source and for Python code: no connection id starts with a colon. */
 const FROM_VOLUME = ':volume'
 const FROM_PYTHON = ':python'
 
@@ -98,10 +99,9 @@ function CreateIngestionForm({
   })
   const createIngestion = useCreateIngestion(project)
   const [displayName, setDisplayName] = useState('')
-  const [editedSlug, setEditedSlug] = useState<string | null>(null)
-  // A connection's slug, FROM_VOLUME to read files of a volume, or FROM_PYTHON for code.
+  // A connection's id, FROM_VOLUME to read files of a volume, or FROM_PYTHON for code.
   const [from, setFrom] = useState(
-    search.volume || readable.length === 0 ? FROM_VOLUME : readable[0].slug,
+    search.volume || readable.length === 0 ? FROM_VOLUME : readable[0].id,
   )
   const readsVolume = from === FROM_VOLUME
   const python = from === FROM_PYTHON
@@ -120,7 +120,7 @@ function CreateIngestionForm({
   )
   // For a volume source: every volume of the active catalogs, as catalog.namespace.volume.
   const readableVolumes = useQueries({
-    queries: activeCatalogs.map((c) => ({ ...volumesQuery(project, c.slug), enabled: readsVolume })),
+    queries: activeCatalogs.map((c) => ({ ...volumesQuery(project, c.sql_name), enabled: readsVolume })),
   })
   const readableKeys = readableVolumes.flatMap((query) =>
     (query.data ?? []).map((v) => `${v.catalog}.${v.namespace}.${v.name}`),
@@ -129,7 +129,7 @@ function CreateIngestionForm({
   const sourceVolume = readableKeys.includes(chosenSourceVolume)
     ? chosenSourceVolume
     : (readableKeys[0] ?? '')
-  const [catalog, setCatalog] = useState(activeCatalogs[0]?.slug ?? '')
+  const [catalog, setCatalog] = useState(activeCatalogs[0]?.sql_name ?? '')
   const [namespace, setNamespace] = useState('')
   // For files: the volume, as namespace.name, and the folder in it.
   const files = connector?.reads === 'files'
@@ -138,7 +138,6 @@ function CreateIngestionForm({
   const [folder, setFolder] = useState('')
   const volumeKeys = (volumes.data ?? []).map((v) => `${v.namespace}.${v.name}`)
   const volume = volumeKeys.includes(chosenVolume) ? chosenVolume : (volumeKeys[0] ?? '')
-  const slug = editedSlug ?? slugify(displayName)
 
   if ((!connector && !python) || activeCatalogs.length === 0) {
     return (
@@ -176,9 +175,8 @@ function CreateIngestionForm({
     event.preventDefault()
     createIngestion.mutate(
       {
-        slug,
         display_name: displayName,
-        connection: python ? codeConnection || null : readsVolume ? null : from,
+        connection_id: python ? codeConnection || null : readsVolume ? null : from,
         source: (python
           ? { ...pythonSource, kind: PYTHON_SOURCE }
           : readsVolume
@@ -193,7 +191,7 @@ function CreateIngestionForm({
         onSuccess: (ingestion) =>
           navigate({
             to: '/p/$project/ingestions/$ingestion',
-            params: { project, ingestion: ingestion.slug },
+            params: { project, ingestion: ingestion.id },
             search: { created: true },
           }),
       },
@@ -223,19 +221,6 @@ function CreateIngestionForm({
             onChange={(event) => setDisplayName(event.target.value)}
           />
         </label>
-        <label>
-          Slug
-          <input
-            required
-            pattern={SLUG_PATTERN}
-            value={slug}
-            onChange={(event) => setEditedSlug(event.target.value)}
-          />
-          <small className="text-muted">
-            3 to 40 lowercase letters, digits or hyphens, starting with a letter. It cannot be
-            changed later.
-          </small>
-        </label>
       </FormSection>
       <FormSection title="Target">
         <label>
@@ -252,8 +237,8 @@ function CreateIngestionForm({
             }}
             options={[
               ...readable.map((c) => ({
-                value: c.slug,
-                label: `${c.display_name} (${c.slug})`,
+                value: c.id,
+                label: c.display_name,
               })),
               { value: FROM_VOLUME, label: 'Files of a volume' },
               { value: FROM_PYTHON, label: 'Python code from the workspace' },
@@ -275,8 +260,8 @@ function CreateIngestionForm({
             value={catalog}
             onValueChange={setCatalog}
             options={activeCatalogs.map((c) => ({
-              value: c.slug,
-              label: `${c.display_name} (${c.slug})`,
+              value: c.sql_name,
+              label: c.sql_name,
             }))}
           />
         </label>
@@ -326,7 +311,7 @@ function CreateIngestionForm({
           <SourceFields
             key={from}
             connector={connector}
-            projectSlug={project}
+            project={project}
             connection={readsVolume ? '' : from}
             source={source}
             onChange={setSource}
@@ -464,9 +449,9 @@ function loadedFolder(volume: string, folder: string) {
   return { name, path, glob: '**', format: 'csv', mode: 'append', primary_key: [] }
 }
 
-/** The connector that reads the connection `slug`, or undefined when there is none. */
-function connectorOf(connections: Connection[], connectors: Connector[], slug: string) {
-  const kind = connections.find((c) => c.slug === slug)?.kind
+/** The connector that reads the connection `id`, or undefined when there is none. */
+function connectorOf(connections: Connection[], connectors: Connector[], id: string) {
+  const kind = connections.find((c) => c.id === id)?.kind
   const connector = connectors.find((c) => c.kind === kind)
   return connector && readsSource(connector) ? connector : undefined
 }

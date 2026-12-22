@@ -15,7 +15,7 @@ const JOB_ID = '01a289c9-0000-7000-8000-00000000j0b1'
 function run(change: Partial<Run>): Run {
   return {
     id: '01a289c9-92a9-7153-aefa-2b2f64a6353c',
-    target: { kind: 'ingestion', slug: 'shop_orders' },
+    target: { kind: 'ingestion', id: 'shop_orders', display_name: 'shop_orders' },
     status: 'succeeded',
     job_id: null,
     cause: 'manual',
@@ -50,7 +50,7 @@ const RUNS: Run[] = [
     job_id: JOB_ID,
     cause: 'retry',
     attempt: 2,
-    target: { kind: 'transformation', slug: 'marts' },
+    target: { kind: 'transformation', id: 'marts', display_name: 'marts' },
     parameters: { command: 'build', select: ['tag:daily'] },
   }),
   run({
@@ -65,7 +65,7 @@ const RUNS: Run[] = [
 function withJobs(Story: ComponentType) {
   const [client] = useState(() => {
     const queryClient = new QueryClient()
-    queryClient.setQueryData(jobsQuery(PROJECT).queryKey, [{ id: JOB_ID, slug: 'nightly', display_name: 'Nightly sync' } as Job])
+    queryClient.setQueryData(jobsQuery(PROJECT).queryKey, [{ id: JOB_ID, display_name: 'Nightly sync' } as Job])
     return queryClient
   })
   return (

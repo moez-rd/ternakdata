@@ -265,10 +265,10 @@ class VolumeSigner:
         verified = await verify_catalog_token(session, self._issuer, token)
         row = (
             await session.execute(
-                select(Catalog.slug, Catalog.bucket).where(Catalog.id == verified.catalog_id)
+                select(Catalog.sql_name, Catalog.bucket).where(Catalog.id == verified.catalog_id)
             )
         ).one_or_none()
-        if row is None or row.slug != catalog:
+        if row is None or row.sql_name != catalog:
             raise SignRefused(f"The token is not one of catalog '{catalog}'")
         volume_id = await session.scalar(
             select(Volume.id).where(

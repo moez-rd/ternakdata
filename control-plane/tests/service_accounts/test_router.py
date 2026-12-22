@@ -84,21 +84,22 @@ async def test_people_are_not_service_accounts(client: httpx.AsyncClient) -> Non
 
 async def test_detail_shows_what_it_may_reach(client: httpx.AsyncClient) -> None:
     account_id = await create_account(client)
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
-    added = await client.post("/api/v1/projects/sales/members", json={"name": "finance-dashboard"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
+    added = await client.post("/api/v1/projects/@sales/members", json={"name": "finance-dashboard"})
     assert added.status_code == 201, added.text
     assert added.json()["name"] == "finance-dashboard"
 
     detail = (await client.get(f"{ACCOUNTS}/{account_id}")).json()
 
-    assert detail["projects"] == [{"project": "sales", "role": "member"}]
+    [access] = detail["projects"]
+    assert (access["project"]["display_name"], access["role"]) == ("sales", "member")
     assert detail["shares"] == []
 
 
 async def test_unknown_name_cannot_be_added(client: httpx.AsyncClient) -> None:
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
 
-    response = await client.post("/api/v1/projects/sales/members", json={"name": "nobody"})
+    response = await client.post("/api/v1/projects/@sales/members", json={"name": "nobody"})
 
     assert response.status_code == 404
 
@@ -142,15 +143,15 @@ async def test_other_lifetimes_are_rejected(client: httpx.AsyncClient, days: int
 async def test_token_acts_as_its_account(client: httpx.AsyncClient) -> None:
     account_id = await create_account(client)
     token = (await create_token(client, account_id))["token"]
-    for slug in ("sales", "finance"):
-        await client.post("/api/v1/projects", json={"slug": slug, "display_name": slug})
-    await client.post("/api/v1/projects/sales/members", json={"name": "finance-dashboard"})
+    for name in ("sales", "finance"):
+        await client.post("/api/v1/projects", json={"display_name": name})
+    await client.post("/api/v1/projects/@sales/members", json={"name": "finance-dashboard"})
 
     me = (await client.get("/api/v1/me", headers=bearer(token))).json()
     projects = (await client.get("/api/v1/projects", headers=bearer(token))).json()
 
     assert (me["username"], me["is_platform_admin"]) == ("finance-dashboard", False)
-    assert [p["slug"] for p in projects] == ["sales"]
+    assert [p["display_name"] for p in projects] == ["sales"]
     # Not an admin: it cannot manage service accounts, not even its own.
     assert (await client.get(ACCOUNTS, headers=bearer(token))).status_code == 403
 
@@ -160,31 +161,35 @@ async def test_token_calls_an_endpoint_of_a_share_given_to_it(
 ) -> None:
     account_id = await create_account(client)
     token = (await create_token(client, account_id))["token"]
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
     await client.post(
-        "/api/v1/projects/sales/catalogs", json={"slug": "lab", "display_name": "Lab"}
+        "/api/v1/projects/@sales/catalogs", json={"display_name": "lab", "sql_name": "lab"}
     )
-    share = "/api/v1/projects/sales/shares/partners"
-    await client.post(
-        "/api/v1/projects/sales/shares", json={"slug": "partners", "display_name": "Partners"}
-    )
-    endpoint = {"slug": "orders", "display_name": "Orders", "sql": "SELECT 1 FROM lab.s.t"}
+    share = "/api/v1/projects/@sales/shares/@partners"
+    await client.post("/api/v1/projects/@sales/shares", json={"display_name": "partners"})
+    endpoint = {"display_name": "orders", "sql": "SELECT 1 FROM lab.s.t"}
     await client.post(f"{share}/endpoints", json=endpoint)
     added = await client.post(f"{share}/consumers", json={"name": "finance-dashboard"})
     assert added.json()["name"] == "finance-dashboard"
 
     shared = (await client.get("/api/v1/shares", headers=bearer(token))).json()
-    data = await client.get(f"{share}/endpoints/orders/data", headers=bearer(token))
-    query = await client.get(f"{share}/endpoints/orders", headers=bearer(token))
+    data = await client.get(f"{share}/endpoints/@orders/data", headers=bearer(token))
+    query = await client.get(f"{share}/endpoints/@orders", headers=bearer(token))
 
-    assert [(s["project"], s["slug"]) for s in shared] == [("sales", "partners")]
-    assert [e["slug"] for e in shared[0]["endpoints"]] == ["orders"]
+    assert [(s["project"]["display_name"], s["display_name"]) for s in shared] == [
+        ("sales", "partners")
+    ]
+    assert [e["display_name"] for e in shared[0]["endpoints"]] == ["orders"]
     assert "sql" not in shared[0]["endpoints"][0]
     assert data.status_code == 200, data.text
     # A consumer, not a member: the endpoint's query stays hidden.
     assert query.status_code == 404
     detail = (await client.get(f"{ACCOUNTS}/{account_id}")).json()
-    assert detail["shares"] == [{"project": "sales", "share": "partners"}]
+    [access] = detail["shares"]
+    assert access == {
+        "project": shared[0]["project"],
+        "share": {"id": shared[0]["id"], "display_name": "partners"},
+    }
 
 
 async def test_revoked_token_is_refused_at_once(client: httpx.AsyncClient) -> None:
@@ -251,7 +256,7 @@ async def test_mcp_with_a_token_acts_as_its_account(
 ) -> None:
     account_id = await create_account(client)
     token = (await create_token(client, account_id))["token"]
-    await client.post("/api/v1/projects", json={"slug": "sales", "display_name": "Sales"})
+    await client.post("/api/v1/projects", json={"display_name": "sales"})
     client.base_url = httpx.URL("http://127.0.0.1")  # the MCP server only answers locally
     headers = {
         "Accept": "application/json, text/event-stream",

@@ -23,7 +23,12 @@ def upgrade() -> None:
     op.create_table(
         "projects",
         sa.Column("id", sa.Uuid(), nullable=False),
-        sa.Column("slug", sa.String(length=40), nullable=False),
+        sa.Column(
+            "short_id",
+            sa.String(length=12),
+            sa.Computed("right(id::text, 12)", persisted=True),
+            nullable=False,
+        ),
         sa.Column("display_name", sa.String(length=100), nullable=False),
         sa.Column(
             "status",
@@ -52,17 +57,20 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.CheckConstraint(
-            "slug ~ '^[a-z][a-z0-9-]{1,38}[a-z0-9]$'", name=op.f("ck_projects_slug_format")
-        ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_projects")),
-        sa.UniqueConstraint("slug", name=op.f("uq_projects_slug")),
+        sa.UniqueConstraint("short_id", name=op.f("uq_projects_short_id")),
+    )
+    op.create_index(
+        "uq_projects_name",
+        "projects",
+        [sa.text("lower(display_name)")],
+        unique=True,
     )
     op.create_table(
         "catalogs",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("project_id", sa.Uuid(), nullable=False),
-        sa.Column("slug", sa.String(length=40), nullable=False),
+        sa.Column("sql_name", sa.String(length=40), nullable=False),
         sa.Column("display_name", sa.String(length=100), nullable=False),
         sa.Column("description", sa.Text(), nullable=False),
         sa.Column(
@@ -92,7 +100,9 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.CheckConstraint("slug ~ '^[a-z][a-z0-9_]{1,39}$'", name=op.f("ck_catalogs_slug_format")),
+        sa.CheckConstraint(
+            "sql_name ~ '^[a-z][a-z0-9_]{1,39}$'", name=op.f("ck_catalogs_sql_name_format")
+        ),
         sa.ForeignKeyConstraint(
             ["project_id"],
             ["projects.id"],
@@ -102,7 +112,13 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_catalogs")),
         sa.UniqueConstraint("bucket", name=op.f("uq_catalogs_bucket")),
         sa.UniqueConstraint("project_id", "id", name=op.f("uq_catalogs_project_id_id")),
-        sa.UniqueConstraint("project_id", "slug", name=op.f("uq_catalogs_project_id_slug")),
+        sa.UniqueConstraint("project_id", "sql_name", name=op.f("uq_catalogs_project_id_sql_name")),
+    )
+    op.create_index(
+        "uq_catalogs_project_id_name",
+        "catalogs",
+        ["project_id", sa.text("lower(display_name)")],
+        unique=True,
     )
     op.create_table(
         "volumes",
@@ -141,7 +157,12 @@ def upgrade() -> None:
         "connections",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("project_id", sa.Uuid(), nullable=False),
-        sa.Column("slug", sa.String(length=40), nullable=False),
+        sa.Column(
+            "short_id",
+            sa.String(length=12),
+            sa.Computed("right(id::text, 12)", persisted=True),
+            nullable=False,
+        ),
         sa.Column("display_name", sa.String(length=100), nullable=False),
         sa.Column("kind", sa.String(length=40), nullable=False),
         sa.Column("settings", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
@@ -158,9 +179,6 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.CheckConstraint(
-            "slug ~ '^[a-z][a-z0-9-]{1,38}[a-z0-9]$'", name=op.f("ck_connections_slug_format")
-        ),
         sa.ForeignKeyConstraint(
             ["project_id"],
             ["projects.id"],
@@ -169,7 +187,13 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_connections")),
         sa.UniqueConstraint("project_id", "id", name=op.f("uq_connections_project_id_id")),
-        sa.UniqueConstraint("project_id", "slug", name=op.f("uq_connections_project_id_slug")),
+        sa.UniqueConstraint("short_id", name=op.f("uq_connections_short_id")),
+    )
+    op.create_index(
+        "uq_connections_project_id_name",
+        "connections",
+        ["project_id", sa.text("lower(display_name)")],
+        unique=True,
     )
     op.create_table(
         "users",
@@ -573,7 +597,12 @@ def upgrade() -> None:
             ),
             nullable=False,
         ),
-        sa.Column("slug", sa.String(length=40), nullable=False),
+        sa.Column(
+            "short_id",
+            sa.String(length=12),
+            sa.Computed("right(id::text, 12)", persisted=True),
+            nullable=False,
+        ),
         sa.Column("display_name", sa.String(length=100), nullable=False),
         sa.Column("catalog_id", sa.Uuid(), nullable=False),
         sa.Column("namespace", sa.String(length=63), nullable=False),
@@ -590,9 +619,6 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.CheckConstraint(
-            "slug ~ '^[a-z][a-z0-9-]{1,38}[a-z0-9]$'", name=op.f("ck_targets_slug_format")
-        ),
         sa.ForeignKeyConstraint(
             ["project_id", "catalog_id"],
             ["catalogs.project_id", "catalogs.id"],
@@ -607,9 +633,13 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_targets")),
         sa.UniqueConstraint("project_id", "id", name=op.f("uq_targets_project_id_id")),
-        sa.UniqueConstraint(
-            "project_id", "kind", "slug", name=op.f("uq_targets_project_id_kind_slug")
-        ),
+        sa.UniqueConstraint("short_id", name=op.f("uq_targets_short_id")),
+    )
+    op.create_index(
+        "uq_targets_project_id_kind_name",
+        "targets",
+        ["project_id", "kind", sa.text("lower(display_name)")],
+        unique=True,
     )
     op.create_index(op.f("ix_targets_catalog_id"), "targets", ["catalog_id"], unique=False)
     op.create_table(
@@ -791,7 +821,12 @@ def upgrade() -> None:
         "jobs",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("project_id", sa.Uuid(), nullable=False),
-        sa.Column("slug", sa.String(length=40), nullable=False),
+        sa.Column(
+            "short_id",
+            sa.String(length=12),
+            sa.Computed("right(id::text, 12)", persisted=True),
+            nullable=False,
+        ),
         sa.Column("display_name", sa.String(length=100), nullable=False),
         sa.Column("target_id", sa.Uuid(), nullable=False),
         sa.Column("parameters", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
@@ -809,9 +844,6 @@ def upgrade() -> None:
             sa.DateTime(timezone=True),
             server_default=sa.text("now()"),
             nullable=False,
-        ),
-        sa.CheckConstraint(
-            "slug ~ '^[a-z][a-z0-9-]{1,38}[a-z0-9]$'", name=op.f("ck_jobs_slug_format")
         ),
         sa.CheckConstraint("retries BETWEEN 0 AND 10", name=op.f("ck_jobs_retries_range")),
         sa.CheckConstraint(
@@ -831,7 +863,13 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_jobs")),
         sa.UniqueConstraint("project_id", "id", name=op.f("uq_jobs_project_id_id")),
-        sa.UniqueConstraint("project_id", "slug", name=op.f("uq_jobs_project_id_slug")),
+        sa.UniqueConstraint("short_id", name=op.f("uq_jobs_short_id")),
+    )
+    op.create_index(
+        "uq_jobs_project_id_name",
+        "jobs",
+        ["project_id", sa.text("lower(display_name)")],
+        unique=True,
     )
     op.create_index(op.f("ix_jobs_target_id"), "jobs", ["target_id"], unique=False)
     op.create_table(
@@ -1029,7 +1067,12 @@ def upgrade() -> None:
         "shares",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("project_id", sa.Uuid(), nullable=False),
-        sa.Column("slug", sa.String(length=40), nullable=False),
+        sa.Column(
+            "short_id",
+            sa.String(length=12),
+            sa.Computed("right(id::text, 12)", persisted=True),
+            nullable=False,
+        ),
         sa.Column("display_name", sa.String(length=100), nullable=False),
         sa.Column("description", sa.Text(), nullable=False),
         sa.Column("protocols", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
@@ -1045,9 +1088,6 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.CheckConstraint(
-            "slug ~ '^[a-z][a-z0-9-]{1,38}[a-z0-9]$'", name=op.f("ck_shares_slug_format")
-        ),
         sa.ForeignKeyConstraint(
             ["project_id"],
             ["projects.id"],
@@ -1055,7 +1095,13 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_shares")),
-        sa.UniqueConstraint("project_id", "slug", name=op.f("uq_shares_project_id_slug")),
+        sa.UniqueConstraint("short_id", name=op.f("uq_shares_short_id")),
+    )
+    op.create_index(
+        "uq_shares_project_id_name",
+        "shares",
+        ["project_id", sa.text("lower(display_name)")],
+        unique=True,
     )
     op.create_table(
         "share_consumers",
@@ -1088,7 +1134,12 @@ def upgrade() -> None:
         "query_endpoints",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("share_id", sa.Uuid(), nullable=False),
-        sa.Column("slug", sa.String(length=40), nullable=False),
+        sa.Column(
+            "short_id",
+            sa.String(length=12),
+            sa.Computed("right(id::text, 12)", persisted=True),
+            nullable=False,
+        ),
         sa.Column("display_name", sa.String(length=100), nullable=False),
         sa.Column("description", sa.Text(), nullable=False),
         sa.Column("sql", sa.Text(), nullable=False),
@@ -1107,9 +1158,6 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.CheckConstraint(
-            "slug ~ '^[a-z][a-z0-9-]{1,38}[a-z0-9]$'", name=op.f("ck_query_endpoints_slug_format")
-        ),
-        sa.CheckConstraint(
             "max_rows BETWEEN 1 AND 10000", name=op.f("ck_query_endpoints_max_rows_range")
         ),
         sa.ForeignKeyConstraint(
@@ -1119,16 +1167,24 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_query_endpoints")),
-        sa.UniqueConstraint("share_id", "slug", name=op.f("uq_query_endpoints_share_id_slug")),
+        sa.UniqueConstraint("short_id", name=op.f("uq_query_endpoints_short_id")),
+    )
+    op.create_index(
+        "uq_query_endpoints_share_id_name",
+        "query_endpoints",
+        ["share_id", sa.text("lower(display_name)")],
+        unique=True,
     )
     # ### end Alembic commands ###
 
 
 def downgrade() -> None:
     # ### commands auto generated by Alembic - please adjust! ###
+    op.drop_index("uq_query_endpoints_share_id_name", table_name="query_endpoints")
     op.drop_table("query_endpoints")
     op.drop_index(op.f("ix_share_consumers_user_id"), table_name="share_consumers")
     op.drop_table("share_consumers")
+    op.drop_index("uq_shares_project_id_name", table_name="shares")
     op.drop_table("shares")
     op.drop_table("orchestrators")
     op.drop_table("run_logs")
@@ -1146,6 +1202,7 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_job_triggers_after_target_id"), table_name="job_triggers")
     op.drop_table("job_triggers")
     op.drop_index(op.f("ix_jobs_target_id"), table_name="jobs")
+    op.drop_index("uq_jobs_project_id_name", table_name="jobs")
     op.drop_table("jobs")
     op.drop_index(op.f("ix_target_version_files_hash"), table_name="target_version_files")
     op.drop_table("target_version_files")
@@ -1159,6 +1216,7 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_ingestions_connection_id"), table_name="ingestions")
     op.drop_table("ingestions")
     op.drop_index(op.f("ix_targets_catalog_id"), table_name="targets")
+    op.drop_index("uq_targets_project_id_kind_name", table_name="targets")
     op.drop_table("targets")
     op.drop_index(op.f("ix_user_sessions_user_id"), table_name="user_sessions")
     op.drop_index(op.f("ix_user_sessions_expires_at"), table_name="user_sessions")
@@ -1185,8 +1243,11 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_volume_uploads_created_by"), table_name="volume_uploads")
     op.drop_table("volume_uploads")
     op.drop_table("users")
+    op.drop_index("uq_connections_project_id_name", table_name="connections")
     op.drop_table("connections")
     op.drop_table("volumes")
+    op.drop_index("uq_catalogs_project_id_name", table_name="catalogs")
     op.drop_table("catalogs")
+    op.drop_index("uq_projects_name", table_name="projects")
     op.drop_table("projects")
     # ### end Alembic commands ###

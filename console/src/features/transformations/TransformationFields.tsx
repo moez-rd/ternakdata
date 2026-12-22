@@ -129,17 +129,17 @@ function CatalogAccess({
   onChange: (settings: Values) => void
 }) {
   const { data: catalogs } = useQuery(catalogsQuery(project))
-  const others = (catalogs ?? []).filter((c) => c.status === 'active' && c.slug !== catalog)
+  const others = (catalogs ?? []).filter((c) => c.status === 'active' && c.sql_name !== catalog)
   const reads = (settings.reads as string[] | undefined) ?? []
   const writes = (settings.writes as string[] | undefined) ?? []
-  const accessOf = (slug: string): Access =>
-    writes.includes(slug) ? 'write' : reads.includes(slug) ? 'read' : 'none'
+  const accessOf = (name: string): Access =>
+    writes.includes(name) ? 'write' : reads.includes(name) ? 'read' : 'none'
 
-  function change(slug: string, access: Access) {
+  function change(name: string, access: Access) {
     onChange({
       ...settings,
-      reads: [...reads.filter((s) => s !== slug), ...(access === 'read' ? [slug] : [])],
-      writes: [...writes.filter((s) => s !== slug), ...(access === 'write' ? [slug] : [])],
+      reads: [...reads.filter((s) => s !== name), ...(access === 'read' ? [name] : [])],
+      writes: [...writes.filter((s) => s !== name), ...(access === 'write' ? [name] : [])],
     })
   }
 
@@ -154,11 +154,11 @@ function CatalogAccess({
         <small className="block text-muted">The project has no other active catalog.</small>
       )}
       {others.map((other) => (
-        <label key={other.slug}>
-          {other.display_name} (<code>{other.slug}</code>)
+        <label key={other.sql_name}>
+          {other.display_name} (<code>{other.sql_name}</code>)
           <Select
-            value={accessOf(other.slug)}
-            onValueChange={(next) => change(other.slug, next as Access)}
+            value={accessOf(other.sql_name)}
+            onValueChange={(next) => change(other.sql_name, next as Access)}
             options={[
               { value: 'none', label: 'No access' },
               { value: 'read', label: 'Reads' },

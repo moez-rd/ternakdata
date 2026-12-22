@@ -42,9 +42,9 @@ class WorkspaceService:
         self.limits = limits
         self.principal = principal
 
-    async def list(self, project_slug: str) -> Sequence[Workspace]:
+    async def list(self, project_id: str) -> Sequence[Workspace]:
         """The caller's private workspace, if any, then the project's shared one."""
-        project = await find_project(self.session, self.principal, project_slug)
+        project = await find_project(self.session, self.principal, project_id)
         mine = (
             Workspace.user_id == self.principal.user_id
             if self.principal.user_id is not None
@@ -57,16 +57,16 @@ class WorkspaceService:
         )
         return workspaces.all()
 
-    async def get(self, project_slug: str, workspace_id: uuid.UUID) -> Workspace:
-        project = await find_project(self.session, self.principal, project_slug)
+    async def get(self, project_id: str, workspace_id: uuid.UUID) -> Workspace:
+        project = await find_project(self.session, self.principal, project_id)
         return await self._find(project, workspace_id)
 
     async def list_folder(
-        self, project_slug: str, workspace_id: uuid.UUID, folder: str
+        self, project_id: str, workspace_id: uuid.UUID, folder: str
     ) -> Sequence[WorkspaceEntryRead]:
         """One level of the folder: its folders, then its files, each by name."""
         prefix = paths.check_folder(folder, MAX_PATH_BYTES)
-        workspace = await self.get(project_slug, workspace_id)
+        workspace = await self.get(project_id, workspace_id)
         rest = func.substr(WorkspaceFile.path, len(prefix) + 1)
         within = _under(workspace, prefix)
         folders = await self.session.scalars(
@@ -85,19 +85,19 @@ class WorkspaceService:
         ]
 
     async def read(
-        self, project_slug: str, workspace_id: uuid.UUID, path: str
+        self, project_id: str, workspace_id: uuid.UUID, path: str
     ) -> tuple[WorkspaceFile, bytes]:
         checked = paths.check_file(path, MAX_PATH_BYTES)
-        workspace = await self.get(project_slug, workspace_id)
+        workspace = await self.get(project_id, workspace_id)
         file = await self._file(workspace, checked)
         return file, await blobs.read(self.session, file.hash)
 
     async def create_file(
-        self, project_slug: str, workspace_id: uuid.UUID, data: WorkspaceFileCreate
+        self, project_id: str, workspace_id: uuid.UUID, data: WorkspaceFileCreate
     ) -> tuple[WorkspaceFile, bytes]:
         path, kind = _checked_file(data.path)
         content = self._normalized(kind, data.content.encode())
-        workspace = await self._writable(project_slug, workspace_id)
+        workspace = await self._writable(project_id, workspace_id)
         await self._check_free(workspace, path)
         await self._check_size(workspace, len(content))
         file = WorkspaceFile(
@@ -118,12 +118,12 @@ class WorkspaceService:
         return file, content
 
     async def save(
-        self, project_slug: str, workspace_id: uuid.UUID, path: str, data: WorkspaceFileSave
+        self, project_id: str, workspace_id: uuid.UUID, path: str, data: WorkspaceFileSave
     ) -> tuple[WorkspaceFile, bytes]:
         """Replaces the content, if it is still at the revision the caller edited."""
         checked, kind = _checked_file(path)
         content = self._normalized(kind, data.content.encode())
-        workspace = await self._writable(project_slug, workspace_id)
+        workspace = await self._writable(project_id, workspace_id)
         file = await self._file(workspace, checked)
         _check_revision(file, data.revision)
         digest = blobs.git_hash(content)
@@ -138,12 +138,12 @@ class WorkspaceService:
         return file, content
 
     async def move_file(
-        self, project_slug: str, workspace_id: uuid.UUID, data: WorkspaceMove
+        self, project_id: str, workspace_id: uuid.UUID, data: WorkspaceMove
     ) -> tuple[WorkspaceFile, bytes]:
         """Moves or renames a file. A new extension must fit its content."""
         source = paths.check_file(data.path, MAX_PATH_BYTES)
         target, kind = _checked_file(data.to)
-        workspace = await self._writable(project_slug, workspace_id)
+        workspace = await self._writable(project_id, workspace_id)
         file = await self._file(workspace, source)
         content = await blobs.read(self.session, file.hash)
         if target == source:
@@ -162,10 +162,10 @@ class WorkspaceService:
         return file, content
 
     async def delete_file(
-        self, project_slug: str, workspace_id: uuid.UUID, path: str, revision: int | None
+        self, project_id: str, workspace_id: uuid.UUID, path: str, revision: int | None
     ) -> None:
         checked = paths.check_file(path, MAX_PATH_BYTES)
-        workspace = await self._writable(project_slug, workspace_id)
+        workspace = await self._writable(project_id, workspace_id)
         file = await self._file(workspace, checked)
         if revision is not None:
             _check_revision(file, revision)
@@ -173,7 +173,7 @@ class WorkspaceService:
         await self.session.commit()
 
     async def move_folder(
-        self, project_slug: str, workspace_id: uuid.UUID, data: WorkspaceMove
+        self, project_id: str, workspace_id: uuid.UUID, data: WorkspaceMove
     ) -> int:
         """Moves or renames a folder with everything in it, at once. Returns its file count."""
         source = paths.check_folder(data.path, MAX_PATH_BYTES)
@@ -182,7 +182,7 @@ class WorkspaceService:
             raise InvalidRequestError("The workspace itself is not a folder that moves")
         if target.startswith(source):
             raise InvalidRequestError("A folder cannot move into itself")
-        workspace = await self._writable(project_slug, workspace_id)
+        workspace = await self._writable(project_id, workspace_id)
         within = _under(workspace, source)
         files, longest = (
             await self.session.execute(
@@ -206,12 +206,12 @@ class WorkspaceService:
         await self.session.commit()
         return files
 
-    async def delete_folder(self, project_slug: str, workspace_id: uuid.UUID, path: str) -> int:
+    async def delete_folder(self, project_id: str, workspace_id: uuid.UUID, path: str) -> int:
         """Deletes every file under the folder. Returns how many."""
         folder = paths.check_folder(path, MAX_PATH_BYTES)
         if folder == "":
             raise InvalidRequestError("The workspace itself is not a folder that can be deleted")
-        workspace = await self._writable(project_slug, workspace_id)
+        workspace = await self._writable(project_id, workspace_id)
         result = cast(
             CursorResult[Any],
             await self.session.execute(
@@ -237,8 +237,8 @@ class WorkspaceService:
             raise NotFoundError(f"Workspace '{workspace_id}' not found")
         return workspace
 
-    async def _writable(self, project_slug: str, workspace_id: uuid.UUID) -> Workspace:
-        project = await find_project(self.session, self.principal, project_slug)
+    async def _writable(self, project_id: str, workspace_id: uuid.UUID) -> Workspace:
+        project = await find_project(self.session, self.principal, project_id)
         return await self._find(project, workspace_id, lock=True)
 
     async def _file(self, workspace: Workspace, path: str) -> WorkspaceFile:

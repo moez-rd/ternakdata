@@ -5,10 +5,10 @@ import { api, unwrap, type FileType, type WorkspaceFile } from '@/api/client'
 // with "/" ("" is the workspace itself).
 export type WorkspaceRef = { project: string; id: string }
 
-const WORKSPACES = '/api/v1/projects/{project_slug}/workspaces'
+const WORKSPACES = '/api/v1/projects/{project_id}/workspaces'
 const WORKSPACE = `${WORKSPACES}/{workspace_id}` as const
 
-const pathParams = (ref: WorkspaceRef) => ({ project_slug: ref.project, workspace_id: ref.id })
+const pathParams = (ref: WorkspaceRef) => ({ project_id: ref.project, workspace_id: ref.id })
 
 /** The file types the control plane knows, which say how to edit each file. */
 export const fileTypesQuery = () =>
@@ -26,7 +26,7 @@ export function findFileType(types: FileType[], extension: string | null): FileT
 export const workspacesQuery = (project: string) =>
   queryOptions({
     queryKey: ['projects', project, 'workspaces'],
-    queryFn: () => unwrap(api.GET(WORKSPACES, { params: { path: { project_slug: project } } })),
+    queryFn: () => unwrap(api.GET(WORKSPACES, { params: { path: { project_id: project } } })),
   })
 
 const workspaceKey = (ref: WorkspaceRef) => [...workspacesQuery(ref.project).queryKey, ref.id]

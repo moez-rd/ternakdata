@@ -56,20 +56,20 @@ export function OverviewShortcuts({ project }: { project: string }) {
 function AttentionLink({ project, item }: { project: string; item: AttentionItem }) {
   switch (item.kind) {
     case 'catalog':
-      return <Link {...catalogLink(project, item.slug)}>{item.slug}</Link>
+      return <Link {...catalogLink(project, item.id)}>{item.name}</Link>
     case 'ingestion':
       return (
-        <Link to="/p/$project/ingestions/$ingestion" params={{ project, ingestion: item.slug }}>
-          {item.slug}
+        <Link to="/p/$project/ingestions/$ingestion" params={{ project, ingestion: item.id }}>
+          {item.name}
         </Link>
       )
     case 'transformation':
       return (
         <Link
           to="/p/$project/transformations/$transformation"
-          params={{ project, transformation: item.slug }}
+          params={{ project, transformation: item.id }}
         >
-          {item.slug}
+          {item.name}
         </Link>
       )
   }
@@ -80,7 +80,7 @@ function AttentionList({ project, items }: { project: string; items: AttentionIt
     <ul className="m-0 list-none divide-y divide-border rounded-lg border border-border bg-surface px-4 py-1">
       {items.map((item) => (
         <li
-          key={`${item.kind}/${item.slug}/${item.status}/${item.reason}`}
+          key={`${item.kind}/${item.id}/${item.status}/${item.reason}`}
           className="flex items-center justify-between gap-3 py-2"
         >
           <div className="flex min-w-0 flex-col [overflow-wrap:anywhere]">

@@ -20,7 +20,7 @@ function makeEnv(status: Environment['status']): Environment {
 }
 
 function makeTransformation(overrides: {
-  slug: string
+  id: string
   display_name: string
   kind: 'dbt' | 'python' | 'notebook'
   code: { kind: 'workspace'; folder: string; main: string } | { kind: 'git'; url: string; ref: string }
@@ -28,8 +28,8 @@ function makeTransformation(overrides: {
   parameters?: PythonParameter[]
 }): Transformation {
   return {
-    id: overrides.slug,
-    slug: overrides.slug,
+    id: overrides.id,
+    id: overrides.id,
     display_name: overrides.display_name,
     kind: overrides.kind,
     settings:
@@ -48,7 +48,7 @@ function makeTransformation(overrides: {
 }
 
 function makeIngestion(overrides: {
-  slug: string
+  id: string
   display_name: string
   source:
     | { kind: 'python'; folder: string; main: string; function: string }
@@ -56,8 +56,8 @@ function makeIngestion(overrides: {
   published_version?: number | null
 }): Ingestion {
   return {
-    id: overrides.slug,
-    slug: overrides.slug,
+    id: overrides.id,
+    id: overrides.id,
     display_name: overrides.display_name,
     connection: overrides.source.kind === 'python' ? null : 'pg',
     source: overrides.source,
@@ -97,14 +97,14 @@ describe('targetsForWorkspaceFile', () => {
     const param: PythonParameter = { name: 'day', type: 'string', default: null }
     const transformations = [
       makeTransformation({
-        slug: 'dbt-sales',
+        id: 'dbt-sales',
         display_name: 'DBT Sales',
         kind: 'dbt',
         code: { kind: 'workspace', folder: 'sales', main: 'dbt_project.yml' },
         published_version: 2,
       }),
       makeTransformation({
-        slug: 'py-etl',
+        id: 'py-etl',
         display_name: 'Python ETL',
         kind: 'python',
         code: { kind: 'workspace', folder: 'etl', main: 'load.py' },
@@ -112,7 +112,7 @@ describe('targetsForWorkspaceFile', () => {
         parameters: [param],
       }),
       makeTransformation({
-        slug: 'git-etl',
+        id: 'git-etl',
         display_name: 'Git ETL',
         kind: 'python',
         code: { kind: 'git', url: 'https://example.com/repo.git', ref: 'main' },
@@ -121,13 +121,13 @@ describe('targetsForWorkspaceFile', () => {
     ]
     const ingestions = [
       makeIngestion({
-        slug: 'py-ingest',
+        id: 'py-ingest',
         display_name: 'Python Ingest',
         source: { kind: 'python', folder: 'etl', main: 'load.py', function: 'source' },
         published_version: 1,
       }),
       makeIngestion({
-        slug: 'pg-ingest',
+        id: 'pg-ingest',
         display_name: 'PG Ingest',
         source: { kind: 'postgres', db_schema: 'public', tables: [] },
       }),
@@ -135,14 +135,14 @@ describe('targetsForWorkspaceFile', () => {
 
     expect(targetsForWorkspaceFile('demo', 'etl/load.py', transformations, ingestions)).toEqual([
       {
-        owner: { project: 'demo', family: 'transformations', slug: 'py-etl' },
+        owner: { project: 'demo', family: 'transformations', id: 'py-etl' },
         displayName: 'Python ETL',
         mainFile: 'etl/load.py',
         publishedVersion: 3,
         parameters: [param],
       },
       {
-        owner: { project: 'demo', family: 'ingestions', slug: 'py-ingest' },
+        owner: { project: 'demo', family: 'ingestions', id: 'py-ingest' },
         displayName: 'Python Ingest',
         mainFile: 'etl/load.py',
         publishedVersion: 1,
@@ -154,7 +154,7 @@ describe('targetsForWorkspaceFile', () => {
       targetsForWorkspaceFile('demo', 'sales/dbt_project.yml', transformations, ingestions),
     ).toEqual([
       {
-        owner: { project: 'demo', family: 'transformations', slug: 'dbt-sales' },
+        owner: { project: 'demo', family: 'transformations', id: 'dbt-sales' },
         displayName: 'DBT Sales',
         mainFile: 'sales/dbt_project.yml',
         publishedVersion: 2,
@@ -254,7 +254,7 @@ describe('evaluatePublishedCode', () => {
 
 describe('editorRunTitle', () => {
   const target = {
-    owner: { project: 'demo', family: 'ingestions' as const, slug: 'py-ingest' },
+    owner: { project: 'demo', family: 'ingestions' as const, id: 'py-ingest' },
     displayName: 'Python Ingest',
     mainFile: 'load.py',
     publishedVersion: 3,

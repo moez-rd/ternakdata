@@ -6,17 +6,18 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
-    UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from control_plane.db import Base
-from control_plane.projects.models import SLUG_PATTERN
+from control_plane.ids import short_id_column
 
 
 class Share(Base):
@@ -28,14 +29,13 @@ class Share(Base):
 
     __tablename__ = "shares"
     __table_args__ = (
-        CheckConstraint(f"slug ~ '{SLUG_PATTERN}'", name="slug_format"),
-        UniqueConstraint("project_id", "slug"),
+        Index("uq_shares_project_id_name", "project_id", text("lower(display_name)"), unique=True),
     )
     __mapper_args__ = {"eager_defaults": True}
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
-    slug: Mapped[str] = mapped_column(String(40))
+    short_id: Mapped[str] = short_id_column()
     display_name: Mapped[str] = mapped_column(String(100))
     description: Mapped[str] = mapped_column(Text, default="")
     # Keys of protocols.registry.PROTOCOLS: how consumers may read the share.
@@ -66,15 +66,19 @@ class QueryEndpoint(Base):
 
     __tablename__ = "query_endpoints"
     __table_args__ = (
-        CheckConstraint(f"slug ~ '{SLUG_PATTERN}'", name="slug_format"),
         CheckConstraint("max_rows BETWEEN 1 AND 10000", name="max_rows_range"),
-        UniqueConstraint("share_id", "slug"),
+        Index(
+            "uq_query_endpoints_share_id_name",
+            "share_id",
+            text("lower(display_name)"),
+            unique=True,
+        ),
     )
     __mapper_args__ = {"eager_defaults": True}
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
     share_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shares.id", ondelete="CASCADE"))
-    slug: Mapped[str] = mapped_column(String(40))
+    short_id: Mapped[str] = short_id_column()
     display_name: Mapped[str] = mapped_column(String(100))
     description: Mapped[str] = mapped_column(Text, default="")
     # One query that reads the project's catalogs, with named parameters (:name).

@@ -4,27 +4,32 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
-from control_plane.catalogs.models import RESERVED_SLUGS, SLUG_PATTERN, CatalogStatus
+from control_plane.catalogs.models import RESERVED_SQL_NAMES, SQL_NAME_PATTERN, CatalogStatus
 from control_plane.ports import Snapshot, Table
 from control_plane.projects.schemas import DisplayName
 from ternakdata_connectors.types import Identifier
 
 
-def _not_reserved(slug: str) -> str:
-    if slug in RESERVED_SLUGS:
-        raise ValueError(f"'{slug}' is reserved")
-    return slug
+def _not_reserved(name: str) -> str:
+    if name in RESERVED_SQL_NAMES:
+        raise ValueError(f"'{name}' is reserved")
+    return name
 
 
-Slug = Annotated[str, StringConstraints(pattern=SLUG_PATTERN), AfterValidator(_not_reserved)]
+SqlName = Annotated[
+    str,
+    StringConstraints(pattern=SQL_NAME_PATTERN),
+    AfterValidator(_not_reserved),
+    Field(description="Its name in SQL and in paths, for good. Unique in the project"),
+]
 Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 
 
 class CatalogCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    slug: Slug
     display_name: DisplayName
+    sql_name: SqlName
     description: Description = ""
 
 
@@ -49,8 +54,8 @@ class CatalogRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    slug: str
     display_name: str
+    sql_name: str
     description: str
     status: CatalogStatus
     status_message: str | None

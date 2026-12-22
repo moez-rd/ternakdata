@@ -16,6 +16,7 @@ import {
   useTestConnection,
 } from '@/features/connections/api'
 import { useCanManageProject } from '@/features/projects/api'
+import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { createdSearch } from '@/lib/created'
 
 export const Route = createFileRoute('/p/$project/connections/$connection')({
@@ -39,21 +40,22 @@ export const Route = createFileRoute('/p/$project/connections/$connection')({
 })
 
 function ConnectionPage() {
-  const { project, connection: slug } = Route.useParams()
+  const { project, connection: id } = Route.useParams()
+  const projectCrumb = useProjectCrumb(project)
   const { created } = Route.useSearch()
-  const { data: connection } = useSuspenseQuery(connectionQuery(project, slug))
+  const { data: connection } = useSuspenseQuery(connectionQuery(project, id))
   const connector = useConnector(connection.kind)
   const navigate = useNavigate()
-  const check = useTestConnection(project, slug)
-  const remove = useDeleteConnection(project, slug)
+  const check = useTestConnection(project, id)
+  const remove = useDeleteConnection(project, id)
   const canManage = useCanManageProject(project)
-  const params = { project, connection: slug }
+  const params = { project, connection: id }
 
   return (
     <DetailPage
       kind="Connection"
       breadcrumb={[
-        { label: project, to: '/p/$project', params: { project } },
+        projectCrumb,
         { label: 'Connections', to: '/p/$project/connections', params: { project } },
         { label: connection.display_name },
       ]}
@@ -82,7 +84,7 @@ function ConnectionPage() {
         canManage
           ? {
               noun: 'connection',
-              slug,
+              name: connection.display_name,
               remove,
               onDeleted: () => void navigate({ to: '/p/$project/connections', params: { project } }),
               children: (
@@ -129,12 +131,12 @@ function ConnectionPage() {
 }
 
 function ConnectionNotFound() {
-  const { connection: slug } = Route.useParams()
+  const { connection: id } = Route.useParams()
   return (
     <>
       <h1 className="sr-only">Connection</h1>
       <EmptyState title="Connection not found" className="m-8">
-        There is no connection with the slug <code>{slug}</code> in this project.
+        There is no connection with the id <code>{id}</code> in this project.
       </EmptyState>
     </>
   )

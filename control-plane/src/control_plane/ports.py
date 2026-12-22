@@ -356,7 +356,7 @@ class QueryFailedError(InvalidRequestError):
 class QueryCatalog:
     """A catalog the query may use, as the engine finds it on the catalog server."""
 
-    name: str  # the catalog name in SQL: its slug
+    name: str  # the catalog's name in SQL
     project_id: UUID
     catalog_id: UUID
 

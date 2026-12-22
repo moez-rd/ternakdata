@@ -43,14 +43,16 @@ async def client(runtime: Runtime) -> AsyncGenerator[Client]:
 
 
 @pytest.fixture(autouse=True)
-async def sales(services: Services, catalog_server: FakeCatalogServer) -> None:
-    """Project sales with catalog prod, holding bronze.orders and an empty silver.daily."""
-    await services.projects.create(ProjectCreate(slug="sales", display_name="Sales"))
+async def sales(services: Services, catalog_server: FakeCatalogServer) -> str:
+    """Project Sales with catalog prod, holding bronze.orders and an empty silver.daily: its
+    id."""
+    project = await services.projects.create(ProjectCreate(display_name="Sales"))
     catalog = await services.catalogs.create(
-        "sales", CatalogCreate(slug="prod", display_name="Production")
+        project.short_id, CatalogCreate(sql_name="prod", display_name="Production")
     )
     catalog_server.add_table(catalog.id, make_table(("bronze",), "orders"))
     catalog_server.add_namespace(catalog.id, ("silver", "daily"))
+    return project.short_id
 
 
 async def call(client: Client, tool: str, **arguments: Any) -> Any:
@@ -84,42 +86,38 @@ async def test_only_run_ingestion_changes_anything(client: Client) -> None:
         assert tool.annotations.destructive_hint is not True
 
 
-async def test_list_projects(client: Client) -> None:
+async def test_list_projects(sales: str, client: Client) -> None:
     projects = await call(client, "list_projects")
 
-    assert {"slug": "sales", "display_name": "Sales", "status": "active"} in projects
+    assert {"id": sales, "display_name": "Sales", "status": "active"} in projects
 
 
-async def test_list_catalogs(client: Client) -> None:
-    catalogs = await call(client, "list_catalogs", project="sales")
+async def test_list_catalogs(sales: str, client: Client) -> None:
+    catalogs = await call(client, "list_catalogs", project=sales)
 
-    assert [(c["slug"], c["status"]) for c in catalogs] == [("prod", "active")]
+    assert [(c["sql_name"], c["status"]) for c in catalogs] == [("prod", "active")]
 
 
-async def test_list_namespaces(client: Client) -> None:
-    assert await call(client, "list_namespaces", project="sales", catalog="prod") == [
+async def test_list_namespaces(sales: str, client: Client) -> None:
+    assert await call(client, "list_namespaces", project=sales, catalog="prod") == [
         ["bronze"],
         ["silver"],
     ]
-    nested = await call(
-        client, "list_namespaces", project="sales", catalog="prod", parent=["silver"]
-    )
+    nested = await call(client, "list_namespaces", project=sales, catalog="prod", parent=["silver"])
     assert nested == [["silver", "daily"]]
 
 
-async def test_list_tables(client: Client) -> None:
-    tables = await call(
-        client, "list_tables", project="sales", catalog="prod", namespace=["bronze"]
-    )
+async def test_list_tables(sales: str, client: Client) -> None:
+    tables = await call(client, "list_tables", project=sales, catalog="prod", namespace=["bronze"])
 
     assert tables == ["orders"]
 
 
-async def test_describe_table(client: Client) -> None:
+async def test_describe_table(sales: str, client: Client) -> None:
     table = await call(
         client,
         "describe_table",
-        project="sales",
+        project=sales,
         catalog="prod",
         namespace=["bronze"],
         table="orders",
@@ -136,10 +134,8 @@ async def test_describe_table(client: Client) -> None:
     assert table["current_snapshot"]["total_records"] == 1200
 
 
-async def test_run_query(client: Client, query_engine: FakeQueryEngine) -> None:
-    result = await call(
-        client, "run_query", project="sales", sql="SELECT * FROM prod.bronze.orders"
-    )
+async def test_run_query(sales: str, client: Client, query_engine: FakeQueryEngine) -> None:
+    result = await call(client, "run_query", project=sales, sql="SELECT * FROM prod.bronze.orders")
 
     assert result == {
         "columns": [{"name": "one", "type": "int"}],
@@ -151,18 +147,15 @@ async def test_run_query(client: Client, query_engine: FakeQueryEngine) -> None:
 
 
 @pytest.fixture
-async def orders(services: Services) -> None:
-    """Share partners, with endpoint orders: a customer's orders since a day, by default
-    2026-01-01."""
-    await services.sharing.create_share(
-        "sales", ShareCreate(slug="partners", display_name="Partners")
-    )
-    await services.sharing.create_endpoint(
-        "sales",
-        "partners",
+async def orders(services: Services, sales: str) -> tuple[str, str]:
+    """Share Partners, with endpoint Orders: a customer's orders since a day, by default
+    2026-01-01. The ids of both."""
+    share = await services.sharing.create_share(sales, ShareCreate(display_name="Partners"))
+    endpoint = await services.sharing.create_endpoint(
+        sales,
+        share.short_id,
         EndpointCreate.model_validate(
             {
-                "slug": "orders",
                 "display_name": "Orders",
                 "description": "A customer's orders",
                 "sql": "SELECT * FROM prod.bronze.orders WHERE customer_id = :customer "
@@ -177,15 +170,16 @@ async def orders(services: Services) -> None:
             }
         ),
     )
+    return share.short_id, endpoint.short_id
 
 
-@pytest.mark.usefixtures("orders")
-async def test_list_shares(client: Client) -> None:
-    (share,) = await call(client, "list_shares", project="sales")
+async def test_list_shares(orders: tuple[str, str], sales: str, client: Client) -> None:
+    (share,) = await call(client, "list_shares", project=sales)
     (endpoint,) = share["endpoints"]
 
-    assert (share["project"], share["slug"]) == ("sales", "partners")
-    assert (endpoint["slug"], endpoint["max_rows"]) == ("orders", 50)
+    assert share["project"] == {"id": sales, "display_name": "Sales"}
+    assert (share["id"], share["display_name"]) == (orders[0], "Partners")
+    assert (endpoint["id"], endpoint["max_rows"]) == (orders[1], 50)
     assert endpoint["parameters"][0] == {
         "name": "customer",
         "type": "integer",
@@ -201,14 +195,15 @@ async def test_nothing_is_shared_with_the_local_user(client: Client) -> None:
     assert await call(client, "list_shared_with_me") == []
 
 
-@pytest.mark.usefixtures("orders")
-async def test_call_endpoint(client: Client, query_engine: FakeQueryEngine) -> None:
+async def test_call_endpoint(
+    orders: tuple[str, str], sales: str, client: Client, query_engine: FakeQueryEngine
+) -> None:
     result = await call(
         client,
         "call_endpoint",
-        project="sales",
-        share="partners",
-        endpoint="orders",
+        project=sales,
+        share=orders[0],
+        endpoint=orders[1],
         parameters={"customer": 7, "paid": False, "min_total": 12.5},
         max_rows=10,
     )
@@ -222,16 +217,15 @@ async def test_call_endpoint(client: Client, query_engine: FakeQueryEngine) -> N
     ]
 
 
-@pytest.mark.usefixtures("orders")
 async def test_call_endpoint_never_returns_more_than_its_max(
-    client: Client, query_engine: FakeQueryEngine
+    orders: tuple[str, str], sales: str, client: Client, query_engine: FakeQueryEngine
 ) -> None:
     await call(
         client,
         "call_endpoint",
-        project="sales",
-        share="partners",
-        endpoint="orders",
+        project=sales,
+        share=orders[0],
+        endpoint=orders[1],
         parameters={"customer": "7"},
         max_rows=1000,
     )
@@ -240,43 +234,41 @@ async def test_call_endpoint_never_returns_more_than_its_max(
 
 
 @pytest.fixture
-async def shop(services: Services, session: AsyncSession, runtime: Runtime) -> None:
-    """Ingestion shop: shop's public.orders into prod.shop_raw."""
+async def shop(services: Services, session: AsyncSession, runtime: Runtime, sales: str) -> str:
+    """Ingestion Shop: Shop DB's public.orders into prod.shop_raw. Its id."""
     connections = runtime.connections(session, LOCAL_PRINCIPAL)
-    await connections.create(
-        "sales",
+    connection = await connections.create(
+        sales,
         TypeAdapter(ConnectionCreate).validate_python(
             {
-                "slug": "shop",
                 "kind": "postgres",
-                "display_name": "Shop",
+                "display_name": "Shop DB",
                 "settings": {"host": "db", "database": "shop", "user": "reader"},
                 "secret": "s3cret",
             }
         ),
     )
-    await services.ingestions.create(
-        "sales",
+    ingestion = await services.ingestions.create(
+        sales,
         IngestionCreate.model_validate(
             {
-                "slug": "shop",
                 "display_name": "Shop",
-                "connection": "shop",
+                "connection_id": connection.short_id,
                 "catalog": "prod",
                 "namespace": "shop_raw",
                 "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "replace"}]},
             }
         ),
     )
+    return ingestion.short_id
 
 
-@pytest.mark.usefixtures("shop")
-async def test_list_ingestions(client: Client) -> None:
-    assert await call(client, "list_ingestions", project="sales") == [
+async def test_list_ingestions(shop: str, sales: str, client: Client) -> None:
+    assert await call(client, "list_ingestions", project=sales) == [
         {
-            "slug": "shop",
+            "id": shop,
             "display_name": "Shop",
-            "connection": "shop",
+            "connection": "Shop DB",
             "source": {
                 "kind": "postgres",
                 "db_schema": "public",
@@ -289,9 +281,10 @@ async def test_list_ingestions(client: Client) -> None:
     ]
 
 
-@pytest.mark.usefixtures("shop")
-async def test_run_ingestion_and_follow_it(client: Client, session: AsyncSession) -> None:
-    started = await call(client, "run_ingestion", project="sales", ingestion="shop")
+async def test_run_ingestion_and_follow_it(
+    shop: str, sales: str, client: Client, session: AsyncSession
+) -> None:
+    started = await call(client, "run_ingestion", project=sales, ingestion=shop)
     # What the orchestrator does with it.
     await session.execute(
         update(Run)
@@ -304,7 +297,7 @@ async def test_run_ingestion_and_follow_it(client: Client, session: AsyncSession
         )
     )
     await session.commit()
-    (latest,) = await call(client, "list_runs", project="sales", ingestion="shop")
+    (latest,) = await call(client, "list_runs", project=sales, ingestion=shop)
 
     assert started["status"] == "queued"
     assert (latest["id"], latest["status"]) == (started["id"], "succeeded")
@@ -367,19 +360,29 @@ async def test_run_ingestion_and_follow_it(client: Client, session: AsyncSession
         ),
     ],
 )
-@pytest.mark.usefixtures("orders")
 async def test_errors_reach_the_agent(
-    client: Client, tool: str, arguments: dict[str, Any], message: str
+    client: Client,
+    sales: str,
+    orders: tuple[str, str],
+    tool: str,
+    arguments: dict[str, Any],
+    message: str,
 ) -> None:
-    result = await client.call_tool(tool, arguments)
+    ids = {"sales": sales, "partners": orders[0], "orders": orders[1]}
+    named = {
+        key: ids.get(value, value) if key in ("project", "share", "endpoint") else value
+        for key, value in arguments.items()
+    }
+
+    result = await client.call_tool(tool, named)
 
     assert result.is_error
     assert message in str(result.content)
 
 
-async def test_empty_namespace_is_rejected(client: Client) -> None:
+async def test_empty_namespace_is_rejected(sales: str, client: Client) -> None:
     result = await client.call_tool(
-        "list_tables", {"project": "sales", "catalog": "prod", "namespace": []}
+        "list_tables", {"project": sales, "catalog": "prod", "namespace": []}
     )
 
     assert result.is_error

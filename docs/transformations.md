@@ -46,7 +46,7 @@ for the version's runs ([Packages](./workspaces.md#packages)). The version runs 
 are: until then **Run** is off, and the API refuses with `409` (`400` if they could not be
 installed).
 
-| Method and path, under `/api/v1/projects/{project}/transformations/{slug}` | Does |
+| Method and path, under `/api/v1/projects/{project}/transformations/{transformation}` | Does |
 |---|---|
 | `GET /changes` | The paths `added`, `changed` and `removed` since the latest version, `location_changed` if the folder or main file moved, and `environment_failed` if its packages could not be installed |
 | `POST /versions` | Publish, for owners. `400` without the main file or when `requirements.txt` cannot be resolved, `413` past 50 MiB, `409` when nothing changed or `requirements.txt` changed while it was resolved |
@@ -243,7 +243,7 @@ console shows it on the run's **Output** tab:
 - HTML and JavaScript outputs, such as a pandas table, show only in a frame sandboxed to
   an origin of its own (`sandbox="allow-scripts"`): their scripts run, but reach nothing of
   the console, its storage or its cookies, and open nothing.
-- `GET /api/v1/projects/{slug}/runs/{id}/output` gives the notebook to members, as a file
+- `GET /api/v1/projects/{project}/runs/{run}/output` gives the notebook to members, as a file
   to save (`Content-Disposition: attachment`, `Content-Security-Policy: sandbox`), or `404`
   when the run kept none.
 

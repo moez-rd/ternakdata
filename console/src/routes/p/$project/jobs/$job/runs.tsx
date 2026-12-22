@@ -8,9 +8,9 @@ export const Route = createFileRoute('/p/$project/jobs/$job/runs')({
 })
 
 function JobRuns() {
-  const { project, job: slug } = Route.useParams()
-  const runs = useQuery(jobRunsQuery(project, slug))
-  const cancel = useCancelJobRun(project, slug)
+  const { project, job: id } = Route.useParams()
+  const runs = useQuery(jobRunsQuery(project, id))
+  const cancel = useCancelJobRun(project, id)
 
   return (
     <TargetRunsTable

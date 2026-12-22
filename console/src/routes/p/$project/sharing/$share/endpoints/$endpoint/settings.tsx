@@ -21,11 +21,11 @@ export const Route = createFileRoute('/p/$project/sharing/$share/endpoints/$endp
 })
 
 function EndpointSettings() {
-  const { project, share, endpoint: slug } = Route.useParams()
-  const place: EndpointPlace = { project, share, slug }
-  const { data: endpoint } = useSuspenseQuery(endpointQuery(project, share, slug))
+  const { project, share, endpoint: id } = Route.useParams()
+  const place: EndpointPlace = { project, share, id }
+  const { data: endpoint } = useSuspenseQuery(endpointQuery(project, share, id))
   const canManage = useCanManageProject(project)
-  const rename = useRenameEndpoint(project, share, slug)
+  const rename = useRenameEndpoint(project, share, id)
 
   if (!canManage) {
     return <p className="m-0 text-muted">Only the project owners change an endpoint.</p>
@@ -40,9 +40,9 @@ function EndpointSettings() {
 }
 
 function SettingsForm({ place, endpoint }: { place: EndpointPlace; endpoint: Endpoint }) {
-  const update = useUpdateEndpoint(place.project, place.share, place.slug)
+  const update = useUpdateEndpoint(place.project, place.share, place.id)
   const { data: catalogs } = useSuspenseQuery(catalogsQuery(place.project))
-  const activeCatalogs = catalogs.filter((c) => c.status === 'active').map((c) => c.slug)
+  const activeCatalogs = catalogs.filter((c) => c.status === 'active').map((c) => c.sql_name)
   const form = useEndpointForm(endpoint)
 
   return (
