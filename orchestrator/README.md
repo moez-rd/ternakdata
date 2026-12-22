@@ -30,7 +30,7 @@ orchestrator runs no user code, and run containers get no socket.
    the notification, it looks every 5 seconds.
 3. It asks the control plane for the run's spec (`POST /internal/v1/runs/{id}/spec`,
    signed in with `INTERNAL_TOKEN`). The spec holds the secrets the runner needs, and
-   its run tokens for the catalog server; the orchestrator passes it on and never logs it. When the target cannot run as it is now,
+   its run token for the catalog server; the orchestrator passes it on and never logs it. When the target cannot run as it is now,
    a password that cannot be decrypted say, the run fails with the reason.
 4. It makes the run's container ([Run containers](../docs/architecture.md#run-containers)),
    starts `<runner>-runner` in it, writes the spec to its stdin and reads the result

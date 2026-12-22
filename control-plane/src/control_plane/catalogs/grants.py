@@ -1,9 +1,10 @@
 """Grants of people and service accounts on the catalogs of a project.
 
-Everyone who works in a project may read all its catalogs (access.py). The grant that lets
-the catalog server know is made at the first use, just before the first token of a subject
-for a catalog is issued. So a new member, service account or catalog needs no step of its
-own, and neither does a platform admin in a project they are not a member of.
+Everyone who works in a project may read all its catalogs (access.py), and the runs of a
+service account write them too. The grant that lets the catalog server know is made at the
+first use, just before the first token of a subject for a catalog is issued. So a new
+member, service account or catalog needs no step of its own, and neither does a platform
+admin in a project they are not a member of.
 """
 
 from collections.abc import Iterable

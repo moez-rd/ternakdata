@@ -7,9 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import require_use
 from control_plane.auth.principal import Principal
+from control_plane.catalogs.grants import ProjectGrants
 from control_plane.errors import InvalidRequestError, UnreadableSecretError
 from control_plane.ingestions.execution import INGESTION_EXECUTOR
 from control_plane.issuer.service import Issuer
+from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.ports import ObjectStorage
 from control_plane.runs.environment import RunEnvironment
 from control_plane.runs.models import Run
@@ -77,6 +79,7 @@ async def build_spec(
     secret_box: SecretBox,
     environment: RunEnvironment,
     issuer: Issuer,
+    grants: ProjectGrants,
     object_storage: ObjectStorage,
 ) -> RunnerSpec:
     """The runner for the run, and its spec. Records on the run the account it runs as, the
@@ -96,9 +99,13 @@ async def build_spec(
     context = RunContext(
         session=session,
         run=run,
+        subject=ProjectSubject(
+            target.project_id, account.id, Access.WRITE, is_service_account=True
+        ),
         secret_box=secret_box,
         environment=environment,
         issuer=issuer,
+        grants=grants,
         object_storage=object_storage,
     )
     try:

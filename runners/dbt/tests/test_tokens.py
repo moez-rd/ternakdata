@@ -10,7 +10,7 @@ from urllib.parse import parse_qs
 import pytest
 from pydantic import SecretStr
 
-from dbt_runner.spec import CatalogAuth
+from dbt_runner.spec import RunAuth
 from dbt_runner.tokens import RenewalRefused, RunToken, renewing
 
 
@@ -69,8 +69,9 @@ def exchange() -> Iterator[tuple[Exchange, str]]:
     server.shutdown()
 
 
-def auth(url: str, subject: str = "catalog:c:writer", lifetime: float = 3600) -> CatalogAuth:
-    return CatalogAuth(token=SecretStr(jwt(subject, 0, lifetime)), exchange_url=url)
+def auth(url: str, lifetime: float = 3600) -> RunAuth:
+    first = jwt("project:p:sa:etl:write", 0, lifetime)
+    return RunAuth(token=SecretStr(first), exchange_url=url)
 
 
 def test_renewal_trades_the_token_and_hands_on_the_new_one(
@@ -102,31 +103,24 @@ def test_a_refusal_says_why(exchange: tuple[Exchange, str]) -> None:
         RunToken(auth(url)).renew()
 
 
-def test_every_catalog_token_is_renewed_in_the_background_while_the_run_lasts(
+def test_the_token_is_renewed_in_the_background_while_the_run_lasts(
     exchange: tuple[Exchange, str],
 ) -> None:
     state, url = exchange
     state.lifetime = 1.2
-    published: list[tuple[str, str]] = []
+    published: list[str] = []
 
-    def publish(name: str, token: str) -> None:
-        published.append((name, token))
-        if name == "prod":
-            raise RuntimeError("the Spark session is busy")
+    def publish(token: str) -> None:
+        published.append(token)
+        raise RuntimeError("the Spark session is busy")
 
-    auths = {
-        "lab": auth(url, "catalog:a:writer", lifetime=1.2),
-        "prod": auth(url, "catalog:b:reader", lifetime=1.2),
-    }
-    with renewing(auths, publish) as tokens:
+    with renewing(auth(url, lifetime=1.2), publish) as token:
         # Renewed when a quarter of its lifetime is left: about every 0.9 s.
         time.sleep(2.5)
-        for name, token in tokens.items():
-            assert claims(token.value)["serial"] >= 2
-            first = auths[name].token.get_secret_value()
-            assert claims(token.value)["sub"] == claims(first)["sub"]
-            # Each new token went to Spark; a failure to hand one on stops nothing.
-            assert (name, token.value) in published
+        assert claims(token.value)["serial"] >= 2
+        assert claims(token.value)["sub"] == "project:p:sa:etl:write"
+        # Each new token went to Spark; a failure to hand one on stops nothing.
+        assert token.value in published
 
         state.running = False
         time.sleep(1.2)

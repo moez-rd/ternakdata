@@ -74,6 +74,7 @@ async def get_run_spec(
             runtime.secret_box,
             runtime.run_environment,
             runtime.issuer,
+            runtime.grants,
             runtime.object_storage,
         )
     except RunCannotStart as exc:

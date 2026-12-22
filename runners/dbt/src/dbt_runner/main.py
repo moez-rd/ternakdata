@@ -129,7 +129,7 @@ def _first_line(error: BaseException) -> str:
 
 def _scrub(message: str, spec: RunSpec) -> str:
     """The message without any secret from the spec."""
-    secrets = [catalog.auth.token for catalog in spec.spark.catalogs]
+    secrets = [spec.auth.token]
     if isinstance(spec.code, GitCode) and spec.code.token is not None:
         secrets.append(spec.code.token)
     for secret in secrets:

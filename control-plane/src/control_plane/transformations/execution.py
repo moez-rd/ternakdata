@@ -4,12 +4,9 @@ from collections.abc import Collection, Mapping
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import select
 
-from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.code_sources.registry import CODE_SOURCES
 from control_plane.errors import InvalidRequestError
-from control_plane.issuer.subjects import Access
 from control_plane.sealing import SecretBox
 from control_plane.targets.execution import (
     Internet,
@@ -41,15 +38,15 @@ def _code_secret_of(transformation: Transformation, secret_box: SecretBox) -> st
     return secrets["secret"]
 
 
-def _access(asked: Catalogs | None, active: Collection[str]) -> dict[str, Access]:
-    """How a run gets the catalogs its kind asks for, by name in SQL: every active one of the
-    project to read, when it names none. Raises RunCannotStart when one is not active."""
+def _named(asked: Catalogs | None, active: Collection[str]) -> set[str]:
+    """The catalogs a run's spec names besides its own, by name in SQL: those its kind asks
+    for, or every active one of the project. Raises RunCannotStart when one is not active."""
     if asked is None:
-        return dict.fromkeys(active, Access.READ)
-    missing = sorted((asked.reads | asked.writes) - set(active))
-    if missing:
+        return set(active)
+    names = asked.reads | asked.writes
+    if missing := sorted(names - set(active)):
         raise RunCannotStart(f"The project has no active catalog {', '.join(missing)}")
-    return dict.fromkeys(asked.reads, Access.READ) | dict.fromkeys(asked.writes, Access.WRITE)
+    return set(names)
 
 
 class TransformationExecutor:
@@ -86,21 +83,12 @@ class TransformationExecutor:
             )
         except ValueError as error:
             raise RunCannotStart(f"Not valid parameters: {error}") from None
-        active = {
-            catalog.sql_name: catalog
-            for catalog in await context.session.scalars(
-                select(Catalog).where(
-                    Catalog.project_id == target.project_id,
-                    Catalog.status == CatalogStatus.ACTIVE,
-                )
-            )
-        }
-        access = _access(kind.catalogs(settings), active.keys())
-        # Its own catalog, which it always writes.
-        access[target.catalog.sql_name] = Access.WRITE
+        active = {catalog.sql_name: catalog for catalog in await context.active_catalogs()}
+        named = _named(kind.catalogs(settings), active) | {target.catalog.sql_name}
         parts = SpecParts(
             name=target.runner_name,
             code=code.runner_spec(secret, published),
+            auth=await context.auth(),
             spark={
                 "catalogs": [
                     {
@@ -108,12 +96,8 @@ class TransformationExecutor:
                         "uri": context.environment.catalog_uri,
                         # Lakekeeper finds a warehouse by its project and name.
                         "warehouse": f"{catalog.project_id}/{catalog.sql_name}",
-                        "auth": context.catalog_auth(
-                            catalog,
-                            access[catalog.sql_name],
-                        ),
                     }
-                    for catalog in (active[name] for name in sorted(access))
+                    for catalog in (active[name] for name in sorted(named))
                 ],
                 "volume_signer_uri": context.environment.volume_signer_uri,
                 "default_catalog": target.catalog.sql_name,

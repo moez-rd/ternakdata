@@ -2,8 +2,8 @@
 
 PUT /run-outputs/v1/output
 
-The body is the output (the executed notebook), signed in with the run token of the
-transformation's own catalog. Members read it at GET /projects/{project_id}/runs/{id}/output.
+The body is the output (the executed notebook), signed in with the run's own token. Members
+read it at GET /projects/{project_id}/runs/{id}/output.
 """
 
 from typing import Annotated

@@ -23,6 +23,10 @@ def spec(**changes: Any) -> dict[str, Any]:
         "kind": "postgres",
         "settings": {"host": "db.example.com", "database": "shop", "user": "reader"},
         "secret": PASSWORD,
+        "auth": {
+            "token": RUN_TOKEN,
+            "exchange_url": "http://control-plane:8000/oauth/token",
+        },
         "source": {
             "tables": [
                 {"name": "orders", "mode": "merge", "primary_key": ["id"], "cursor": "updated_at"}
@@ -34,10 +38,6 @@ def spec(**changes: Any) -> dict[str, Any]:
             "warehouse": "01a24a9e-6ded-7529-9ec5-3b32d7c58cf1/lab",
             "namespace": "shop_raw",
             "bucket": "ternakdata-01a24ae3-f05e-756a-80e5-57fccda8ed29",
-            "auth": {
-                "token": RUN_TOKEN,
-                "exchange_url": "http://control-plane:8000/oauth/token",
-            },
             "storage": {
                 "endpoint": "http://rustfs:9000",
                 "access_key": "key",
@@ -106,11 +106,11 @@ def test_invalid_specs(changes: dict[str, Any], message: str) -> None:
         parse(spec(**changes))
 
 
-def test_the_catalog_server_always_needs_a_run_token() -> None:
+def test_a_run_always_needs_its_token() -> None:
     data = spec()
-    del data["target"]["auth"]
+    del data["auth"]
 
-    with pytest.raises(ValidationError, match=r"target\.tables\.auth"):
+    with pytest.raises(ValidationError, match=r"postgres\.auth"):
         parse(data)
 
 
@@ -126,7 +126,6 @@ def volume_spec(**changes: Any) -> dict[str, Any]:
             "prefix": "volumes/01a24b26-0000-7000-8000-000000000000/landing/",
             "path": "volume://lab/shop_raw/files/landing/",
             "signer_uri": "http://control-plane:8000/volume-signer",
-            "auth": {"token": RUN_TOKEN, "exchange_url": "http://control-plane:8000/oauth/token"},
         },
     )
     data.update(changes)
@@ -261,7 +260,6 @@ SOURCE_VOLUME = {
     "prefix": "volumes/01a24b26-0000-7000-8000-000000000000/",
     "path": "volume://lab/landing/uploads/",
     "signer_uri": "http://control-plane:8000/volume-signer",
-    "auth": {"token": "reader-token", "exchange_url": "http://control-plane:8000/oauth/token"},
 }
 
 
@@ -283,7 +281,8 @@ def test_a_volume_source_reads_files_into_tables_without_a_connection() -> None:
     assert run.names == ["sales"]
     assert isinstance(run.target, TableTarget)
     assert run.source_volume is not None
-    assert run.source_volume.auth.token.get_secret_value() == "reader-token"
+    # One token for the volume it reads and the tables it writes.
+    assert run.auth.token.get_secret_value() == RUN_TOKEN
 
 
 @pytest.mark.parametrize(

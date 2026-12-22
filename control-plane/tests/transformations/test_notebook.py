@@ -1,11 +1,15 @@
+from datetime import timedelta
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import nbformat
 import pytest
 
+from control_plane.issuer.service import Issuer
+from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.runs.models import RunStatus
+from control_plane.runs.tokens import issue_query_token
 from tests.conftest import FakeOrchestrator, FakeRunOutputStorage
 
 pytestmark = pytest.mark.anyio
@@ -53,13 +57,13 @@ async def create(client: httpx.AsyncClient, **change: Any) -> dict[str, Any]:
 
 async def running(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator, name: str = "daily"
-) -> tuple[str, dict[str, str]]:
-    """Starts a run of `name`: its id, and its run tokens by catalog."""
+) -> tuple[str, str]:
+    """Starts a run of `name`: its id, and its run token."""
     queued = await client.post(f"{TRANSFORMATIONS}/@{name}/runs", json={})
     assert queued.status_code == 202, queued.text
     run_id = queued.json()["id"]
     spec = (await orchestrator.claimed_spec(run_id))["spec"]
-    return run_id, {c["name"]: c["auth"]["token"] for c in spec["spark"]["catalogs"]}
+    return run_id, spec["auth"]["token"]
 
 
 def put(client: httpx.AsyncClient, token: str | None, body: bytes) -> Any:
@@ -98,9 +102,9 @@ async def test_the_executed_notebook_is_kept_and_members_read_it(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:
     await create(client)
-    run_id, tokens = await running(client, orchestrator)
+    run_id, token = await running(client, orchestrator)
 
-    kept = await put(client, tokens["lab"], executed())
+    kept = await put(client, token, executed())
     await orchestrator.finish(run_id, RunStatus.SUCCEEDED, result={"commit": None})
     read = await client.get(f"{RUNS}/{run_id}/output")
 
@@ -120,10 +124,10 @@ async def test_a_run_may_replace_its_output_while_it_runs(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:
     await create(client)
-    run_id, tokens = await running(client, orchestrator)
+    run_id, token = await running(client, orchestrator)
 
-    await put(client, tokens["lab"], executed("1\n"))
-    await put(client, tokens["lab"], executed("2\n"))
+    await put(client, token, executed("1\n"))
+    await put(client, token, executed("2\n"))
 
     assert (await client.get(f"{RUNS}/{run_id}/output")).content == executed("2\n")
 
@@ -139,28 +143,61 @@ async def test_a_run_that_kept_nothing_has_no_output(
     assert (response.status_code, response.json()["detail"]) == (404, "The run kept no output")
 
 
-@pytest.mark.parametrize(
-    ("token", "status", "detail"),
-    [
-        (None, 401, "Sign in with a run's token"),
-        ("raw", 403, "Only the token of the transformation's own catalog keeps the run's output"),
-        ("not-a-token", 401, "The token is not valid or has expired"),
-    ],
-)
-async def test_only_the_runs_own_catalog_token_keeps_its_output(
+async def test_a_runs_output_comes_from_its_own_token_only(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+) -> None:
+    """Of two runs of one service account in one catalog, neither writes the other's."""
+    await create(client)
+    await create(client, display_name="weekly")
+    daily, daily_token = await running(client, orchestrator)
+    weekly, weekly_token = await running(client, orchestrator, "weekly")
+
+    await put(client, weekly_token, executed("weekly\n"))
+    none_yet = await client.get(f"{RUNS}/{daily}/output")
+    await put(client, daily_token, executed("daily\n"))
+
+    assert none_yet.status_code == 404
+    assert (await client.get(f"{RUNS}/{daily}/output")).content == executed("daily\n")
+    assert (await client.get(f"{RUNS}/{weekly}/output")).content == executed("weekly\n")
+
+
+async def test_an_output_needs_a_runs_token(
     client: httpx.AsyncClient,
     orchestrator: FakeOrchestrator,
+    issuer: Issuer,
     run_outputs: FakeRunOutputStorage,
-    token: str | None,
-    status: int,
-    detail: str,
 ) -> None:
     await create(client)
-    _, tokens = await running(client, orchestrator)
+    await running(client, orchestrator)
+    person = ProjectSubject(uuid4(), uuid4(), Access.READ)
+    query = issue_query_token(issuer, person, timedelta(minutes=5)).value
 
-    response = await put(client, tokens.get(token or "", token), executed())
+    for token, detail in (
+        (None, "Sign in with a run's token"),
+        ("not-a-token", "The token is not valid or has expired"),
+        (query, "Only a run's token keeps its output"),
+    ):
+        response = await put(client, token, executed())
+        assert (response.status_code, response.json()["detail"]) == (401, detail)
+    assert run_outputs.outputs == {}
 
-    assert (response.status_code, response.json()["detail"]) == (status, detail)
+
+async def test_a_run_keeps_no_output_once_its_account_is_disabled(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, run_outputs: FakeRunOutputStorage
+) -> None:
+    await create(client)
+    _, token = await running(client, orchestrator)
+    accounts = "/api/v1/projects/@sales/service-accounts"
+    (etl,) = (await client.get(accounts)).json()
+    disabled = await client.patch(f"{accounts}/{etl['id']}", json={"enabled": False})
+    assert disabled.status_code == 200, disabled.text
+
+    response = await put(client, token, executed())
+
+    assert (response.status_code, response.json()["detail"]) == (
+        401,
+        "The token's service account is disabled",
+    )
     assert run_outputs.outputs == {}
 
 
@@ -168,10 +205,10 @@ async def test_a_run_that_ended_keeps_nothing_more(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:
     await create(client)
-    run_id, tokens = await running(client, orchestrator)
+    run_id, token = await running(client, orchestrator)
     await orchestrator.finish(run_id, RunStatus.SUCCEEDED)
 
-    response = await put(client, tokens["lab"], executed())
+    response = await put(client, token, executed())
 
     assert (response.status_code, response.json()["detail"]) == (
         401,
@@ -184,9 +221,9 @@ async def test_an_output_must_be_a_notebook(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator, body: bytes
 ) -> None:
     await create(client)
-    _, tokens = await running(client, orchestrator)
+    _, token = await running(client, orchestrator)
 
-    response = await put(client, tokens["lab"], body)
+    response = await put(client, token, body)
 
     assert (response.status_code, response.json()["detail"]) == (
         400,
@@ -199,9 +236,9 @@ async def test_an_output_has_a_size_limit(
 ) -> None:
     monkeypatch.setattr("control_plane.runs.outputs_router.MAX_OUTPUT", 100)
     await create(client)
-    _, tokens = await running(client, orchestrator)
+    _, token = await running(client, orchestrator)
 
-    response = await put(client, tokens["lab"], executed())
+    response = await put(client, token, executed())
 
     assert response.status_code == 413
 
@@ -210,9 +247,9 @@ async def test_runs_of_a_python_transformation_keep_no_output(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:
     await create(client, kind="python", settings={"main": "daily.py"})
-    run_id, tokens = await running(client, orchestrator)
+    run_id, token = await running(client, orchestrator)
 
-    kept = await put(client, tokens["lab"], executed())
+    kept = await put(client, token, executed())
     read = await client.get(f"{RUNS}/{run_id}/output")
 
     assert (kept.status_code, kept.json()["detail"]) == (403, f"Run {run_id} keeps no output")
@@ -229,8 +266,8 @@ async def test_outputs_go_with_their_transformation(
     await create(client, display_name="weekly")
     runs = {}
     for name in ("daily", "weekly"):
-        runs[name], tokens = await running(client, orchestrator, name)
-        await put(client, tokens["lab"], executed())
+        runs[name], token = await running(client, orchestrator, name)
+        await put(client, token, executed())
         await orchestrator.finish(runs[name], RunStatus.SUCCEEDED)
 
     deleted = await client.delete(f"{TRANSFORMATIONS}/@daily")
@@ -243,8 +280,8 @@ async def test_outputs_go_with_their_catalog(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator, run_outputs: FakeRunOutputStorage
 ) -> None:
     await create(client)
-    run_id, tokens = await running(client, orchestrator)
-    await put(client, tokens["lab"], executed())
+    run_id, token = await running(client, orchestrator)
+    await put(client, token, executed())
     await orchestrator.finish(run_id, RunStatus.SUCCEEDED)
 
     deleted = await client.delete(

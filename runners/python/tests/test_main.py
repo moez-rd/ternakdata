@@ -163,7 +163,7 @@ def test_a_run_left_online_runs_none_of_its_code(spec: dict[str, Any], tmp_path:
 
 
 def test_errors_hold_no_token(spec: dict[str, Any]) -> None:
-    token = spec["spark"]["catalogs"][0]["auth"]["token"]
+    token = spec["auth"]["token"]
     code = (
         "import json, os\nraise RuntimeError(open(os.environ['TERNAKDATA_RUN_CONTEXT']).read())\n"
     )

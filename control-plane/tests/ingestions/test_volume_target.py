@@ -144,7 +144,6 @@ async def test_a_run_copies_through_the_volume_signer_with_no_storage_key(
     assert target["prefix"] == f"volumes/{uuid.UUID(volume['id'])}/shop/"
     assert target["path"] == "volume://lab/landing/files/shop/"
     assert target["signer_uri"] == RUN_ENVIRONMENT.volume_signer_uri
-    assert set(target["auth"]) == {"token", "exchange_url"}
     # The dlt runner takes it as it is.
     dlt_spec = _load_runner_spec("_contract_dlt_spec", "dlt/src/dlt_runner/spec.py")
     parsed = dlt_spec.parse_spec(json.dumps(body["spec"]))

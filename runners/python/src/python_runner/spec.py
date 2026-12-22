@@ -78,9 +78,10 @@ class WorkspaceCode(Strict):
 Code = Annotated[GitCode | WorkspaceCode, Field(discriminator="kind")]
 
 
-class CatalogAuth(Strict):
-    """A run token for the catalog server and the volume signer: short-lived, so it is
-    renewed while the run lasts (python_runner.tokens)."""
+class RunAuth(Strict):
+    """The run token, for the catalog server, the volume signer and the run's output:
+    short-lived, so it is renewed while the run lasts (python_runner.tokens). It reaches every
+    catalog of the project, to read and to write."""
 
     token: SecretStr
     # The control plane's token exchange (RFC 8693), as the run reaches it: trades
@@ -90,24 +91,22 @@ class CatalogAuth(Strict):
 
 class SparkCatalog(Strict):
     """An Iceberg catalog on the Iceberg REST catalog server (Lakekeeper), as Spark names
-    it in SQL, and as the run reaches the catalog server. Its token says whether the run
-    may write it."""
+    it in SQL, and as the run reaches the catalog server."""
 
     name: Identifier
     uri: str
     # Lakekeeper names a warehouse by its project: "<project id>/<catalog>".
     warehouse: str
-    auth: CatalogAuth
 
 
 class Spark(Strict):
     """The catalogs of the run's own Spark (python_runner.local_spark), which starts in
     its container the first time the code asks for it."""
 
-    # The catalogs the code may read, and with a writer's token, write.
+    # The catalogs the code may name.
     catalogs: list[SparkCatalog] = Field(min_length=1)
     # The control plane's volume signer, as the run reaches it: volume:// files are
-    # signed there, with a catalog's run token.
+    # signed there, with the run token.
     volume_signer_uri: str
     # Where tables named without a catalog, or without a namespace, are.
     default_catalog: Identifier
@@ -185,6 +184,7 @@ class RunSpec(Strict):
     code: Code
     # The .py file or the notebook the run runs, as a path in the code.
     main: Annotated[str, Field(max_length=1024), AfterValidator(_main_file)]
+    auth: RunAuth
     spark: Spark
     parameters: Parameters = []
     # Where a notebook's run keeps the executed notebook: the control plane's run outputs
@@ -205,6 +205,7 @@ class RunContext(Strict):
     """What the runner gives the process that runs the main file (python_runner.execute):
     the spec without its code, which may hold a secret the code must not see."""
 
+    auth: RunAuth
     spark: Spark
     parameters: Parameters = []
     output_uri: str | None = None

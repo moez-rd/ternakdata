@@ -1,27 +1,5 @@
 {
   "$defs": {
-    "CatalogAuth": {
-      "additionalProperties": false,
-      "description": "A run token for the catalog server: short-lived, so it is renewed while the run lasts,\nby Spark for a catalog it has loaded and by the runner for one it has not\n(dbt_runner.tokens).",
-      "properties": {
-        "token": {
-          "format": "password",
-          "title": "Token",
-          "type": "string",
-          "writeOnly": true
-        },
-        "exchange_url": {
-          "title": "Exchange Url",
-          "type": "string"
-        }
-      },
-      "required": [
-        "token",
-        "exchange_url"
-      ],
-      "title": "CatalogAuth",
-      "type": "object"
-    },
     "GitCode": {
       "additionalProperties": false,
       "description": "Code in a Git repository: one branch or tag of it.",
@@ -76,6 +54,28 @@
         "url"
       ],
       "title": "GitCode",
+      "type": "object"
+    },
+    "RunAuth": {
+      "additionalProperties": false,
+      "description": "The run token, for the catalog server and the volume signer: short-lived, so it is\nrenewed while the run lasts, by Spark for a catalog it has loaded and by the runner for\none it has not (dbt_runner.tokens). It reaches every catalog of the project, to read and\nto write.",
+      "properties": {
+        "token": {
+          "format": "password",
+          "title": "Token",
+          "type": "string",
+          "writeOnly": true
+        },
+        "exchange_url": {
+          "title": "Exchange Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "token",
+        "exchange_url"
+      ],
+      "title": "RunAuth",
       "type": "object"
     },
     "Spark": {
@@ -133,23 +133,19 @@
         "warehouse": {
           "title": "Warehouse",
           "type": "string"
-        },
-        "auth": {
-          "$ref": "#/$defs/CatalogAuth"
         }
       },
       "required": [
         "name",
         "uri",
-        "warehouse",
-        "auth"
+        "warehouse"
       ],
       "title": "SparkCatalog",
       "type": "object"
     },
     "WorkspaceCode": {
       "additionalProperties": false,
-      "description": "Code an owner published from a workspace: one version of a folder's files.",
+      "description": "Code published from a workspace: one version of a folder's files.",
       "properties": {
         "kind": {
           "const": "workspace",
@@ -208,6 +204,9 @@
       ],
       "title": "Code"
     },
+    "auth": {
+      "$ref": "#/$defs/RunAuth"
+    },
     "project_dir": {
       "default": "",
       "maxLength": 255,
@@ -258,6 +257,7 @@
   "required": [
     "transformation",
     "code",
+    "auth",
     "spark"
   ],
   "title": "RunSpec",

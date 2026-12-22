@@ -1,12 +1,13 @@
 """Catalog tokens: the short-lived tokens of runs and query sessions for the catalog
 server.
 
-The subject is stable (issuer/subjects.py); a claim says whose token it is. A run's is for
-one catalog and names the run: it is accepted only while its run is running and not
-cancelled, and is renewed by RFC 8693 token exchange (issuer/router.py). A query session's
-is for every active catalog of a project, and only reads. It lasts as long as one query may
-and is never renewed. The volume signer (volumes/signer.py) verifies both before it signs
-any request.
+The subject is stable (issuer/subjects.py) and reaches every active catalog of its project;
+a claim says whose token it is. A run's names the run, and its subject is the account the
+run runs as, which may write: it is accepted only while the run is running and not
+cancelled, and is renewed by RFC 8693 token exchange (token_endpoint.py). A query session's
+only reads, lasts as long as one query may, and is never renewed. Neither is accepted once
+its service account is disabled. The volume signer (volumes/signer.py) verifies both before
+it signs any request.
 """
 
 from dataclasses import dataclass
@@ -20,7 +21,6 @@ from control_plane.issuer.service import InvalidTokenError, IssuedToken, Issuer
 from control_plane.issuer.subjects import (
     CATALOG_SERVER_AUDIENCE,
     Access,
-    CatalogSubject,
     ProjectSubject,
     parse_subject,
 )
@@ -43,7 +43,7 @@ class RunToken:
     """A verified token of an active, uncancelled run."""
 
     run_id: UUID
-    subject: CatalogSubject
+    subject: ProjectSubject
 
     def __str__(self) -> str:
         return f"run {self.run_id}"
@@ -60,8 +60,10 @@ class QueryToken:
 
 
 def issue_run_token(
-    issuer: Issuer, run_id: UUID, subject: CatalogSubject, lifetime: timedelta
+    issuer: Issuer, run_id: UUID, subject: ProjectSubject, lifetime: timedelta
 ) -> IssuedToken:
+    """A run's token, for the tables and the volumes that `subject`, the service account it
+    runs as, writes."""
     return issuer.issue(str(subject), CATALOG_SERVER_AUDIENCE, lifetime, {RUN_CLAIM: str(run_id)})
 
 
@@ -85,8 +87,9 @@ async def verify_catalog_token(
     except KeyError, ValueError:
         raise TokenRefused(NOT_ACCEPTED) from None
     match subject:
-        case CatalogSubject() if run_id is not None:
+        case ProjectSubject(access=Access.WRITE, is_service_account=True) if run_id is not None:
             await _check_running(session, run_id)
+            await _check_enabled(session, subject)
             return RunToken(run_id, subject)
         case ProjectSubject(access=Access.READ) if (
             run_id is None and claims.get(QUERY_CLAIM) is True

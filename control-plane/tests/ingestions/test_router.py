@@ -280,7 +280,6 @@ async def test_spec_of_a_claimed_run(
     assert (target["kind"], target["catalog_uri"]) == ("tables", "http://lakekeeper.test/catalog")
     assert target["warehouse"].endswith("/lab")
     assert target["namespace"] == "shop_raw"
-    assert set(target["auth"]) == {"token", "exchange_url"}
     assert target["bucket"]
     assert target["storage"]["session_token"] == "temporary-session"
 

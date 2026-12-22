@@ -48,8 +48,9 @@ async def find_catalog(
 
 
 async def grant_catalog(catalog_server: CatalogServer, catalog_id: uuid.UUID) -> None:
-    """Lets the catalog's reader and writer, which runs sign in as, use it. People and
-    service accounts get their grants at their first use (grants.py)."""
+    """Lets the catalog's reader and writer use it. Nothing signs in as them: people and
+    service accounts sign in as themselves, and get their grants at their first use
+    (grants.py)."""
     await catalog_server.grant_catalog(
         catalog_id,
         reader=str(CatalogSubject(catalog_id, Access.READ)),

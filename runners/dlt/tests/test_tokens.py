@@ -11,14 +11,14 @@ import pytest
 from pydantic import SecretStr
 
 from dlt_runner import tokens
-from dlt_runner.spec import CatalogAuth
+from dlt_runner.spec import RunAuth
 from dlt_runner.tokens import RenewalRefused, RunToken, RunTokenAuth, renewing
 
 
 def jwt(serial: int, lifetime: float) -> str:
     """An unsigned JWT: the runner reads exp and iat, the catalog server checks the rest."""
     now = time.time()
-    claims = {"sub": "catalog:c:writer", "serial": serial, "iat": now, "exp": now + lifetime}
+    claims = {"sub": "project:p:sa:etl:write", "serial": serial, "iat": now, "exp": now + lifetime}
     payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).rstrip(b"=").decode()
     return f"e30.{payload}.signature"
 
@@ -66,8 +66,8 @@ def exchange() -> Iterator[tuple[Exchange, str]]:
     server.shutdown()
 
 
-def auth(url: str, lifetime: float = 3600) -> CatalogAuth:
-    return CatalogAuth(token=SecretStr(jwt(0, lifetime)), exchange_url=url)
+def auth(url: str, lifetime: float = 3600) -> RunAuth:
+    return RunAuth(token=SecretStr(jwt(0, lifetime)), exchange_url=url)
 
 
 def serial(token: str) -> int:

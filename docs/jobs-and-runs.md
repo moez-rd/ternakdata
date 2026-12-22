@@ -30,12 +30,13 @@ it on the target's page.
 | When | What happens |
 |---|---|
 | A run starts | It records the target's account of that moment, and keeps it. A queued run or a retry takes the one the target has when it starts |
-| The account is disabled | **Run** is refused with `409`, on the target and on its jobs. A run that a trigger or a retry starts, or that was already queued, fails with the reason |
+| The account is disabled | **Run** is refused with `409`, on the target and on its jobs. A run that a trigger or a retry starts, or that was already queued, fails with the reason. A run that is going loses its access ([Run tokens](#run-tokens)) |
 | The account is to be deleted | Refused with `409` while targets or [query endpoints](./data-sharing.md#run-as-account) run as it, naming them |
 
 The API takes it as `run_as_id` and shows it as `run_as`, on a run unset until it starts and
-once the account is deleted. The account does not decide what a run may read or write: its
-[run tokens](#run-tokens) do.
+once the account is deleted. A run signs in to the catalog server as the account
+([Run tokens](#run-tokens)), and every account may read and write every active catalog of
+its project.
 
 ### Use permission
 
@@ -112,21 +113,21 @@ failed: `status` tells. `/logs` and `/output` answer `403` and name the account.
 
 ## Run tokens
 
-A run signs in to the catalog server (Lakekeeper) with **run tokens** from the control
-plane's [issuer](./authentication.md#machine-identities), one per catalog in its spec:
-writer for the catalogs it writes, reader for the others. An ingestion or dbt run gets every
-active catalog of the project; a Python run only its own and those its settings name
-([Python](./transformations.md#python)). The spec holds no IdP secret.
+A run signs in to the catalog server (Lakekeeper) with one **run token** from the control
+plane's [issuer](./authentication.md#machine-identities), whatever its kind. The token is its
+[run-as account](#run-as-account)'s, to read and write every active catalog of the project, so
+Lakekeeper's audit log names the account. The spec holds no IdP secret.
 
 - A token lasts `RUN_TOKEN_LIFETIME` (default `PT10M`, between `PT1M` and `PT1H`), so a
   leaked one is soon useless.
 - While the run is `running`, the token is renewed at `POST /oauth/token` (RFC 8693 token
   exchange) before it expires: by the dlt runner, and for transformations by Spark and the dbt or Python runner.
   A run may last much longer than one token.
-- Once the run has ended or a cancel was asked for, renewal is refused, and its tokens
-  stop working within one lifetime.
-- The same tokens get the run's S3 requests for the catalog's volumes signed: reads with
-  a reader token, writes too with a writer one ([Volumes](./volumes.md#from-runs)).
+- Once the run has ended, a cancel was asked for or its account is disabled, renewal is
+  refused, and the token stops working within one lifetime.
+- The same token gets the run's S3 requests for files of volumes signed
+  ([Volumes](./volumes.md#from-runs)), and keeps a notebook's
+  [output](./transformations.md#run-outputs). Both are refused at once in those cases.
 
 ## Storage keys
 

@@ -28,9 +28,9 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class CatalogAuth(Strict):
-    """A run token for the catalog server: short-lived, so the runner renews it while the
-    run lasts (dlt_runner.tokens)."""
+class RunAuth(Strict):
+    """The run token, for the catalog server and the volume signer: short-lived, so the runner
+    renews it while the run lasts (dlt_runner.tokens)."""
 
     token: SecretStr
     # The control plane's token exchange (RFC 8693): trades a valid run token for a new one.
@@ -60,13 +60,12 @@ class TableTarget(Strict):
     namespace: Identifier
     # The catalog's bucket. dlt keeps its own state files there too, beside the tables.
     bucket: str
-    auth: CatalogAuth
     storage: Storage
 
 
 class VolumeFolder(Strict):
     """A folder of a volume, reached with no storage key: the control plane's volume signer
-    signs each request, for the run token's catalog and only within its volumes."""
+    signs each request for the run token, and only within volumes of the run's project."""
 
     # The object storage, which the run reaches directly.
     endpoint: str
@@ -78,12 +77,11 @@ class VolumeFolder(Strict):
     path: str
     # Iceberg's S3 remote signer: POST <signer_uri>/v1/aws/s3/sign.
     signer_uri: str
-    auth: CatalogAuth
 
 
 class VolumeTarget(VolumeFolder):
-    """A folder of a volume, written with a writer token: each item's files into a folder
-    of its name below it."""
+    """A folder of a volume, to write: each item's files into a folder of its name below
+    it."""
 
     kind: Literal["volume"]
 
@@ -111,10 +109,11 @@ class RunSpec(Strict):
     # The connection's settings and secret. A volume source has neither.
     settings: Settings
     secret: SecretStr | None = None
+    auth: RunAuth
     # What to read: tables, resources, sets of files... Each becomes a table, or for a
     # connector that reads files, a folder of the target volume.
     source: Source
-    # For a volume source: the volume, its whole folder, read with a reader token.
+    # For a volume source: the volume, its whole folder.
     source_volume: VolumeFolder | None = None
     # Whether requests may go to private addresses (loopback, private networks).
     allow_private: bool = False

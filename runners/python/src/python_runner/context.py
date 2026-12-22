@@ -1,5 +1,5 @@
 """The run as its code sees it, in the process that runs the main file
-(python_runner.execute): its parameters, its run tokens, and its Spark, started the first
+(python_runner.execute): its parameters, its run token, and its Spark, started the first
 time the code asks for it.
 
 The runner writes the RunContext to a file and names it in TERNAKDATA_RUN_CONTEXT, which
@@ -13,12 +13,11 @@ import threading
 from collections.abc import Mapping
 from contextlib import ExitStack
 from datetime import date
-from functools import partial
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
-from python_runner.spec import RunContext, Spark
+from python_runner.spec import RunContext
 from python_runner.tokens import RunToken
 
 if TYPE_CHECKING:
@@ -42,40 +41,36 @@ class Run:
         self._lock = threading.Lock()
         self._session: SparkSession | None = None
         self._stack = ExitStack()
-        self._tokens: dict[str, RunToken] = {}
+        self._token: RunToken | None = None
 
-    def keep_tokens(self) -> None:
-        """Keeps the run tokens renewed from now on, as the code may need them at any time."""
+    def keep_token(self) -> RunToken:
+        """The run token, renewed from now on, as the code may need it at any time."""
         with self._lock:
-            if self._tokens:
-                return
-            for catalog in self.context.spark.catalogs:
-                token = RunToken(catalog.auth, partial(self._renewed, catalog.name))
-                token.start()
-                self._tokens[catalog.name] = token
+            if self._token is None:
+                self._token = RunToken(self.context.auth, self._renewed)
+                self._token.start()
+            return self._token
 
     def token(self, catalog: str) -> RunToken:
-        """The run token of a catalog, as renewed now. Raises PermissionError when the run
-        has no token for it."""
-        self.keep_tokens()
-        try:
-            return self._tokens[catalog]
-        except KeyError:
+        """The run token, to use for a catalog. Raises PermissionError when the run does not
+        have that catalog."""
+        if catalog not in {given.name for given in self.context.spark.catalogs}:
             raise PermissionError(
                 f"The run has no catalog {catalog}: name it in the transformation's "
                 "catalogs it reads or writes"
-            ) from None
+            )
+        return self.keep_token()
 
     def spark(self) -> SparkSession:
         """The run's Spark session, started the first time it is asked for."""
-        self.keep_tokens()
+        token = self.keep_token()
         with self._lock:
             if self._session is None:
-                self._session = self._start_spark()
+                self._session = self._start_spark(token.value)
             return self._session
 
     def close(self) -> None:
-        """Stops Spark, if it started, and the renewal of the tokens."""
+        """Stops Spark, if it started, and the renewal of the token."""
         with self._lock:
             session, self._session = self._session, None
             try:
@@ -83,11 +78,11 @@ class Run:
                     session.stop()
             finally:
                 self._stack.close()
-                tokens, self._tokens = list(self._tokens.values()), {}
-        for token in tokens:
+                token, self._token = self._token, None
+        if token is not None:
             token.stop()
 
-    def _start_spark(self) -> SparkSession:
+    def _start_spark(self, token: str) -> SparkSession:
         from pyspark.sql import SparkSession
 
         from python_runner.local_spark import local_spark
@@ -96,8 +91,7 @@ class Run:
         remote = self._stack.enter_context(local_spark())
         # SparkSession.builder.getOrCreate() in the code, or a library, finds it too.
         os.environ["SPARK_REMOTE"] = remote
-        tokens = {name: token.value for name, token in self._tokens.items()}
-        conf: dict[str, Any] = session_conf(self.context.spark, tokens)
+        conf: dict[str, Any] = session_conf(self.context, token)
         session = SparkSession.builder.remote(remote).config(map=conf).getOrCreate()
         # A table named without a namespace lands in the default one, which may be new.
         spark = self.context.spark
@@ -106,27 +100,27 @@ class Run:
         )
         return session
 
-    def _renewed(self, catalog: str, token: str) -> None:
+    def _renewed(self, token: str) -> None:
         """Hands a renewed token to Spark, which loads a catalog with the token of that
         moment, and renews it itself from then on."""
         with self._lock:
             if self._session is None:
                 return
             try:
-                self._session.conf.set(token_setting(catalog), token)
+                for catalog in self.context.spark.catalogs:
+                    self._session.conf.set(token_setting(catalog.name), token)
             except Exception as error:
                 # The token is renewed all the same; the next renewal tries again.
-                logger.warning(
-                    "could not hand the renewed token of %s to Spark: %s", catalog, error
-                )
+                logger.warning("could not hand the renewed run token to Spark: %s", error)
 
 
-def session_conf(spark: Spark, tokens: Mapping[str, str]) -> dict[str, str]:
-    """The Spark session's settings: the run's catalogs, with `tokens` by catalog, and
-    which catalog and namespace a table named without them is in."""
+def session_conf(context: RunContext, token: str) -> dict[str, str]:
+    """The Spark session's settings: the run's catalogs, each with `token`, the run token of
+    this moment, and which catalog and namespace a table named without them is in."""
+    spark = context.spark
     conf = {
         "spark.sql.defaultCatalog": spark.default_catalog,
-        # Files of the catalogs' volumes, as volume://<catalog>/…, with their run tokens.
+        # Files of the catalogs' volumes, as volume://<catalog>/…, with the run token.
         "spark.ternakdata.volume-signer.uri": spark.volume_signer_uri,
         # A new volume:// file system for each use, with the token of that moment.
         "fs.volume.impl.disable.cache": "true",
@@ -142,8 +136,8 @@ def session_conf(spark: Spark, tokens: Mapping[str, str]) -> dict[str, str]:
             f"{prefix}.header.X-Iceberg-Access-Delegation": "remote-signing",
             # The run token. Iceberg renews it before it expires by exchanging it (RFC 8693)
             # at the control plane, for the catalog and for the requests Lakekeeper signs.
-            token_setting(catalog.name): tokens[catalog.name],
-            f"{prefix}.oauth2-server-uri": catalog.auth.exchange_url,
+            token_setting(catalog.name): token,
+            f"{prefix}.oauth2-server-uri": context.auth.exchange_url,
         }
     conf[f"spark.sql.catalog.{spark.default_catalog}.default-namespace"] = spark.default_namespace
     return conf

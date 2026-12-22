@@ -15,15 +15,16 @@ sequenceDiagram
     participant FS as volume:// file system (Spark)
     participant VS as Volume signer (control plane)
     participant S3 as RustFS
-    FS->>VS: GET /v1/volumes/raw/landing/uploads (catalog token)
+    FS->>VS: GET /v1/volumes/raw/landing/uploads (the session's token)
     VS-->>FS: bucket, prefix volumes/<id>/, endpoint
     FS->>VS: POST /v1/aws/s3/sign (the S3 request)
     VS-->>FS: signed headers, or 403
     FS->>S3: the request, signed
 ```
 
-- One file system is one catalog of the session. Its token is the catalog's, from the
-  session's settings (`spark.sql.catalog.<catalog>.token`): a reader's signs reads only.
+- One file system is one catalog of the session. Its token is the one the session signs in
+  to that catalog with (`spark.sql.catalog.<catalog>.token`): a query token signs reads
+  only.
 - It sends S3 requests itself, with Java's HTTP client, so that each is signed with its own
   session's token. Hadoop's S3A could not: its signer is made with no session at hand.
 - Paths, listings and errors show logical paths. Keys, volume ids and buckets stay inside.

@@ -204,6 +204,7 @@ def spec(parts: SpecParts, settings: PythonSettings, request: PythonRunRequest) 
     return {
         "transformation": parts.name,
         "code": parts.code,
+        "auth": parts.auth,
         "main": settings.main,
         "spark": parts.spark,
         "parameters": [

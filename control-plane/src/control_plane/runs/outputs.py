@@ -1,8 +1,8 @@
 """Run outputs: what a run keeps besides its log and its result, now the executed notebook
-of a notebook's run. The run sends it with the run token of its transformation's own
-catalog (PUT /run-outputs/v1/output, outputs_router.py); members read it on the run's
-page. Outputs are kept in a bucket of their own (RunOutputStorage), apart from the
-catalogs', since a transformation may move to another catalog; they go with their target.
+of a notebook's run. The run sends it with its run token, which says whose output it is
+(PUT /run-outputs/v1/output, outputs_router.py); members read it on the run's page. Outputs
+are kept in a bucket of their own (RunOutputStorage), apart from the catalogs', since a
+transformation may move to another catalog; they go with their target.
 """
 
 import json
@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.catalogs.models import BUCKET_PREFIX
 from control_plane.errors import ForbiddenError, InvalidRequestError
 from control_plane.issuer.service import Issuer
-from control_plane.issuer.subjects import Access, CatalogSubject
 from control_plane.ports import ObjectStorageError, RunOutputNotFoundError, RunOutputStorage
 from control_plane.runs.models import Run
 from control_plane.runs.tokens import RunToken, TokenRefused, verify_catalog_token
@@ -54,9 +53,8 @@ async def keep_output(
 ) -> None:
     """Keeps `body` as the output of the run `token` belongs to.
 
-    Raises TokenRefused when the token is not a running run's, ForbiddenError when it is not
-    the writer token of the transformation's own catalog or the run keeps no output, and
-    InvalidRequestError when `body` is not a notebook.
+    Raises TokenRefused when the token is not a running run's, ForbiddenError when the run
+    keeps no output, and InvalidRequestError when `body` is not a notebook.
     """
     verified = await verify_catalog_token(session, issuer, token)
     if not isinstance(verified, RunToken):
@@ -65,10 +63,6 @@ async def keep_output(
     target = await session.get(Target, run.target_id) if run is not None else None
     if run is None or target is None or not keeps_output(target):
         raise ForbiddenError(f"Run {verified.run_id} keeps no output")
-    if verified.subject != CatalogSubject(target.catalog_id, Access.WRITE):
-        raise ForbiddenError(
-            "Only the token of the transformation's own catalog keeps the run's output"
-        )
     check_notebook(body)
     await storage.put(target.id, run.id, body)
 

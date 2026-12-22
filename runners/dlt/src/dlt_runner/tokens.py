@@ -1,9 +1,11 @@
-"""The run token: how the runner signs in to the catalog server while a run lasts.
+"""The run token: how the runner signs in to the catalog server and the volume signer
+while a run lasts.
 
-The spec carries a short-lived run token and the control plane's token exchange. A
+The spec carries one short-lived run token and the control plane's token exchange. A
 background thread trades the token for a new one before it expires, for as long as the
 run lasts, so a catalog dlt opens late in the run still gets a valid token. The control
-plane stops renewing once the run has ended or been cancelled.
+plane stops renewing once the run has ended or been cancelled, or its service account was
+disabled.
 """
 
 import base64
@@ -19,7 +21,7 @@ from urllib.request import Request, urlopen
 
 from pyiceberg.catalog.rest.auth import AuthManager
 
-from dlt_runner.spec import CatalogAuth
+from dlt_runner.spec import RunAuth
 
 logger = logging.getLogger(__name__)
 
@@ -32,13 +34,14 @@ TIMEOUT_SECONDS = 30.0
 
 
 class RenewalRefused(Exception):
-    """The control plane will not renew the token: the run ended, or the token expired."""
+    """The control plane will not renew the token: the run ended, its service account was
+    disabled, or the token expired."""
 
 
 class RunToken:
     """A run token that a background thread keeps renewed."""
 
-    def __init__(self, auth: CatalogAuth) -> None:
+    def __init__(self, auth: RunAuth) -> None:
         self.exchange_url = auth.exchange_url
         self._value = auth.token.get_secret_value()
         self._lock = threading.Lock()
@@ -112,27 +115,17 @@ _current: RunToken | None = None
 
 
 @contextmanager
-def renewed(auth: CatalogAuth) -> Generator[RunToken]:
-    """Keeps a run token renewed in the background while the block runs."""
-    token = RunToken(auth)
+def renewing(auth: RunAuth) -> Generator[RunToken]:
+    """Keeps the run token renewed in the background while the block runs, and hands it to
+    RunTokenAuth."""
+    global _current
+    token = _current = RunToken(auth)
     token.start()
     try:
         yield token
     finally:
+        _current = None
         token.stop()
-
-
-@contextmanager
-def renewing(auth: CatalogAuth) -> Generator[RunToken]:
-    """Keeps the run token of the run's target renewed in the background for this run, and
-    hands it to RunTokenAuth."""
-    global _current
-    with renewed(auth) as token:
-        _current = token
-        try:
-            yield token
-        finally:
-            _current = None
 
 
 class RunTokenAuth(AuthManager):

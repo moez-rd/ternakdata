@@ -122,7 +122,7 @@ def scrub(message: str, spec: RunSpec) -> str:
 
 
 def _secrets(spec: RunSpec) -> list[str]:
-    values = [spec.secret, spec.target.auth.token]
+    values = [spec.secret, spec.auth.token]
     if not isinstance(spec.target, VolumeTarget):
         values += [spec.target.storage.secret_key, spec.target.storage.session_token]
     return [value.get_secret_value() for value in values if value and value.get_secret_value()]

@@ -14,10 +14,9 @@ from fastapi import FastAPI
 
 from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.oidc import OidcClient
-from control_plane.issuer.service import Issuer
 from control_plane.sealing import SecretBox
 from control_plane.settings import get_settings
-from tests.conftest import ISSUER_URL, RUN_ENVIRONMENT, FakeObjectStorage, FakeOrchestrator
+from tests.conftest import RUN_ENVIRONMENT, FakeObjectStorage, FakeOrchestrator
 from tests.fake_idp import CONFIG
 
 pytestmark = pytest.mark.anyio
@@ -82,10 +81,6 @@ async def queue(client: httpx.AsyncClient, kind: str) -> str:
     response = await client.post(f"{PROJECT}/{kind}/@shop/runs")
     assert response.status_code == 202, response.text
     return response.json()["id"]
-
-
-async def catalog_id(client: httpx.AsyncClient, name: str) -> str:
-    return (await client.get(f"{PROJECT}/catalogs/{name}")).json()["id"]
 
 
 def walk(value: Any) -> list[tuple[str, Any]]:
@@ -158,20 +153,6 @@ async def test_undecryptable_secrets_stop_the_run(
     assert response.json()["detail"] == error
 
 
-async def test_an_ingestion_run_writes_with_a_run_token(
-    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, issuer: Issuer
-) -> None:
-    run_id = await queue(client, "ingestions")
-
-    auth = (await orchestrator.claimed_spec(run_id))["spec"]["target"]["auth"]
-
-    assert auth["exchange_url"] == f"{ISSUER_URL}/oauth/token"
-    claims = issuer.verify(auth["token"], "lakekeeper")
-    assert claims["sub"] == f"catalog:{await catalog_id(client, 'lab')}:writer"
-    assert claims["run_id"] == run_id
-    assert claims["exp"] - claims["iat"] == 600
-
-
 async def test_an_ingestion_run_gets_storage_keys_for_its_namespace_only(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator, object_storage: FakeObjectStorage
 ) -> None:
@@ -213,22 +194,6 @@ async def test_a_run_does_not_start_without_storage_keys(
 
     assert response.status_code == 502
     assert response.json()["detail"] == "Object storage is unreachable"
-
-
-async def test_a_transformation_writes_its_catalog_and_reads_the_others(
-    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, issuer: Issuer
-) -> None:
-    await client.post(f"{PROJECT}/catalogs", json={"display_name": "raw", "sql_name": "raw"})
-    run_id = await queue(client, "transformations")
-
-    catalogs = (await orchestrator.claimed_spec(run_id))["spec"]["spark"]["catalogs"]
-
-    subjects = {c["name"]: issuer.verify(c["auth"]["token"], "lakekeeper")["sub"] for c in catalogs}
-    assert subjects == {
-        "lab": f"catalog:{await catalog_id(client, 'lab')}:writer",
-        "raw": f"catalog:{await catalog_id(client, 'raw')}:reader",
-    }
-    assert {c["auth"]["exchange_url"] for c in catalogs} == {f"{ISSUER_URL}/oauth/token"}
 
 
 @pytest.mark.parametrize("kind", ["ingestions", "transformations"])
@@ -396,7 +361,7 @@ async def test_workspace_code_spec_matches_dbt_runner_contract(
 
 
 async def test_python_spec_matches_python_runner_contract(
-    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, issuer: Issuer
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:
     # The JSON Schema the Python runner exports (python-runner --print-schema).
     schema = json.loads((RUNNERS_DIR / "python" / "spec.schema.json").read_text(encoding="utf-8"))
@@ -431,15 +396,7 @@ async def test_python_spec_matches_python_runner_contract(
     assert spec["main"] == "jobs/daily.py"
     assert spec["parameters"] == [{"name": "day", "type": "date", "value": "2026-12-19"}]
     # Only the catalogs it names, and its own: never "other".
-    subjects = {
-        c["name"]: issuer.verify(c["auth"]["token"], "lakekeeper")["sub"]
-        for c in spec["spark"]["catalogs"]
-    }
-    assert subjects == {
-        "lab": f"catalog:{await catalog_id(client, 'lab')}:writer",
-        "mart": f"catalog:{await catalog_id(client, 'mart')}:writer",
-        "raw": f"catalog:{await catalog_id(client, 'raw')}:reader",
-    }
+    assert [c["name"] for c in spec["spark"]["catalogs"]] == ["lab", "mart", "raw"]
 
 
 async def test_notebook_spec_matches_python_runner_contract(

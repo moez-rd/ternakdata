@@ -13,7 +13,9 @@ from dbt_runner.transform import (
 
 
 def test_session_conf_has_every_catalog(spec: dict[str, Any]) -> None:
-    conf = session_conf(RunSpec.model_validate(spec).spark)
+    run = RunSpec.model_validate(spec)
+
+    conf = session_conf(run.spark, run.auth)
 
     assert conf["spark.sql.defaultCatalog"] == "lab"
     for catalog in spec["spark"]["catalogs"]:
@@ -24,11 +26,11 @@ def test_session_conf_has_every_catalog(spec: dict[str, Any]) -> None:
         assert conf[f"{prefix}.warehouse"].endswith(f"/{name}")
         assert conf[f"{prefix}.header.X-Iceberg-Access-Delegation"] == "remote-signing"
         # The run token, and where Spark exchanges it for a new one.
-        assert conf[token_setting(name)] == catalog["auth"]["token"]
-        assert conf[f"{prefix}.oauth2-server-uri"] == catalog["auth"]["exchange_url"]
+        assert conf[token_setting(name)] == spec["auth"]["token"]
+        assert conf[f"{prefix}.oauth2-server-uri"] == spec["auth"]["exchange_url"]
     # No secret to get tokens with: Spark only renews the ones it was given.
     assert not [key for key in conf if key.endswith((".credential", ".scope"))]
-    # Volumes, through the volume signer, with the token each catalog has at the time.
+    # Volumes, through the volume signer, with the token the settings have at the time.
     assert conf["spark.ternakdata.volume-signer.uri"] == spec["spark"]["volume_signer_uri"]
     assert conf["fs.volume.impl.disable.cache"] == "true"
 

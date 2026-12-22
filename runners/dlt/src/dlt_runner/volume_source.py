@@ -1,7 +1,7 @@
 """Reads sets of files of a volume as tables: a volume source.
 
 Each set is one dlt resource, named after its table. It lists its files with dlt's
-filesystem listing, through the volume signer with a reader run token (no storage key),
+filesystem listing, through the volume signer with the run token (no storage key),
 and reads only the files new or changed since the last run: modified after the newest file
 the last run saw, or then and not seen. replace reads every file each run. The resource's
 state keeps that mark, so a full refresh, which resets the state, reads every file again.

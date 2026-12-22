@@ -1,6 +1,7 @@
 import json
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -12,7 +13,11 @@ from python_runner.spec import RunContext, RunSpec
 
 def run_of(spec: dict[str, Any]) -> Run:
     parsed = RunSpec.model_validate(spec)
-    return Run(RunContext(spark=parsed.spark, parameters=parsed.parameters))
+    return Run(context_of(parsed))
+
+
+def context_of(spec: RunSpec) -> RunContext:
+    return RunContext(auth=spec.auth, spark=spec.spark, parameters=spec.parameters)
 
 
 def test_parameters_are_typed_and_read_only(spec: dict[str, Any]) -> None:
@@ -29,10 +34,11 @@ def test_parameters_are_typed_and_read_only(spec: dict[str, Any]) -> None:
         parameters["day"] = date(2027, 1, 1)  # ty: ignore[invalid-assignment]
 
 
-def test_a_catalog_the_run_was_not_given_has_no_token(spec: dict[str, Any]) -> None:
+def test_the_run_token_is_only_for_the_catalogs_the_run_was_given(spec: dict[str, Any]) -> None:
     run = run_of(spec)
     try:
-        assert run.token("lab").value == spec["spark"]["catalogs"][0]["auth"]["token"]
+        assert run.token("lab").value == spec["auth"]["token"]
+        assert run.token("raw") is run.token("lab")
         with pytest.raises(PermissionError, match="The run has no catalog prod"):
             run.token("prod")
     finally:
@@ -42,19 +48,34 @@ def test_a_catalog_the_run_was_not_given_has_no_token(spec: dict[str, Any]) -> N
 def test_the_session_has_every_catalog_and_the_default_namespace(spec: dict[str, Any]) -> None:
     parsed = RunSpec.model_validate(spec)
 
-    conf = session_conf(parsed.spark, {"lab": "lab-now", "raw": "raw-now"})
+    conf = session_conf(context_of(parsed), "token-now")
 
     assert conf["spark.sql.defaultCatalog"] == "lab"
     assert conf["spark.sql.catalog.lab.default-namespace"] == "analytics"
     assert "spark.sql.catalog.raw.default-namespace" not in conf
-    # The tokens of the moment Spark starts, not those of the spec.
-    assert conf["spark.sql.catalog.lab.token"] == "lab-now"
-    assert conf["spark.sql.catalog.raw.token"] == "raw-now"
-    assert (
-        conf["spark.sql.catalog.raw.oauth2-server-uri"]
-        == spec["spark"]["catalogs"][1]["auth"]["exchange_url"]
-    )
+    for catalog in ("lab", "raw"):
+        # The token of the moment Spark starts, not the spec's.
+        assert conf[f"spark.sql.catalog.{catalog}.token"] == "token-now"
+        exchange = conf[f"spark.sql.catalog.{catalog}.oauth2-server-uri"]
+        assert exchange == spec["auth"]["exchange_url"]
     assert conf["spark.ternakdata.volume-signer.uri"] == spec["spark"]["volume_signer_uri"]
+
+
+def test_a_renewed_token_goes_to_spark_for_every_catalog(spec: dict[str, Any]) -> None:
+    run = run_of(spec)
+    # Before Spark starts there is nothing to hand the token to.
+    run._renewed("early")
+    settings: dict[str, str] = {}
+    run._session = SimpleNamespace(  # ty: ignore[invalid-assignment]
+        conf=SimpleNamespace(set=settings.__setitem__)
+    )
+
+    run._renewed("token-now")
+
+    assert settings == {
+        "spark.sql.catalog.lab.token": "token-now",
+        "spark.sql.catalog.raw.token": "token-now",
+    }
 
 
 def test_outside_a_run_ternakdata_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -78,6 +99,6 @@ def test_the_run_is_read_from_its_context_file(
     assert ternakdata.parameters["label"] == "nightly"
     assert current() is current()
     data = json.loads(file.read_text(encoding="utf-8"))
-    assert data["spark"]["catalogs"][0]["auth"]["token"].startswith("eyJ")
+    assert data["auth"]["token"] == spec["auth"]["token"]
     with pytest.raises(AttributeError):
         ternakdata.nope  # noqa: B018

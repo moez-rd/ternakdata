@@ -11,21 +11,22 @@ class SpecParts:
 
     name: str  # names the transformation in the runner's logs
     code: dict[str, Any]  # the code source's part, with its secret
-    spark: dict[str, Any]  # where to run, and the catalogs it may read and write
+    auth: dict[str, Any]  # the run token, and where to renew it
+    spark: dict[str, Any]  # where to run, and the catalogs its Spark has
     output_uri: str  # where the run keeps its output, for a kind whose runs keep one
 
 
 @dataclass(frozen=True)
 class Catalogs:
-    """The catalogs of the project a run gets besides its transformation's own, which it
-    always writes: by name in SQL."""
+    """The catalogs of the project a run's Spark has besides its transformation's own: by
+    name in SQL. The run may write them all."""
 
     reads: frozenset[str] = field(default_factory=frozenset)
     writes: frozenset[str] = field(default_factory=frozenset)
 
 
 def every_catalog(settings: Any) -> None:
-    """A kind's `catalogs` when its runs read every active catalog of the project."""
+    """A kind's `catalogs` when its runs have every active catalog of the project."""
     return None
 
 
@@ -49,7 +50,7 @@ class TransformationKind[S: BaseModel, R: BaseModel]:
     # settings; None when it can.
     check_main: Callable[[S, str], str | None]
     # The catalogs its runs get besides their own; None: every active catalog of the
-    # project, to read.
+    # project.
     catalogs: Callable[[S], Catalogs | None] = every_catalog
     # The run request as the run keeps it, checked against the settings. Raises
     # ValueError, whose message is safe to show.

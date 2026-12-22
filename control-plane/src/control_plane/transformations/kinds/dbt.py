@@ -63,6 +63,7 @@ def spec(parts: SpecParts, settings: DbtSettings, request: DbtRunRequest) -> dic
     return {
         "transformation": parts.name,
         "code": parts.code,
+        "auth": parts.auth,
         "project_dir": settings.project_dir,
         "spark": parts.spark,
         **request.model_dump(),

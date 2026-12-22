@@ -1,27 +1,5 @@
 {
   "$defs": {
-    "CatalogAuth": {
-      "additionalProperties": false,
-      "description": "A run token for the catalog server and the volume signer: short-lived, so it is\nrenewed while the run lasts (python_runner.tokens).",
-      "properties": {
-        "token": {
-          "format": "password",
-          "title": "Token",
-          "type": "string",
-          "writeOnly": true
-        },
-        "exchange_url": {
-          "title": "Exchange Url",
-          "type": "string"
-        }
-      },
-      "required": [
-        "token",
-        "exchange_url"
-      ],
-      "title": "CatalogAuth",
-      "type": "object"
-    },
     "GitCode": {
       "additionalProperties": false,
       "description": "Code in a Git repository: one branch or tag of it.",
@@ -124,6 +102,28 @@
       "title": "Parameter",
       "type": "object"
     },
+    "RunAuth": {
+      "additionalProperties": false,
+      "description": "The run token, for the catalog server, the volume signer and the run's output:\nshort-lived, so it is renewed while the run lasts (python_runner.tokens). It reaches every\ncatalog of the project, to read and to write.",
+      "properties": {
+        "token": {
+          "format": "password",
+          "title": "Token",
+          "type": "string",
+          "writeOnly": true
+        },
+        "exchange_url": {
+          "title": "Exchange Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "token",
+        "exchange_url"
+      ],
+      "title": "RunAuth",
+      "type": "object"
+    },
     "Spark": {
       "additionalProperties": false,
       "description": "The catalogs of the run's own Spark (python_runner.local_spark), which starts in\nits container the first time the code asks for it.",
@@ -164,7 +164,7 @@
     },
     "SparkCatalog": {
       "additionalProperties": false,
-      "description": "An Iceberg catalog on the Iceberg REST catalog server (Lakekeeper), as Spark names\nit in SQL, and as the run reaches the catalog server. Its token says whether the run\nmay write it.",
+      "description": "An Iceberg catalog on the Iceberg REST catalog server (Lakekeeper), as Spark names\nit in SQL, and as the run reaches the catalog server.",
       "properties": {
         "name": {
           "maxLength": 63,
@@ -179,23 +179,19 @@
         "warehouse": {
           "title": "Warehouse",
           "type": "string"
-        },
-        "auth": {
-          "$ref": "#/$defs/CatalogAuth"
         }
       },
       "required": [
         "name",
         "uri",
-        "warehouse",
-        "auth"
+        "warehouse"
       ],
       "title": "SparkCatalog",
       "type": "object"
     },
     "WorkspaceCode": {
       "additionalProperties": false,
-      "description": "Code an owner published from a workspace: one version of a folder's files.",
+      "description": "Code published from a workspace: one version of a folder's files.",
       "properties": {
         "kind": {
           "const": "workspace",
@@ -259,6 +255,9 @@
       "title": "Main",
       "type": "string"
     },
+    "auth": {
+      "$ref": "#/$defs/RunAuth"
+    },
     "spark": {
       "$ref": "#/$defs/Spark"
     },
@@ -290,6 +289,7 @@
     "transformation",
     "code",
     "main",
+    "auth",
     "spark"
   ],
   "title": "RunSpec",

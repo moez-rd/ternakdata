@@ -111,8 +111,7 @@ def test_parameters_reach_the_notebook_after_its_parameters_cell(
     sent = outputs.kept[0]
     assert sent["path"] == "/run-outputs/v1/output"
     assert sent["headers"]["Content-Type"] == "application/x-ipynb+json"
-    lab = spec["spark"]["catalogs"][0]
-    assert sent["headers"]["Authorization"] == f"Bearer {lab['auth']['token']}"
+    assert sent["headers"]["Authorization"] == f"Bearer {spec['auth']['token']}"
 
 
 def test_a_failing_cell_fails_the_run_and_keeps_the_notebook_up_to_it(

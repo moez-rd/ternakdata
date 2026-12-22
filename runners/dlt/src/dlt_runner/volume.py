@@ -7,7 +7,7 @@ copy was written, so nothing needs to be kept between runs: the copies are the s
 The runner holds no storage key. Its S3 client sends every request unsigned to the
 control plane's volume signer (Iceberg's S3 remote signer), with the renewed run token,
 and sends it on with the headers the signer gives: the signer signs only requests within
-the volumes of the token's catalog.
+volumes of the run's project.
 """
 
 import logging
@@ -50,7 +50,7 @@ def copy_files(spec: RunSpec) -> tuple[list[FilesCopied], str | None]:
     source = connector(spec.kind).read_source(
         spec.settings, secret, spec.source, Options(allow_private=spec.allow_private)
     )
-    with renewing(target.auth) as token:
+    with renewing(spec.auth) as token:
         volume = signed_file_system(target, token)
         results: list[FilesCopied] = []
         first_failure: str | None = None

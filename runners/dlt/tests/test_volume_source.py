@@ -8,7 +8,7 @@ import pyarrow as pa
 import pyarrow.parquet
 import pytest
 
-from dlt_runner.spec import CatalogAuth, VolumeFolder
+from dlt_runner.spec import VolumeFolder
 from dlt_runner.volume_source import FileUnreadable, Seen, _rows, logical_path
 from ternakdata_connectors.volume import VolumeTable
 
@@ -18,7 +18,6 @@ FOLDER = VolumeFolder(
     prefix="volumes/01a24b26/",
     path="volume://lab/landing/uploads/",
     signer_uri="http://control-plane:8000/volume-signer",
-    auth=CatalogAuth(token="t", exchange_url="http://control-plane:8000/oauth/token"),
 )
 MONDAY = datetime(2026, 12, 14, 9, 0, tzinfo=UTC)
 

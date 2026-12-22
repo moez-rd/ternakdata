@@ -27,7 +27,8 @@ _ROLE_ACCESS = {role: access for access, role in _ROLES.items()}
 
 @dataclass(frozen=True)
 class CatalogSubject:
-    """Who reads, or writes, one catalog: what runs sign in to the catalog server as."""
+    """Who may read, or write, one catalog. Has its grants (catalogs/service.py), but nothing
+    signs in as it."""
 
     catalog_id: UUID
     access: Access
@@ -42,8 +43,8 @@ LOCAL_USER = "local"
 
 @dataclass(frozen=True)
 class ProjectSubject:
-    """A person or a service account in one project: what queries sign in to the catalog
-    server as. Reaches every active catalog of the project."""
+    """A person or a service account in one project: what queries and runs sign in to the
+    catalog server as. Reaches every active catalog of the project."""
 
     project_id: UUID
     # None: the local user, while authentication is off.

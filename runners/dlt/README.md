@@ -35,6 +35,7 @@ placeholders:
     "sslmode": "prefer"
   },
   "secret": "…",
+  "auth": {"token": "…", "exchange_url": "http://control-plane:8000/oauth/token"},
   "source": {
     "db_schema": "public",
     "tables": [
@@ -48,8 +49,7 @@ placeholders:
     "catalog_uri": "http://lakekeeper:8181/catalog",
     "warehouse": "<project id>/<catalog>",
     "namespace": "shop_raw",
-    "bucket": "ternakdata-<catalog id>",
-    "auth": {"token": "…", "exchange_url": "http://control-plane:8000/oauth/token"}
+    "bucket": "ternakdata-<catalog id>"
   },
   "storage": {"endpoint": "http://rustfs:9000", "access_key": "…", "secret_key": "…", "session_token": "…"},
   "full_refresh": false
@@ -61,9 +61,9 @@ A spec holds secrets: never commit one.
 | Field | Means |
 |---|---|
 | `secret` | The connection's secret: for PostgreSQL the password; `null` when its settings need none |
+| `auth` | The [run token](../../docs/jobs-and-runs.md#run-tokens), for the target and a source volume, and the control plane's token exchange that renews it |
 | `allow_private` | Whether a REST API's requests, redirects and next-page links may go to private addresses (127.0.0.1, 10.x, ...). The control plane sets it from `ALLOW_PRIVATE_SOURCES` |
 | `select` | The tables (or resources) this run copies; `null` copies all of them |
-| `target.auth` | The [run token](../../docs/jobs-and-runs.md#run-tokens) for the catalog (writer), and the control plane's token exchange that renews it |
 
 ### REST API source
 

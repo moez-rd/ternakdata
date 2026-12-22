@@ -1,12 +1,12 @@
-"""Run tokens: how Spark signs in to the catalog server while a run lasts.
+"""The run token: how Spark signs in to the catalog server while a run lasts.
 
-Each catalog of the spec comes with a short-lived run token and the control plane's
+The spec carries one short-lived run token, for all its catalogs, and the control plane's
 token exchange (RFC 8693). Spark loads a catalog when a statement first names it, with
 the token in the session's settings at that moment, and from then on renews that
-catalog's token itself, by the same exchange. Until then, a background thread per
-catalog trades the token for a new one before it expires and puts it in the settings, so
-a catalog loaded late in the run still starts with a valid token. The control plane
-stops renewing once the run has ended or been cancelled.
+catalog's token itself, by the same exchange. A background thread trades the run's token
+for a new one before it expires and puts it in the settings, so a catalog loaded late in
+the run still starts with a valid token. The control plane stops renewing once the run has
+ended or been cancelled, or its service account was disabled.
 """
 
 import base64
@@ -14,13 +14,13 @@ import json
 import logging
 import threading
 import time
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from python_runner.spec import CatalogAuth
+from python_runner.spec import RunAuth
 
 logger = logging.getLogger(__name__)
 
@@ -36,13 +36,14 @@ OnRenew = Callable[[str], None]
 
 
 class RenewalRefused(Exception):
-    """The control plane will not renew the token: the run ended, or the token expired."""
+    """The control plane will not renew the token: the run ended, its service account was
+    disabled, or the token expired."""
 
 
 class RunToken:
     """A run token that a background thread keeps renewed."""
 
-    def __init__(self, auth: CatalogAuth, on_renew: OnRenew | None = None) -> None:
+    def __init__(self, auth: RunAuth, on_renew: OnRenew | None = None) -> None:
         self.exchange_url = auth.exchange_url
         self._value = auth.token.get_secret_value()
         self._on_renew = on_renew
@@ -115,30 +116,23 @@ class RunToken:
 
 
 @contextmanager
-def renewing(
-    auths: Mapping[str, CatalogAuth], publish: Callable[[str, str], None]
-) -> Generator[dict[str, RunToken]]:
-    """Keeps each catalog's run token renewed in the background while the block runs, and
-    calls publish(catalog name, new token) after each renewal."""
-    tokens = {
-        name: RunToken(auth, lambda token, name=name: _publish(publish, name, token))
-        for name, auth in auths.items()
-    }
-    for token in tokens.values():
-        token.start()
+def renewing(auth: RunAuth, publish: OnRenew) -> Generator[RunToken]:
+    """Keeps the run token renewed in the background while the block runs, and calls
+    publish(new token) after each renewal."""
+
+    def hand_on(token: str) -> None:
+        try:
+            publish(token)
+        except Exception as error:
+            # The token is renewed all the same; the next renewal tries again.
+            logger.warning("could not hand the renewed run token to Spark: %s", error)
+
+    token = RunToken(auth, hand_on)
+    token.start()
     try:
-        yield tokens
+        yield token
     finally:
-        for token in tokens.values():
-            token.stop()
-
-
-def _publish(publish: Callable[[str, str], None], name: str, token: str) -> None:
-    try:
-        publish(name, token)
-    except Exception as error:
-        # The token is renewed all the same; the next renewal tries again.
-        logger.warning("could not hand the renewed token of catalog %s to Spark: %s", name, error)
+        token.stop()
 
 
 def _claims(token: str) -> dict[str, float]:

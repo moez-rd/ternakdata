@@ -14,7 +14,7 @@ from dlt.common.schema.utils import normalize_schema_name
 from dlt.sources import DltSource
 
 from dlt_runner.spec import PythonRunSpec, RunSpec, TableResult, TableTarget
-from dlt_runner.tokens import RunTokenAuth, renewed, renewing
+from dlt_runner.tokens import RunToken, RunTokenAuth, renewing
 from ternakdata_connectors.base import Options
 from ternakdata_connectors.registry import connector
 from ternakdata_connectors.volume import VolumeSource
@@ -27,12 +27,12 @@ s3fs.S3FileSystem.cachable = False
 
 def ingest(spec: RunSpec) -> list[TableResult]:
     """Runs the ingestion once. Raises when it fails, with dlt's exception."""
-    with renewing(spec.target.auth), _source(spec) as source:
+    with renewing(spec.auth) as token, _source(spec, token) as source:
         return _ingest(spec, source)
 
 
 @contextmanager
-def _source(spec: RunSpec) -> Generator[DltSource]:
+def _source(spec: RunSpec, token: RunToken) -> Generator[DltSource]:
     """The dlt source that reads the spec's source, while the run lasts."""
     if isinstance(spec, PythonRunSpec):
         # Imported here: only Python ingestions run code.
@@ -51,9 +51,8 @@ def _source(spec: RunSpec) -> Generator[DltSource]:
     from dlt_runner.volume_source import volume_source
 
     assert isinstance(spec.source, VolumeSource)
-    with renewed(spec.source_volume.auth) as token:
-        files = signed_file_system(spec.source_volume, token)
-        yield volume_source(spec.source, spec.source_volume, files)
+    files = signed_file_system(spec.source_volume, token)
+    yield volume_source(spec.source, spec.source_volume, files)
 
 
 def _ingest(spec: RunSpec, source: DltSource) -> list[TableResult]:

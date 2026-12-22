@@ -10,11 +10,11 @@ What is signed, RustFS enforces: it refuses `x-amz-*` headers that were not sign
 query changed after signing, and a body that does not match `x-amz-content-sha256`. So
 checking the method, the URL and the headers here decides what the request can do.
 
-A request is signed only when everything it reaches lies in volumes of one catalog that the
-token reaches (`volumes/<id>/…` in the catalog's bucket), its path passes volumes/paths.py,
-and a token that may only read asks only to read. A run's token reaches one catalog, a
-query session's every active one of its project. Bucket-level operations are refused, except
-a list whose prefix lies in a volume and a DeleteObjects whose every key does.
+A token names its project and its access (issuer/subjects.py). A request is signed only when
+everything it reaches lies in volumes of one active catalog of that project
+(`volumes/<id>/…` in the catalog's bucket), its path passes volumes/paths.py, and a token
+that may only read asks only to read. Bucket-level operations are refused, except a list
+whose prefix lies in a volume and a DeleteObjects whose every key does.
 """
 
 import hashlib
@@ -34,7 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.issuer.service import Issuer
-from control_plane.issuer.subjects import Access, CatalogSubject, ProjectSubject
+from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.paths import InvalidPathError
 from control_plane.runs.tokens import verify_catalog_token
 from control_plane.volumes.models import Volume
@@ -199,19 +199,15 @@ def _reach_of(request: S3Request, endpoint: str) -> _Reach:
     raise SignRefused("Bucket-level operations are not signed, except a list with a prefix")
 
 
-def _catalogs_of(subject: CatalogSubject | ProjectSubject) -> ColumnElement[bool]:
+def _catalogs_of(subject: ProjectSubject) -> ColumnElement[bool]:
     """The condition on Catalog for those that `subject` reaches."""
-    if isinstance(subject, CatalogSubject):
-        return Catalog.id == subject.catalog_id
     return and_(Catalog.project_id == subject.project_id, Catalog.status == CatalogStatus.ACTIVE)
 
 
-async def _check_reach(
-    session: AsyncSession, reach: _Reach, subject: CatalogSubject | ProjectSubject
-) -> None:
+async def _check_reach(session: AsyncSession, reach: _Reach, subject: ProjectSubject) -> None:
     """Refuses `reach` unless a token of `subject` may have it."""
     if reach.write and subject.access != Access.WRITE:
-        raise SignRefused("A reader token signs reads only")
+        raise SignRefused("The token may only read")
     catalog_id = await session.scalar(
         select(Catalog.id).where(Catalog.bucket == reach.bucket, _catalogs_of(subject))
     )

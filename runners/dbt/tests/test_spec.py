@@ -13,8 +13,7 @@ def test_a_complete_spec_is_valid(spec: dict[str, Any]) -> None:
     assert run.project_dir == "dbt"
     # Secrets do not show when the spec is printed or logged.
     assert spec["code"]["token"] not in repr(run)
-    for catalog in spec["spark"]["catalogs"]:
-        assert catalog["auth"]["token"] not in repr(run)
+    assert spec["auth"]["token"] not in repr(run)
 
 
 @pytest.mark.parametrize(

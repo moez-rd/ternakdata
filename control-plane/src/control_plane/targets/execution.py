@@ -10,10 +10,11 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from control_plane.catalogs.grants import ProjectGrants
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.errors import ConflictError, InvalidRequestError
 from control_plane.issuer.service import Issuer
-from control_plane.issuer.subjects import Access, CatalogSubject
+from control_plane.issuer.subjects import ProjectSubject
 from control_plane.jobs.models import Job, JobTrigger
 from control_plane.names import Names
 from control_plane.ports import ObjectStorage, StorageKeys
@@ -61,18 +62,32 @@ class RunContext:
 
     session: AsyncSession
     run: Run
+    # The account the run runs as, writing in its project: whom the run signs in as.
+    subject: ProjectSubject
     secret_box: SecretBox
     environment: RunEnvironment
     issuer: Issuer
+    grants: ProjectGrants
     object_storage: ObjectStorage
 
-    def catalog_auth(self, catalog: Catalog, access: Access) -> dict[str, Any]:
-        """The `auth` entry of a catalog in a run's spec: a run token and where to renew it."""
+    async def active_catalogs(self) -> Sequence[Catalog]:
+        """The active catalogs of the run's project, by name in SQL."""
+        found = await self.session.scalars(
+            select(Catalog)
+            .where(
+                Catalog.project_id == self.subject.project_id,
+                Catalog.status == CatalogStatus.ACTIVE,
+            )
+            .order_by(Catalog.sql_name)
+        )
+        return found.all()
+
+    async def auth(self) -> dict[str, Any]:
+        """The spec's `auth`: the run's one token, for every active catalog of its project,
+        and where to renew it."""
+        await self.grants.ensure(self.subject, [c.id for c in await self.active_catalogs()])
         token = issue_run_token(
-            self.issuer,
-            self.run.id,
-            CatalogSubject(catalog.id, access),
-            self.environment.run_token_lifetime,
+            self.issuer, self.run.id, self.subject, self.environment.run_token_lifetime
         )
         return {"token": token.value, "exchange_url": self.issuer.token_endpoint}
 

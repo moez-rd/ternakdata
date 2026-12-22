@@ -55,13 +55,13 @@ def python_spec(files: dict[str, str], **changes: Any) -> dict[str, Any]:
         "code": {"version": 1, "files": files},
         "connection": {"kind": "custom", "settings": {}},
         "secret": SECRET,
+        "auth": {"token": jwt(), "exchange_url": "http://127.0.0.1:9/oauth/token"},
         "target": {
             "kind": "tables",
             "catalog_uri": "http://127.0.0.1:9/catalog",
             "warehouse": "01a24a9e-6ded-7529-9ec5-3b32d7c58cf1/lab",
             "namespace": "shop_raw",
             "bucket": "ternakdata-01a24ae3",
-            "auth": {"token": jwt(), "exchange_url": "http://127.0.0.1:9/oauth/token"},
             "storage": {
                 "endpoint": "http://127.0.0.1:9",
                 "access_key": "key",

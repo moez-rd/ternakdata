@@ -54,7 +54,7 @@ async def running_run(client: httpx.AsyncClient, orchestrator: FakeOrchestrator)
     """A run the orchestrator claimed, and the run token its spec carries."""
     run_id = (await client.post(f"{PROJECT}/ingestions/@shop/runs")).json()["id"]
     spec = (await orchestrator.claimed_spec(run_id))["spec"]
-    return run_id, spec["target"]["auth"]["token"]
+    return run_id, spec["auth"]["token"]
 
 
 def exchange_form(token: str, **extra: str) -> dict[str, str]:
@@ -161,6 +161,26 @@ async def test_no_renewal_once_the_run_is_cancelled(
     assert response.json()["error_description"] == f"Run {run_id} was cancelled"
 
 
+async def test_no_renewal_while_the_runs_service_account_is_disabled(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+) -> None:
+    _, token = await running_run(client, orchestrator)
+    accounts = f"{PROJECT}/service-accounts"
+    (etl,) = (await client.get(accounts)).json()
+
+    await client.patch(f"{accounts}/{etl['id']}", json={"enabled": False})
+    refused = await exchange(client, exchange_form(token))
+    await client.patch(f"{accounts}/{etl['id']}", json={"enabled": True})
+    renewed = await exchange(client, exchange_form(token))
+
+    assert refused.status_code == 400
+    assert refused.json() == {
+        "error": "invalid_grant",
+        "error_description": "The token's service account is disabled",
+    }
+    assert renewed.status_code == 200, renewed.text
+
+
 async def test_only_run_tokens_are_renewed(client: httpx.AsyncClient, issuer: Issuer) -> None:
     control_plane = issuer.issue("ternakdata", "lakekeeper", timedelta(minutes=5)).value
 
@@ -170,7 +190,7 @@ async def test_only_run_tokens_are_renewed(client: httpx.AsyncClient, issuer: Is
     assert response.json()["error"] == "invalid_grant"
 
 
-async def test_non_catalog_subject_is_not_renewed_even_with_a_run_id(
+async def test_the_control_planes_own_subject_is_not_renewed_even_with_a_run_id(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator, issuer: Issuer
 ) -> None:
     run_id, _ = await running_run(client, orchestrator)
@@ -230,7 +250,7 @@ async def test_expired_tokens_are_refused(
         {"alg": "RS256", "kid": issuer.keys.signing_key()[0]},
         {
             "iss": ISSUER_URL,
-            "sub": "catalog:x:writer",
+            "sub": f"project:{uuid.uuid7()}:sa:{uuid.uuid7()}:write",
             "aud": "lakekeeper",
             "exp": 1,
             "run_id": run_id,

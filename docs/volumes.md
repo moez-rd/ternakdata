@@ -116,11 +116,11 @@ are (`bucket`, `prefix`, `endpoint`, `region`), for a token that reaches that ca
 
 | A request is signed when | |
 |---|---|
-| Token | A run token, while its run runs and no cancel was asked for; or a query token, unless its service account is disabled |
-| Bucket | The catalog's of a run token; for a query token, of any active catalog of its project |
+| Token | A run token, while its run runs and no cancel was asked for; or a query token. Neither once its service account is disabled |
+| Bucket | Of any active catalog of the token's project |
 | Keys | Under `volumes/<id>/` of a volume of that catalog, with a path the rules above accept. So are a list's `prefix`, a copy's source and every key of a DeleteObjects |
-| Reader token, query token | `GET`, `HEAD`, lists |
-| Writer token | Also `PUT`, `DELETE`, copies, multipart uploads and DeleteObjects |
+| Query token | `GET`, `HEAD`, lists |
+| Run token | Also `PUT`, `DELETE`, copies, multipart uploads and DeleteObjects |
 
 Always refused: other bucket-level operations, object settings (ACLs, tags, retention, legal
 hold, restore, select) and the headers `x-amz-acl`, `x-amz-grant-*` and
@@ -136,14 +136,14 @@ Spark reads and writes files of volumes by their logical paths, in the
 [transformation runs](./transformations.md). Its `volume://` file system
 ([runners/volume-fs](https://github.com/moez-rd/ternakdata/tree/main/runners/volume-fs))
 asks the [volume signer](#from-runs) where a volume's files are and to sign each request,
-with the session's token for the catalog. Spark holds no storage key, and sees no volume id or
+with the session's token. Spark holds no storage key, and sees no volume id or
 bucket: paths, listings, `input_file_name()` and errors are all `volume://…`.
 
 | Where | Token | Files of a catalog's volumes |
 |---|---|---|
-| SQL editor, endpoints, MCP | The query token: one for the project's catalogs | Read |
-| dbt run | The run's: writer of its target catalog, reader of the others | Read; write in the target catalog |
-| Python run | The run's: writer of its catalog and those it writes, reader of those it reads | Read; write in the catalogs it writes. Also from pandas or any fsspec library ([Python](./transformations.md#python)) |
+| SQL editor, endpoints, MCP | The query token | Read, in every active catalog of the project |
+| dbt run | The run token | Read and write, in every active catalog of the project |
+| Python or notebook run | The run token | Read and write, in its own catalog and those its settings name. Also from pandas or any fsspec library ([Python](./transformations.md#python)) |
 
 In SQL, name the files with Spark's ``<format>.`path` ``. The format is one of `binaryFile`,
 `csv`, `json`, `orc`, `parquet`, `text` and `xml`, and the catalog one of the project's;

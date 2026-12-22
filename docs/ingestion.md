@@ -67,7 +67,7 @@ volume://lab/landing/files/shop/invoices/2026/INV-0001.pdf
 |---|---|
 | Which files | Each run copies files new or changed since their copy was written: a copy with the file's `etag`, or written after the file changed and of its size, is up to date. A changed file replaces its copy |
 | Deletions | Copies of files gone from the source stay. A volume an ingestion copies into cannot be deleted |
-| Access | The run holds no storage key: the [volume signer](./volumes.md#from-runs) signs each request with the run's writer token |
+| Access | The run holds no storage key: the [volume signer](./volumes.md#from-runs) signs each request with the [run token](./jobs-and-runs.md#run-tokens) |
 | Result | Per set, files `copied`, `skipped` (up to date) and `failed`. If any file fails, the others are still copied, the run fails and says which file was first; the next run tries the failed ones again |
 
 ### Files of a volume into tables
@@ -93,7 +93,7 @@ Parquet files of a volume of any catalog of the project into tables of its names
 |---|---|
 | Which files | `append` and `merge` read the files new or changed since the last run, by modification time. `replace` reads every file each run |
 | Each row | Gets `_file_path`, the file's logical path, and `_file_modified_at` |
-| Access | The run reads the volume through the [volume signer](./volumes.md#from-runs) with a reader token of the volume's catalog, and writes the tables with a writer token of its own |
+| Access | The run reads the volume through the [volume signer](./volumes.md#from-runs) and writes the tables with the same [run token](./jobs-and-runs.md#run-tokens) |
 | Errors | A file that is not its format fails the run, naming the file; nothing of that run is loaded |
 
 `GET /api/v1/volume-source` gives its JSON Schema. In the console, **Load into table** in the

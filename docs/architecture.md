@@ -79,15 +79,14 @@ its [connector](#connectors).
   log comes out through stderr, and the result is the last line of stdout. The orchestrator
   reads only the result's `status` and `error`, and stores its `result` as given in
   `runs.result`. The control plane types that result by target family.
-- A run signs in to Lakekeeper with **run tokens**, one per catalog of its spec, which
-  it renews at the control plane while it runs ([Run tokens](/jobs-and-runs#run-tokens)).
+- A run signs in to Lakekeeper as its run-as account, with one **run token**, which it
+  renews at the control plane while it runs ([Run tokens](/jobs-and-runs#run-tokens)).
 - Table files go through Lakekeeper (remote signing), volume files through the control
   plane's volume signer. An ingestion run into tables also gets temporary RustFS keys for
   dlt's own files, limited to its namespace ([Storage keys](/jobs-and-runs#storage-keys));
-  one into a volume gets none, and one that reads a volume gets a reader token of the
-  volume's catalog too. No run gets RustFS's root key.
+  one into a volume gets none. No run gets RustFS's root key.
 - A notebook's run keeps the executed notebook as its **output**: the runner sends it to
-  the control plane (`runs/outputs_router.py`) with its own catalog's run token, and the
+  the control plane (`runs/outputs_router.py`) with its run token, and the
   control plane keeps it in bucket `ternakdata-run-outputs` under
   `<target id>/<run id>/`, apart from catalogs, deleted with the target or its catalog
   ([Run outputs](/transformations#run-outputs)).
@@ -148,9 +147,9 @@ deletes the environments no version uses every 15 minutes.
   ([Machine identities](/authentication#machine-identities)).
 - Lakekeeper enforces which catalogs each of those tokens may touch, with grants kept in
   OpenFGA ([Catalog grants](/authentication#catalog-grants)). A query session signs in as the
-  person or service account that runs the query, who may read the project's catalogs. A run
-  signs in as the **reader** or **writer** of each catalog. So a token reaches only its
-  catalogs, and one that reads cannot write.
+  person or service account that runs the query, to read only. A run signs in as its run-as
+  account, to read and write. Either token reaches the active catalogs of its project, and
+  no other.
 - Only **registered** users get in. A **person** is registered by email and logs in at
   the IdP. No IdP token is accepted anywhere else.
 - A person's **AI agent** signs in through the control plane, the authorization server of
@@ -273,10 +272,10 @@ A transformation has two axes, each a registry in
 
 `transformations` stores `kind` and `settings`, `code` (the code source's settings, with its
 own `kind`) and one sealed `code_secret`. Any kind may take code from any code source; a
-kind checks a workspace source's main file (`check_main`). A kind names the catalogs a run
-gets (`catalogs`): dbt every active one, reader but for its own; Python and notebook only
-its own and those its settings name, so its run tokens cover nothing else. A kind whose
-runs keep an output (`output`: the notebook) gets `output_uri` in its spec.
+kind checks a workspace source's main file (`check_main`). A kind says which catalogs a
+run's spec names (`catalogs`): dbt every active one; Python and notebook only its own and
+those its settings name. A kind whose runs keep an output (`output`: the notebook) gets
+`output_uri` in its spec.
 
 Code from a workspace runs as published (`versions/service.py`), for any target whose
 `workspace_code()` names a folder and main file: a transformation's, or a Python
@@ -292,9 +291,9 @@ A runner owns its spec. The dbt and Python runners export their spec's JSON Sche
 their tests), and a control-plane test checks the specs it builds against that file.
 
 The Python runner runs the main file in a child process that gets only a context file
-(catalogs, run tokens, parameters), never the spec with the Git token. The `ternakdata`
+(catalogs, run token, parameters), never the spec with the Git token. The `ternakdata`
 module reads it: `spark` starts the run's own Spark Connect server on first use, and
-renews the run tokens; `volume://` paths work in pandas through an fsspec file system that
+renews the run token; `volume://` paths work in pandas through an fsspec file system that
 the volume signer signs. A notebook runs in that child process with nbclient, its cells on
 an IPython kernel; the executed notebook is the run's output. The console asks
 `GET /api/v1/transformation-kinds` and `GET /api/v1/code-sources` for the JSON Schemas and

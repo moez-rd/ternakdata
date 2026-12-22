@@ -3,8 +3,8 @@ starts: nbclient runs its cells in order on an IPython kernel in the run's conta
 with the run's parameters in a cell of their own. The executed notebook, with its
 outputs, is kept as the run's output, also when a cell fails: up to that cell.
 
-The kernel runs the code; this process only drives it, and keeps the output with the
-run token of the transformation's own catalog.
+The kernel runs the code; this process only drives it, and keeps the output with the run
+token.
 """
 
 import logging
@@ -39,10 +39,10 @@ SQL_ROWS = 1000
 TIMEOUT_SECONDS = 60
 # Terminal colours, as IPython puts them in tracebacks.
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
-# Each kernel renews its run tokens from its start, as the code may need them at any time.
+# Each kernel renews its run token from its start, as the code may need it at any time.
 KERNEL_CONFIG = """\
 c.IPKernelApp.exec_lines = [
-    "__import__('python_runner.context').context.current().keep_tokens()"
+    "__import__('python_runner.context').context.current().keep_token()"
 ]
 c.HistoryManager.enabled = False
 # What processes write to the kernel's own stdout and stderr, such as the Spark server it
@@ -139,14 +139,13 @@ def keep_output(notebook: NotebookNode, run: Run) -> str | None:
             f"The executed notebook was not kept: it is {len(body) / 2**20:.1f} MB, over the "
             f"{MAX_OUTPUT // 2**20} MB a run keeps. Print less, or show fewer rows and images"
         )
-    catalog = run.context.spark.default_catalog
     for attempt in range(1, TRIES + 1):
         request = Request(
             uri,
             data=body,
             method="PUT",
             headers={
-                "Authorization": f"Bearer {run.token(catalog).value}",
+                "Authorization": f"Bearer {run.keep_token().value}",
                 "Content-Type": MEDIA_TYPE,
             },
         )

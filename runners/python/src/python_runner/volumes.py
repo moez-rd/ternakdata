@@ -6,8 +6,8 @@ fsspec finds this file system by its entry point (fsspec.specs), so a path is en
 pd.read_csv("volume://raw/landing/uploads/orders.csv").
 
 The run holds no storage key. As for Spark, the control plane's volume signer says where
-a volume's files are, and signs each S3 request, with the run token of the volume's
-catalog: a reader's token signs reads only. Paths, listings and errors show logical paths.
+a volume's files are, and signs each S3 request, for the run token. Paths, listings and
+errors show logical paths.
 """
 
 import shutil
@@ -28,7 +28,7 @@ CHUNK = 8 * 1024 * 1024
 
 
 class CurrentToken(Protocol):
-    """A run token as renewed now: a RunToken."""
+    """The run token as renewed now: a RunToken."""
 
     @property
     def value(self) -> str: ...
@@ -52,7 +52,7 @@ class Location:
 class Place:
     """A logical path, and where its file is."""
 
-    files: S3FileSystem  # signed with the run token of the volume's catalog
+    files: S3FileSystem  # signed with the run token
     location: Location
     volume: str  # <catalog>/<namespace>/<volume>
     key: str  # the path within the volume; empty for the volume itself

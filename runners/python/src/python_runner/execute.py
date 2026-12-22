@@ -26,8 +26,8 @@ def main() -> int:
     from python_runner.context import current
 
     run = current()
-    # Renewed from the start, so they are valid whenever the code first needs them.
-    run.keep_tokens()
+    # Renewed from the start, so it is valid whenever the code first needs it.
+    run.keep_token()
     if main_file.suffix == ".ipynb":
         from python_runner.notebook import run_notebook
 

@@ -178,8 +178,9 @@ orders.writeTo("daily_orders").createOrReplace()  # <catalog>.<namespace>.daily_
 | `ternakdata.parameters` | The run's parameters, read-only: `str`, `int`, `float`, `bool` or `datetime.date` |
 | `volume://…` paths | Files of the catalogs' volumes, in Spark ([From Spark](./volumes.md#from-spark)) and in pandas or any fsspec library: `pd.read_csv("volume://raw/shop/landing/orders.csv")` |
 
-- **Catalogs**: its own and `writes` with a writer run token, `reads` with a reader one, and
-  no other. Writing a catalog it only reads fails, in Spark and for volumes.
+- **Catalogs**: Spark and `volume://` paths have its own and those `reads` and `writes`
+  name. The [run token](./jobs-and-runs.md#run-tokens) may write them all: a write to a
+  catalog in `reads` is not refused.
 - **Packages**: pandas, pyarrow and `pyspark-client` always; a workspace version's
   `requirements.txt` too ([Packages](./workspaces.md#packages)). Spark's Python workers,
   which run UDFs (`udf`, `pandas_udf`, `mapInPandas`), run in the run container with the
@@ -256,8 +257,8 @@ console shows it on the run's **Output** tab:
   to save (`Content-Disposition: attachment`, `Content-Security-Policy: sandbox`), or `404`
   when the run kept none.
 
-The runner sends it to the control plane (`PUT /run-outputs/v1/output`) with the run token
-of the transformation's own catalog, while the run runs. Outputs are kept in RustFS bucket
+The runner sends it to the control plane (`PUT /run-outputs/v1/output`) with the run token,
+which says whose output it is, while the run runs. Outputs are kept in RustFS bucket
 `ternakdata-run-outputs`, under `<transformation id>/<run id>/`, apart from the catalogs'
 buckets, so moving a transformation to another catalog keeps them. They are deleted with
 their transformation or its catalog.
@@ -267,6 +268,6 @@ their transformation or its catalog.
 1. Gets the code as a dbt run does, then goes offline.
 2. Starts a process of its own, as for a `.py` file, which adds the parameters cell and
    runs the cells with nbclient on a kernel in the run container. Neither gets the code
-   source's secret. Each kernel renews its run tokens from its start.
+   source's secret. Each kernel renews the run token from its start.
 3. Starts Spark Connect in the run container the first time a cell uses `spark`.
 4. Keeps the executed notebook, then succeeds, or fails at the cell that raised.

@@ -73,10 +73,11 @@ class WorkspaceCode(Strict):
 Code = Annotated[GitCode | WorkspaceCode, Field(discriminator="kind")]
 
 
-class CatalogAuth(Strict):
-    """A run token for the catalog server: short-lived, so it is renewed while the run lasts,
-    by Spark for a catalog it has loaded and by the runner for one it has not
-    (dbt_runner.tokens)."""
+class RunAuth(Strict):
+    """The run token, for the catalog server and the volume signer: short-lived, so it is
+    renewed while the run lasts, by Spark for a catalog it has loaded and by the runner for
+    one it has not (dbt_runner.tokens). It reaches every catalog of the project, to read and
+    to write."""
 
     token: SecretStr
     # The control plane's token exchange (RFC 8693), as the run reaches it: trades
@@ -92,17 +93,17 @@ class SparkCatalog(Strict):
     uri: str
     # Lakekeeper names a warehouse by its project: "<project id>/<catalog>".
     warehouse: str
-    auth: CatalogAuth
 
 
 class Spark(Strict):
     """The catalogs of the run's own Spark (dbt_runner.local_spark), which the runner
     starts in its container."""
 
-    # Every catalog the run may read; sources in another one are written in full.
+    # The catalogs the run's SQL may name; sources in another than the default one are
+    # written in full.
     catalogs: list[SparkCatalog] = Field(min_length=1)
     # The control plane's volume signer, as the run reaches it: Spark's volume://
-    # file system asks it, with a catalog's run token, to sign each request for its files.
+    # file system asks it, with the run token, to sign each request for its files.
     volume_signer_uri: str
     # Where models are written: the catalog of names without one (dbt's "database") and
     # the namespace of models without a schema of their own (dbt's target schema).
@@ -124,6 +125,7 @@ class RunSpec(Strict):
     transformation: Identifier
     # Where the code is. Each code source has its own `kind`.
     code: Code
+    auth: RunAuth
     # The folder of the code that holds dbt_project.yml; empty for its root.
     project_dir: Annotated[str, Field(max_length=255), AfterValidator(_plain_path)] = ""
     spark: Spark

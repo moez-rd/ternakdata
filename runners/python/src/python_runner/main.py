@@ -151,12 +151,11 @@ def execute(spec: RunSpec, workdir: Path, main: Path) -> str | None:
 
 
 def context_json(spec: RunSpec) -> str:
-    """The RunContext of the spec, with its tokens: the code needs them."""
+    """The RunContext of the spec, with its run token: the code needs it."""
     data = RunContext(
-        spark=spec.spark, parameters=spec.parameters, output_uri=spec.output_uri
+        auth=spec.auth, spark=spec.spark, parameters=spec.parameters, output_uri=spec.output_uri
     ).model_dump(mode="json")
-    for catalog, given in zip(data["spark"]["catalogs"], spec.spark.catalogs, strict=True):
-        catalog["auth"]["token"] = given.auth.token.get_secret_value()
+    data["auth"]["token"] = spec.auth.token.get_secret_value()
     return json.dumps(data)
 
 
@@ -171,7 +170,7 @@ def _first_line(error: BaseException) -> str:
 
 def _scrub(message: str, spec: RunSpec) -> str:
     """The message without any secret from the spec."""
-    secrets = [catalog.auth.token for catalog in spec.spark.catalogs]
+    secrets = [spec.auth.token]
     if isinstance(spec.code, GitCode) and spec.code.token is not None:
         secrets.append(spec.code.token)
     for secret in secrets:

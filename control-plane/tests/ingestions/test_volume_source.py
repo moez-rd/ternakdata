@@ -7,10 +7,9 @@ from typing import Any
 import httpx
 import pytest
 
-from control_plane.issuer.service import Issuer
 from tests.conftest import RUN_ENVIRONMENT, FakeOrchestrator
 from tests.ingestions.test_router import INGESTIONS, SHOP
-from tests.runs.test_internal import _load_runner_spec, catalog_id
+from tests.runs.test_internal import _load_runner_spec
 
 pytestmark = pytest.mark.anyio
 
@@ -153,8 +152,8 @@ async def test_a_volume_an_ingestion_reads_stays(client: httpx.AsyncClient) -> N
     assert "Ingestion 'sales' reads volume 'uploads'" in response.json()["detail"]
 
 
-async def test_a_run_reads_the_volume_with_a_reader_token_and_no_storage_key(
-    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, issuer: Issuer
+async def test_a_run_reads_the_volume_with_no_storage_key(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:
     await create(client)
     volume = (await client.get(f"{RAW_VOLUMES}/landing/uploads")).json()
@@ -171,10 +170,6 @@ async def test_a_run_reads_the_volume_with_a_reader_token_and_no_storage_key(
     assert read["prefix"] == f"volumes/{uuid.UUID(volume['id'])}/"
     assert read["path"] == "volume://raw/landing/uploads/"
     assert read["signer_uri"] == RUN_ENVIRONMENT.volume_signer_uri
-    reader = issuer.verify(read["auth"]["token"], "lakekeeper")
-    writer = issuer.verify(spec["target"]["auth"]["token"], "lakekeeper")
-    assert reader["sub"] == f"catalog:{await catalog_id(client, 'raw')}:reader"
-    assert writer["sub"] == f"catalog:{await catalog_id(client, 'lab')}:writer"
     # The dlt runner takes it as it is.
     dlt_spec = _load_runner_spec("_contract_dlt_spec", "dlt/src/dlt_runner/spec.py")
     parsed = dlt_spec.parse_spec(json.dumps(spec))

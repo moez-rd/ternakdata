@@ -5,12 +5,9 @@ from typing import Any
 import pytest
 
 GIT_TOKEN = "git-t0ken"
+# Stands in for a run token: the runner never reads its claims before renewing.
+RUN_TOKEN = "run-t0ken"
 EXCHANGE_URL = "http://control-plane:8000/oauth/token"
-
-
-def run_token(catalog: str) -> str:
-    """Stands in for a run token: the runner never reads its claims before renewing."""
-    return f"run-token-of-{catalog}"
 
 
 def make_spec(**changes: Any) -> dict[str, Any]:
@@ -22,6 +19,7 @@ def make_spec(**changes: Any) -> dict[str, Any]:
             "ref": "main",
             "token": GIT_TOKEN,
         },
+        "auth": {"token": RUN_TOKEN, "exchange_url": EXCHANGE_URL},
         "project_dir": "dbt",
         "spark": {
             "catalogs": [
@@ -29,13 +27,11 @@ def make_spec(**changes: Any) -> dict[str, Any]:
                     "name": "lab",
                     "uri": "http://lakekeeper:8181/catalog",
                     "warehouse": "01a24a9e-6ded-7529-9ec5-3b32d7c58cf1/lab",
-                    "auth": {"token": run_token("lab"), "exchange_url": EXCHANGE_URL},
                 },
                 {
                     "name": "prod",
                     "uri": "http://lakekeeper:8181/catalog",
                     "warehouse": "01a24a9e-6ded-7529-9ec5-3b32d7c58cf1/prod",
-                    "auth": {"token": run_token("prod"), "exchange_url": EXCHANGE_URL},
                 },
             ],
             "volume_signer_uri": "http://control-plane:8000/volume-signer",

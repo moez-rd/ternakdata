@@ -61,7 +61,7 @@ RENEWED = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJjYXRhbG9nIn0.c2lnbmF0dXJl"
 
 def test_the_summary_names_failed_nodes_without_secrets(spec: dict[str, Any]) -> None:
     run = RunSpec.model_validate(spec)
-    secret = spec["spark"]["catalogs"][1]["auth"]["token"]
+    secret = spec["auth"]["token"]
     nodes = [
         NodeResult(name="ok", kind="model", status="success", seconds=1),
         NodeResult(name=f"bad_{secret}", kind="model", status="error", seconds=1),

@@ -9,7 +9,6 @@ from control_plane.connections.models import Connection
 from control_plane.connections.service import secret_of
 from control_plane.errors import InvalidRequestError
 from control_plane.ingestions.models import Ingestion
-from control_plane.issuer.subjects import Access
 from control_plane.ports import StorageKeys
 from control_plane.runs.environment import RunEnvironment
 from control_plane.runs.schemas import IngestionRunRequest
@@ -61,22 +60,16 @@ class IngestionExecutor:
         context.require_active(target.catalog)
         connection = target.connection
         secret = secret_of(connection, context.secret_box) if connection is not None else None
-        catalog_auth = context.catalog_auth(target.catalog, Access.WRITE)
         source_volume = None
         if target.source_volume is not None:
-            read = target.source_volume.catalog
-            context.require_active(read)
-            source_volume = _volume_source(
-                target.source_volume,
-                context.environment,
-                context.catalog_auth(read, Access.READ),
-            )
+            context.require_active(target.source_volume.catalog)
+            source_volume = _volume_source(target.source_volume, context.environment)
         if target.volume is not None:
-            destination = _volume_target(target, context.environment, catalog_auth)
+            destination = _volume_target(target, context.environment)
         else:
             # dlt keeps everything of the ingestion, its tables too, under <bucket>/<namespace>/.
             keys = await context.storage_keys(target.catalog, target.namespace)
-            destination = _table_target(target, context.environment, catalog_auth, keys)
+            destination = _table_target(target, context.environment, keys)
 
         request = IngestionRunRequest.model_validate(context.run.parameters)
         select: list[str] | None = None
@@ -94,6 +87,7 @@ class IngestionExecutor:
             "kind": target.source_kind,
             "settings": connection.settings if connection is not None else {},
             "secret": secret,
+            "auth": await context.auth(),
             "source": target.source,
             "source_volume": source_volume,
             "allow_private": context.environment.allow_private_sources,
@@ -126,6 +120,7 @@ async def _python_spec(
         if connection is None
         else {"kind": connection.kind, "settings": code_settings(connection)},
         "secret": secret,
+        "auth": await context.auth(),
         "allow_private": context.environment.allow_private_sources,
         "target": destination,
         "full_refresh": full_refresh,
@@ -143,11 +138,9 @@ def code_settings(connection: Connection) -> dict[str, Any]:
     return dict(connection.settings)
 
 
-def _volume_source(
-    volume: Volume, environment: RunEnvironment, catalog_auth: dict[str, Any]
-) -> dict[str, Any]:
-    """The volume an ingestion reads files of. No storage key: the runner has each request
-    signed by the volume signer with the reader `catalog_auth` of the volume's catalog."""
+def _volume_source(volume: Volume, environment: RunEnvironment) -> dict[str, Any]:
+    """The volume an ingestion reads files of. No storage key: the volume signer signs each
+    request, for the run token."""
     catalog = volume.catalog
     return {
         "endpoint": environment.storage_endpoint,
@@ -158,18 +151,14 @@ def _volume_source(
         # The same as people name it, for _file_path and messages.
         "path": logical_path(catalog.sql_name, volume.namespace, volume.name, ""),
         "signer_uri": environment.volume_signer_uri,
-        "auth": catalog_auth,
     }
 
 
 def _table_target(
-    ingestion: Ingestion,
-    environment: RunEnvironment,
-    catalog_auth: dict[str, Any],
-    storage_keys: StorageKeys,
+    ingestion: Ingestion, environment: RunEnvironment, storage_keys: StorageKeys
 ) -> dict[str, Any]:
-    """Tables of the ingestion's namespace, with the catalog's `catalog_auth` and
-    `storage_keys` limited to the namespace, for dlt's own files."""
+    """Tables of the ingestion's namespace, with `storage_keys` limited to the namespace, for
+    dlt's own files."""
     catalog = ingestion.catalog
     return {
         "kind": "tables",
@@ -178,7 +167,6 @@ def _table_target(
         "warehouse": f"{catalog.project_id}/{catalog.sql_name}",
         "namespace": ingestion.namespace,
         "bucket": catalog.bucket,
-        "auth": catalog_auth,
         "storage": {
             "endpoint": environment.storage_endpoint,
             "region": environment.storage_region,
@@ -189,11 +177,9 @@ def _table_target(
     }
 
 
-def _volume_target(
-    ingestion: Ingestion, environment: RunEnvironment, catalog_auth: dict[str, Any]
-) -> dict[str, Any]:
-    """The ingestion's folder of its volume. No storage key: the runner has each request
-    signed by the volume signer with the catalog's writer `catalog_auth`."""
+def _volume_target(ingestion: Ingestion, environment: RunEnvironment) -> dict[str, Any]:
+    """The ingestion's folder of its volume. No storage key: the volume signer signs each
+    request, for the run token."""
     volume = ingestion.volume
     if volume is None:
         raise ValueError(f"{ingestion.label} writes tables, not files")
@@ -208,7 +194,6 @@ def _volume_target(
         # For logs and errors: where the files go, as people name it.
         "path": logical_path(catalog.sql_name, volume.namespace, volume.name, ingestion.folder),
         "signer_uri": environment.volume_signer_uri,
-        "auth": catalog_auth,
     }
 
 

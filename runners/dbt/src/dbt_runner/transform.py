@@ -12,7 +12,7 @@ import warnings
 from pathlib import Path
 from typing import Any
 
-from dbt_runner.spec import NodeResult, RunSpec, Spark
+from dbt_runner.spec import NodeResult, RunAuth, RunSpec, Spark
 from dbt_runner.tokens import renewing
 
 # dbt-spark asks for Hive support on every statement; a Spark Connect session cannot
@@ -40,11 +40,12 @@ class DbtFailed(Exception):
     """dbt stopped before running nodes, as on a compilation error."""
 
 
-def session_conf(spark: Spark) -> dict[str, str]:
-    """The Spark session's settings: the run's catalogs, and which one is the default."""
+def session_conf(spark: Spark, auth: RunAuth) -> dict[str, str]:
+    """The Spark session's settings: the run's catalogs, each with the run token, and which
+    one is the default."""
     conf = {
         "spark.sql.defaultCatalog": spark.default_catalog,
-        # Files of the catalogs' volumes, as volume://<catalog>/…, with their run tokens.
+        # Files of the catalogs' volumes, as volume://<catalog>/…, with the run token.
         "spark.ternakdata.volume-signer.uri": spark.volume_signer_uri,
         # A new volume:// file system for each use, with the token of that moment.
         "fs.volume.impl.disable.cache": "true",
@@ -60,8 +61,8 @@ def session_conf(spark: Spark) -> dict[str, str]:
             f"{prefix}.header.X-Iceberg-Access-Delegation": "remote-signing",
             # The run token. Iceberg renews it before it expires by exchanging it (RFC 8693)
             # at the control plane, for the catalog and for the requests Lakekeeper signs.
-            token_setting(catalog.name): catalog.auth.token.get_secret_value(),
-            f"{prefix}.oauth2-server-uri": catalog.auth.exchange_url,
+            token_setting(catalog.name): auth.token.get_secret_value(),
+            f"{prefix}.oauth2-server-uri": auth.exchange_url,
         }
     return conf
 
@@ -96,11 +97,15 @@ def run_dbt(
     from pyspark.sql import SparkSession
 
     os.environ["SPARK_REMOTE"] = remote
-    conf: dict[str, Any] = session_conf(spec.spark)
+    conf: dict[str, Any] = session_conf(spec.spark, spec.auth)
     session = SparkSession.builder.remote(remote).config(map=conf).getOrCreate()
-    auths = {catalog.name: catalog.auth for catalog in spec.spark.catalogs}
+
+    def hand_on(token: str) -> None:
+        for catalog in spec.spark.catalogs:
+            session.conf.set(token_setting(catalog.name), token)
+
     try:
-        with renewing(auths, lambda name, token: session.conf.set(token_setting(name), token)):
+        with renewing(spec.auth, hand_on):
             result = _invoke(spec, project, workdir, remote)
     finally:
         session.stop()

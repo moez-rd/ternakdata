@@ -251,8 +251,7 @@ function OtherCatalogsSection({ form }: { form: TransformationForm }) {
   return (
     <FormSection title="Other catalogs">
       <p className="text-muted">
-        It writes <code>{catalog}</code>. Its runs get only the catalogs below besides: writing one
-        it only reads fails.
+        It writes <code>{catalog}</code>. Its runs get only the catalogs below besides.
       </p>
       {form.others.length === 0 && (
         <p className="text-muted">The project has no other active catalog.</p>

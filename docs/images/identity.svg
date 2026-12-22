@@ -60,7 +60,7 @@
 
   <rect class="own" x="760" y="300" width="200" height="80" rx="10"/>
   <text class="t" x="860" y="328" text-anchor="middle">Runners and Spark</text>
-  <text class="s" x="860" y="348" text-anchor="middle">a run token per catalog,</text>
+  <text class="s" x="860" y="348" text-anchor="middle">one run token per run,</text>
   <text class="s" x="860" y="364" text-anchor="middle">renewed while the run runs</text>
 
   <rect class="own" x="760" y="460" width="200" height="70" rx="10"/>

@@ -11,7 +11,7 @@ GIT_TOKEN = "git-t0ken"
 EXCHANGE_URL = "http://control-plane:8000/oauth/token"
 
 
-def run_token(catalog: str, lifetime: int = 3600) -> str:
+def run_token(lifetime: int = 3600) -> str:
     """Stands in for a run token: a JWT the runner reads only the times of, renewed after
     the tests end."""
 
@@ -19,7 +19,7 @@ def run_token(catalog: str, lifetime: int = 3600) -> str:
         return base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=")
 
     now = int(time.time())
-    claims = {"sub": f"catalog:{catalog}:writer", "iat": now, "exp": now + lifetime}
+    claims = {"sub": "project:p:sa:etl:write", "iat": now, "exp": now + lifetime}
     return f"{part({'alg': 'RS256'})}.{part(claims)}.c2lnbmF0dXJl"
 
 
@@ -32,13 +32,13 @@ def make_spec(**changes: Any) -> dict[str, Any]:
             "files": {"jobs/daily.py": "print('daily')\n"},
         },
         "main": "jobs/daily.py",
+        "auth": {"token": run_token(), "exchange_url": EXCHANGE_URL},
         "spark": {
             "catalogs": [
                 {
                     "name": name,
                     "uri": "http://lakekeeper:8181/catalog",
                     "warehouse": f"01a24a9e-6ded-7529-9ec5-3b32d7c58cf1/{name}",
-                    "auth": {"token": run_token(name), "exchange_url": EXCHANGE_URL},
                 }
                 for name in ("lab", "raw")
             ],
