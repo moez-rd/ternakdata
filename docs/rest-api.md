@@ -50,8 +50,8 @@ The [API reference](/api) lists every endpoint; this is who may call it.
 | A project's own: creating, changing and deleting anything in it; its service accounts' tokens; testing a connection and reading its source's objects or a sample | Owner |
 | Projects (create, delete), users, MCP clients, Lakekeeper tokens | Platform admin |
 | The caller's private workspace and its files | Its member alone, not even a platform admin |
-| `me`, the projects and shares of the caller, connected apps, connectors, sharing protocols, workspace file types, orchestrators | Any signed-in |
-| An endpoint's `data` | Member of its project, or a consumer of its share |
+| `me`, the projects and collections of the caller, connected apps, connectors, sharing protocols, workspace file types, orchestrators | Any signed-in |
+| An endpoint's `data` | Member of its project, or a consumer of a collection that holds it |
 | `authorizations/{id}` | The person signing in |
 | `health` | Anyone |
 

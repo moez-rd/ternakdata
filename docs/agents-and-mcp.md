@@ -77,7 +77,7 @@ There is no Dynamic Client Registration. An agent is one of:
 A **service account** is a non-human user of one project, with a lowercase name unique in it
 (for example `finance-dashboard`). Project owners create it on the project's **Service
 accounts** page. It is a member of its project for as long as it exists, never an owner, and
-may read the [shares](./data-sharing.md#consumers) given to it. Ingestions and
+may read the [collections](./data-sharing.md#consumers) given to it. Ingestions and
 transformations [run as one](./jobs-and-runs.md#run-as-account); its page lists those that
 run as it, and until they run as another it cannot be deleted.
 
@@ -107,7 +107,8 @@ It also calls `/api/v1` and `/mcp`, with tokens (`tdk_…`) the owners create on
 ## Available MCP tools
 
 Every tool runs with the caller's exact permissions. Only `run_ingestion` triggers work;
-no MCP tool can alter schemas, connections, ingestions, shares or access grants.
+no MCP tool can alter schemas, connections, ingestions, endpoints,
+collections or access grants.
 
 | Tool | Access needed | What it does |
 |---|---|---|
@@ -117,16 +118,17 @@ no MCP tool can alter schemas, connections, ingestions, shares or access grants.
 | `list_tables` | Member | Lists tables directly inside a namespace |
 | `describe_table` | Member | Returns columns, partitioning, properties and latest Iceberg snapshot |
 | `run_query` | Member | Executes one read-only Spark SQL query (`SELECT` / `WITH … SELECT`), up to `max_rows` (default `100`, max `10,000`) |
-| `list_shares` | Member | Lists a project's [shares](./data-sharing.md) with their query endpoints |
-| `list_shared_with_me` | Consumer | Lists the shares given to the caller, in any project, with their query endpoints |
-| `call_endpoint` | Consumer or member | Calls a query endpoint of a share (`project`, `share`, `endpoint`) with typed JSON `parameters` and optional `max_rows`. The share must enable HTTP |
+| `list_endpoints` | Member | Lists a project's [query endpoints](./data-sharing.md) |
+| `list_collections` | Member | Lists a project's collections with their query endpoints |
+| `list_shared_with_me` | Consumer | Lists the collections given to the caller, in any project, with their query endpoints |
+| `call_endpoint` | Consumer or member | Calls a query endpoint (`project`, `endpoint`) with typed JSON `parameters` and optional `max_rows`. For a consumer, a collection given to them must hold it and enable HTTP |
 | `list_ingestions` | Member | Lists ingestions in a project, their sources and target `catalog.namespace` |
 | `run_ingestion` | Member | Queues an ingestion run to refresh its tables; returns the queued run ID immediately |
 | `list_runs` | Member | Lists an ingestion's latest runs (`queued`, `running`, `succeeded`, `failed`) and rows written |
 
 ### Recommended agent patterns
 
-- **Business assistant**: a person who is only a consumer of a share of curated query
+- **Business assistant**: a person who is only a consumer of a collection of curated query
   endpoints connects their agent. It calls `list_shared_with_me` and `call_endpoint` with
   typed parameters, and cannot run arbitrary SQL or inspect raw tables. For an unattended
   one, make a service account the consumer instead.

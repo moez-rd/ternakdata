@@ -7,7 +7,7 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 
 | Term | Meaning |
 | --- | --- |
-| Project | The top container. Has its own members, catalogs, connections, ingestions, transformations, jobs and shares of data |
+| Project | The top container. Has its own members, catalogs, connections, ingestions, transformations, jobs, query endpoints and collections |
 | Catalog | A set of Iceberg namespaces in a project, kept in its own storage bucket |
 | Namespace | A group of tables and volumes in a catalog |
 | Table | An Iceberg table in a namespace |
@@ -20,7 +20,7 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Member | A person or service account that works in a project |
 | Principal | The person or service account an action runs as |
 | Service account | A non-human identity of one project, with its own tokens, for apps and jobs. Always a member, never an owner |
-| Run-as account | The service account a target or a share runs as, whoever starts it |
+| Run-as account | The service account a target or a query endpoint runs as, whoever starts it |
 | Use permission | Lets a member publish to, run with any parameters, and see the results of what runs as a service account. Owners have it for every service account of the project |
 | Connected app | An AI agent a person let act as them on the MCP server, until they disconnect it |
 | MCP client | An AI agent's app as the MCP server knows it: by its client metadata document, or registered by a platform admin |
@@ -64,7 +64,7 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Term | Meaning |
 | --- | --- |
 | Data sharing | The feature for giving data to consumers |
-| Share | A set of objects and its consumers, read over the protocols it enables. Its objects are query endpoints (tables later) |
-| Query endpoint | A fixed `SELECT` query with typed parameters, in a share; called over HTTP or with the MCP tool `call_endpoint` |
-| Consumer | A person or service account that may read a share without being a project member |
-| Protocol | How a share is read: HTTP now, Postgres and Iceberg REST later |
+| Query endpoint | A fixed `SELECT` query of a project with typed parameters; called over HTTP or with the MCP tool `call_endpoint`. In any number of collections |
+| Collection | A named set of a project's query endpoints (tables later), the consumers who may call them, and the protocols it enables |
+| Consumer | A person or service account that a collection is given to, without being a project member |
+| Protocol | How consumers read a collection: HTTP now, Postgres and Iceberg REST later |

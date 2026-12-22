@@ -35,8 +35,8 @@ KINDS = [
     pytest.param(
         f"{SALES}/jobs", {"target": {"kind": "ingestion", "id": "@Shop"}}, "job", id="job"
     ),
-    pytest.param(f"{SALES}/shares", {}, "share", id="share"),
-    pytest.param(f"{SALES}/shares/@Partners/endpoints", ENDPOINT, "endpoint", id="endpoint"),
+    pytest.param(f"{SALES}/endpoints", ENDPOINT, "endpoint", id="endpoint"),
+    pytest.param(f"{SALES}/collections", {}, "collection", id="collection"),
 ]
 
 
@@ -48,14 +48,13 @@ async def create(client: httpx.AsyncClient, url: str, name: str, **body: Any) ->
 
 @pytest.fixture
 async def sales(client: httpx.AsyncClient) -> None:
-    """Project Sales with what the kinds need: a catalog, a connection, an ingestion and a
-    share."""
+    """Project Sales with what the kinds need: a catalog, a connection and an
+    ingestion."""
     await create(client, PROJECTS, "Sales")
     await client.post(f"{SALES}/service-accounts", json={"name": "etl"})
     await create(client, f"{SALES}/catalogs", "Lab", sql_name="lab")
     await create(client, f"{SALES}/connections", "Shop", **CONNECTION)
     await create(client, f"{SALES}/ingestions", "Shop", **INGESTION)
-    await create(client, f"{SALES}/shares", "Partners")
 
 
 @pytest.mark.anyio

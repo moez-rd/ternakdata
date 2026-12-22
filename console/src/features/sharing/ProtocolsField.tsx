@@ -4,7 +4,7 @@ import { protocolsQuery } from '@/features/sharing/api'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { Fieldset } from '@/components/ui/Field'
 
-/** Which protocols a share enables: how its consumers may read it. */
+/** Which protocols a collection enables: how its consumers may call its endpoints. */
 export function ProtocolsField({
   value,
   onChange,

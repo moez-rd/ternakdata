@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import type { ProtocolKind, Share } from '@/api/client'
+import type { ProtocolKind, Collection } from '@/api/client'
 import { DisplayNameForm } from '@/components/DisplayNameForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Banner } from '@/components/ui/Banner'
@@ -9,44 +9,44 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Details } from '@/components/ui/Details'
 import { useCanManageProject } from '@/features/projects/api'
-import { shareQuery, useRenameShare, useUpdateShare } from '@/features/sharing/api'
+import { collectionQuery, useRenameCollection, useUpdateCollection } from '@/features/sharing/api'
 import { ProtocolsField } from '@/features/sharing/ProtocolsField'
 import { formatDateTime } from '@/lib/format'
 import { Field } from '@/components/ui/Field'
 import { Textarea } from '@/components/ui/Input'
 
-export const Route = createFileRoute('/p/$project/sharing/$share/_tabs/settings')({
-  component: ShareSettings,
+export const Route = createFileRoute('/p/$project/sharing/collections/$collection/settings')({
+  component: CollectionSettings,
 })
 
-function ShareSettings() {
-  const { project, share: id } = Route.useParams()
-  const { data: share } = useSuspenseQuery(shareQuery(project, id))
+function CollectionSettings() {
+  const { project, collection: id } = Route.useParams()
+  const { data: collection } = useSuspenseQuery(collectionQuery(project, id))
   const canManage = useCanManageProject(project)
-  const rename = useRenameShare(project, id)
+  const rename = useRenameCollection(project, id)
 
   if (!canManage) {
-    return <p className="m-0 text-muted">Only the project owners change a share.</p>
+    return <p className="m-0 text-muted">Only the project owners change a collection.</p>
   }
 
   return (
     <div className="flex max-w-[40rem] flex-col gap-4">
       <Details>
         <dt>Created</dt>
-        <dd>{formatDateTime(share.created_at)}</dd>
+        <dd>{formatDateTime(collection.created_at)}</dd>
         <dt>Updated</dt>
-        <dd>{formatDateTime(share.updated_at)}</dd>
+        <dd>{formatDateTime(collection.updated_at)}</dd>
       </Details>
-      <SettingsForm project={project} share={share} />
-      <DisplayNameForm displayName={share.display_name} rename={rename} />
+      <SettingsForm project={project} collection={collection} />
+      <DisplayNameForm displayName={collection.display_name} rename={rename} />
     </div>
   )
 }
 
-function SettingsForm({ project, share }: { project: string; share: Share }) {
-  const update = useUpdateShare(project, share.id)
-  const [description, setDescription] = useState(share.description)
-  const [protocols, setProtocols] = useState<ProtocolKind[]>(share.protocols)
+function SettingsForm({ project, collection }: { project: string; collection: Collection }) {
+  const update = useUpdateCollection(project, collection.id)
+  const [description, setDescription] = useState(collection.description)
+  const [protocols, setProtocols] = useState<ProtocolKind[]>(collection.protocols)
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

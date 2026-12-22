@@ -5522,432 +5522,13 @@
         }
       }
     },
-    "/api/v1/projects/{project_id}/shares": {
-      "get": {
-        "tags": [
-          "sharing"
-        ],
-        "summary": "List Shares",
-        "operationId": "list_shares_api_v1_projects__project_id__shares_get",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Project Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ShareRead"
-                  },
-                  "title": "Response List Shares Api V1 Projects  Project Id  Shares Get"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "sharing"
-        ],
-        "summary": "Create Share",
-        "operationId": "create_share_api_v1_projects__project_id__shares_post",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Project Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ShareCreate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ShareRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/projects/{project_id}/shares/{share_id}": {
-      "get": {
-        "tags": [
-          "sharing"
-        ],
-        "summary": "Get Share",
-        "operationId": "get_share_api_v1_projects__project_id__shares__share_id__get",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Project Id"
-            }
-          },
-          {
-            "name": "share_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Share Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ShareRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "sharing"
-        ],
-        "summary": "Update Share",
-        "operationId": "update_share_api_v1_projects__project_id__shares__share_id__patch",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Project Id"
-            }
-          },
-          {
-            "name": "share_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Share Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ShareUpdate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ShareRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "sharing"
-        ],
-        "summary": "Delete Share",
-        "description": "Deletes the share and its endpoints.",
-        "operationId": "delete_share_api_v1_projects__project_id__shares__share_id__delete",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Project Id"
-            }
-          },
-          {
-            "name": "share_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Share Id"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/projects/{project_id}/shares/{share_id}/consumers": {
-      "get": {
-        "tags": [
-          "sharing"
-        ],
-        "summary": "List Consumers",
-        "description": "Who may read the share besides the project's members.",
-        "operationId": "list_consumers_api_v1_projects__project_id__shares__share_id__consumers_get",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Project Id"
-            }
-          },
-          {
-            "name": "share_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Share Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ConsumerRead"
-                  },
-                  "title": "Response List Consumers Api V1 Projects  Project Id  Shares  Share Id  Consumers Get"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "sharing"
-        ],
-        "summary": "Add Consumer",
-        "description": "Gives the share to a person (by email) or a service account of any project (by its\nid). Owners only. A person not registered yet is registered by this.",
-        "operationId": "add_consumer_api_v1_projects__project_id__shares__share_id__consumers_post",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Project Id"
-            }
-          },
-          {
-            "name": "share_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Share Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConsumerAdd"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConsumerRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/projects/{project_id}/shares/{share_id}/consumers/{user_id}": {
-      "delete": {
-        "tags": [
-          "sharing"
-        ],
-        "summary": "Remove Consumer",
-        "operationId": "remove_consumer_api_v1_projects__project_id__shares__share_id__consumers__user_id__delete",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Project Id"
-            }
-          },
-          {
-            "name": "share_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Share Id"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "User Id"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/projects/{project_id}/shares/{share_id}/endpoints": {
+    "/api/v1/projects/{project_id}/endpoints": {
       "get": {
         "tags": [
           "sharing"
         ],
         "summary": "List Endpoints",
-        "operationId": "list_endpoints_api_v1_projects__project_id__shares__share_id__endpoints_get",
+        "operationId": "list_endpoints_api_v1_projects__project_id__endpoints_get",
         "parameters": [
           {
             "name": "project_id",
@@ -5956,15 +5537,6 @@
             "schema": {
               "type": "string",
               "title": "Project Id"
-            }
-          },
-          {
-            "name": "share_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Share Id"
             }
           }
         ],
@@ -5978,7 +5550,7 @@
                   "items": {
                     "$ref": "#/components/schemas/EndpointRead"
                   },
-                  "title": "Response List Endpoints Api V1 Projects  Project Id  Shares  Share Id  Endpoints Get"
+                  "title": "Response List Endpoints Api V1 Projects  Project Id  Endpoints Get"
                 }
               }
             }
@@ -6000,7 +5572,8 @@
           "sharing"
         ],
         "summary": "Create Endpoint",
-        "operationId": "create_endpoint_api_v1_projects__project_id__shares__share_id__endpoints_post",
+        "description": "Creates a query endpoint. Until a collection holds it, only the project's members may\ncall it.",
+        "operationId": "create_endpoint_api_v1_projects__project_id__endpoints_post",
         "parameters": [
           {
             "name": "project_id",
@@ -6009,15 +5582,6 @@
             "schema": {
               "type": "string",
               "title": "Project Id"
-            }
-          },
-          {
-            "name": "share_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Share Id"
             }
           }
         ],
@@ -6055,13 +5619,13 @@
         }
       }
     },
-    "/api/v1/projects/{project_id}/shares/{share_id}/endpoints/{endpoint_id}": {
+    "/api/v1/projects/{project_id}/endpoints/{endpoint_id}": {
       "get": {
         "tags": [
           "sharing"
         ],
         "summary": "Get Endpoint",
-        "operationId": "get_endpoint_api_v1_projects__project_id__shares__share_id__endpoints__endpoint_id__get",
+        "operationId": "get_endpoint_api_v1_projects__project_id__endpoints__endpoint_id__get",
         "parameters": [
           {
             "name": "project_id",
@@ -6070,15 +5634,6 @@
             "schema": {
               "type": "string",
               "title": "Project Id"
-            }
-          },
-          {
-            "name": "share_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Share Id"
             }
           },
           {
@@ -6119,7 +5674,8 @@
           "sharing"
         ],
         "summary": "Update Endpoint",
-        "operationId": "update_endpoint_api_v1_projects__project_id__shares__share_id__endpoints__endpoint_id__patch",
+        "description": "Changes the endpoint, in every collection that holds it.",
+        "operationId": "update_endpoint_api_v1_projects__project_id__endpoints__endpoint_id__patch",
         "parameters": [
           {
             "name": "project_id",
@@ -6128,15 +5684,6 @@
             "schema": {
               "type": "string",
               "title": "Project Id"
-            }
-          },
-          {
-            "name": "share_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Share Id"
             }
           },
           {
@@ -6187,7 +5734,8 @@
           "sharing"
         ],
         "summary": "Delete Endpoint",
-        "operationId": "delete_endpoint_api_v1_projects__project_id__shares__share_id__endpoints__endpoint_id__delete",
+        "description": "Deletes the endpoint, which takes it out of its collections.",
+        "operationId": "delete_endpoint_api_v1_projects__project_id__endpoints__endpoint_id__delete",
         "parameters": [
           {
             "name": "project_id",
@@ -6196,15 +5744,6 @@
             "schema": {
               "type": "string",
               "title": "Project Id"
-            }
-          },
-          {
-            "name": "share_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Share Id"
             }
           },
           {
@@ -6234,14 +5773,594 @@
         }
       }
     },
-    "/api/v1/shares": {
+    "/api/v1/projects/{project_id}/collections": {
+      "get": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "List Collections",
+        "operationId": "list_collections_api_v1_projects__project_id__collections_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CollectionRead"
+                  },
+                  "title": "Response List Collections Api V1 Projects  Project Id  Collections Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "Create Collection",
+        "operationId": "create_collection_api_v1_projects__project_id__collections_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/collections/{collection_id}": {
+      "get": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "Get Collection",
+        "operationId": "get_collection_api_v1_projects__project_id__collections__collection_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Collection Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "Update Collection",
+        "operationId": "update_collection_api_v1_projects__project_id__collections__collection_id__patch",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Collection Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "Delete Collection",
+        "description": "Deletes the collection. Its endpoints stay in the project.",
+        "operationId": "delete_collection_api_v1_projects__project_id__collections__collection_id__delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Collection Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/collections/{collection_id}/endpoints": {
+      "get": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "List Collection Endpoints",
+        "operationId": "list_collection_endpoints_api_v1_projects__project_id__collections__collection_id__endpoints_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Collection Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EndpointRead"
+                  },
+                  "title": "Response List Collection Endpoints Api V1 Projects  Project Id  Collections  Collection Id  Endpoints Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/collections/{collection_id}/endpoints/{endpoint_id}": {
+      "put": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "Add To Collection",
+        "description": "Puts an endpoint of the project in the collection, so its consumers may call it.",
+        "operationId": "add_to_collection_api_v1_projects__project_id__collections__collection_id__endpoints__endpoint_id__put",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Collection Id"
+            }
+          },
+          {
+            "name": "endpoint_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Endpoint Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "Remove From Collection",
+        "description": "Takes the endpoint out of the collection. It stays in the project.",
+        "operationId": "remove_from_collection_api_v1_projects__project_id__collections__collection_id__endpoints__endpoint_id__delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Collection Id"
+            }
+          },
+          {
+            "name": "endpoint_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Endpoint Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/collections/{collection_id}/consumers": {
+      "get": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "List Consumers",
+        "description": "Who may call the collection's endpoints besides the project's members.",
+        "operationId": "list_consumers_api_v1_projects__project_id__collections__collection_id__consumers_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Collection Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConsumerRead"
+                  },
+                  "title": "Response List Consumers Api V1 Projects  Project Id  Collections  Collection Id  Consumers Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "Add Consumer",
+        "description": "Gives the collection to a person (by email) or a service account of any project (by\nits id). Owners only. A person not registered yet is registered by this.",
+        "operationId": "add_consumer_api_v1_projects__project_id__collections__collection_id__consumers_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Collection Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsumerAdd"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/collections/{collection_id}/consumers/{user_id}": {
+      "delete": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "Remove Consumer",
+        "operationId": "remove_consumer_api_v1_projects__project_id__collections__collection_id__consumers__user_id__delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Collection Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/collections": {
       "get": {
         "tags": [
           "sharing"
         ],
         "summary": "List Shared With Me",
-        "description": "The shares given to you, as a consumer, with their endpoints. Call one over HTTP\nwith GET /api/v1/projects/{project}/shares/{share}/endpoints/{endpoint}/data.",
-        "operationId": "list_shared_with_me_api_v1_shares_get",
+        "description": "The collections given to you, as a consumer, with their endpoints. Call one over HTTP\nwith GET /api/v1/projects/{project}/endpoints/{endpoint}/data.",
+        "operationId": "list_shared_with_me_api_v1_collections_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -6249,10 +6368,10 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/SharedShareRead"
+                    "$ref": "#/components/schemas/SharedCollectionRead"
                   },
                   "type": "array",
-                  "title": "Response List Shared With Me Api V1 Shares Get"
+                  "title": "Response List Shared With Me Api V1 Collections Get"
                 }
               }
             }
@@ -6266,7 +6385,7 @@
           "sharing"
         ],
         "summary": "List Protocols",
-        "description": "Every protocol a share may enable.",
+        "description": "Every protocol a collection may enable.",
         "operationId": "list_protocols_api_v1_sharing_protocols_get",
         "responses": {
           "200": {
@@ -6286,14 +6405,14 @@
         }
       }
     },
-    "/api/v1/projects/{project_id}/shares/{share_id}/endpoints/{endpoint_id}/data": {
+    "/api/v1/projects/{project_id}/endpoints/{endpoint_id}/data": {
       "get": {
         "tags": [
           "sharing"
         ],
         "summary": "Call Endpoint",
-        "description": "Runs the endpoint's query and returns its rows. Give each of its parameters in the\nquery string, by name: ?customer_id=42&since=2026-01-01. A CSV answer has a header\nrow, and says in X-Result-Truncated whether rows were left out. For the project's\nmembers and the share's consumers, when the share enables HTTP.",
-        "operationId": "call_endpoint_api_v1_projects__project_id__shares__share_id__endpoints__endpoint_id__data_get",
+        "description": "Runs the endpoint's query and returns its rows. Give each of its parameters in the\nquery string, by name: ?customer_id=42&since=2026-01-01. A CSV answer has a header\nrow, and says in X-Result-Truncated whether rows were left out. For the project's\nmembers, and the consumers of a collection that holds it and enables HTTP.",
+        "operationId": "call_endpoint_api_v1_projects__project_id__endpoints__endpoint_id__data_get",
         "parameters": [
           {
             "name": "project_id",
@@ -6302,15 +6421,6 @@
             "schema": {
               "type": "string",
               "title": "Project Id"
-            }
-          },
-          {
-            "name": "share_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Share Id"
             }
           },
           {
@@ -7840,6 +7950,152 @@
         ],
         "title": "CodeSourceRead"
       },
+      "CollectionAccess": {
+        "properties": {
+          "project": {
+            "$ref": "#/components/schemas/NamedRef"
+          },
+          "collection": {
+            "$ref": "#/components/schemas/NamedRef"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project",
+          "collection"
+        ],
+        "title": "CollectionAccess"
+      },
+      "CollectionCreate": {
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Description",
+            "default": ""
+          },
+          "protocols": {
+            "items": {
+              "type": "string",
+              "const": "http"
+            },
+            "type": "array",
+            "title": "Protocols",
+            "description": "How its consumers may call its endpoints. Empty: not at all, for now",
+            "default": [
+              "http"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "display_name"
+        ],
+        "title": "CollectionCreate"
+      },
+      "CollectionRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{12}$",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "protocols": {
+            "items": {
+              "type": "string",
+              "const": "http"
+            },
+            "type": "array",
+            "title": "Protocols"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "description",
+          "protocols",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "CollectionRead"
+      },
+      "CollectionUpdate": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1,
+                "description": "Unique among its kind in the same place, whatever the case"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "protocols": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "const": "http"
+                },
+                "type": "array",
+                "description": "How its consumers may call its endpoints. Empty: not at all, for now"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocols"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CollectionUpdate",
+        "description": "Only what is given changes."
+      },
       "ColumnInfo": {
         "properties": {
           "name": {
@@ -8719,6 +8975,14 @@
             "type": "integer",
             "title": "Max Rows"
           },
+          "collections": {
+            "items": {
+              "$ref": "#/components/schemas/NamedRef"
+            },
+            "type": "array",
+            "title": "Collections",
+            "description": "The collections that hold it"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -8738,6 +9002,7 @@
           "sql",
           "parameters",
           "max_rows",
+          "collections",
           "created_at",
           "updated_at"
         ],
@@ -12639,13 +12904,13 @@
             "title": "Targets",
             "description": "The ingestions and transformations of its project that run as it"
           },
-          "shares": {
+          "collections": {
             "items": {
-              "$ref": "#/components/schemas/ShareAccess"
+              "$ref": "#/components/schemas/CollectionAccess"
             },
             "type": "array",
-            "title": "Shares",
-            "description": "The shares given to it, of this project or another"
+            "title": "Collections",
+            "description": "The collections given to it, of this project or another"
           }
         },
         "type": "object",
@@ -12655,7 +12920,7 @@
           "enabled",
           "created_at",
           "targets",
-          "shares"
+          "collections"
         ],
         "title": "ServiceAccountDetail",
         "description": "A service account, with what runs as it and what it may reach besides its project."
@@ -12747,191 +13012,7 @@
         "title": "ServiceAccountUpdate",
         "description": "Only what is given changes."
       },
-      "ShareAccess": {
-        "properties": {
-          "project": {
-            "$ref": "#/components/schemas/NamedRef"
-          },
-          "share": {
-            "$ref": "#/components/schemas/NamedRef"
-          }
-        },
-        "type": "object",
-        "required": [
-          "project",
-          "share"
-        ],
-        "title": "ShareAccess"
-      },
-      "ShareCreate": {
-        "properties": {
-          "display_name": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Display Name",
-            "description": "Unique among its kind in the same place, whatever the case"
-          },
-          "description": {
-            "type": "string",
-            "maxLength": 2000,
-            "title": "Description",
-            "default": ""
-          },
-          "protocols": {
-            "items": {
-              "type": "string",
-              "const": "http"
-            },
-            "type": "array",
-            "title": "Protocols",
-            "description": "How consumers may read the share. Empty: not at all, for now",
-            "default": [
-              "http"
-            ]
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "display_name"
-        ],
-        "title": "ShareCreate"
-      },
-      "ShareRead": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{12}$",
-            "title": "Id"
-          },
-          "display_name": {
-            "type": "string",
-            "title": "Display Name"
-          },
-          "description": {
-            "type": "string",
-            "title": "Description"
-          },
-          "protocols": {
-            "items": {
-              "type": "string",
-              "const": "http"
-            },
-            "type": "array",
-            "title": "Protocols"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updated At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "display_name",
-          "description",
-          "protocols",
-          "created_at",
-          "updated_at"
-        ],
-        "title": "ShareRead"
-      },
-      "ShareUpdate": {
-        "properties": {
-          "display_name": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 100,
-                "minLength": 1,
-                "description": "Unique among its kind in the same place, whatever the case"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Display Name"
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 2000
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Description"
-          },
-          "protocols": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string",
-                  "const": "http"
-                },
-                "type": "array",
-                "description": "How consumers may read the share. Empty: not at all, for now"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Protocols"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "ShareUpdate",
-        "description": "Only what is given changes."
-      },
-      "SharedEndpointRead": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{12}$",
-            "title": "Id"
-          },
-          "display_name": {
-            "type": "string",
-            "title": "Display Name"
-          },
-          "description": {
-            "type": "string",
-            "title": "Description"
-          },
-          "parameters": {
-            "items": {
-              "$ref": "#/components/schemas/EndpointParameter"
-            },
-            "type": "array",
-            "title": "Parameters"
-          },
-          "max_rows": {
-            "type": "integer",
-            "title": "Max Rows"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "display_name",
-          "description",
-          "parameters",
-          "max_rows"
-        ],
-        "title": "SharedEndpointRead",
-        "description": "An endpoint as its consumers see it: how to call it, not its query."
-      },
-      "SharedShareRead": {
+      "SharedCollectionRead": {
         "properties": {
           "project": {
             "$ref": "#/components/schemas/NamedRef",
@@ -12975,8 +13056,46 @@
           "protocols",
           "endpoints"
         ],
-        "title": "SharedShareRead",
-        "description": "A share as its consumers see it: what they may read and how, not the queries."
+        "title": "SharedCollectionRead",
+        "description": "A collection as its consumers see it: its endpoints and how to call them, not their\nqueries."
+      },
+      "SharedEndpointRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{12}$",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "parameters": {
+            "items": {
+              "$ref": "#/components/schemas/EndpointParameter"
+            },
+            "type": "array",
+            "title": "Parameters"
+          },
+          "max_rows": {
+            "type": "integer",
+            "title": "Max Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "description",
+          "parameters",
+          "max_rows"
+        ],
+        "title": "SharedEndpointRead",
+        "description": "An endpoint as its consumers see it: how to call it, not its query."
       },
       "SinglePagePaginator": {
         "properties": {

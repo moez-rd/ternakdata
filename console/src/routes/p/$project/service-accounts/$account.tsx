@@ -120,7 +120,7 @@ function ServiceAccountPage() {
               children: (
                 <p>
                   This deletes the service account: its tokens stop working at once, and it leaves
-                  the project and every share given to it. While targets run as it, it cannot be
+                  the project and every collection given to it. While targets run as it, it cannot be
                   deleted.
                 </p>
               ),
@@ -154,7 +154,7 @@ function ServiceAccountPage() {
       aside={
         <AsideSection title="About">
           <Properties>
-            <Property label="ID" note="The owners of any project give it a share by this ID.">
+            <Property label="ID" note="The owners of any project give it a collection by this ID.">
               <span className="inline-flex items-center gap-1">
                 <code>{account.id}</code>
                 <Button
@@ -177,7 +177,7 @@ function ServiceAccountPage() {
     >
       {canManage && <Tokens project={project} account={id} />}
       <Targets project={project} targets={account.targets} />
-      <Shares project={project} shares={account.shares} />
+      <Collections project={project} collections={account.collections} />
       {canManage && (
         <>
           <EditServiceAccountDialog
@@ -250,41 +250,44 @@ function Targets({
   )
 }
 
-/** The shares given to it. Those of other projects have no link: the reader may not be in
+/** The collections given to it. Those of other projects have no link: the reader may not be in
  * them. */
-function Shares({
+function Collections({
   project,
-  shares,
+  collections,
 }: {
   project: string
-  shares: ServiceAccountDetail['shares']
+  collections: ServiceAccountDetail['collections']
 }) {
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="m-0">Shares</h2>
+      <h2 className="m-0">Collections</h2>
       <p className="m-0 text-muted">What it may read besides this project.</p>
-      {shares.length === 0 ? (
-        <EmptyState title="No shares yet">
-          The owners of a project add it on a share&apos;s Consumers tab, by its ID.
+      {collections.length === 0 ? (
+        <EmptyState title="No collections yet">
+          The owners of a project add it on a collection&apos;s Consumers tab, by its ID.
         </EmptyState>
       ) : (
         <Table>
           <TableHead>
             <TableRow>
-              <TableColumnHeader>Share</TableColumnHeader>
+              <TableColumnHeader>Collection</TableColumnHeader>
               <TableColumnHeader>Project</TableColumnHeader>
             </TableRow>
           </TableHead>
           <TableBody>
-            {shares.map(({ project: owner, share }) => (
-              <TableRow key={share.id}>
+            {collections.map(({ project: owner, collection }) => (
+              <TableRow key={collection.id}>
                 <TableRowHeader>
                   {owner.id === project ? (
-                    <Link to="/p/$project/sharing/$share" params={{ project, share: share.id }}>
-                      {share.display_name}
+                    <Link
+                      to="/p/$project/sharing/collections/$collection"
+                      params={{ project, collection: collection.id }}
+                    >
+                      {collection.display_name}
                     </Link>
                   ) : (
-                    share.display_name
+                    collection.display_name
                   )}
                 </TableRowHeader>
                 <TableCell>{owner.display_name}</TableCell>

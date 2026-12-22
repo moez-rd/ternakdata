@@ -22,13 +22,12 @@ def _router() -> APIRouter:
     router = APIRouter(tags=["sharing"])
 
     @router.get(
-        "/projects/{project_id}/shares/{share_id}/endpoints/{endpoint_id}/data",
+        "/projects/{project_id}/endpoints/{endpoint_id}/data",
         response_model=QueryResultRead,
         responses={200: {"content": {"text/csv": {}}}},
     )
     async def call_endpoint(
         project_id: str,
-        share_id: str,
         endpoint_id: str,
         request: Request,
         service: SharingServiceDep,
@@ -40,11 +39,9 @@ def _router() -> APIRouter:
         """Runs the endpoint's query and returns its rows. Give each of its parameters in the
         query string, by name: ?customer_id=42&since=2026-01-01. A CSV answer has a header
         row, and says in X-Result-Truncated whether rows were left out. For the project's
-        members and the share's consumers, when the share enables HTTP."""
+        members, and the consumers of a collection that holds it and enables HTTP."""
         values = [(k, v) for k, v in request.query_params.multi_items() if k not in RESERVED_NAMES]
-        result = await service.call(
-            project_id, share_id, endpoint_id, values, limit, protocol="http"
-        )
+        result = await service.call(project_id, endpoint_id, values, limit, protocol="http")
         if format == "csv":
             return Response(
                 _csv(result),

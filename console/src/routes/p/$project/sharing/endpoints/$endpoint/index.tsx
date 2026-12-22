@@ -1,6 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { Banner } from '@/components/ui/Banner'
 import { Details } from '@/components/ui/Details'
 import {
   Table,
@@ -11,24 +10,33 @@ import {
   TableRow,
   TableRowHeader,
 } from '@/components/ui/Table'
-import { endpointQuery, shareQuery, type EndpointPlace } from '@/features/sharing/api'
+import { endpointQuery } from '@/features/sharing/api'
+import { CollectionLinks } from '@/features/sharing/CollectionLinks'
 import { EndpointCall } from '@/features/sharing/EndpointCall'
 import { typeLabel } from '@/features/sharing/endpoints'
 import { formatDateTime } from '@/lib/format'
 
-export const Route = createFileRoute('/p/$project/sharing/$share/endpoints/$endpoint/')({
+export const Route = createFileRoute('/p/$project/sharing/endpoints/$endpoint/')({
   component: EndpointOverview,
 })
 
 function EndpointOverview() {
-  const { project, share, endpoint: id } = Route.useParams()
-  const place: EndpointPlace = { project, share, id }
-  const { data: shareRead } = useSuspenseQuery(shareQuery(project, share))
-  const { data: endpoint } = useSuspenseQuery(endpointQuery(project, share, id))
+  const { project, endpoint: id } = Route.useParams()
+  const { data: endpoint } = useSuspenseQuery(endpointQuery(project, id))
 
   return (
     <>
       <Details>
+        <dt>Collections</dt>
+        <dd>
+          {endpoint.collections.length === 0 ? (
+            <span className="text-muted">
+              None: only the project&apos;s members can call it
+            </span>
+          ) : (
+            <CollectionLinks project={project} collections={endpoint.collections} />
+          )}
+        </dd>
         <dt>Most rows</dt>
         <dd>{endpoint.max_rows.toLocaleString()} per call</dd>
         <dt>Created</dt>
@@ -71,20 +79,13 @@ function EndpointOverview() {
           </TableBody>
         </Table>
       )}
-      {shareRead.protocols.includes('http') ? (
-        <EndpointCall
-          // Again from empty when its parameters change.
-          key={endpoint.updated_at}
-          place={place}
-          parameters={endpoint.parameters}
-          maxRows={endpoint.max_rows}
-        />
-      ) : (
-        <Banner tone="info" className="mb-0">
-          The share does not enable HTTP, so this endpoint cannot be called. Enable it in the
-          share&apos;s settings.
-        </Banner>
-      )}
+      <EndpointCall
+        // Again from empty when its parameters change.
+        key={endpoint.updated_at}
+        place={{ project, id }}
+        parameters={endpoint.parameters}
+        maxRows={endpoint.max_rows}
+      />
     </>
   )
 }

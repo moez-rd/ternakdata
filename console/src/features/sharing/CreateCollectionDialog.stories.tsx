@@ -5,7 +5,7 @@ import { useState, type ComponentType } from 'react'
 import type { Protocol } from '@/api/client'
 import { Button } from '@/components/ui/Button'
 import { protocolsQuery } from '@/features/sharing/api'
-import { CreateShareDialog } from './CreateShareDialog'
+import { CreateCollectionDialog } from './CreateCollectionDialog'
 
 const PROJECT = 'sales-analytics'
 
@@ -36,16 +36,16 @@ function Demo({ initiallyOpen }: { initiallyOpen: boolean }) {
   return (
     <>
       <Button type="button" onClick={() => setOpen(true)}>
-        Create share
+        Create collection
       </Button>
-      <CreateShareDialog project={PROJECT} open={open} onOpenChange={setOpen} />
+      <CreateCollectionDialog project={PROJECT} open={open} onOpenChange={setOpen} />
     </>
   )
 }
 
 const meta = preview.meta({
-  title: 'Features/Sharing/Create share dialog',
-  decorators: [withProtocols, withRouter(`/p/${PROJECT}/sharing`)],
+  title: 'Features/Sharing/Create collection dialog',
+  decorators: [withProtocols, withRouter(`/p/${PROJECT}/sharing/collections`)],
   render: () => <Demo initiallyOpen={false} />,
 })
 

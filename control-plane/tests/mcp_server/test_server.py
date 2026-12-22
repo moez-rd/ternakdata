@@ -20,7 +20,7 @@ from control_plane.runs.models import Run, RunStatus
 from control_plane.runtime import Runtime
 from control_plane.service_accounts.schemas import ServiceAccountCreate
 from control_plane.sharing.objects.query_endpoint import EndpointCreate
-from control_plane.sharing.schemas import ShareCreate
+from control_plane.sharing.schemas import CollectionCreate
 from tests.conftest import (
     FakeCatalogServer,
     FakeQueryEngine,
@@ -75,7 +75,8 @@ async def test_only_run_ingestion_changes_anything(client: Client) -> None:
         "describe_table",
         "run_query",
         "list_shared_with_me",
-        "list_shares",
+        "list_endpoints",
+        "list_collections",
         "call_endpoint",
         "list_ingestions",
         "run_ingestion",
@@ -149,12 +150,13 @@ async def test_run_query(sales: str, client: Client, query_engine: FakeQueryEngi
 
 @pytest.fixture
 async def orders(services: Services, sales: str) -> tuple[str, str]:
-    """Share Partners, with endpoint Orders: a customer's orders since a day, by default
+    """Collection Partners, with endpoint Orders: a customer's orders since a day, by default
     2026-01-01. The ids of both."""
-    share = await services.sharing.create_share(sales, ShareCreate(display_name="Partners"))
+    collection = await services.sharing.create_collection(
+        sales, CollectionCreate(display_name="Partners")
+    )
     endpoint = await services.sharing.create_endpoint(
         sales,
-        share.short_id,
         EndpointCreate.model_validate(
             {
                 "display_name": "Orders",
@@ -171,15 +173,18 @@ async def orders(services: Services, sales: str) -> tuple[str, str]:
             }
         ),
     )
-    return share.short_id, endpoint.short_id
+    await services.sharing.add_to_collection(sales, collection.short_id, endpoint.id)
+    return collection.short_id, endpoint.id
 
 
-async def test_list_shares(orders: tuple[str, str], sales: str, client: Client) -> None:
-    (share,) = await call(client, "list_shares", project=sales)
-    (endpoint,) = share["endpoints"]
+async def test_list_endpoints_and_collections(
+    orders: tuple[str, str], sales: str, client: Client
+) -> None:
+    (collection,) = await call(client, "list_collections", project=sales)
+    (endpoint,) = collection["endpoints"]
 
-    assert share["project"] == {"id": sales, "display_name": "Sales"}
-    assert (share["id"], share["display_name"]) == (orders[0], "Partners")
+    assert collection["project"] == {"id": sales, "display_name": "Sales"}
+    assert (collection["id"], collection["display_name"]) == (orders[0], "Partners")
     assert (endpoint["id"], endpoint["max_rows"]) == (orders[1], 50)
     assert endpoint["parameters"][0] == {
         "name": "customer",
@@ -189,6 +194,7 @@ async def test_list_shares(orders: tuple[str, str], sales: str, client: Client) 
     }
     # Only what it takes, not its query.
     assert "sql" not in endpoint
+    assert await call(client, "list_endpoints", project=sales) == [endpoint]
 
 
 @pytest.mark.usefixtures("orders")
@@ -203,7 +209,6 @@ async def test_call_endpoint(
         client,
         "call_endpoint",
         project=sales,
-        share=orders[0],
         endpoint=orders[1],
         parameters={"customer": 7, "paid": False, "min_total": 12.5},
         max_rows=10,
@@ -225,7 +230,6 @@ async def test_call_endpoint_never_returns_more_than_its_max(
         client,
         "call_endpoint",
         project=sales,
-        share=orders[0],
         endpoint=orders[1],
         parameters={"customer": "7"},
         max_rows=1000,
@@ -334,14 +338,13 @@ async def test_run_ingestion_and_follow_it(
         ),
         (
             "call_endpoint",
-            {"project": "sales", "share": "partners", "endpoint": "orders"},
+            {"project": "sales", "endpoint": "orders"},
             "Give a value for the parameter customer",
         ),
         (
             "call_endpoint",
             {
                 "project": "sales",
-                "share": "partners",
                 "endpoint": "orders",
                 "parameters": {"customer": 1.5},
             },
@@ -351,7 +354,6 @@ async def test_run_ingestion_and_follow_it(
             "call_endpoint",
             {
                 "project": "sales",
-                "share": "partners",
                 "endpoint": "orders",
                 "parameters": {"region": "eu"},
             },
@@ -359,7 +361,7 @@ async def test_run_ingestion_and_follow_it(
         ),
         (
             "call_endpoint",
-            {"project": "sales", "share": "partners", "endpoint": "nope"},
+            {"project": "sales", "endpoint": "nope"},
             "Endpoint 'nope' not found",
         ),
     ],
@@ -372,9 +374,9 @@ async def test_errors_reach_the_agent(
     arguments: dict[str, Any],
     message: str,
 ) -> None:
-    ids = {"sales": sales, "partners": orders[0], "orders": orders[1]}
+    ids = {"sales": sales, "orders": orders[1]}
     named = {
-        key: ids.get(value, value) if key in ("project", "share", "endpoint") else value
+        key: ids.get(value, value) if key in ("project", "endpoint") else value
         for key, value in arguments.items()
     }
 

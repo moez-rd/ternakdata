@@ -6,7 +6,7 @@ from fastapi import APIRouter
 
 @dataclass(frozen=True)
 class Protocol:
-    kind: str  # stored in shares.protocols: never rename it
+    kind: str  # stored in collections.protocols: never rename it
     title: str
     description: str
     # The kinds of object it reads, as objects/ names them.

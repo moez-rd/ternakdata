@@ -23,7 +23,7 @@ export type DeleteNoun =
   | 'ingestion'
   | 'transformation'
   | 'job'
-  | 'share'
+  | 'collection'
   | 'endpoint'
   | 'service account'
 

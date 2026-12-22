@@ -40,9 +40,9 @@ class ServiceAccountRead(BaseModel):
     created_at: datetime
 
 
-class ShareAccess(BaseModel):
+class CollectionAccess(BaseModel):
     project: NamedRef
-    share: NamedRef
+    collection: NamedRef
 
 
 class ServiceAccountDetail(ServiceAccountRead):
@@ -52,8 +52,8 @@ class ServiceAccountDetail(ServiceAccountRead):
         description="The ingestions and transformations of its project that run as it"
     )
 
-    shares: list[ShareAccess] = Field(
-        description="The shares given to it, of this project or another"
+    collections: list[CollectionAccess] = Field(
+        description="The collections given to it, of this project or another"
     )
 
 

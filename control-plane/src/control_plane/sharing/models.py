@@ -6,10 +6,12 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
@@ -20,64 +22,28 @@ from control_plane.db import Base
 from control_plane.ids import short_id_column
 
 
-class Share(Base):
-    """What a project gives its consumers: a set of objects (query endpoints) and who may
-    read them, over the protocols it enables.
-
-    Consumers need not be members of the project: a share is all they see of it.
-    """
-
-    __tablename__ = "shares"
-    __table_args__ = (
-        Index("uq_shares_project_id_name", "project_id", text("lower(display_name)"), unique=True),
-    )
-    __mapper_args__ = {"eager_defaults": True}
-
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
-    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
-    short_id: Mapped[str] = short_id_column()
-    display_name: Mapped[str] = mapped_column(String(100))
-    description: Mapped[str] = mapped_column(Text, default="")
-    # Keys of protocols.registry.PROTOCOLS: how consumers may read the share.
-    protocols: Mapped[list[str]] = mapped_column(JSONB, default=list)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
-    )
-
-
-class ShareConsumer(Base):
-    """A user, a person or a service account, who may read a share."""
-
-    __tablename__ = "share_consumers"
-
-    share_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("shares.id", ondelete="CASCADE"), primary_key=True
-    )
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
-    )
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-
 class QueryEndpoint(Base):
-    """An object of a share: a query of the project, fixed by its owners, that the share's
-    readers call with values for its parameters, and get the rows of."""
+    """A query of the project, fixed by its owners, that others call with values for its
+    parameters, and get the rows of.
+
+    The project's members may call it. Its collections give it to consumers.
+    """
 
     __tablename__ = "query_endpoints"
     __table_args__ = (
         CheckConstraint("max_rows BETWEEN 1 AND 10000", name="max_rows_range"),
         Index(
-            "uq_query_endpoints_share_id_name",
-            "share_id",
+            "uq_query_endpoints_project_id_name",
+            "project_id",
             text("lower(display_name)"),
             unique=True,
         ),
+        UniqueConstraint("project_id", "id"),
     )
     __mapper_args__ = {"eager_defaults": True}
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
-    share_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shares.id", ondelete="CASCADE"))
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
     short_id: Mapped[str] = short_id_column()
     display_name: Mapped[str] = mapped_column(String(100))
     description: Mapped[str] = mapped_column(Text, default="")
@@ -91,3 +57,71 @@ class QueryEndpoint(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class Collection(Base):
+    """What a project gives its consumers: a set of its query endpoints and who may call
+    them, over the protocols it enables.
+
+    Consumers need not be members of the project: their collections are all they see of it.
+    """
+
+    __tablename__ = "collections"
+    __table_args__ = (
+        Index(
+            "uq_collections_project_id_name",
+            "project_id",
+            text("lower(display_name)"),
+            unique=True,
+        ),
+        UniqueConstraint("project_id", "id"),
+    )
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    short_id: Mapped[str] = short_id_column()
+    display_name: Mapped[str] = mapped_column(String(100))
+    description: Mapped[str] = mapped_column(Text, default="")
+    # Keys of protocols.registry.PROTOCOLS: how its consumers may call its endpoints.
+    protocols: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class CollectionEndpoint(Base):
+    """A query endpoint in a collection, both of the same project."""
+
+    __tablename__ = "collection_endpoints"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["project_id", "collection_id"],
+            ["collections.project_id", "collections.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["project_id", "endpoint_id"],
+            ["query_endpoints.project_id", "query_endpoints.id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    project_id: Mapped[uuid.UUID]
+    collection_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    endpoint_id: Mapped[uuid.UUID] = mapped_column(primary_key=True, index=True)
+
+
+class CollectionConsumer(Base):
+    """A user, a person or a service account, whom a collection is given to."""
+
+    __tablename__ = "collection_consumers"
+
+    collection_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("collections.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -1,9 +1,9 @@
 """MCP server: lets AI agents explore projects, catalogs, namespaces and tables, query
-the data, call the query endpoints of shares, and refresh data by running ingestions.
+the data, call query endpoints, and refresh data by running ingestions.
 
 Served at /mcp on the control plane's port (Streamable HTTP). The tools call the same
 services as the REST API, as their caller: an agent sees only the projects its identity
-is a member of, and the shares given to it. Only run_ingestion changes anything.
+is a member of, and the collections given to it. Only run_ingestion changes anything.
 With an IdP configured, every request needs a token: an agent's, from the authorization
 server (oauth/), or a service account's `tdk_` token (see `CallerGuard`).
 """
@@ -46,32 +46,32 @@ from control_plane.runs.schemas import (
     TableRowsRead,
     result_of,
 )
-from control_plane.sharing.models import QueryEndpoint, Share
-from control_plane.sharing.objects.query_endpoint import EndpointParameter, parameters_of
-from control_plane.sharing.schemas import SharedShareRead
+from control_plane.sharing.models import Collection
+from control_plane.sharing.objects.query_endpoint import EndpointParameter, EndpointRead
 from control_plane.sharing.service import SharingService
 
 INSTRUCTIONS = """\
 Ternakdata is a lakehouse. Data is organised as Project > Catalog > Namespace > Table.
 A project groups catalogs. A catalog is what Spark SQL calls a catalog: a table is
 addressed as catalog.namespace.table, and namespaces can be nested (catalog.a.b.table).
-A catalog is identified by its name in SQL (sql_name); projects, shares, endpoints and
-ingestions by their id. Names are for people: show those, not ids.
+A catalog is identified by its name in SQL (sql_name); projects, collections, endpoints
+and ingestions by their id. Names are for people: show those, not ids.
 
 Start with list_projects, then list_catalogs, list_namespaces and list_tables to find
 data, and describe_table for a table's columns, partitioning and latest snapshot.
 run_query runs one Spark SQL query on a project's catalogs.
 
-A share is what a project gives to people and service accounts outside it, its consumers:
-query endpoints, each a fixed query with named parameters. list_shared_with_me shows the
-shares given to you, list_shares those of a project you are a member of, and call_endpoint
-runs an endpoint of a share with values for its parameters. To read data of a project you
-are not a member of, shares are the only way.
+A query endpoint is a fixed query of a project with named parameters: call_endpoint runs it
+with values for them. list_endpoints shows those of a project you are a member of. A
+collection is a set of them that a project gives to people and service accounts outside it,
+its consumers. list_shared_with_me shows the collections given to you, list_collections
+those of a project you are a member of. To read data of a project you are not a member of,
+collections are the only way.
 
 An ingestion copies tables from a source database into a namespace of a catalog.
 list_ingestions shows them; run_ingestion queues a run, which the orchestrator starts:
 follow it with list_runs until its status is succeeded, failed or cancelled. No tool changes
-settings, ingestions, shares or connections.
+settings, ingestions, endpoints, collections or connections.
 """
 
 # Tools that only read, and only from this platform.
@@ -99,8 +99,9 @@ Caller = Callable[[Context], Principal]
 ProjectId = Annotated[str, Field(description="Project id, from list_projects")]
 CatalogName = Annotated[str, Field(description="The catalog's sql_name, from list_catalogs")]
 IngestionId = Annotated[str, Field(description="Ingestion id, from list_ingestions")]
-ShareId = Annotated[str, Field(description="Share id, from list_shares or list_shared_with_me")]
-EndpointId = Annotated[str, Field(description="Endpoint id, from the share's endpoints")]
+EndpointId = Annotated[
+    str, Field(description="Endpoint id, from list_endpoints or list_shared_with_me")
+]
 NamespacePath = Annotated[
     list[str],
     Field(
@@ -148,7 +149,7 @@ class EndpointSummary(BaseModel):
     max_rows: int = Field(description="The most rows one call returns")
 
 
-class ShareSummary(BaseModel):
+class CollectionSummary(BaseModel):
     project: NamedRef = Field(description="The project that gives it")
     id: ShortId
     display_name: str
@@ -276,35 +277,35 @@ def create_mcp_server(
         return _output(result)
 
     @server.tool(annotations=READ_ONLY)
-    async def list_shared_with_me(ctx: Context) -> list[ShareSummary]:
-        """List the shares given to you, in projects you may not be a member of, with their
-        query endpoints."""
+    async def list_shared_with_me(ctx: Context) -> list[CollectionSummary]:
+        """List the collections given to you, in projects you may not be a member of, with
+        their query endpoints."""
         with _app_errors():
             async with open_services(caller(ctx)) as services:
                 shared = await services.sharing.shared()
-        return [_shared_share(s) for s in shared]
+        return [CollectionSummary.model_validate(c.model_dump()) for c in shared]
 
     @server.tool(annotations=READ_ONLY)
-    async def list_shares(project: ProjectId, ctx: Context) -> list[ShareSummary]:
-        """List the shares of a project you are a member of, with their query endpoints."""
+    async def list_endpoints(project: ProjectId, ctx: Context) -> list[EndpointSummary]:
+        """List the query endpoints of a project you are a member of."""
+        with _app_errors():
+            async with open_services(caller(ctx)) as services:
+                endpoints = await services.sharing.list_endpoints(project)
+        return [_endpoint(e) for e in endpoints]
+
+    @server.tool(annotations=READ_ONLY)
+    async def list_collections(project: ProjectId, ctx: Context) -> list[CollectionSummary]:
+        """List the collections of a project you are a member of, with their query endpoints."""
         with _app_errors():
             async with open_services(caller(ctx)) as services:
                 found = await services.projects.get(project)
-                shares = await services.sharing.list_shares(project)
-                summaries = [
-                    _share(
-                        found,
-                        share,
-                        await services.sharing.list_endpoints(project, short_id(share.id)),
-                    )
-                    for share in shares
-                ]
-        return summaries
+                collections = await services.sharing.list_collections(project)
+                endpoints = await services.sharing.list_endpoints(project)
+        return [_collection(found, c, endpoints) for c in collections]
 
     @server.tool(annotations=READ_ONLY)
     async def call_endpoint(
         project: ProjectId,
-        share: ShareId,
         endpoint: EndpointId,
         parameters: Annotated[
             dict[str, str | int | float | bool] | None,
@@ -320,13 +321,14 @@ def create_mcp_server(
         *,
         ctx: Context,
     ) -> QueryOutput:
-        """Call a query endpoint of a share: run its query with your values for its
-        parameters, and return its first rows. The share must enable HTTP."""
+        """Call a query endpoint: run its query with your values for its parameters, and
+        return its first rows. In a project you are not a member of, a collection given to you
+        must hold it and enable HTTP."""
         values = [(name, _text(value)) for name, value in (parameters or {}).items()]
         with _app_errors():
             async with open_services(caller(ctx)) as services:
                 result = await services.sharing.call(
-                    project, share, endpoint, values, max_rows, protocol="http"
+                    project, endpoint, values, max_rows, protocol="http"
                 )
         return _output(result)
 
@@ -492,26 +494,21 @@ def _text(value: str | int | float | bool) -> str:
     return str(value)
 
 
-def _shared_share(share: SharedShareRead) -> ShareSummary:
-    return ShareSummary.model_validate(share.model_dump())
+def _endpoint(endpoint: EndpointRead) -> EndpointSummary:
+    return EndpointSummary.model_validate(endpoint.model_dump())
 
 
-def _share(project: Project, share: Share, endpoints: Iterable[QueryEndpoint]) -> ShareSummary:
-    return ShareSummary(
+def _collection(
+    project: Project, collection: Collection, endpoints: Iterable[EndpointRead]
+) -> CollectionSummary:
+    """The collection, with those of the project's endpoints that it holds."""
+    id_ = short_id(collection.id)
+    return CollectionSummary(
         project=NamedRef.model_validate(project),
-        id=short_id(share.id),
-        display_name=share.display_name,
-        description=share.description,
-        endpoints=[
-            EndpointSummary(
-                id=short_id(e.id),
-                display_name=e.display_name,
-                description=e.description,
-                parameters=parameters_of(e.parameters),
-                max_rows=e.max_rows,
-            )
-            for e in endpoints
-        ],
+        id=id_,
+        display_name=collection.display_name,
+        description=collection.description,
+        endpoints=[_endpoint(e) for e in endpoints if any(c.id == id_ for c in e.collections)],
     )
 
 

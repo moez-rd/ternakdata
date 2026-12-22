@@ -1,15 +1,14 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import type { SharedShare } from '@/api/client'
 import { ListPage, type ListColumn } from '@/components/templates/ListPage'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { sharedWithMeQuery } from '@/features/sharing/api'
-
-interface SharedEndpointRow {
-  project: SharedShare['project']
-  share: SharedShare
-  endpoint: SharedShare['endpoints'][number]
-}
+import {
+  collectionNames,
+  sharedEndpoints,
+  type SharedEndpoint,
+} from '@/features/sharing/endpoints'
+import { ParameterNames } from '@/features/sharing/ParameterNames'
 
 export const Route = createFileRoute('/shared/')({
   staticData: { template: true },
@@ -18,17 +17,9 @@ export const Route = createFileRoute('/shared/')({
 })
 
 function SharedPage() {
-  const { data: shares } = useSuspenseQuery(sharedWithMeQuery())
+  const { data: collections } = useSuspenseQuery(sharedWithMeQuery())
 
-  const rows: SharedEndpointRow[] = shares.flatMap((share) =>
-    share.endpoints.map((endpoint) => ({
-      project: share.project,
-      share,
-      endpoint,
-    })),
-  )
-
-  const columns: ListColumn<SharedEndpointRow>[] = [
+  const columns: ListColumn<SharedEndpoint>[] = [
     {
       header: 'Endpoint',
       rowHeader: true,
@@ -37,12 +28,8 @@ function SharedPage() {
       cell: (row) => (
         <div>
           <Link
-            to="/shared/$project/$share/$endpoint"
-            params={{
-              project: row.project.id,
-              share: row.share.id,
-              endpoint: row.endpoint.id,
-            }}
+            to="/shared/$project/$endpoint"
+            params={{ project: row.project.id, endpoint: row.endpoint.id }}
           >
             {row.endpoint.display_name}
           </Link>
@@ -53,10 +40,10 @@ function SharedPage() {
       ),
     },
     {
-      header: 'Share',
+      header: 'Collections',
       width: '22%',
-      sortValue: (row) => row.share.display_name,
-      cell: (row) => row.share.display_name,
+      sortValue: (row) => collectionNames(row.collections),
+      cell: (row) => row.collections.map((c) => c.display_name).join(', '),
     },
     {
       header: 'Project',
@@ -66,17 +53,7 @@ function SharedPage() {
     },
     {
       header: 'Parameters',
-      cell: (row) =>
-        row.endpoint.parameters.length === 0 ? (
-          <span className="text-muted">-</span>
-        ) : (
-          row.endpoint.parameters.map((parameter, index) => (
-            <span key={parameter.name}>
-              {index > 0 && ', '}
-              <code>{parameter.name}</code>
-            </span>
-          ))
-        ),
+      cell: (row) => <ParameterNames parameters={row.endpoint.parameters} />,
     },
   ]
 
@@ -85,17 +62,17 @@ function SharedPage() {
       breadcrumb={[{ label: 'Shared with me' }]}
       title="Shared with me"
       noun={['endpoint', 'endpoints']}
-      rows={rows}
+      rows={sharedEndpoints(collections)}
       columns={columns}
       rowKey={(row) => row.endpoint.id}
       filterText={(row) =>
-        `${row.endpoint.display_name} ${row.endpoint.description} ${row.share.display_name} ${row.project.display_name}`
+        `${row.endpoint.display_name} ${row.endpoint.description} ${collectionNames(row.collections)} ${row.project.display_name}`
       }
-      filterPlaceholder="Filter by endpoint, share or project"
+      filterPlaceholder="Filter by endpoint, collection or project"
       initialSort={{ column: 0, direction: 'ascending' }}
       empty={
         <EmptyState title="Nothing shared with you">
-          Shares given to you by project owners appear here.
+          The endpoints of the collections that project owners give you appear here.
         </EmptyState>
       }
     />

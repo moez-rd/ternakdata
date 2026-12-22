@@ -37,7 +37,7 @@ from control_plane.service_accounts.schemas import (
 )
 from control_plane.service_accounts.service import ServiceAccountService
 from control_plane.sharing.objects.query_endpoint import EndpointCreate, EndpointUpdate
-from control_plane.sharing.schemas import ConsumerAdd, ShareCreate, ShareUpdate
+from control_plane.sharing.schemas import CollectionCreate, CollectionUpdate, ConsumerAdd
 from control_plane.sharing.service import SharingService
 from control_plane.targets.models import TargetKind
 from control_plane.targets.schemas import TargetRef
@@ -623,113 +623,166 @@ async def test_members_run_jobs(actors: Actors, loader: str) -> None:
         await actors.jobs(actors.users["nina"]).start_run(actors.sales, job.short_id)
 
 
-# --- Shares ---------------------------------------------------------------------------
+# --- Data sharing -----------------------------------------------------------------------
 
-PARTNERS = ShareCreate(display_name="Partners")
+PARTNERS = CollectionCreate(display_name="Partners")
 ORDERS = EndpointCreate(display_name="Orders", sql="SELECT * FROM prod.bronze.orders")
 
 
-async def test_only_owners_define_shares_and_their_endpoints(actors: Actors) -> None:
+async def test_only_owners_define_endpoints_and_collections(actors: Actors) -> None:
     max_ = actors.sharing(actors.users["max"])
     olivia = actors.sharing(actors.users["olivia"])
 
     with pytest.raises(ForbiddenError):
-        await max_.create_share(actors.sales, PARTNERS)
-    partners = await olivia.create_share(actors.sales, PARTNERS)
+        await max_.create_endpoint(actors.sales, ORDERS)
+    orders = (await olivia.create_endpoint(actors.sales, ORDERS)).id
     with pytest.raises(ForbiddenError):
-        await max_.update_share(actors.sales, partners.short_id, ShareUpdate(display_name="All"))
+        await max_.update_endpoint(actors.sales, orders, EndpointUpdate(display_name="All orders"))
     with pytest.raises(ForbiddenError):
-        await max_.create_endpoint(actors.sales, partners.short_id, ORDERS)
-    orders = await olivia.create_endpoint(actors.sales, partners.short_id, ORDERS)
+        await max_.delete_endpoint(actors.sales, orders)
     with pytest.raises(ForbiddenError):
-        await max_.update_endpoint(
-            actors.sales,
-            partners.short_id,
-            orders.short_id,
-            EndpointUpdate(display_name="All orders"),
-        )
+        await max_.create_collection(actors.sales, PARTNERS)
+    partners = (await olivia.create_collection(actors.sales, PARTNERS)).short_id
     with pytest.raises(ForbiddenError):
-        await max_.delete_endpoint(actors.sales, partners.short_id, orders.short_id)
+        await max_.update_collection(actors.sales, partners, CollectionUpdate(display_name="All"))
     with pytest.raises(ForbiddenError):
-        await max_.delete_share(actors.sales, partners.short_id)
+        await max_.add_to_collection(actors.sales, partners, orders)
+    await olivia.add_to_collection(actors.sales, partners, orders)
+    with pytest.raises(ForbiddenError):
+        await max_.remove_from_collection(actors.sales, partners, orders)
+    with pytest.raises(ForbiddenError):
+        await max_.delete_collection(actors.sales, partners)
 
-    await max_.call(actors.sales, partners.short_id, orders.short_id, [], protocol="http")
-    assert [s.display_name for s in await max_.list_shares(actors.sales)] == ["Partners"]
-    assert [e.display_name for e in await max_.list_endpoints(actors.sales, partners.short_id)] == [
-        "Orders"
-    ]
-    assert (
-        await max_.get_endpoint(actors.sales, partners.short_id, orders.short_id)
-    ).sql == ORDERS.sql
-    await olivia.delete_share(actors.sales, partners.short_id)
+    assert [c.display_name for c in await max_.list_collections(actors.sales)] == ["Partners"]
+    assert [e.id for e in await max_.list_collection_endpoints(actors.sales, partners)] == [orders]
+    assert [e.id for e in await max_.list_endpoints(actors.sales)] == [orders]
+    assert (await max_.get_endpoint(actors.sales, orders)).sql == ORDERS.sql
     with pytest.raises(NotFoundError):
-        await actors.sharing(actors.users["nina"]).create_share(actors.sales, PARTNERS)
+        await actors.sharing(actors.users["nina"]).create_endpoint(actors.sales, ORDERS)
 
 
-async def test_only_owners_give_shares(actors: Actors) -> None:
-    partners = await actors.sharing(actors.users["olivia"]).create_share(actors.sales, PARTNERS)
+async def test_members_call_every_endpoint(actors: Actors) -> None:
+    """Whatever collection holds it, if any, and the protocols it enables."""
+    olivia = actors.sharing(actors.users["olivia"])
+    orders = (await olivia.create_endpoint(actors.sales, ORDERS)).id
+    max_ = actors.sharing(actors.users["max"])
+
+    await max_.call(actors.sales, orders, [], protocol="http")
+    closed = CollectionCreate(display_name="Closed", protocols=[])
+    collection = await olivia.create_collection(actors.sales, closed)
+    await olivia.add_to_collection(actors.sales, collection.short_id, orders)
+    await max_.call(actors.sales, orders, [], protocol="http")
+
+    assert len(actors.query_engine.runs) == 2
+    with pytest.raises(NotFoundError, match="Endpoint 'missing' not found"):
+        await max_.call(actors.sales, "missing", [], protocol="http")
+
+
+async def test_only_owners_give_collections(actors: Actors) -> None:
+    olivia, max_ = (actors.sharing(actors.users[name]) for name in ("olivia", "max"))
+    partners = (await olivia.create_collection(actors.sales, PARTNERS)).short_id
     nina = ConsumerAdd(email="nina@example.com")
 
     with pytest.raises(ForbiddenError):
-        await actors.sharing(actors.users["max"]).add_consumer(
-            actors.sales, partners.short_id, nina
-        )
-    added = await actors.sharing(actors.users["olivia"]).add_consumer(
-        actors.sales, partners.short_id, nina
-    )
+        await max_.add_consumer(actors.sales, partners, nina)
+    added = await olivia.add_consumer(actors.sales, partners, nina)
 
     # Members see who else may read it.
-    consumers = await actors.sharing(actors.users["max"]).list_consumers(
-        actors.sales, partners.short_id
-    )
+    consumers = await max_.list_consumers(actors.sales, partners)
     assert [c.email for c in consumers] == ["nina@example.com"]
     with pytest.raises(ForbiddenError):
-        await actors.sharing(actors.users["max"]).remove_consumer(
-            actors.sales, partners.short_id, added.user_id
-        )
+        await max_.remove_consumer(actors.sales, partners, added.user_id)
 
 
 async def test_consumers_call_what_is_given_to_them_and_see_nothing_else(
     actors: Actors,
 ) -> None:
     olivia = actors.sharing(actors.users["olivia"])
-    partners = await olivia.create_share(actors.sales, PARTNERS)
-    orders = await olivia.create_endpoint(actors.sales, partners.short_id, ORDERS)
-    secret = await olivia.create_share(actors.sales, ShareCreate(display_name="Secret"))
-    await olivia.create_endpoint(actors.sales, secret.short_id, ORDERS)
+    partners = (await olivia.create_collection(actors.sales, PARTNERS)).short_id
+    orders = (await olivia.create_endpoint(actors.sales, ORDERS)).id
+    await olivia.add_to_collection(actors.sales, partners, orders)
+    # One in a collection that is not given to them, and one in none.
+    secret = CollectionCreate(display_name="Secret")
+    secret_id = (await olivia.create_collection(actors.sales, secret)).short_id
+    salaries = EndpointCreate(display_name="Salaries", sql=ORDERS.sql)
+    salaries_id = (await olivia.create_endpoint(actors.sales, salaries)).id
+    await olivia.add_to_collection(actors.sales, secret_id, salaries_id)
+    draft = EndpointCreate(display_name="Draft", sql=ORDERS.sql)
+    draft_id = (await olivia.create_endpoint(actors.sales, draft)).id
     nina = actors.sharing(actors.users["nina"])
+    unknown = f"Project '{actors.sales}' not found"
 
-    with pytest.raises(NotFoundError, match=f"Project '{actors.sales}' not found"):
-        await nina.call(actors.sales, partners.short_id, orders.short_id, [], protocol="http")
+    with pytest.raises(NotFoundError, match=unknown):
+        await nina.call(actors.sales, orders, [], protocol="http")
     assert await nina.shared() == []
 
-    added = await olivia.add_consumer(
-        actors.sales, partners.short_id, ConsumerAdd(email="nina@example.com")
+    added = await olivia.add_consumer(actors.sales, partners, ConsumerAdd(email="nina@example.com"))
+
+    await nina.call(actors.sales, orders, [], protocol="http")
+    [shared] = await nina.shared()
+    assert (shared.project.id, shared.id, shared.display_name) == (
+        actors.sales,
+        partners,
+        "Partners",
     )
+    assert [e.display_name for e in shared.endpoints] == ["Orders"]
+    assert "sql" not in shared.endpoints[0].model_dump()
+    # What they may not call answers as what does not exist.
+    for other in (salaries_id, draft_id, "missing"):
+        with pytest.raises(NotFoundError, match=unknown):
+            await nina.call(actors.sales, other, [], protocol="http")
+    for refused in (
+        nina.list_endpoints(actors.sales),
+        nina.get_endpoint(actors.sales, orders),
+        nina.list_collections(actors.sales),
+        nina.get_collection(actors.sales, partners),
+        nina.list_collection_endpoints(actors.sales, partners),
+        nina.list_consumers(actors.sales, partners),
+        nina.update_collection(actors.sales, partners, CollectionUpdate(display_name="Mine")),
+        nina.add_to_collection(actors.sales, partners, salaries_id),
+    ):
+        with pytest.raises(NotFoundError, match=unknown):
+            await refused
 
-    await nina.call(actors.sales, partners.short_id, orders.short_id, [], protocol="http")
-    shared = await nina.shared()
-    assert [
-        (s.project.id, s.display_name, [e.display_name for e in s.endpoints]) for s in shared
-    ] == [(actors.sales, "Partners", ["Orders"])]
-    for other in (secret.short_id, "missing"):
-        with pytest.raises(NotFoundError, match=f"Project '{actors.sales}' not found"):
-            await nina.call(actors.sales, other, orders.short_id, [], protocol="http")
-    with pytest.raises(NotFoundError, match="Endpoint 'missing' not found"):
-        await nina.call(actors.sales, partners.short_id, "missing", [], protocol="http")
-    with pytest.raises(NotFoundError):
-        await nina.get_share(actors.sales, partners.short_id)
-    with pytest.raises(NotFoundError):
-        await nina.get_endpoint(actors.sales, partners.short_id, orders.short_id)
-    with pytest.raises(NotFoundError):
-        await nina.list_consumers(actors.sales, partners.short_id)
-    with pytest.raises(NotFoundError):
-        await nina.update_share(actors.sales, partners.short_id, ShareUpdate(display_name="Mine"))
-
-    await olivia.remove_consumer(actors.sales, partners.short_id, added.user_id)
-    with pytest.raises(NotFoundError):
-        await nina.call(actors.sales, partners.short_id, orders.short_id, [], protocol="http")
+    await olivia.remove_consumer(actors.sales, partners, added.user_id)
+    with pytest.raises(NotFoundError, match=unknown):
+        await nina.call(actors.sales, orders, [], protocol="http")
     assert len(actors.query_engine.runs) == 1
+
+
+async def test_a_consumer_needs_one_collection_that_allows_the_call(actors: Actors) -> None:
+    olivia = actors.sharing(actors.users["olivia"])
+    orders = (await olivia.create_endpoint(actors.sales, ORDERS)).id
+    nina = actors.sharing(actors.users["nina"])
+
+    async def give(name: str, protocols: list[Any]) -> str:
+        data = CollectionCreate(display_name=name, protocols=protocols)
+        collection = (await olivia.create_collection(actors.sales, data)).short_id
+        await olivia.add_to_collection(actors.sales, collection, orders)
+        await olivia.add_consumer(actors.sales, collection, ConsumerAdd(email="nina@example.com"))
+        return collection
+
+    async def may_call() -> bool:
+        try:
+            await nina.call(actors.sales, orders, [], protocol="http")
+        except NotFoundError as error:
+            assert str(error) == f"Project '{actors.sales}' not found"
+            return False
+        return True
+
+    await give("Closed", [])
+    assert not await may_call()
+    partners = await give("Partners", ["http"])
+    finance = await give("Finance", ["http"])
+    assert await may_call()
+    await olivia.delete_collection(actors.sales, partners)
+    assert await may_call()
+    await olivia.remove_from_collection(actors.sales, finance, orders)
+    assert not await may_call()
+    await olivia.add_to_collection(actors.sales, finance, orders)
+    assert await may_call()
+    await olivia.update_collection(actors.sales, finance, CollectionUpdate(protocols=[]))
+    assert not await may_call()
 
 
 # --- Service accounts -------------------------------------------------------------------

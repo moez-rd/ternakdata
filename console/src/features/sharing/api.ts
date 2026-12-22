@@ -10,41 +10,133 @@ import {
   errorMessage,
   logIn,
   unwrap,
+  type Collection,
+  type CollectionCreate,
+  type CollectionUpdate,
   type ConsumerAdd,
   type Endpoint,
   type EndpointCreate,
   type EndpointUpdate,
   type QueryResult,
-  type Share,
-  type ShareCreate,
-  type ShareUpdate,
 } from '@/api/client'
 
-// --- Shares --------------------------------------------------------------------------
+// --- Query endpoints -----------------------------------------------------------------
 
-export const sharesQuery = (project: string) =>
+export const endpointsQuery = (project: string) =>
   queryOptions({
-    queryKey: ['projects', project, 'shares'],
+    queryKey: ['projects', project, 'endpoints'],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_id}/shares', {
+        api.GET('/api/v1/projects/{project_id}/endpoints', {
           params: { path: { project_id: project } },
         }),
       ),
   })
 
-export const shareQuery = (project: string, share: string) =>
+export const endpointQuery = (project: string, id: string) =>
   queryOptions({
-    queryKey: ['projects', project, 'shares', share],
+    queryKey: ['projects', project, 'endpoints', id],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_id}/shares/{share_id}', {
-          params: { path: { project_id: project, share_id: share } },
+        api.GET('/api/v1/projects/{project_id}/endpoints/{endpoint_id}', {
+          params: { path: { project_id: project, endpoint_id: id } },
         }),
       ),
   })
 
-/** Every protocol a share may enable. */
+/** Reads the list again, and what the collections hold. */
+function endpointsChanged(queryClient: QueryClient, project: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: endpointsQuery(project).queryKey, exact: true }),
+    queryClient.invalidateQueries({ queryKey: collectionsQuery(project).queryKey }),
+  ])
+}
+
+function savedEndpoint(queryClient: QueryClient, project: string, endpoint: Endpoint) {
+  queryClient.setQueryData(endpointQuery(project, endpoint.id).queryKey, endpoint)
+  return endpointsChanged(queryClient, project)
+}
+
+export function useCreateEndpoint(project: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: EndpointCreate) =>
+      unwrap(
+        api.POST('/api/v1/projects/{project_id}/endpoints', {
+          params: { path: { project_id: project } },
+          body,
+        }),
+      ),
+    onSuccess: (endpoint) => savedEndpoint(queryClient, project, endpoint),
+  })
+}
+
+export function useUpdateEndpoint(project: string, id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: EndpointUpdate) =>
+      unwrap(
+        api.PATCH('/api/v1/projects/{project_id}/endpoints/{endpoint_id}', {
+          params: { path: { project_id: project, endpoint_id: id } },
+          body,
+        }),
+      ),
+    onSuccess: (endpoint) => savedEndpoint(queryClient, project, endpoint),
+  })
+}
+
+/** For DisplayNameForm: an update of the display name alone. */
+export function useRenameEndpoint(project: string, id: string) {
+  const update = useUpdateEndpoint(project, id)
+  return useMutation({
+    mutationFn: (displayName: string) => update.mutateAsync({ display_name: displayName }),
+  })
+}
+
+export function useDeleteEndpoint(project: string, id: string) {
+  const queryClient = useQueryClient()
+  // Takes the typed name, as DeleteForm passes it, but the API asks for no confirmation.
+  return useMutation<void, Error, string>({
+    mutationFn: () =>
+      unwrap(
+        api.DELETE('/api/v1/projects/{project_id}/endpoints/{endpoint_id}', {
+          params: { path: { project_id: project, endpoint_id: id } },
+        }),
+      ),
+    onSuccess: () => {
+      queryClient.setQueryData(endpointsQuery(project).queryKey, (endpoints) =>
+        endpoints?.filter((endpoint) => endpoint.id !== id),
+      )
+      return endpointsChanged(queryClient, project)
+    },
+  })
+}
+
+// --- Collections ---------------------------------------------------------------------
+
+export const collectionsQuery = (project: string) =>
+  queryOptions({
+    queryKey: ['projects', project, 'collections'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/projects/{project_id}/collections', {
+          params: { path: { project_id: project } },
+        }),
+      ),
+  })
+
+export const collectionQuery = (project: string, collection: string) =>
+  queryOptions({
+    queryKey: ['projects', project, 'collections', collection],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/projects/{project_id}/collections/{collection_id}', {
+          params: { path: { project_id: project, collection_id: collection } },
+        }),
+      ),
+  })
+
+/** Every protocol a collection may enable. */
 export const protocolsQuery = queryOptions({
   queryKey: ['sharing-protocols'],
   queryFn: () => unwrap(api.GET('/api/v1/sharing-protocols')),
@@ -52,215 +144,190 @@ export const protocolsQuery = queryOptions({
   staleTime: Infinity,
 })
 
-/** The shares of any project given to the logged-in user, as a consumer. */
+/** The collections of any project given to the logged-in user, as a consumer. */
 export const sharedWithMeQuery = () =>
   queryOptions({
-    queryKey: ['shares', 'shared'],
-    queryFn: () => unwrap(api.GET('/api/v1/shares')),
+    queryKey: ['collections', 'shared'],
+    queryFn: () => unwrap(api.GET('/api/v1/collections')),
   })
 
-function savedShare(queryClient: QueryClient, project: string, share: Share) {
-  queryClient.setQueryData(shareQuery(project, share.id).queryKey, share)
-  return queryClient.invalidateQueries({ queryKey: sharesQuery(project).queryKey, exact: true })
+/** Reads the list again, and the endpoints, which name the collections that hold them. */
+function collectionsChanged(queryClient: QueryClient, project: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: collectionsQuery(project).queryKey, exact: true }),
+    queryClient.invalidateQueries({ queryKey: endpointsQuery(project).queryKey }),
+  ])
 }
 
-export function useCreateShare(project: string) {
+function savedCollection(queryClient: QueryClient, project: string, collection: Collection) {
+  queryClient.setQueryData(collectionQuery(project, collection.id).queryKey, collection)
+  return collectionsChanged(queryClient, project)
+}
+
+export function useCreateCollection(project: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: ShareCreate) =>
+    mutationFn: (body: CollectionCreate) =>
       unwrap(
-        api.POST('/api/v1/projects/{project_id}/shares', {
+        api.POST('/api/v1/projects/{project_id}/collections', {
           params: { path: { project_id: project } },
           body,
         }),
       ),
-    onSuccess: (share) => savedShare(queryClient, project, share),
+    onSuccess: (collection) => savedCollection(queryClient, project, collection),
   })
 }
 
-export function useUpdateShare(project: string, share: string) {
+export function useUpdateCollection(project: string, collection: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: ShareUpdate) =>
+    mutationFn: (body: CollectionUpdate) =>
       unwrap(
-        api.PATCH('/api/v1/projects/{project_id}/shares/{share_id}', {
-          params: { path: { project_id: project, share_id: share } },
+        api.PATCH('/api/v1/projects/{project_id}/collections/{collection_id}', {
+          params: { path: { project_id: project, collection_id: collection } },
           body,
         }),
       ),
-    onSuccess: (saved) => savedShare(queryClient, project, saved),
+    onSuccess: (saved) => savedCollection(queryClient, project, saved),
   })
 }
 
 /** For DisplayNameForm: an update of the display name alone. */
-export function useRenameShare(project: string, share: string) {
-  const update = useUpdateShare(project, share)
+export function useRenameCollection(project: string, collection: string) {
+  const update = useUpdateCollection(project, collection)
   return useMutation({
     mutationFn: (displayName: string) => update.mutateAsync({ display_name: displayName }),
   })
 }
 
-export function useDeleteShare(project: string, share: string) {
+export function useDeleteCollection(project: string, collection: string) {
   const queryClient = useQueryClient()
   // Takes the typed name, as DeleteForm passes it, but the API asks for no confirmation.
   return useMutation<void, Error, string>({
     mutationFn: () =>
       unwrap(
-        api.DELETE('/api/v1/projects/{project_id}/shares/{share_id}', {
-          params: { path: { project_id: project, share_id: share } },
+        api.DELETE('/api/v1/projects/{project_id}/collections/{collection_id}', {
+          params: { path: { project_id: project, collection_id: collection } },
         }),
       ),
     onSuccess: () => {
-      queryClient.setQueryData(sharesQuery(project).queryKey, (shares) =>
-        shares?.filter((s) => s.id !== share),
+      queryClient.setQueryData(collectionsQuery(project).queryKey, (collections) =>
+        collections?.filter((c) => c.id !== collection),
       )
-      return queryClient.invalidateQueries({ queryKey: sharesQuery(project).queryKey, exact: true })
+      return collectionsChanged(queryClient, project)
     },
+  })
+}
+
+/** The query endpoints in the collection. */
+export const collectionEndpointsQuery = (project: string, collection: string) =>
+  queryOptions({
+    queryKey: ['projects', project, 'collections', collection, 'endpoints'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/projects/{project_id}/collections/{collection_id}/endpoints', {
+          params: { path: { project_id: project, collection_id: collection } },
+        }),
+      ),
+  })
+
+function heldChanged(queryClient: QueryClient, project: string, collection: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: collectionEndpointsQuery(project, collection).queryKey,
+    }),
+    queryClient.invalidateQueries({ queryKey: endpointsQuery(project).queryKey }),
+  ])
+}
+
+export function useAddToCollection(project: string, collection: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (endpoints: string[]) =>
+      Promise.all(
+        endpoints.map((endpoint) =>
+          unwrap(
+            api.PUT(
+              '/api/v1/projects/{project_id}/collections/{collection_id}/endpoints/{endpoint_id}',
+              {
+                params: {
+                  path: { project_id: project, collection_id: collection, endpoint_id: endpoint },
+                },
+              },
+            ),
+          ),
+        ),
+      ),
+    // Also after an error: some may be in it by then.
+    onSettled: () => heldChanged(queryClient, project, collection),
+  })
+}
+
+export function useRemoveFromCollection(project: string, collection: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (endpoint: string) =>
+      unwrap(
+        api.DELETE(
+          '/api/v1/projects/{project_id}/collections/{collection_id}/endpoints/{endpoint_id}',
+          {
+            params: {
+              path: { project_id: project, collection_id: collection, endpoint_id: endpoint },
+            },
+          },
+        ),
+      ),
+    onSuccess: () => heldChanged(queryClient, project, collection),
   })
 }
 
 // --- Consumers -----------------------------------------------------------------------
 
-/** Who may read the share besides the project's members. */
-export const consumersQuery = (project: string, share: string) =>
+/** Who may read the collection besides the project's members. */
+export const consumersQuery = (project: string, collection: string) =>
   queryOptions({
-    queryKey: ['projects', project, 'shares', share, 'consumers'],
+    queryKey: ['projects', project, 'collections', collection, 'consumers'],
     queryFn: () =>
       unwrap(
-        api.GET('/api/v1/projects/{project_id}/shares/{share_id}/consumers', {
-          params: { path: { project_id: project, share_id: share } },
+        api.GET('/api/v1/projects/{project_id}/collections/{collection_id}/consumers', {
+          params: { path: { project_id: project, collection_id: collection } },
         }),
       ),
   })
 
-export function useAddConsumer(project: string, share: string) {
+export function useAddConsumer(project: string, collection: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body: ConsumerAdd) =>
       unwrap(
-        api.POST('/api/v1/projects/{project_id}/shares/{share_id}/consumers', {
-          params: { path: { project_id: project, share_id: share } },
+        api.POST('/api/v1/projects/{project_id}/collections/{collection_id}/consumers', {
+          params: { path: { project_id: project, collection_id: collection } },
           body,
         }),
       ),
     onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: consumersQuery(project, share).queryKey }),
+      queryClient.invalidateQueries({ queryKey: consumersQuery(project, collection).queryKey }),
   })
 }
 
-export function useRemoveConsumer(project: string, share: string) {
+export function useRemoveConsumer(project: string, collection: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (userId: string) =>
       unwrap(
-        api.DELETE('/api/v1/projects/{project_id}/shares/{share_id}/consumers/{user_id}', {
-          params: { path: { project_id: project, share_id: share, user_id: userId } },
+        api.DELETE('/api/v1/projects/{project_id}/collections/{collection_id}/consumers/{user_id}', {
+          params: { path: { project_id: project, collection_id: collection, user_id: userId } },
         }),
       ),
     onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: consumersQuery(project, share).queryKey }),
-  })
-}
-
-// --- Query endpoints -----------------------------------------------------------------
-
-export const endpointsQuery = (project: string, share: string) =>
-  queryOptions({
-    queryKey: ['projects', project, 'shares', share, 'endpoints'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/api/v1/projects/{project_id}/shares/{share_id}/endpoints', {
-          params: { path: { project_id: project, share_id: share } },
-        }),
-      ),
-  })
-
-export const endpointQuery = (project: string, share: string, id: string) =>
-  queryOptions({
-    queryKey: ['projects', project, 'shares', share, 'endpoints', id],
-    queryFn: () =>
-      unwrap(
-        api.GET('/api/v1/projects/{project_id}/shares/{share_id}/endpoints/{endpoint_id}', {
-          params: { path: { project_id: project, share_id: share, endpoint_id: id } },
-        }),
-      ),
-  })
-
-function savedEndpoint(
-  queryClient: QueryClient,
-  project: string,
-  share: string,
-  endpoint: Endpoint,
-) {
-  queryClient.setQueryData(endpointQuery(project, share, endpoint.id).queryKey, endpoint)
-  return queryClient.invalidateQueries({
-    queryKey: endpointsQuery(project, share).queryKey,
-    exact: true,
-  })
-}
-
-export function useCreateEndpoint(project: string, share: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: EndpointCreate) =>
-      unwrap(
-        api.POST('/api/v1/projects/{project_id}/shares/{share_id}/endpoints', {
-          params: { path: { project_id: project, share_id: share } },
-          body,
-        }),
-      ),
-    onSuccess: (endpoint) => savedEndpoint(queryClient, project, share, endpoint),
-  })
-}
-
-export function useUpdateEndpoint(project: string, share: string, id: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: EndpointUpdate) =>
-      unwrap(
-        api.PATCH('/api/v1/projects/{project_id}/shares/{share_id}/endpoints/{endpoint_id}', {
-          params: { path: { project_id: project, share_id: share, endpoint_id: id } },
-          body,
-        }),
-      ),
-    onSuccess: (endpoint) => savedEndpoint(queryClient, project, share, endpoint),
-  })
-}
-
-/** For DisplayNameForm: an update of the display name alone. */
-export function useRenameEndpoint(project: string, share: string, id: string) {
-  const update = useUpdateEndpoint(project, share, id)
-  return useMutation({
-    mutationFn: (displayName: string) => update.mutateAsync({ display_name: displayName }),
-  })
-}
-
-export function useDeleteEndpoint(project: string, share: string, id: string) {
-  const queryClient = useQueryClient()
-  // Takes the typed name, as DeleteForm passes it, but the API asks for no confirmation.
-  return useMutation<void, Error, string>({
-    mutationFn: () =>
-      unwrap(
-        api.DELETE('/api/v1/projects/{project_id}/shares/{share_id}/endpoints/{endpoint_id}', {
-          params: { path: { project_id: project, share_id: share, endpoint_id: id } },
-        }),
-      ),
-    onSuccess: () => {
-      queryClient.setQueryData(endpointsQuery(project, share).queryKey, (endpoints) =>
-        endpoints?.filter((endpoint) => endpoint.id !== id),
-      )
-      return queryClient.invalidateQueries({
-        queryKey: endpointsQuery(project, share).queryKey,
-        exact: true,
-      })
-    },
+      queryClient.invalidateQueries({ queryKey: consumersQuery(project, collection).queryKey }),
   })
 }
 
 // --- Calling an endpoint over HTTP ---------------------------------------------------
 
-/** Where an endpoint is: its project, share and id. */
-export type EndpointPlace = { project: string; share: string; id: string }
+/** Where an endpoint is: its project and id. */
+export type EndpointPlace = { project: string; id: string }
 
 /** How a call is made: values for the parameters, as text, and how to answer. */
 export type EndpointCall = {
@@ -289,8 +356,6 @@ export function endpointDataUrl(place: EndpointPlace, call: EndpointCall): strin
   const path = [
     '/api/v1/projects',
     encodeURIComponent(place.project),
-    'shares',
-    encodeURIComponent(place.share),
     'endpoints',
     encodeURIComponent(place.id),
     'data',

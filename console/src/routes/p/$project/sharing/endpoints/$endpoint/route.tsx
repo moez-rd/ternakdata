@@ -7,19 +7,17 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { catalogsQuery } from '@/features/catalogs/api'
 import { useCanManageProject } from '@/features/projects/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
-import { endpointQuery, shareQuery, useDeleteEndpoint } from '@/features/sharing/api'
+import { endpointQuery, useDeleteEndpoint } from '@/features/sharing/api'
+import { collectionNames } from '@/features/sharing/endpoints'
 import { doneSearch } from '@/lib/done'
 
-export const Route = createFileRoute('/p/$project/sharing/$share/endpoints/$endpoint')({
+export const Route = createFileRoute('/p/$project/sharing/endpoints/$endpoint')({
   staticData: { template: true },
   validateSearch: doneSearch,
   loader: async ({ context, params }) => {
     try {
       await Promise.all([
-        context.queryClient.ensureQueryData(shareQuery(params.project, params.share)),
-        context.queryClient.ensureQueryData(
-          endpointQuery(params.project, params.share, params.endpoint),
-        ),
+        context.queryClient.ensureQueryData(endpointQuery(params.project, params.endpoint)),
         context.queryClient.ensureQueryData(catalogsQuery(params.project)),
       ])
     } catch (error) {
@@ -34,27 +32,21 @@ export const Route = createFileRoute('/p/$project/sharing/$share/endpoints/$endp
 })
 
 function EndpointPage() {
-  const { project, share, endpoint: id } = Route.useParams()
+  const { project, endpoint: id } = Route.useParams()
   const projectCrumb = useProjectCrumb(project)
   const { created } = Route.useSearch()
-  const { data: shareRead } = useSuspenseQuery(shareQuery(project, share))
-  const { data: endpoint } = useSuspenseQuery(endpointQuery(project, share, id))
+  const { data: endpoint } = useSuspenseQuery(endpointQuery(project, id))
   const navigate = useNavigate()
   const canManage = useCanManageProject(project)
-  const remove = useDeleteEndpoint(project, share, id)
-  const params = { project, share, endpoint: id }
+  const remove = useDeleteEndpoint(project, id)
+  const params = { project, endpoint: id }
 
   return (
     <DetailPage
       kind="Endpoint"
       breadcrumb={[
         projectCrumb,
-        { label: 'Data sharing', to: '/p/$project/sharing', params: { project } },
-        {
-          label: shareRead.display_name,
-          to: '/p/$project/sharing/$share',
-          params: { project, share },
-        },
+        { label: 'Data sharing', to: '/p/$project/sharing/endpoints', params: { project } },
         { label: endpoint.display_name },
       ]}
       title={endpoint.display_name}
@@ -66,9 +58,19 @@ function EndpointPage() {
               name: endpoint.display_name,
               remove,
               onDeleted: () =>
-                void navigate({ to: '/p/$project/sharing/$share', params: { project, share } }),
+                void navigate({ to: '/p/$project/sharing/endpoints', params: { project } }),
               children: (
-                <p>This deletes the endpoint: the share&apos;s consumers can no longer call it.</p>
+                <p>
+                  {endpoint.collections.length === 0 ? (
+                    'This deletes the endpoint. No collection holds it.'
+                  ) : (
+                    <>
+                      This deletes the endpoint and takes it out of{' '}
+                      <strong>{collectionNames(endpoint.collections)}</strong>: their consumers can
+                      no longer call it.
+                    </>
+                  )}
+                </p>
               ),
             }
           : undefined
@@ -76,14 +78,14 @@ function EndpointPage() {
       tabs={[
         {
           label: 'Overview',
-          to: '/p/$project/sharing/$share/endpoints/$endpoint',
+          to: '/p/$project/sharing/endpoints/$endpoint',
           params,
         },
         ...(canManage
           ? [
               {
                 label: 'Settings',
-                to: '/p/$project/sharing/$share/endpoints/$endpoint/settings' as const,
+                to: '/p/$project/sharing/endpoints/$endpoint/settings' as const,
                 params,
               },
             ]
@@ -106,12 +108,12 @@ function EndpointPage() {
 }
 
 function EndpointNotFound() {
-  const { share, endpoint: id } = Route.useParams()
+  const { endpoint: id } = Route.useParams()
   return (
     <>
       <h1 className="sr-only">Endpoint</h1>
       <EmptyState title="Endpoint not found" className="m-8">
-        There is no endpoint <code>{id}</code> in share <code>{share}</code> of this project.
+        There is no endpoint with the id <code>{id}</code> in this project.
       </EmptyState>
     </>
   )

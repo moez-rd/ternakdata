@@ -108,10 +108,8 @@ Tables are always addressed in full: `catalog.namespace.table`.
 
 ## 5. Share a query endpoint
 
-1. Open **Data sharing** → **Create share**, name it `Partners` and keep
-   **HTTP** checked.
-2. On the share's page, click **Create endpoint**, name it `Customer orders`,
-   with this query:
+1. Open **Data sharing** → **Create endpoint** and name it `Customer orders`, with this
+   query:
 
    ```sql
    SELECT o.id, o.status, CAST(o.ordered_at AS DATE) AS day,
@@ -123,22 +121,24 @@ Tables are always addressed in full: `catalog.namespace.table`.
    ORDER BY o.id
    ```
 
-3. Click **Add :customer, :since from the query** and set their types:
+2. Click **Add :customer, :since from the query** and set their types:
 
    | Parameter | Type | Default |
    |---|---|---|
    | `customer` | Whole number (`integer`) | *(required)* |
    | `since` | Date (`date`) | `2000-01-01` |
 
-4. Save the endpoint and test it on its page (**Call it** with `customer = 7`), or call it
+3. Create the endpoint and test it on its page (**Call it** with `customer = 7`), or call it
    over HTTP. Its page shows the address, with the ids in it:
 
    ```sh
-   curl "http://localhost:8000/api/v1/projects/<project>/shares/<share>/endpoints/<endpoint>/data?customer=7&format=csv"
+   curl "http://localhost:8000/api/v1/projects/<project>/endpoints/<endpoint>/data?customer=7&format=csv"
    ```
 
-5. To give it to someone outside the project, add them under **Consumers** on the share's
-   page. See [Data sharing](./data-sharing.md).
+4. To give it to someone outside the project, create a collection `Partners` under
+   **Data sharing** → **Collections**. On its page, click **Add endpoints** and pick
+   `Customer orders`, then add the person under **Consumers**. See
+   [Data sharing](./data-sharing.md).
 
 ## Next steps
 

@@ -15,7 +15,7 @@ from control_plane.connections.models import Connection
 from control_plane.ingestions.models import Ingestion
 from control_plane.jobs.models import Job
 from control_plane.projects.models import Project
-from control_plane.sharing.models import QueryEndpoint, Share
+from control_plane.sharing.models import Collection, QueryEndpoint
 from control_plane.targets.models import Target
 from control_plane.transformations.models import Transformation
 from control_plane.users.models import User
@@ -29,7 +29,7 @@ IN_PATHS: dict[str, Any] = {
     "ingestions": Ingestion,
     "transformations": Transformation,
     "jobs": Job,
-    "shares": Share,
+    "collections": Collection,
     "endpoints": QueryEndpoint,
 }
 
@@ -48,21 +48,17 @@ class NamingTransport(httpx.ASGITransport):
 
 async def _resolved(session: AsyncSession, request: httpx.Request) -> httpx.Request:
     segments = request.url.path.split("/")
-    project = share = None
+    project = None
     for index, segment in enumerate(segments):
         if not segment.startswith("@"):
             continue
         model = IN_PATHS[segments[index - 1]]
         query = select(model).where(model.display_name == segment[1:])
-        if model is QueryEndpoint:
-            query = query.where(QueryEndpoint.share_id == (share.id if share else None))
-        elif model is not Project:
+        if model is not Project:
             query = query.where(model.project_id == (project.id if project else None))
         found = await session.scalar(query)
         if model is Project:
             project = found
-        elif model is Share:
-            share = found
         segments[index] = found.short_id if found is not None else UNKNOWN
 
     async def body(value: Any) -> Any:

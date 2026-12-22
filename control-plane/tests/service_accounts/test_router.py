@@ -200,7 +200,7 @@ async def test_token_acts_as_its_account(client: httpx.AsyncClient) -> None:
     assert mine.status_code == 403
 
 
-async def test_token_calls_an_endpoint_of_another_projects_share(
+async def test_token_calls_an_endpoint_of_another_projects_collection(
     client: httpx.AsyncClient, query_engine: FakeQueryEngine
 ) -> None:
     account_id = await create_account(client, accounts=IN_FINANCE)
@@ -209,25 +209,27 @@ async def test_token_calls_an_endpoint_of_another_projects_share(
     await client.post(
         "/api/v1/projects/@sales/catalogs", json={"display_name": "lab", "sql_name": "lab"}
     )
-    share = "/api/v1/projects/@sales/shares/@partners"
-    await client.post("/api/v1/projects/@sales/shares", json={"display_name": "partners"})
+    collection = "/api/v1/projects/@sales/collections/@partners"
+    orders = "/api/v1/projects/@sales/endpoints/@orders"
+    await client.post("/api/v1/projects/@sales/collections", json={"display_name": "partners"})
     endpoint = {"display_name": "orders", "sql": "SELECT 1 FROM lab.s.t"}
-    await client.post(f"{share}/endpoints", json=endpoint)
-    added = await client.post(f"{share}/consumers", json={"service_account": account_id})
+    await client.post("/api/v1/projects/@sales/endpoints", json=endpoint)
+    await client.put(f"{collection}/endpoints/@orders")
+    added = await client.post(f"{collection}/consumers", json={"service_account": account_id})
     assert added.status_code == 201, added.text
     account = added.json()["service_account"]
     assert (account["id"], account["name"]) == (account_id, "dashboard")
     assert account["project"]["display_name"] == "finance"
-    assert (await client.get(f"{share}/consumers")).json() == [added.json()]
+    assert (await client.get(f"{collection}/consumers")).json() == [added.json()]
 
-    shared = (await client.get("/api/v1/shares", headers=bearer(token))).json()
-    data = await client.get(f"{share}/endpoints/@orders/data", headers=bearer(token))
-    query = await client.get(f"{share}/endpoints/@orders", headers=bearer(token))
+    shared = (await client.get("/api/v1/collections", headers=bearer(token))).json()
+    data = await client.get(f"{orders}/data", headers=bearer(token))
+    query = await client.get(orders, headers=bearer(token))
     account_path = f"{IN_FINANCE}/{account_id}"
     await client.patch(account_path, json={"enabled": False})
-    refused = await client.get(f"{share}/endpoints/@orders/data", headers=bearer(token))
+    refused = await client.get(f"{orders}/data", headers=bearer(token))
     await client.patch(account_path, json={"enabled": True})
-    again = await client.get(f"{share}/endpoints/@orders/data", headers=bearer(token))
+    again = await client.get(f"{orders}/data", headers=bearer(token))
 
     assert [(s["project"]["display_name"], s["display_name"]) for s in shared] == [
         ("sales", "partners")
@@ -239,14 +241,14 @@ async def test_token_calls_an_endpoint_of_another_projects_share(
     # A consumer, not a member: the endpoint's query stays hidden.
     assert query.status_code == 404
     detail = (await client.get(f"{IN_FINANCE}/{account_id}")).json()
-    [access] = detail["shares"]
+    [access] = detail["collections"]
     assert access == {
         "project": shared[0]["project"],
-        "share": {"id": shared[0]["id"], "display_name": "partners"},
+        "collection": {"id": shared[0]["id"], "display_name": "partners"},
     }
 
     await client.delete(f"{IN_FINANCE}/{account_id}")
-    assert (await client.get(f"{share}/consumers")).json() == []
+    assert (await client.get(f"{collection}/consumers")).json() == []
 
 
 async def test_revoked_token_is_refused_at_once(client: httpx.AsyncClient) -> None:

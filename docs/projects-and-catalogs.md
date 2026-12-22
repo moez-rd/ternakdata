@@ -18,9 +18,10 @@ queries and query endpoints—belongs to a **project**.
 ### Names and ids
 
 - URLs, the REST API and the MCP tools address a project, connection, ingestion,
-  transformation, job, share or query endpoint by its **id**: 12 characters that never change.
+  transformation, job, query endpoint or collection by its **id**: 12 characters that never
+  change.
 - Its **display name** can change. It is unique among its kind in the project, whatever the
-  case; a project's among all projects, an endpoint's in its share.
+  case; a project's among all projects.
 - A catalog is addressed by its **name in SQL** (`lab`, `sales_eu`): lowercase letters, digits
   and underscores, unique in the project and fixed at creation. It also has a display name and
   an optional description.
@@ -33,8 +34,8 @@ queries and query endpoints—belongs to a **project**.
   succeeds.
 - A catalog can only be deleted once it is empty—drop its tables and namespaces first.
 - A namespace can only be deleted once it is empty: no tables, namespaces or volumes.
-- Deleting a project removes its connections, ingestions, transformations, jobs, runs and
-  shares. All catalogs of the project must be deleted first.
+- Deleting a project removes its connections, ingestions, transformations, jobs, runs, query
+  endpoints and collections. All catalogs of the project must be deleted first.
 
 ## Project overview
 
@@ -68,14 +69,14 @@ members do not see those items.
 
 Access is checked identically across the web console, the REST API and the MCP server. To
 anyone who is not a member of a project, that project does not exist (`404 Not Found`),
-except for the shares given to them as a consumer.
+except for the endpoints of the collections given to them as a consumer.
 
 | Role | Scope | Permissions |
 |---|---|---|
 | **Platform admin** | Whole platform | Register and remove people, create and delete projects, full owner access to every project |
-| **Project owner** | One project | Add and remove project members, manage service accounts and their tokens, update project settings, create, update and delete catalogs, namespaces, volumes, connections, ingestions, transformations, jobs and shares, test and browse connections, give shares to consumers, plus everything a member can do |
-| **Project member** | One project | Browse catalogs and table schemas, list, read and delete the files of volumes, run SQL queries, view connections, ingestions, transformations, jobs, shares and service accounts (not their tokens), call the endpoints of the project's shares, start and cancel runs |
-| **Consumer** | Specific shares | List the shares given to them and call their query endpoints—cannot see an endpoint's SQL query or anything else in the project |
+| **Project owner** | One project | Add and remove project members, manage service accounts and their tokens, update project settings, create, update and delete catalogs, namespaces, volumes, connections, ingestions, transformations, jobs, query endpoints and collections, test and browse connections, give collections to consumers, plus everything a member can do |
+| **Project member** | One project | Browse catalogs and table schemas, list, read and delete the files of volumes, run SQL queries, view connections, ingestions, transformations, jobs, collections and service accounts (not their tokens), view and call the project's query endpoints, start and cancel runs |
+| **Consumer** | Specific collections | List the collections given to them and call their query endpoints—cannot see an endpoint's SQL query or anything else in the project |
 
 ## Adding members
 

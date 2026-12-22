@@ -88,7 +88,7 @@ function Ask({ authorization, who }: { authorization: Authorization; who?: strin
       <h1 className="mb-2 text-2xl font-semibold">Connect {authorization.client_name}?</h1>
       <p>
         It will use Ternakdata&apos;s MCP server as you{who && <>, {who}</>}: it may read and change
-        what you may in your projects and shares. Disconnect it any time under Connected apps.
+        what you may in your projects and collections. Disconnect it any time under Connected apps.
       </p>
       {!authorization.registered && (
         <Banner tone="warn">

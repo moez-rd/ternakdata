@@ -23,7 +23,7 @@ Logging in at the IdP is not sufficient on its own—only **registered users** a
    a platform admin.
 2. **Inviting people**: Platform admins register people on the **Users** page (optionally
    granting platform admin), and project owners register people simply by adding their
-   email on a project's **Members** page or a share's **Consumers** list.
+   email on a project's **Members** page or a collection's **Consumers** list.
 3. **Subject binding**: On a registered person's first login with a verified matching
    email, their account is permanently bound to their IdP `(issuer, sub)` pair. Anyone not
    registered lands on the console's sign-in page with a "not registered" message, logged

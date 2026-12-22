@@ -6,22 +6,23 @@ import { Details } from '@/components/ui/Details'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { sharedWithMeQuery } from '@/features/sharing/api'
 import { EndpointCall } from '@/features/sharing/EndpointCall'
-import { typeLabel } from '@/features/sharing/endpoints'
+import { collectionNames, sharedEndpoints, typeLabel } from '@/features/sharing/endpoints'
 import { buttonStyles } from '@/lib/styles'
 
-export const Route = createFileRoute('/shared/$project/$share/$endpoint')({
+export const Route = createFileRoute('/shared/$project/$endpoint')({
   staticData: { template: true },
   loader: ({ context }) => context.queryClient.ensureQueryData(sharedWithMeQuery()),
   component: SharedEndpointPage,
 })
 
 function SharedEndpointPage() {
-  const { project, share: shareId, endpoint: id } = Route.useParams()
-  const { data: shares } = useSuspenseQuery(sharedWithMeQuery())
-  const share = shares.find((s) => s.project.id === project && s.id === shareId)
-  const endpoint = share?.endpoints.find((e) => e.id === id)
+  const { project, endpoint: id } = Route.useParams()
+  const { data: collections } = useSuspenseQuery(sharedWithMeQuery())
+  const shared = sharedEndpoints(collections).find(
+    (each) => each.project.id === project && each.endpoint.id === id,
+  )
 
-  if (!share || !endpoint) {
+  if (!shared) {
     return (
       <>
         <h1 className="sr-only">Shared endpoint</h1>
@@ -34,19 +35,19 @@ function SharedEndpointPage() {
             </Link>
           }
         >
-          No endpoint <code>{id}</code> of share <code>{shareId}</code> in project{' '}
-          <code>{project}</code> is shared with you.
+          No endpoint <code>{id}</code> of project <code>{project}</code> is shared with you.
         </EmptyState>
       </>
     )
   }
+  const { endpoint } = shared
 
   return (
     <DetailPage
       kind="Shared endpoint"
       breadcrumb={[
         { label: 'Shared with me', to: '/shared' },
-        { label: `${share.project.display_name} / ${share.display_name}` },
+        { label: shared.project.display_name },
         { label: endpoint.display_name },
       ]}
       title={endpoint.display_name}
@@ -54,11 +55,9 @@ function SharedEndpointPage() {
     >
       <Details>
         <dt>Project</dt>
-        <dd>{share.project.display_name}</dd>
-        <dt>Share</dt>
-        <dd>
-          {share.display_name}
-        </dd>
+        <dd>{shared.project.display_name}</dd>
+        <dt>Collections</dt>
+        <dd>{shared.collections.map((c) => c.display_name).join(', ')}</dd>
         <dt>Most rows</dt>
         <dd>{endpoint.max_rows.toLocaleString()} per call</dd>
         <dt>Parameters</dt>
@@ -80,15 +79,16 @@ function SharedEndpointPage() {
           )}
         </dd>
       </Details>
-      {share.protocols.includes('http') ? (
+      {shared.callable ? (
         <EndpointCall
-          place={{ project, share: shareId, id }}
+          place={{ project, id }}
           parameters={endpoint.parameters}
           maxRows={endpoint.max_rows}
         />
       ) : (
         <Banner tone="info" className="mb-0">
-          The share is not read over HTTP now, so this endpoint cannot be called.
+          <strong>{collectionNames(shared.collections)}</strong>: not open over HTTP now, so
+          this endpoint cannot be called.
         </Banner>
       )}
     </DetailPage>

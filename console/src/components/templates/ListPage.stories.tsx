@@ -102,3 +102,23 @@ export const AfterCreate = meta.story({
     ),
   },
 })
+
+/** A page with two kinds of object: each tab is a route with a list of its own. */
+export const WithTabs = meta.story({
+  args: {
+    tabs: [
+      {
+        label: 'Ingestions',
+        to: '/p/$project/ingestions',
+        params: { project: 'sales-analytics' },
+        count: INGESTIONS.length,
+      },
+      {
+        label: 'Jobs',
+        to: '/p/$project/jobs',
+        params: { project: 'sales-analytics' },
+        count: 2,
+      },
+    ],
+  },
+})

@@ -6,10 +6,14 @@ it. All terms are in the
 
 | Part | What it is |
 |---|---|
-| **Share** | A named set of objects and its consumers. Project owners create it under **Data sharing** |
-| **Query endpoint** | The only object a share holds today: a `SELECT` query with typed `:parameters`, run live on Spark on every call |
-| **Consumer** | A person or service account that may read the share without being a project member |
-| **Protocol** | How a share is read. Only **HTTP** today; a share enables it by default |
+| **Query endpoint** | A `SELECT` query of the project with typed `:parameters`, run live on Spark on every call |
+| **Collection** | A named set of query endpoints, the consumers who may call them, and the protocols it enables |
+| **Consumer** | A person or service account that a collection is given to, without being a project member |
+| **Protocol** | How consumers read a collection. Only **HTTP** today; a collection enables it by default |
+
+Project owners create both under **Data sharing**, each in a list of its own. An endpoint can
+be in several collections: changing it changes it in all of them, and deleting it takes it
+out of them. Deleting a collection keeps its endpoints.
 
 ## Defining parameters
 
@@ -44,7 +48,7 @@ A parameter without a `default` is required on every call.
 ## Calling a query endpoint over HTTP
 
 ```text
-GET /api/v1/projects/{project}/shares/{share}/endpoints/{endpoint}/data?<param>=<value>&limit=<n>&format=<json|csv>
+GET /api/v1/projects/{project}/endpoints/{endpoint}/data?<param>=<value>&limit=<n>&format=<json|csv>
 ```
 
 | Query parameter | Behavior |
@@ -64,21 +68,28 @@ GET /api/v1/projects/{project}/shares/{share}/endpoints/{endpoint}/data?<param>=
   Decimals, dates and timestamps are strings; binary values are base64.
 - **CSV**: the header `X-Result-Truncated: true` says more rows existed beyond the limit.
 - A missing or invalid value returns `400`, naming the parameter and its type.
-- A share without HTTP returns `403` on every call.
 
-MCP's `call_endpoint` reads over HTTP too, so it follows the same switch.
+## Who may call an endpoint
+
+| Caller | May call |
+|---|---|
+| Project member | Every endpoint of the project, in a collection or not |
+| Consumer | The endpoints of the collections given to them that enable the protocol. One such collection is enough |
+
+To anyone else, and for any other endpoint, the answer is `404`, as if it did not exist.
+MCP's `call_endpoint` counts as HTTP.
 
 ## Consumers
 
-Every project member can read the project's shares. **Project owners** add consumers
-under **Consumers** on the share's page:
+**Project owners** add consumers under **Consumers** on the collection's page:
 
-- **People**, by email: they see the share under **Shared with me** in the console.
+- **People**, by email: they see its endpoints under **Shared with me** in the console.
 - **Service accounts** of any project, by the ID on their page. One of another project is
-  shown with it: "Sales / etl". They list their shares at
-  `GET /api/v1/shares` (or MCP `list_shared_with_me`) and call the endpoints with a
+  shown with it: "Sales / etl". They list their collections at
+  `GET /api/v1/collections` (or MCP `list_shared_with_me`) and call the endpoints with a
   bearer token.
 
-Consumers do **not** become project members. They see the share's endpoints (name,
+Consumers do **not** become project members. They see the collection's endpoints (name,
 description, parameters) and their results, never the SQL, the tables or anything else in
-the project. Removing a consumer revokes access at once.
+the project. Removing a consumer, or taking an endpoint out of
+the collection, takes effect at once.

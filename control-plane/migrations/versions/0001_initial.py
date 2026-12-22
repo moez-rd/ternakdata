@@ -1106,76 +1106,9 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("worker_id", name=op.f("pk_orchestrators")),
     )
     op.create_table(
-        "shares",
-        sa.Column("id", sa.Uuid(), nullable=False),
-        sa.Column("project_id", sa.Uuid(), nullable=False),
-        sa.Column(
-            "short_id",
-            sa.String(length=12),
-            sa.Computed("right(id::text, 12)", persisted=True),
-            nullable=False,
-        ),
-        sa.Column("display_name", sa.String(length=100), nullable=False),
-        sa.Column("description", sa.Text(), nullable=False),
-        sa.Column("protocols", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
-            nullable=False,
-        ),
-        sa.Column(
-            "updated_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
-            nullable=False,
-        ),
-        sa.ForeignKeyConstraint(
-            ["project_id"],
-            ["projects.id"],
-            name=op.f("fk_shares_project_id_projects"),
-            ondelete="CASCADE",
-        ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_shares")),
-        sa.UniqueConstraint("short_id", name=op.f("uq_shares_short_id")),
-    )
-    op.create_index(
-        "uq_shares_project_id_name",
-        "shares",
-        ["project_id", sa.text("lower(display_name)")],
-        unique=True,
-    )
-    op.create_table(
-        "share_consumers",
-        sa.Column("share_id", sa.Uuid(), nullable=False),
-        sa.Column("user_id", sa.Uuid(), nullable=False),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
-            nullable=False,
-        ),
-        sa.ForeignKeyConstraint(
-            ["share_id"],
-            ["shares.id"],
-            name=op.f("fk_share_consumers_share_id_shares"),
-            ondelete="CASCADE",
-        ),
-        sa.ForeignKeyConstraint(
-            ["user_id"],
-            ["users.id"],
-            name=op.f("fk_share_consumers_user_id_users"),
-            ondelete="CASCADE",
-        ),
-        sa.PrimaryKeyConstraint("share_id", "user_id", name=op.f("pk_share_consumers")),
-    )
-    op.create_index(
-        op.f("ix_share_consumers_user_id"), "share_consumers", ["user_id"], unique=False
-    )
-    op.create_table(
         "query_endpoints",
         sa.Column("id", sa.Uuid(), nullable=False),
-        sa.Column("share_id", sa.Uuid(), nullable=False),
+        sa.Column("project_id", sa.Uuid(), nullable=False),
         sa.Column(
             "short_id",
             sa.String(length=12),
@@ -1203,31 +1136,129 @@ def upgrade() -> None:
             "max_rows BETWEEN 1 AND 10000", name=op.f("ck_query_endpoints_max_rows_range")
         ),
         sa.ForeignKeyConstraint(
-            ["share_id"],
-            ["shares.id"],
-            name=op.f("fk_query_endpoints_share_id_shares"),
+            ["project_id"],
+            ["projects.id"],
+            name=op.f("fk_query_endpoints_project_id_projects"),
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_query_endpoints")),
+        sa.UniqueConstraint("project_id", "id", name=op.f("uq_query_endpoints_project_id_id")),
         sa.UniqueConstraint("short_id", name=op.f("uq_query_endpoints_short_id")),
     )
     op.create_index(
-        "uq_query_endpoints_share_id_name",
+        "uq_query_endpoints_project_id_name",
         "query_endpoints",
-        ["share_id", sa.text("lower(display_name)")],
+        ["project_id", sa.text("lower(display_name)")],
         unique=True,
+    )
+    op.create_table(
+        "collections",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("project_id", sa.Uuid(), nullable=False),
+        sa.Column(
+            "short_id",
+            sa.String(length=12),
+            sa.Computed("right(id::text, 12)", persisted=True),
+            nullable=False,
+        ),
+        sa.Column("display_name", sa.String(length=100), nullable=False),
+        sa.Column("description", sa.Text(), nullable=False),
+        sa.Column("protocols", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.ForeignKeyConstraint(
+            ["project_id"],
+            ["projects.id"],
+            name=op.f("fk_collections_project_id_projects"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_collections")),
+        sa.UniqueConstraint("project_id", "id", name=op.f("uq_collections_project_id_id")),
+        sa.UniqueConstraint("short_id", name=op.f("uq_collections_short_id")),
+    )
+    op.create_index(
+        "uq_collections_project_id_name",
+        "collections",
+        ["project_id", sa.text("lower(display_name)")],
+        unique=True,
+    )
+    op.create_table(
+        "collection_endpoints",
+        sa.Column("project_id", sa.Uuid(), nullable=False),
+        sa.Column("collection_id", sa.Uuid(), nullable=False),
+        sa.Column("endpoint_id", sa.Uuid(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["project_id", "collection_id"],
+            ["collections.project_id", "collections.id"],
+            name=op.f("fk_collection_endpoints_project_id_collections"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["project_id", "endpoint_id"],
+            ["query_endpoints.project_id", "query_endpoints.id"],
+            name=op.f("fk_collection_endpoints_project_id_query_endpoints"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint(
+            "collection_id", "endpoint_id", name=op.f("pk_collection_endpoints")
+        ),
+    )
+    op.create_index(
+        op.f("ix_collection_endpoints_endpoint_id"),
+        "collection_endpoints",
+        ["endpoint_id"],
+        unique=False,
+    )
+    op.create_table(
+        "collection_consumers",
+        sa.Column("collection_id", sa.Uuid(), nullable=False),
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.ForeignKeyConstraint(
+            ["collection_id"],
+            ["collections.id"],
+            name=op.f("fk_collection_consumers_collection_id_collections"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["user_id"],
+            ["users.id"],
+            name=op.f("fk_collection_consumers_user_id_users"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("collection_id", "user_id", name=op.f("pk_collection_consumers")),
+    )
+    op.create_index(
+        op.f("ix_collection_consumers_user_id"), "collection_consumers", ["user_id"], unique=False
     )
     # ### end Alembic commands ###
 
 
 def downgrade() -> None:
     # ### commands auto generated by Alembic - please adjust! ###
-    op.drop_index("uq_query_endpoints_share_id_name", table_name="query_endpoints")
+    op.drop_index(op.f("ix_collection_consumers_user_id"), table_name="collection_consumers")
+    op.drop_table("collection_consumers")
+    op.drop_index(op.f("ix_collection_endpoints_endpoint_id"), table_name="collection_endpoints")
+    op.drop_table("collection_endpoints")
+    op.drop_index("uq_collections_project_id_name", table_name="collections")
+    op.drop_table("collections")
+    op.drop_index("uq_query_endpoints_project_id_name", table_name="query_endpoints")
     op.drop_table("query_endpoints")
-    op.drop_index(op.f("ix_share_consumers_user_id"), table_name="share_consumers")
-    op.drop_table("share_consumers")
-    op.drop_index("uq_shares_project_id_name", table_name="shares")
-    op.drop_table("shares")
     op.drop_table("orchestrators")
     op.drop_table("run_logs")
     for status in ("running", "queued"):

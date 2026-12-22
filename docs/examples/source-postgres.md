@@ -56,7 +56,7 @@ In a project with an active catalog (for example `lab`):
 
 ## Example query endpoint (`customer-orders`)
 
-In **Data sharing**, create a share, then an endpoint in it with parameters `customer` (`integer`, required) and `since` (`date`, default `2000-01-01`):
+In **Data sharing**, create an endpoint with parameters `customer` (`integer`, required) and `since` (`date`, default `2000-01-01`):
 
 ```sql
 SELECT o.id, o.status, CAST(o.ordered_at AS DATE) AS day,
@@ -67,7 +67,7 @@ GROUP BY o.id, o.status, CAST(o.ordered_at AS DATE)
 ORDER BY o.id
 ```
 
-See [Data sharing](/data-sharing) and [AI Agents & MCP](/agents-and-mcp) for giving shares to consumers and calling their endpoints with `tdk_…` tokens.
+See [Data sharing](/data-sharing) and [AI Agents & MCP](/agents-and-mcp) for giving it to consumers in a collection and calling it with `tdk_…` tokens.
 
 ## Simulate new shop activity
 

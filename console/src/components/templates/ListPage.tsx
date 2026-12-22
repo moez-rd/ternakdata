@@ -13,6 +13,7 @@ import {
   TableRow,
   TableRowHeader,
 } from '@/components/ui/Table'
+import { Tabs, type TabLink } from '@/components/ui/Tabs'
 import { nextSort, sortRows, type Sort, type SortValue } from '@/lib/sort'
 
 export interface ListColumn<T> {
@@ -29,12 +30,14 @@ export interface ListColumn<T> {
 /**
  * The List template: a full-width page of one kind of object. A header (breadcrumb, title,
  * "Create X"), a filter and the count, then a table sorted in the browser. `empty` stands in
- * when there is nothing yet; "No matches" when the filter hides every row.
+ * when there is nothing yet; "No matches" when the filter hides every row. A page with more
+ * than one kind has `tabs`, each a route with a list of its own.
  */
 export function ListPage<T>({
   breadcrumb,
   title,
   action,
+  tabs,
   banner,
   noun,
   rows,
@@ -49,6 +52,8 @@ export function ListPage<T>({
   title: string
   /** The primary action, a "Create X" button or link. */
   action?: ReactNode
+  /** The kinds the page lists, when more than one; the title names the tab list. */
+  tabs?: TabLink[]
   /** A message above the list, such as the dismissible success banner after a create. */
   banner?: ReactNode
   /** What a row is, for the count and the filter's name: ['ingestion', 'ingestions']. */
@@ -85,7 +90,14 @@ export function ListPage<T>({
 
   return (
     <div className="flex flex-col gap-5 px-8 pt-6 pb-12 max-md:px-4">
-      <TemplateHeader breadcrumb={breadcrumb} title={title} actions={action} />
+      {tabs ? (
+        <header className="-mx-8 flex flex-col gap-3 border-b border-border px-8 max-md:-mx-4 max-md:px-4">
+          <TemplateHeader breadcrumb={breadcrumb} title={title} actions={action} />
+          <Tabs label={title} tabs={tabs} />
+        </header>
+      ) : (
+        <TemplateHeader breadcrumb={breadcrumb} title={title} actions={action} />
+      )}
       {banner}
       {rows.length === 0 ? (
         empty

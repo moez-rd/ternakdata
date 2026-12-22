@@ -15,15 +15,15 @@ from control_plane.members.service import join_project
 from control_plane.projects.models import Project
 from control_plane.service_accounts.models import ServiceAccountToken
 from control_plane.service_accounts.schemas import (
+    CollectionAccess,
     ServiceAccountCreate,
     ServiceAccountDetail,
     ServiceAccountUpdate,
-    ShareAccess,
     TokenCreate,
     TokenCreated,
 )
 from control_plane.service_accounts.tokens import new_token, token_hash
-from control_plane.sharing.models import Share, ShareConsumer
+from control_plane.sharing.models import Collection, CollectionConsumer
 from control_plane.targets.models import Target
 from control_plane.targets.schemas import TargetRead
 from control_plane.users.models import User
@@ -34,7 +34,7 @@ class ServiceAccountService:
 
     Every member sees the accounts; only owners change them, and see their tokens. An
     account is a member of its project for as long as it exists, never an owner. Owners of
-    any project may give it a share, by its id.
+    any project may give it a collection, by its id.
     """
 
     def __init__(self, session: AsyncSession, principal: Principal) -> None:
@@ -61,12 +61,12 @@ class ServiceAccountService:
 
     async def get(self, project_id: str, account_id: str) -> ServiceAccountDetail:
         user = await self._get(project_id, account_id)
-        shares = await self.session.execute(
-            select(Project, Share)
-            .join(Share, Share.project_id == Project.id)
-            .join(ShareConsumer, ShareConsumer.share_id == Share.id)
-            .where(ShareConsumer.user_id == user.id)
-            .order_by(func.lower(Project.display_name), func.lower(Share.display_name))
+        given = await self.session.execute(
+            select(Project, Collection)
+            .join(Collection, Collection.project_id == Project.id)
+            .join(CollectionConsumer, CollectionConsumer.collection_id == Collection.id)
+            .where(CollectionConsumer.user_id == user.id)
+            .order_by(func.lower(Project.display_name), func.lower(Collection.display_name))
         )
         return ServiceAccountDetail(
             id=user.short_id,
@@ -74,11 +74,12 @@ class ServiceAccountService:
             enabled=user.enabled,
             created_at=user.created_at,
             targets=[TargetRead.of(target) for target in await self._targets(user)],
-            shares=[
-                ShareAccess(
-                    project=NamedRef.model_validate(project), share=NamedRef.model_validate(share)
+            collections=[
+                CollectionAccess(
+                    project=NamedRef.model_validate(project),
+                    collection=NamedRef.model_validate(collection),
                 )
-                for project, share in shares
+                for project, collection in given
             ],
         )
 
@@ -96,7 +97,7 @@ class ServiceAccountService:
         return user
 
     async def delete(self, project_id: str, account_id: str) -> None:
-        """Deletes it: its tokens, its membership and the shares given to it go with it at
+        """Deletes it: its tokens, its membership and the collections given to it go with it at
         once (CASCADE). Refused while a target runs as it."""
         user = await self._get(project_id, account_id, owner=True)
         if targets := await self._targets(user):

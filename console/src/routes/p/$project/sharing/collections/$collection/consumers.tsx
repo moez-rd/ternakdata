@@ -24,12 +24,12 @@ import { accountLabel } from '@/features/service-accounts/accountName'
 import { consumersQuery, useAddConsumer, useRemoveConsumer } from '@/features/sharing/api'
 import { formatDateTime } from '@/lib/format'
 
-export const Route = createFileRoute('/p/$project/sharing/$share/_tabs/consumers')({
-  component: ShareConsumers,
+export const Route = createFileRoute('/p/$project/sharing/collections/$collection/consumers')({
+  component: CollectionConsumers,
 })
 
-function ShareConsumers() {
-  const { project, share: id } = Route.useParams()
+function CollectionConsumers() {
+  const { project, collection: id } = Route.useParams()
   const { data: consumers } = useSuspenseQuery(consumersQuery(project, id))
   const canManage = useCanManageProject(project)
   const remove = useRemoveConsumer(project, id)
@@ -37,14 +37,14 @@ function ShareConsumers() {
   return (
     <div className="flex flex-col gap-4">
       <p className="m-0 text-muted">
-        Who may read this share besides the project&apos;s members: people, or apps with a service
-        account. They see its endpoints and how to call them, not their queries, and nothing else
-        of the project.
+        Who may call its endpoints besides the project&apos;s members: people, or apps with a
+        service account. They see the endpoints and how to call them, not their queries, and
+        nothing else of the project.
       </p>
       {consumers.length === 0 ? (
         <EmptyState title="No consumers yet">
           {canManage
-            ? 'Add a person or a service account below to let them read this share.'
+            ? 'Add a person or a service account below to let them call its endpoints.'
             : 'The project owners add them.'}
         </EmptyState>
       ) : (
@@ -109,7 +109,7 @@ function ShareConsumers() {
         </Table>
       )}
       <ErrorMessage error={remove.error} />
-      {canManage && <AddConsumerForm project={project} share={id} />}
+      {canManage && <AddConsumerForm project={project} collection={id} />}
     </div>
   )
 }
@@ -121,8 +121,8 @@ const KINDS: { value: ConsumerKind; label: string }[] = [
   { value: 'service_account', label: 'A service account, by ID' },
 ]
 
-function AddConsumerForm({ project, share }: { project: string; share: string }) {
-  const add = useAddConsumer(project, share)
+function AddConsumerForm({ project, collection }: { project: string; collection: string }) {
+  const add = useAddConsumer(project, collection)
   const [kind, setKind] = useState<ConsumerKind>('person')
   const [email, setEmail] = useState('')
   const [accountId, setAccountId] = useState('')

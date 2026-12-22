@@ -1,5 +1,5 @@
-"""The query endpoint, the one kind of object a share holds so far: a query of the project
-with typed parameters, which a share's readers call with values for them."""
+"""The query endpoint, the one kind of object a collection holds so far: a query of the
+project with typed parameters, which others call with values for them."""
 
 import re
 from collections import Counter
@@ -18,7 +18,7 @@ from pydantic import (
     model_validator,
 )
 
-from control_plane.ids import ShortId
+from control_plane.ids import NamedRef, ShortId
 from control_plane.ports import QueryArg
 from control_plane.projects.schemas import DisplayName
 from control_plane.queries.schemas import MAX_ROWS
@@ -149,14 +149,13 @@ class EndpointUpdate(BaseModel):
 
 
 class EndpointRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     id: ShortId
     display_name: str
     description: str
     sql: str
     parameters: list[EndpointParameter]
     max_rows: int
+    collections: list[NamedRef] = Field(description="The collections that hold it")
     created_at: datetime
     updated_at: datetime
 

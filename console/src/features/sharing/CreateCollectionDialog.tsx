@@ -3,13 +3,13 @@ import { useState } from 'react'
 import type { ProtocolKind } from '@/api/client'
 import { DialogForm } from '@/components/DialogForm'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
-import { useCreateShare } from '@/features/sharing/api'
+import { useCreateCollection } from '@/features/sharing/api'
 import { ProtocolsField } from '@/features/sharing/ProtocolsField'
 import { Field } from '@/components/ui/Field'
 import { Input, Textarea } from '@/components/ui/Input'
 
-/** Creates a share in a dialog; larger edits live on the share's Settings tab. */
-export function CreateShareDialog({
+/** Creates a collection in a dialog; larger edits live on the collection's Settings tab. */
+export function CreateCollectionDialog({
   project,
   open,
   onOpenChange,
@@ -19,7 +19,7 @@ export function CreateShareDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const navigate = useNavigate()
-  const create = useCreateShare(project)
+  const create = useCreateCollection(project)
   const [displayName, setDisplayName] = useState('')
   const [description, setDescription] = useState('')
   const [protocols, setProtocols] = useState<ProtocolKind[]>(['http'])
@@ -37,11 +37,11 @@ export function CreateShareDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
-        title="Create share"
-        description="A share holds query endpoints and the consumers allowed to read them."
+        title="Create collection"
+        description="A collection gives query endpoints of the project to the consumers you choose."
       >
         <DialogForm
-          submit="Create share"
+          submit="Create collection"
           pending="Creating…"
           error={create.error}
           isPending={create.isPending}
@@ -49,11 +49,11 @@ export function CreateShareDialog({
             create.mutate(
               { display_name: displayName, description, protocols },
               {
-                onSuccess: (share) => {
+                onSuccess: (collection) => {
                   handleOpenChange(false)
                   void navigate({
-                    to: '/p/$project/sharing/$share',
-                    params: { project, share: share.id },
+                    to: '/p/$project/sharing/collections/$collection',
+                    params: { project, collection: collection.id },
                     search: { created: true },
                   })
                 },
@@ -71,7 +71,8 @@ export function CreateShareDialog({
           </Field>
           <Field label="Description" optional>
             <Textarea
-              rows={2} maxLength={2000} 
+              rows={2}
+              maxLength={2000}
               value={description}
               onChange={(event) => setDescription(event.target.value)}
             />

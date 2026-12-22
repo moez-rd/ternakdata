@@ -20,11 +20,11 @@ def _unique(protocols: list[str]) -> list[str]:
 Protocols = Annotated[
     list[ProtocolKind],
     AfterValidator(_unique),
-    Field(description="How consumers may read the share. Empty: not at all, for now"),
+    Field(description="How its consumers may call its endpoints. Empty: not at all, for now"),
 ]
 
 
-class ShareCreate(BaseModel):
+class CollectionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     display_name: DisplayName
@@ -32,7 +32,7 @@ class ShareCreate(BaseModel):
     protocols: Protocols = ["http"]
 
 
-class ShareUpdate(BaseModel):
+class CollectionUpdate(BaseModel):
     """Only what is given changes."""
 
     model_config = ConfigDict(extra="forbid")
@@ -42,7 +42,7 @@ class ShareUpdate(BaseModel):
     protocols: Protocols | None = None
 
 
-class ShareRead(BaseModel):
+class CollectionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: ShortId
@@ -53,8 +53,9 @@ class ShareRead(BaseModel):
     updated_at: datetime
 
 
-class SharedShareRead(BaseModel):
-    """A share as its consumers see it: what they may read and how, not the queries."""
+class SharedCollectionRead(BaseModel):
+    """A collection as its consumers see it: its endpoints and how to call them, not their
+    queries."""
 
     project: NamedRef = Field(description="The project it belongs to")
     id: ShortId

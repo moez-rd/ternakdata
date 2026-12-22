@@ -21,7 +21,7 @@ breaking changes at any time.
 | **Transform** | Run a dbt project from Git on Spark Connect to build staging views, marts and tests | [Transformations](./transformations.md) |
 | **Automate** | Trigger ingestions and transformations on cron schedules or after upstream runs succeed, with retries | [Jobs & Runs](./jobs-and-runs.md) |
 | **Query** | Run Spark SQL in the console's SQL editor | [SQL editor](./sql-editor.md) |
-| **Share** | Give consumers parameterized SQL as JSON/CSV query endpoints, in shares | [Data sharing](./data-sharing.md) |
+| **Share** | Give consumers parameterized SQL as JSON/CSV query endpoints, in collections | [Data sharing](./data-sharing.md) |
 | **Connect AI & Apps** | AI agents sign in to `/mcp` as their person; apps and jobs use service account tokens (`tdk_…`) for the REST API and `/mcp` | [AI Agents & MCP](./agents-and-mcp.md) |
 
 ## Start here

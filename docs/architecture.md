@@ -60,9 +60,9 @@ its [connector](#connectors).
   `control_plane/workspaces/file_types/` is the registry of file types, keyed by extension.
   The console picks an editor by the type's `editor` (`console/src/features/workspaces/editors/`),
   never by extension: a new file type of a known editor needs no console code.
-- A **share** gives data of a project to **consumers**, who need not be members. It holds
-  **query endpoints** (fixed queries with typed `:parameters`) and is read over the
-  protocols it enables. See [Sharing objects and protocols](#sharing-objects-and-protocols).
+- A **query endpoint** is a fixed query of a project with typed `:parameters`. A
+  **collection** gives a set of them to **consumers**, who need not be members, over the
+  protocols it enables; an endpoint can be in many. See [Sharing objects and protocols](#sharing-objects-and-protocols).
 
 ## Runs
 
@@ -168,9 +168,9 @@ deletes the environments no version uses every 15 minutes.
 | Who | May |
 |---|---|
 | Platform admin | Register people, register MCP clients, create and delete projects, everything in every project |
-| Project owner | Manage members, service accounts and their tokens, settings, catalogs, volumes, connections, ingestions, transformations, jobs and shares (their endpoints and consumers) |
-| Project member | Explore catalogs and tables, work with the files of volumes and workspaces, run SQL queries, call the endpoints of the project's shares, view definitions and service accounts (not their tokens), and start and cancel runs |
-| Consumer | Read the shares given to them, nothing else |
+| Project owner | Manage members, service accounts and their tokens, settings, catalogs, volumes, connections, ingestions, transformations, jobs, query endpoints and collections (their endpoints and consumers) |
+| Project member | Explore catalogs and tables, work with the files of volumes and workspaces, run SQL queries, call the project's query endpoints, view definitions and service accounts (not their tokens), and start and cancel runs |
+| Consumer | Call the endpoints of the collections given to them, nothing else |
 
 To anyone who is not a member, a project does not exist (404).
 
@@ -298,17 +298,18 @@ line in its registry, plus its runner, installed in the runner image.
 
 ## Sharing objects and protocols
 
-A share holds objects and is read over protocols. Both live in
+A collection holds objects and is read over protocols. Both live in
 [`control-plane/src/control_plane/sharing/`](https://github.com/moez-rd/ternakdata/tree/main/control-plane/src/control_plane/sharing):
 
 | Part | Where | What it holds | Today |
 |---|---|---|---|
-| **Object** (what a share holds) | `objects/` | Its models and helpers; its table in `models.py` | `query_endpoint.py` |
-| **Protocol** (how a share is read) | `protocols/registry.py` | Kind, title, the object kinds it reads, and its router | `http.py` |
+| **Object** (what a collection holds) | `objects/` | Its models and helpers; its table in `models.py` | `query_endpoint.py` |
+| **Protocol** (how a collection is read) | `protocols/registry.py` | Kind, title, the object kinds it reads, and its router | `http.py` |
 
-`shares.protocols` lists the protocols a share enables. `main.py` mounts every protocol's
-router; each call names its protocol, and the service refuses it (403) when the share does
-not enable it. `GET /api/v1/sharing-protocols` lists them for the console. MCP's
+`collections.protocols` lists the protocols a collection enables. `main.py` mounts every
+protocol's router; each call names its protocol, and the service lets a consumer through when
+one of their collections holds the endpoint and enables it (404 otherwise). Members of the
+project need no collection. `GET /api/v1/sharing-protocols` lists them for the console. MCP's
 `call_endpoint` reads over HTTP.
 
 ## Known gaps

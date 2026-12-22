@@ -14,9 +14,9 @@ from tests.conftest import FakeQueryEngine
 pytestmark = pytest.mark.anyio
 
 PROJECT = "/api/v1/projects/@sales"
-SHARES = f"{PROJECT}/shares"
-SHARE = f"{SHARES}/@partners"
-ENDPOINTS = f"{SHARE}/endpoints"
+ENDPOINTS = f"{PROJECT}/endpoints"
+COLLECTIONS = f"{PROJECT}/collections"
+PARTNERS = f"{COLLECTIONS}/@partners"
 SQL = "SELECT * FROM lab.shop.orders WHERE customer_id = :customer AND day >= :since"
 ORDERS: dict[str, Any] = {
     "display_name": "orders",
@@ -32,10 +32,10 @@ ORDERS: dict[str, Any] = {
 
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient) -> None:
-    """Project sales with catalog lab and share partners."""
+    """Project sales with catalog lab and collection partners."""
     await client.post("/api/v1/projects", json={"display_name": "sales"})
     await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
-    response = await client.post(SHARES, json={"display_name": "partners"})
+    response = await client.post(COLLECTIONS, json={"display_name": "partners"})
     assert response.status_code == 201, response.text
 
 
@@ -45,15 +45,21 @@ async def create(client: httpx.AsyncClient, **change: Any) -> dict[str, Any]:
     return response.json()
 
 
-# --- Shares ---------------------------------------------------------------------------
+async def names(client: httpx.AsyncClient, url: str) -> list[str]:
+    response = await client.get(url)
+    assert response.status_code == 200, response.text
+    return [each["display_name"] for each in response.json()]
 
 
-async def test_a_share_is_read_over_http_by_default(client: httpx.AsyncClient) -> None:
-    share = (await client.get(SHARE)).json()
+# --- Collections ----------------------------------------------------------------------
 
-    assert (share["display_name"], share["description"]) == ("partners", "")
-    assert share["protocols"] == ["http"]
-    assert [s["display_name"] for s in (await client.get(SHARES)).json()] == ["partners"]
+
+async def test_a_collection_is_read_over_http_by_default(client: httpx.AsyncClient) -> None:
+    collection = (await client.get(PARTNERS)).json()
+
+    assert (collection["display_name"], collection["description"]) == ("partners", "")
+    assert collection["protocols"] == ["http"]
+    assert await names(client, COLLECTIONS) == ["partners"]
 
 
 async def test_protocols_are_listed(client: httpx.AsyncClient) -> None:
@@ -66,39 +72,61 @@ async def test_protocols_are_listed(client: httpx.AsyncClient) -> None:
 async def test_unknown_or_repeated_protocols_are_refused(
     client: httpx.AsyncClient, protocols: list[str]
 ) -> None:
-    response = await client.patch(SHARE, json={"protocols": protocols})
+    response = await client.patch(PARTNERS, json={"protocols": protocols})
 
     assert response.status_code == 422
 
 
-async def test_update_and_delete_a_share(client: httpx.AsyncClient) -> None:
+async def test_deleting_a_collection_keeps_its_endpoints(client: httpx.AsyncClient) -> None:
     await create(client)
+    await client.put(f"{PARTNERS}/endpoints/@orders")
 
-    updated = await client.patch(SHARE, json={"description": "For partners", "protocols": []})
-    deleted = await client.delete(SHARE)
+    updated = await client.patch(PARTNERS, json={"description": "For partners", "protocols": []})
+    deleted = await client.delete(PARTNERS)
 
     assert updated.status_code == 200, updated.text
     assert (updated.json()["description"], updated.json()["protocols"]) == ("For partners", [])
     assert deleted.status_code == 204
-    assert (await client.get(SHARE)).status_code == 404
-    assert (await client.get(ENDPOINTS)).status_code == 404
+    assert (await client.get(PARTNERS)).status_code == 404
+    assert (await client.get(f"{ENDPOINTS}/@orders")).json()["collections"] == []
 
 
-async def test_share_names_are_unique_in_a_project(client: httpx.AsyncClient) -> None:
-    response = await client.post(SHARES, json={"display_name": "partners"})
+async def test_an_endpoint_in_several_collections(client: httpx.AsyncClient) -> None:
+    await client.post(COLLECTIONS, json={"display_name": "Finance"})
+    created = await create(client)
+    assert created["collections"] == []
 
-    assert response.status_code == 409
+    # Putting it in twice is the same as once.
+    for collection in ("@partners", "@Finance", "@Finance"):
+        added = await client.put(f"{COLLECTIONS}/{collection}/endpoints/@orders")
+        assert added.status_code == 204, added.text
+    changed = await client.patch(f"{ENDPOINTS}/@orders", json={"max_rows": 7})
+
+    assert [c["display_name"] for c in changed.json()["collections"]] == ["Finance", "partners"]
+    for collection in ("@partners", "@Finance"):
+        held = await client.get(f"{COLLECTIONS}/{collection}/endpoints")
+        assert held.json() == [changed.json()]
+
+    removed = await client.delete(f"{PARTNERS}/endpoints/@orders")
+    again = await client.delete(f"{PARTNERS}/endpoints/@orders")
+    assert (removed.status_code, again.status_code) == (204, 404)
+    assert again.json()["detail"] == "Endpoint 'orders' is not in collection 'partners'"
+    assert await names(client, f"{PARTNERS}/endpoints") == []
+    assert await names(client, f"{COLLECTIONS}/@Finance/endpoints") == ["orders"]
 
 
-async def test_endpoint_names_are_unique_in_a_share_only(client: httpx.AsyncClient) -> None:
-    await client.post(SHARES, json={"display_name": "finance"})
-    await create(client)
+async def test_a_collection_holds_endpoints_of_its_project_only(
+    client: httpx.AsyncClient,
+) -> None:
+    created = await create(client)
+    await client.post("/api/v1/projects", json={"display_name": "other"})
+    other = "/api/v1/projects/@other/collections"
+    await client.post(other, json={"display_name": "theirs"})
 
-    again = await client.post(ENDPOINTS, json=ORDERS)
-    elsewhere = await client.post(f"{SHARES}/@finance/endpoints", json=ORDERS)
+    response = await client.put(f"{other}/@theirs/endpoints/{created['id']}")
 
-    assert again.status_code == 409
-    assert elsewhere.status_code == 201
+    assert response.status_code == 404
+    assert response.json()["detail"] == (f"Endpoint '{created['id']}' not found in project 'other'")
 
 
 # --- Defining endpoints ----------------------------------------------------------------
@@ -203,9 +231,11 @@ async def test_a_new_query_is_checked_against_the_parameters_it_keeps(
 
 async def test_delete(client: httpx.AsyncClient) -> None:
     await create(client)
+    await client.put(f"{PARTNERS}/endpoints/@orders")
 
     assert (await client.delete(f"{ENDPOINTS}/@orders")).status_code == 204
     assert (await client.get(f"{ENDPOINTS}/@orders")).status_code == 404
+    assert await names(client, f"{PARTNERS}/endpoints") == []
 
 
 # --- Calling them ----------------------------------------------------------------------
@@ -315,19 +345,6 @@ async def test_csv(client: httpx.AsyncClient, query_engine: FakeQueryEngine) -> 
     )
 
 
-async def test_a_share_without_http_cannot_be_called_over_it(
-    client: httpx.AsyncClient, query_engine: FakeQueryEngine
-) -> None:
-    await create(client)
-    await client.patch(SHARE, json={"protocols": []})
-
-    response = await client.get(f"{ENDPOINTS}/@orders/data", params={"customer": "42"})
-
-    assert response.status_code == 403
-    assert response.json()["detail"] == "Share 'partners' is not read over HTTP"
-    assert query_engine.runs == []
-
-
 async def test_a_query_whose_catalog_is_gone_cannot_run(
     client: httpx.AsyncClient, session: AsyncSession, query_engine: FakeQueryEngine
 ) -> None:
@@ -345,7 +362,7 @@ async def test_a_query_whose_catalog_is_gone_cannot_run(
 
 
 async def test_consumers(client: httpx.AsyncClient) -> None:
-    consumers = f"{SHARE}/consumers"
+    consumers = f"{PARTNERS}/consumers"
 
     added = await client.post(consumers, json={"email": "Partner@Example.com"})
 
@@ -374,10 +391,11 @@ async def test_consumers(client: httpx.AsyncClient) -> None:
 async def test_invalid_consumer_is_rejected(
     client: httpx.AsyncClient, body: dict, status: int
 ) -> None:
-    assert (await client.post(f"{SHARE}/consumers", json=body)).status_code == status
+    assert (await client.post(f"{PARTNERS}/consumers", json=body)).status_code == status
 
 
 async def test_nothing_is_shared_with_the_local_user(client: httpx.AsyncClient) -> None:
     await create(client)
+    await client.put(f"{PARTNERS}/endpoints/@orders")
 
-    assert (await client.get("/api/v1/shares")).json() == []
+    assert (await client.get("/api/v1/collections")).json() == []

@@ -11,21 +11,20 @@ import {
   endpointQuery,
   useRenameEndpoint,
   useUpdateEndpoint,
-  type EndpointPlace,
 } from '@/features/sharing/api'
+import { collectionNames } from '@/features/sharing/endpoints'
 import { EndpointFormSections } from '@/features/sharing/EndpointForm'
 import { useEndpointForm } from '@/features/sharing/useEndpointForm'
 
-export const Route = createFileRoute('/p/$project/sharing/$share/endpoints/$endpoint/settings')({
+export const Route = createFileRoute('/p/$project/sharing/endpoints/$endpoint/settings')({
   component: EndpointSettings,
 })
 
 function EndpointSettings() {
-  const { project, share, endpoint: id } = Route.useParams()
-  const place: EndpointPlace = { project, share, id }
-  const { data: endpoint } = useSuspenseQuery(endpointQuery(project, share, id))
+  const { project, endpoint: id } = Route.useParams()
+  const { data: endpoint } = useSuspenseQuery(endpointQuery(project, id))
   const canManage = useCanManageProject(project)
-  const rename = useRenameEndpoint(project, share, id)
+  const rename = useRenameEndpoint(project, id)
 
   if (!canManage) {
     return <p className="m-0 text-muted">Only the project owners change an endpoint.</p>
@@ -33,15 +32,21 @@ function EndpointSettings() {
 
   return (
     <div className="flex max-w-[40rem] flex-col gap-4">
-      <SettingsForm place={place} endpoint={endpoint} />
+      {endpoint.collections.length > 0 && (
+        <Banner tone="info" className="mb-0">
+          In <strong>{collectionNames(endpoint.collections)}</strong>: a change here reaches their
+          consumers at once.
+        </Banner>
+      )}
+      <SettingsForm project={project} endpoint={endpoint} />
       <DisplayNameForm displayName={endpoint.display_name} rename={rename} />
     </div>
   )
 }
 
-function SettingsForm({ place, endpoint }: { place: EndpointPlace; endpoint: Endpoint }) {
-  const update = useUpdateEndpoint(place.project, place.share, place.id)
-  const { data: catalogs } = useSuspenseQuery(catalogsQuery(place.project))
+function SettingsForm({ project, endpoint }: { project: string; endpoint: Endpoint }) {
+  const update = useUpdateEndpoint(project, endpoint.id)
+  const { data: catalogs } = useSuspenseQuery(catalogsQuery(project))
   const activeCatalogs = catalogs.filter((c) => c.status === 'active').map((c) => c.sql_name)
   const form = useEndpointForm(endpoint)
 
