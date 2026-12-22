@@ -43,8 +43,8 @@ use uuid::Uuid;
 
 use crate::config::Containers;
 use crate::launcher::{
-    Build, ENVIRONMENT_PATH, Exit, Internet, Launch, Launcher, MAX_LINE, Sandbox, is_fetched,
-    is_hash, take_lines,
+    Build, ENVIRONMENT_PATH, Exit, Internet, Launch, Launcher, Sandbox, is_fetched, is_hash,
+    take_lines,
 };
 
 /// Labels every run container with its run's id.
@@ -504,46 +504,111 @@ fn sandbox(
     }
 }
 
+/// Splits a multiplexed stream that bollard passed on undivided, as Console chunks: Kiri
+/// labels it raw, and bollard believes the label. A run's container has no terminal, so
+/// its stream is always multiplexed: frames of [stream, 0, 0, 0, size (u32 BE)] and that
+/// many bytes, cut into chunks anywhere.
+#[derive(Default)]
+struct Frames {
+    /// What has come of the frame that is not whole yet.
+    buffer: Vec<u8>,
+}
+
+impl Frames {
+    /// The frames that `chunk` completes.
+    fn push(&mut self, chunk: &[u8]) -> Vec<LogOutput> {
+        self.buffer.extend_from_slice(chunk);
+        let mut frames = Vec::new();
+        let mut read = 0;
+        while let Some((&[stream, a, b, c, size @ ..], rest)) =
+            self.buffer[read..].split_first_chunk::<8>()
+        {
+            if stream > 2 || [a, b, c] != [0, 0, 0] {
+                warn!("dropped container output that is not multiplexed");
+                read = self.buffer.len();
+                break;
+            }
+            let size = u32::from_be_bytes(size) as usize;
+            let Some(payload) = rest.get(..size) else {
+                break;
+            };
+            let message = payload.to_vec().into();
+            match stream {
+                1 => frames.push(LogOutput::StdOut { message }),
+                2 => frames.push(LogOutput::StdErr { message }),
+                // Stdin is not echoed back.
+                _ => {}
+            }
+            read += 8 + size;
+        }
+        self.buffer.drain(..read);
+        frames
+    }
+}
+
+/// Reads stdout for the line in which the runner says it has fetched its code.
+struct FetchWatch {
+    /// Gone once the runner has said so, or when no one waits for it.
+    fetched: Option<oneshot::Sender<()>>,
+    /// The line that has not ended yet.
+    unread: Vec<u8>,
+}
+
+impl FetchWatch {
+    fn new(fetched: Option<oneshot::Sender<()>>) -> Self {
+        Self {
+            fetched,
+            unread: Vec::new(),
+        }
+    }
+
+    fn read(&mut self, stdout: &[u8]) {
+        if self.fetched.is_none() {
+            return;
+        }
+        self.unread.extend_from_slice(stdout);
+        let said = take_lines(&mut self.unread, false)
+            .is_some_and(|lines| lines.lines().any(|line| is_fetched(line.as_bytes())));
+        if said && let Some(fetched) = self.fetched.take() {
+            let _ = fetched.send(());
+        }
+    }
+}
+
 /// Stdout, its end kept, and stderr sent to `logs` line by line, until the output ends.
 /// Tells `fetched` when the runner says it has fetched its code.
 async fn pump(
     mut output: Output,
     logs: mpsc::Sender<String>,
-    mut fetched: Option<oneshot::Sender<()>>,
+    fetched: Option<oneshot::Sender<()>>,
 ) -> Vec<u8> {
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
-    // Stdout not yet looked at, while the runner has yet to say it has fetched.
-    let mut unread = Vec::new();
+    let mut watch = FetchWatch::new(fetched);
+    let mut frames = Frames::default();
     while let Some(Ok(chunk)) = output.next().await {
-        match chunk {
-            LogOutput::StdOut { message } => {
-                if fetched.is_some() {
-                    unread.extend_from_slice(&message);
-                    if let Some(end) = unread.iter().rposition(|&byte| byte == b'\n') {
-                        let said = unread[..end].split(|&byte| byte == b'\n').any(is_fetched);
-                        unread.drain(..=end);
-                        if said && let Some(fetched) = fetched.take() {
-                            let _ = fetched.send(());
-                        }
-                    }
-                    if unread.len() > MAX_LINE {
-                        unread.clear();
+        let parts = match chunk {
+            LogOutput::Console { message } => frames.push(&message),
+            chunk => vec![chunk],
+        };
+        for part in parts {
+            match part {
+                LogOutput::StdOut { message } => {
+                    watch.read(&message);
+                    stdout.extend_from_slice(&message);
+                    let extra = stdout.len().saturating_sub(MAX_STDOUT);
+                    stdout.drain(..extra);
+                }
+                LogOutput::StdErr { message } => {
+                    stderr.extend_from_slice(&message);
+                    if let Some(text) = take_lines(&mut stderr, false) {
+                        // Without a writer the rest is dropped, but the stream is still
+                        // drained: a runner must never block on a full stderr.
+                        let _ = logs.send(text).await;
                     }
                 }
-                stdout.extend_from_slice(&message);
-                let extra = stdout.len().saturating_sub(MAX_STDOUT);
-                stdout.drain(..extra);
+                _ => {}
             }
-            LogOutput::StdErr { message } => {
-                stderr.extend_from_slice(&message);
-                if let Some(text) = take_lines(&mut stderr, false) {
-                    // Without a writer the rest is dropped, but the stream is still drained:
-                    // a runner must never block on a full stderr.
-                    let _ = logs.send(text).await;
-                }
-            }
-            _ => {}
         }
     }
     if let Some(text) = take_lines(&mut stderr, true) {
@@ -654,6 +719,73 @@ mod tests {
             command: vec!["uv".to_owned()],
             input: b"six==1.17.0".to_vec(),
         }
+    }
+
+    /// One frame of a multiplexed stream: 1 is stdout, 2 is stderr.
+    fn frame(stream: u8, payload: &str) -> Vec<u8> {
+        let size = (payload.len() as u32).to_be_bytes();
+        [&[stream, 0, 0, 0], &size[..], payload.as_bytes()].concat()
+    }
+
+    /// What `pump` makes of `chunks`: stdout, the log, and whether the runner said it had
+    /// fetched.
+    async fn pumped(chunks: Vec<LogOutput>) -> (String, String, bool) {
+        let output = futures_util::stream::iter(chunks.into_iter().map(Ok));
+        let (logs, mut received) = mpsc::channel(64);
+        let (fetched, mut said) = oneshot::channel();
+        let stdout = pump(Box::pin(output), logs, Some(fetched)).await;
+        let mut log = String::new();
+        while let Ok(text) = received.try_recv() {
+            log.push_str(&text);
+        }
+        let said = said.try_recv().is_ok();
+        (String::from_utf8(stdout).unwrap(), log, said)
+    }
+
+    const FETCHED: &str = "{\"event\": \"fetched\"}\n";
+    const RESULT: &str = "{\"status\": \"succeeded\"}\n";
+
+    fn expected() -> (String, String, bool) {
+        (
+            format!("{FETCHED}{RESULT}"),
+            "first\nsecond\n".to_owned(),
+            true,
+        )
+    }
+
+    #[tokio::test]
+    async fn output_labelled_raw_is_put_together_from_chunks_cut_anywhere() {
+        let stream = [
+            frame(1, FETCHED),
+            frame(2, "first\nsec"),
+            frame(2, "ond\n"),
+            frame(1, RESULT),
+        ]
+        .concat();
+
+        for size in 1..=stream.len() {
+            let chunks = stream
+                .chunks(size)
+                .map(|chunk| LogOutput::Console {
+                    message: chunk.to_vec().into(),
+                })
+                .collect();
+
+            assert_eq!(pumped(chunks).await, expected(), "chunks of {size}");
+        }
+    }
+
+    #[tokio::test]
+    async fn output_labelled_multiplexed_is_taken_as_it_comes() {
+        let out = |text: &str| LogOutput::StdOut {
+            message: text.as_bytes().to_vec().into(),
+        };
+        let err = |text: &str| LogOutput::StdErr {
+            message: text.as_bytes().to_vec().into(),
+        };
+        let chunks = vec![out(FETCHED), err("first\nsec"), err("ond\n"), out(RESULT)];
+
+        assert_eq!(pumped(chunks).await, expected());
     }
 
     #[test]

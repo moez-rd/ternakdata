@@ -4,7 +4,8 @@ Use the Notion connector. GitHub Issues are not used.
 
 | What | Where |
 |---|---|
-| Spec | A standalone page, like the other Ternakdata design pages |
+| Overview | The "New architecture" page in the "Ternak Data Space" teamspace: <https://app.notion.com/p/43eeb5d71fdd8121855dcff220363b09>. It lists the phases, their status and the decisions |
+| Spec | A page under "New architecture". A phase has one page: first its outline, then its spec |
 | Ticket | A row in the "Tickets" database, `collection://433eb5d7-1fdd-81b1-97fa-000bb3b697a5` |
 
 ## Create a ticket
