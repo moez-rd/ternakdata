@@ -38,6 +38,30 @@ from control_plane.volumes.paths import SCHEME, VolumePath
 FORBIDDEN_FUNCTIONS = frozenset({"reflect", "java_method", "try_reflect"})
 # Spark's file formats that read files by path, as <format>.`volume://…` (lower case).
 FILE_FORMATS = frozenset({"binaryfile", "csv", "json", "orc", "parquet", "text", "xml"})
+# What Iceberg reads of a table by a name after its own, <catalog>.<namespace>.<table>.<name>:
+# its metadata tables and changes, and by prefix a branch, tag, snapshot or time.
+TABLE_SELECTORS = frozenset(
+    {
+        "all_data_files",
+        "all_delete_files",
+        "all_entries",
+        "all_files",
+        "all_manifests",
+        "changes",
+        "data_files",
+        "delete_files",
+        "entries",
+        "files",
+        "history",
+        "manifests",
+        "metadata_log_entries",
+        "partitions",
+        "position_deletes",
+        "refs",
+        "snapshots",
+    }
+)
+TABLE_SELECTOR_PREFIXES = ("at_timestamp_", "branch_", "snapshot_id_", "tag_")
 
 
 class QueryNotAllowedError(InvalidRequestError):
@@ -99,6 +123,31 @@ def check_query(sql: str, catalogs: Collection[str]) -> set[str]:
             )
         names.add(placeholder.name)
     return names
+
+
+def read_by(sql: str) -> list[tuple[str, ...] | VolumePath]:
+    """What a checked query names, each once: the parts of its tables' and views' full names,
+    and the volume paths. Not what a view reads: only the catalog server knows. Nothing for a
+    query that no longer parses."""
+    try:
+        statement = sqlglot.parse_one(sql, read="spark")
+    except ParseError:
+        return []
+    found: dict[tuple[str, ...] | VolumePath, None] = {}
+    for table in statement.find_all(exp.Table):
+        parts = tuple(part.name for part in table.parts)
+        if len(parts) == 2 and parts[0].lower() in FILE_FORMATS:
+            found[VolumePath.parse(parts[1])] = None
+        elif len(parts) >= 3:  # any other is a CTE
+            found[parts] = None
+    return list(found)
+
+
+def may_select_from(parts: tuple[str, ...]) -> bool:
+    """Whether a table's full name may be that of another table and what to read of it, as in
+    lab.ops.orders.snapshots. It is a table of its own when namespace ops.orders has one."""
+    last = parts[-1].lower()
+    return len(parts) > 3 and (last in TABLE_SELECTORS or last.startswith(TABLE_SELECTOR_PREFIXES))
 
 
 async def _active_catalogs(session: AsyncSession, project_id: uuid.UUID) -> list[QueryCatalog]:

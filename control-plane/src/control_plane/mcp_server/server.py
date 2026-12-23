@@ -29,6 +29,7 @@ from control_plane.auth.principal import Principal
 from control_plane.catalogs.schemas import TableDescription
 from control_plane.catalogs.service import CatalogService
 from control_plane.errors import AppError
+from control_plane.grants.schemas import MissingGrantRead
 from control_plane.ids import NamedRef, ShortId, short_id
 from control_plane.ingestions.models import Ingestion
 from control_plane.ingestions.schemas import IngestionSource, source_of, target_of
@@ -134,6 +135,12 @@ class QueryOutput(BaseModel):
     truncated: bool = Field(description="True when there were more rows than max_rows")
 
 
+MISSING_GRANTS = (
+    "What the service account it runs as lacks. Not empty: it fails until an owner of the "
+    "project gives that, which no tool here can"
+)
+
+
 class EndpointSummary(BaseModel):
     id: ShortId
     display_name: str
@@ -142,6 +149,12 @@ class EndpointSummary(BaseModel):
         description="What to give call_endpoint. A parameter without a default is required"
     )
     max_rows: int = Field(description="The most rows one call returns")
+
+
+class ProjectEndpointSummary(EndpointSummary):
+    """As the project's members see it. Consumers are not told what it lacks."""
+
+    missing_grants: list[str] = Field(description=MISSING_GRANTS)
 
 
 class CollectionSummary(BaseModel):
@@ -165,6 +178,7 @@ class IngestionSummary(BaseModel):
         description="catalog.namespace the tables are written to, in SQL, or the volume "
         "folder files are copied into"
     )
+    missing_grants: list[str] = Field(description=MISSING_GRANTS)
 
 
 class RunSummary(BaseModel):
@@ -286,12 +300,17 @@ def create_mcp_server(
         return [CollectionSummary.model_validate(c.model_dump()) for c in shared]
 
     @server.tool(annotations=READ_ONLY)
-    async def list_endpoints(project: ProjectId, ctx: Context) -> list[EndpointSummary]:
+    async def list_endpoints(project: ProjectId, ctx: Context) -> list[ProjectEndpointSummary]:
         """List the query endpoints of a project you are a member of."""
         with _app_errors():
             async with open_services(caller(ctx)) as services:
                 endpoints = await services.sharing.list_endpoints(project)
-        return [_endpoint(e) for e in endpoints]
+        return [
+            ProjectEndpointSummary(
+                **dict(_endpoint(e)), missing_grants=[grant.message for grant in e.missing_grants]
+            )
+            for e in endpoints
+        ]
 
     @server.tool(annotations=READ_ONLY)
     async def list_collections(project: ProjectId, ctx: Context) -> list[CollectionSummary]:
@@ -338,7 +357,8 @@ def create_mcp_server(
         with _app_errors():
             async with open_services(caller(ctx)) as services:
                 ingestions = await services.ingestions.list(project)
-        return [_ingestion(p) for p in ingestions]
+                missing = await services.ingestions.missing_grants(ingestions)
+        return [_ingestion(p, missing[p.id]) for p in ingestions]
 
     @server.tool(annotations=RUNS_INGESTION)
     async def run_ingestion(project: ProjectId, ingestion: IngestionId, ctx: Context) -> RunSummary:
@@ -514,13 +534,14 @@ def _collection(
     )
 
 
-def _ingestion(ingestion: Ingestion) -> IngestionSummary:
+def _ingestion(ingestion: Ingestion, missing: Iterable[MissingGrantRead]) -> IngestionSummary:
     return IngestionSummary(
         id=short_id(ingestion.id),
         display_name=ingestion.display_name,
         connection=ingestion.connection.display_name if ingestion.connection is not None else None,
         source=source_of(ingestion),
         target=target_of(ingestion),
+        missing_grants=[grant.message for grant in missing],
     )
 
 

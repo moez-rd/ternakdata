@@ -1,10 +1,11 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import type { Run } from '@/api/client'
+import type { MissingGrant, Run, RunAs } from '@/api/client'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
 import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
+import { MissingGrants } from '@/features/grants/MissingGrants'
 import { NoOrchestrator } from '@/features/runs/NoOrchestrator'
 import { runName } from '@/features/runs/runs'
 import { PublishDialog } from '@/features/versions/PublishDialog'
@@ -52,6 +53,8 @@ export function TargetRunBanners({
   owner,
   noun,
   label,
+  runAs,
+  missingGrants,
   created,
   saved,
   onDismissDone,
@@ -71,6 +74,9 @@ export function TargetRunBanners({
   owner: VersionOwner
   noun: 'ingestion' | 'transformation'
   label: string
+  /** The account it runs as, and the grants this account lacks. */
+  runAs: RunAs
+  missingGrants: readonly MissingGrant[]
   /** It was just created, or its edit page just saved it. */
   created?: boolean
   saved?: boolean
@@ -110,6 +116,7 @@ export function TargetRunBanners({
           .
         </Banner>
       )}
+      <MissingGrants project={project} account={runAs} missing={missingGrants} fails="Runs" />
       {code.status === 'unpublished' && (
         <Banner tone="info" className="mb-0">
           Runs run the version published last, and none is published yet.{' '}

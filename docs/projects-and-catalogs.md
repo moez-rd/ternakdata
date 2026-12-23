@@ -156,6 +156,18 @@ has it, also after a restart.
 
 Creating or deleting a project or a catalog does not wait: it fails, and can be repeated.
 
+### Missing grants
+
+An ingestion, transformation or query endpoint can be saved while its
+[run-as account](./jobs-and-runs.md#run-as-account) lacks a grant it is known to need. Until the
+account has it, its own or through a group:
+
+- The forms of ingestions and transformations offer to give `write` on the destination as they
+  save. It is given only if the offer is left on.
+- The page warns the project's members and names the grant. Owners can give it there.
+- The API lists it as `missing_grants`; so do the MCP tools `list_ingestions` and
+  `list_endpoints`.
+
 ### Grants go by name
 
 A grant names its object, so it can be given before the object exists. Names are kept in

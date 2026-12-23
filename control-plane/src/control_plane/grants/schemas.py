@@ -175,6 +175,14 @@ class GrantRead(BaseModel):
         )
 
 
+class MissingGrantRead(BaseModel):
+    """A grant that the run-as account lacks: without it, runs or calls fail."""
+
+    access: Access
+    object: GrantObject = Field(description="What to give the account the access on")
+    message: str = Field(description="The same in a sentence, with the account and the object")
+
+
 class AccessChangeRead(BaseModel):
     """A change of people, groups or grants that the catalog server does not have yet. It is tried
     again until it does."""

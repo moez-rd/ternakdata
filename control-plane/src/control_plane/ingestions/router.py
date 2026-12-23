@@ -18,13 +18,18 @@ router = APIRouter(prefix="/projects/{project_id}/ingestions", tags=["ingestions
 
 
 async def _read(service: IngestionService, project_id: str, ingestion: Ingestion) -> IngestionRead:
-    return IngestionRead.of(ingestion, await service.usable_accounts(project_id))
+    missing = await service.missing_grants([ingestion])
+    return IngestionRead.of(
+        ingestion, await service.usable_accounts(project_id), missing[ingestion.id]
+    )
 
 
 @router.get("")
 async def list_ingestions(project_id: str, service: IngestionServiceDep) -> list[IngestionRead]:
     usable = await service.usable_accounts(project_id)
-    return [IngestionRead.of(p, usable) for p in await service.list(project_id)]
+    ingestions = await service.list(project_id)
+    missing = await service.missing_grants(ingestions)
+    return [IngestionRead.of(p, usable, missing[p.id]) for p in ingestions]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

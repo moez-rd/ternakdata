@@ -79,6 +79,8 @@ function EditTransformation({
   const form = useTransformationForm(project, transformation)
   const update = useUpdateTransformation(project, transformation.id)
   const dirty = useDirty(form.typed)
+  // Until its page opens: once saved, the grant is given first.
+  const saving = update.isPending || update.isSuccess
   const detail = {
     to: '/p/$project/transformations/$transformation',
     params: { project, transformation: transformation.id },
@@ -87,7 +89,10 @@ function EditTransformation({
 
   function onSubmit() {
     update.mutate(form.request, {
-      onSuccess: () => navigate({ ...detail, search: { saved: true }, ignoreBlocker: true }),
+      onSuccess: async () => {
+        await form.offer.give()
+        await navigate({ ...detail, search: { saved: true }, ignoreBlocker: true })
+      },
     })
   }
 
@@ -95,8 +100,8 @@ function EditTransformation({
     <FormPage
       breadcrumb={breadcrumb}
       title={TITLE}
-      submitLabel={update.isPending ? 'Saving…' : 'Save changes'}
-      pending={update.isPending}
+      submitLabel={saving ? 'Saving…' : 'Save changes'}
+      pending={saving}
       problem={form.problem}
       error={nameError ? null : update.error}
       cancel={detail}

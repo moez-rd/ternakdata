@@ -66,6 +66,8 @@ function CreateTransformation({
   const form = useTransformationForm(project, null)
   const create = useCreateTransformation(project)
   const dirty = useDirty(form.typed)
+  // Until its page opens: once created, the grant is given first.
+  const creating = create.isPending || create.isSuccess
   // The furthest step reached. A reload empties the form, so it starts again at the first.
   const [reached, setReached] = useState(0)
   const current = Math.min(step ? STEPS.indexOf(step) : 0, reached)
@@ -98,13 +100,15 @@ function CreateTransformation({
 
   function onSubmit() {
     create.mutate({ ...form.request, kind: form.kind.kind } as TransformationCreate, {
-      onSuccess: (transformation) =>
-        navigate({
+      onSuccess: async (transformation) => {
+        await form.offer.give()
+        await navigate({
           to: '/p/$project/transformations/$transformation',
           params: { project, transformation: transformation.id },
           search: { created: true },
           ignoreBlocker: true,
-        }),
+        })
+      },
     })
   }
 
@@ -112,8 +116,8 @@ function CreateTransformation({
     <FormPage
       breadcrumb={breadcrumb}
       title={TITLE}
-      submitLabel={create.isPending ? 'Creating…' : TITLE}
-      pending={create.isPending}
+      submitLabel={creating ? 'Creating…' : TITLE}
+      pending={creating}
       problem={[problems.code, problems.settings, problems.destination, form.problem][current]}
       error={nameError ? null : create.error}
       cancel={{ to: '/p/$project/transformations', params: { project } }}

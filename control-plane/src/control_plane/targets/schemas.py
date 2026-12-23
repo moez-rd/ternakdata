@@ -11,6 +11,10 @@ USE_PERMISSION = (
     "Whether you have use permission on its run-as account: to start runs with other than the "
     "default parameters, and to publish a transformation"
 )
+MISSING_GRANTS = (
+    "What its run-as account lacks: its runs fail at their start until an owner gives it. Only "
+    "what is known before a run: where it writes, and the volume it reads"
+)
 # Of a catalog: its name in SQL.
 CatalogName = Annotated[str, Field(min_length=1, max_length=40)]
 

@@ -1,7 +1,7 @@
 """Shared execution contracts, context, and lifecycle helpers for runnable targets."""
 
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Protocol
@@ -14,6 +14,8 @@ from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.errors import ConflictError, InvalidRequestError
 from control_plane.grants.access import reachable_by, volume_reachable_by
 from control_plane.grants.losses import LossWaitsError, loss_waits
+from control_plane.grants.missing import Need, RunsAs, missing_grants, no_access
+from control_plane.grants.schemas import MissingGrantRead
 from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.jobs.models import Job, JobTrigger
@@ -41,10 +43,7 @@ class MissingGrant(RunCannotStart):
 
     def __init__(self, account: str, access: Access, where: str) -> None:
         """`where`: the kind of object and its name, as in namespace 'lab.raw'."""
-        super().__init__(
-            f"Service account '{account}' has no {access} access to {where}. An owner "
-            "of the project can give it on the Access page"
-        )
+        super().__init__(no_access(account, access, where))
 
 
 class Internet(StrEnum):
@@ -152,6 +151,23 @@ class TargetExecutor[T: Target](Protocol):
     def validate_parameters(self, target: T, parameters: Mapping[str, Any]) -> dict[str, Any]: ...
 
     async def build_spec(self, target: T, context: RunContext) -> RunnerSpec: ...
+
+
+# The grants that the run-as account of each target lacks, by the target's id.
+type MissingByTarget = dict[uuid.UUID, list[MissingGrantRead]]
+
+
+async def missing_target_grants[T: Target](
+    session: AsyncSession, targets: Sequence[T], needs_of: Callable[[T], Sequence[Need]]
+) -> MissingByTarget:
+    """What the run-as accounts of these targets of one project lack, by the target's id."""
+    if not targets:
+        return {}
+    return await missing_grants(
+        session,
+        targets[0].project_id,
+        {target.id: RunsAs(target.run_as, needs_of(target)) for target in targets},
+    )
 
 
 def invalid_parameters(target: Target, error: ValidationError) -> InvalidRequestError:

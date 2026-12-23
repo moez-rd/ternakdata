@@ -13,7 +13,7 @@ from control_plane.code_sources.workspace import WorkspaceSettings
 from control_plane.connections.models import Connection
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
 from control_plane.ids import new_id, short_id
-from control_plane.ingestions.execution import missing_tables
+from control_plane.ingestions.execution import missing_tables, needs_of
 from control_plane.ingestions.models import Ingestion
 from control_plane.ingestions.schemas import (
     IngestionCreate,
@@ -31,10 +31,12 @@ from control_plane.projects.models import Project
 from control_plane.runs.models import Run
 from control_plane.service_accounts.run_as import find_run_as
 from control_plane.targets.execution import (
+    MissingByTarget,
     check_starts_no_job,
     ensure_no_active_run,
     find_active_catalog,
     list_target_runs,
+    missing_target_grants,
     target_names,
 )
 from control_plane.targets.models import Target, TargetKind
@@ -85,6 +87,11 @@ class IngestionService:
     async def usable_accounts(self, project_id: str) -> UsableAccounts:
         project = await self._project(project_id)
         return await usable_accounts(self.session, self.principal, project.id)
+
+    async def missing_grants(self, ingestions: Sequence[Ingestion]) -> MissingByTarget:
+        """The grants that the run-as account of each, all of one project, lacks to run it, by
+        the ingestion's id."""
+        return await missing_target_grants(self.session, ingestions, needs_of)
 
     async def create(self, project_id: str, data: IngestionCreate) -> Ingestion:
         project = await self._project(project_id, owner=True)

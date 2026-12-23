@@ -2,6 +2,8 @@ import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { Transformation, TransformationKind } from '@/api/client'
 import { catalogsQuery } from '@/features/catalogs/api'
+import { objectOf } from '@/features/grants/grants'
+import { useGrantOffer } from '@/features/grants/useGrantOffer'
 import { serviceAccountsQuery } from '@/features/service-accounts/api'
 import {
   codeSourcesQuery,
@@ -73,6 +75,14 @@ export function useTransformationForm(project: string, saved: Transformation | n
         : 'pick the service account it runs as',
   }
 
+  const writable =
+    active.some((c) => c.sql_name === values.catalog) && isIdentifier(values.namespace)
+  const offer = useGrantOffer(
+    project,
+    values.runAs,
+    writable ? objectOf(values.catalog, values.namespace, '', '') : null,
+  )
+
   function change(changed: Partial<TransformationValues>) {
     setValues((current) => ({ ...current, ...changed }))
   }
@@ -118,6 +128,8 @@ export function useTransformationForm(project: string, saved: Transformation | n
     /** The first problem of any section. */
     problem: problems.code ?? problems.settings ?? problems.destination,
     request: requestOf(filled),
+    /** To give the account it runs as write access to its default namespace. */
+    offer,
   }
 }
 

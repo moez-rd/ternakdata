@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from control_plane.connections.models import Connection
 from control_plane.connections.service import secret_of
 from control_plane.errors import InvalidRequestError
+from control_plane.grants.missing import Need
 from control_plane.ingestions.models import Ingestion
 from control_plane.issuer.subjects import Access
 from control_plane.ports import StorageKeys
@@ -34,6 +35,18 @@ def missing_tables(ingestion: Ingestion, parameters: Mapping[str, Any]) -> list[
     if not selected:
         return []
     return sorted(set(selected) - set(ingestion.table_names))
+
+
+def needs_of(ingestion: Ingestion) -> list[Need]:
+    """The access its run-as account needs, as build_spec checks it when a run starts."""
+    needs = []
+    if ingestion.source_volume is not None:
+        needs.append(Need.of_volume(Access.READ, ingestion.source_volume))
+    if ingestion.volume is not None:
+        needs.append(Need.of_volume(Access.WRITE, ingestion.volume))
+    else:
+        needs.append(Need(Access.WRITE, ingestion.catalog, (ingestion.namespace,)))
+    return needs
 
 
 class IngestionExecutor:

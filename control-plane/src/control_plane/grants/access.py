@@ -71,10 +71,11 @@ class Reach:
     # All of the catalog.
     every: bool = False
     # The namespaces they reach all of, the tables and views, by namespace and name, and the
-    # namespaces of the volumes. In lowercase, as grants hold them.
+    # volumes with their namespaces. Names are in lowercase, as grants hold them.
     namespaces: frozenset[Namespace] = frozenset()
     tables: frozenset[tuple[Namespace, str]] = frozenset()
     volumes_in: frozenset[Namespace] = frozenset()
+    volumes: frozenset[uuid.UUID] = frozenset()
 
     def covers(self, namespace: Namespace, table: str | None = None) -> bool:
         """Whether they reach the table or view, or without one all of the namespace; the empty
@@ -101,16 +102,27 @@ async def reach_of(
 
 
 async def reaches_of(
-    session: AsyncSession, subject: ProjectSubject, access: Access, catalogs: Iterable[Catalog]
+    session: AsyncSession,
+    subject: ProjectSubject,
+    access: Access,
+    catalogs: Iterable[Catalog],
+    *,
+    waiting: bool = False,
 ) -> dict[uuid.UUID, Reach]:
-    """The same for each of these catalogs of the subject's project, by its id."""
+    """The same for each of these catalogs of the subject's project, by its id. With `waiting`,
+    also what they will read once something has the name that a grant is on."""
     ids = [catalog.id for catalog in catalogs]
     if await session.scalar(select(_has_everything(subject))):
         return dict.fromkeys(ids, Reach(every=True))
     # Write on a name that nothing has may create it.
-    counts = Grant.access == Access.WRITE if access is Access.WRITE else _HAS_OBJECT
+    if access is Access.WRITE:
+        counts = Grant.access == Access.WRITE
+    else:
+        counts = true() if waiting else _HAS_OBJECT
     rows = await session.execute(
-        select(Grant.catalog_id, Grant.namespace, Grant.table_name, Volume.namespace)
+        select(
+            Grant.catalog_id, Grant.namespace, Grant.table_name, Grant.volume_id, Volume.namespace
+        )
         .outerjoin(Volume, Volume.id == Grant.volume_id)
         .where(Grant.catalog_id.in_(ids), _given_to(subject), counts)
     )
@@ -121,10 +133,12 @@ async def reaches_of(
         namespaces: set[Namespace] = set()
         tables: set[tuple[Namespace, str]] = set()
         volumes_in: set[Namespace] = set()
-        for catalog_id, namespace, table, volume_namespace in grants:
+        volumes: set[uuid.UUID] = set()
+        for catalog_id, namespace, table, volume_id, volume_namespace in grants:
             if catalog_id != id_:
                 continue
-            if volume_namespace is not None:
+            if volume_id is not None:
+                volumes.add(volume_id)
                 volumes_in.add((volume_namespace.lower(),))
             elif namespace is None:
                 every = True
@@ -132,7 +146,13 @@ async def reaches_of(
                 namespaces.add(tuple(namespace.split(".")))
             else:
                 tables.add((tuple(namespace.split(".")), table))
-        return Reach(every, frozenset(namespaces), frozenset(tables), frozenset(volumes_in))
+        return Reach(
+            every,
+            frozenset(namespaces),
+            frozenset(tables),
+            frozenset(volumes_in),
+            frozenset(volumes),
+        )
 
     return {id_: reach(id_) for id_ in ids}
 

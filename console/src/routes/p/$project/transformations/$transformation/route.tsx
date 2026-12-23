@@ -164,6 +164,8 @@ function TransformationPage() {
           owner={owner}
           noun="transformation"
           label={transformation.display_name}
+          runAs={transformation.run_as}
+          missingGrants={transformation.missing_grants}
           created={created}
           saved={saved}
           onDismissDone={() => void navigate({ to: '.', search: {}, replace: true })}

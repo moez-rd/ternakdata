@@ -216,7 +216,33 @@ async def test_list_endpoints_and_collections(
     }
     # Only what it takes, not its query.
     assert "sql" not in endpoint
-    assert await call(client, "list_endpoints", project=sales) == [endpoint]
+    assert await call(client, "list_endpoints", project=sales) == [
+        endpoint | {"missing_grants": []}
+    ]
+    # Consumers get collections in the same shape: they are not told what an endpoint lacks.
+    assert "missing_grants" not in endpoint
+
+
+async def test_list_endpoints_names_missing_grants(
+    sales: str, services: Services, session: AsyncSession, runtime: Runtime, client: Client
+) -> None:
+    accounts = runtime.service_accounts(session, LOCAL_PRINCIPAL)
+    account = await accounts.create(sales, ServiceAccountCreate(name="new"))
+    await services.sharing.create_endpoint(
+        sales,
+        EndpointCreate(
+            display_name="Orders",
+            run_as_id=account.short_id,
+            sql="SELECT * FROM prod.bronze.orders",
+        ),
+    )
+
+    (endpoint,) = await call(client, "list_endpoints", project=sales)
+
+    assert endpoint["missing_grants"] == [
+        "Service account 'new' has no read access to table 'prod.bronze.orders'. An owner of "
+        "the project can give it on the Access page"
+    ]
 
 
 @pytest.mark.usefixtures("orders")
@@ -307,6 +333,10 @@ async def test_list_ingestions(shop: str, sales: str, client: Client) -> None:
                 ],
             },
             "target": "prod.shop_raw",
+            "missing_grants": [
+                "Service account 'etl' has no write access to namespace 'prod.shop_raw'. An "
+                "owner of the project can give it on the Access page"
+            ],
         }
     ]
 

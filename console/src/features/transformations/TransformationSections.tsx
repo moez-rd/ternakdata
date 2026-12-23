@@ -6,6 +6,7 @@ import { Checkbox } from '@/components/ui/Checkbox'
 import { Properties, Property } from '@/components/ui/Properties'
 import { RadioCards } from '@/components/ui/RadioCards'
 import { NamespaceField } from '@/features/catalogs/NamespaceField'
+import { GrantOfferField } from '@/features/grants/MissingGrants'
 import { RunAsField } from '@/features/service-accounts/RunAs'
 import {
   acceptsMain,
@@ -217,6 +218,7 @@ export function DestinationSection({ form }: { form: TransformationForm }) {
         value={values.runAs}
         onChange={(runAs) => form.change({ runAs })}
       />
+      <GrantOfferField offer={form.offer} account={form.runAs?.name} />
     </FormSection>
   )
 }

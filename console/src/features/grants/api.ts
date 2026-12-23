@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
-import { api, type GrantGive, unwrap } from '@/api/client'
+import { api, type GrantGive, type MissingGrant, unwrap } from '@/api/client'
+import { grantFor, reaches } from '@/features/grants/missing'
 
 /** The project's grants. Owners and platform admins only. */
 export const grantsQuery = (project: string) =>
@@ -28,10 +29,20 @@ export const waitingChangesQuery = (project: string) =>
     refetchInterval: (query) => (query.state.data?.length ? 3000 : false),
   })
 
-/** Fetches the grants again, with the waiting changes, whose key starts with theirs. */
+/** Fetches the grants again, with the waiting changes, whose key starts with theirs, and what
+ * warns about missing ones. */
 export function useRefreshGrants(project: string) {
   const queryClient = useQueryClient()
-  return () => queryClient.invalidateQueries({ queryKey: grantsQuery(project).queryKey })
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: grantsQuery(project).queryKey }),
+      ...['ingestions', 'transformations', 'endpoints'].map((warned) => {
+        const queryKey = ['projects', project, warned]
+        // Not on screen: gone, so that a page opened next does not show an old warning first.
+        queryClient.removeQueries({ queryKey, type: 'inactive' })
+        return queryClient.invalidateQueries({ queryKey })
+      }),
+    ])
 }
 
 export function useGiveGrant(project: string) {
@@ -51,6 +62,24 @@ export function useGiveGrant(project: string) {
         queryKey: ['projects', project, 'catalogs', object.catalog, 'namespaces'],
       })
       return refresh()
+    },
+  })
+}
+
+/** Gives a service account a grant that a warning names, unless it got it since: giving `read`
+ * would replace a `write` on the same object. */
+export function useGiveMissing(project: string) {
+  const queryClient = useQueryClient()
+  const refresh = useRefreshGrants(project)
+  const giving = useGiveGrant(project)
+  return useMutation({
+    mutationFn: async ({ account, grant }: { account: string; grant: MissingGrant }) => {
+      const grants = await queryClient.fetchQuery({ ...grantsQuery(project), staleTime: 0 })
+      if (reaches(account, grant.access, grant.object, grants, [])) {
+        await refresh()
+      } else {
+        await giving.mutateAsync(grantFor(account, grant))
+      }
     },
   })
 }

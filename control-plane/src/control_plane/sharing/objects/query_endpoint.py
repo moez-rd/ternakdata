@@ -18,6 +18,7 @@ from pydantic import (
     model_validator,
 )
 
+from control_plane.grants.schemas import MissingGrantRead
 from control_plane.ids import NamedRef, ShortId
 from control_plane.ports import QueryArg
 from control_plane.projects.schemas import DisplayName
@@ -162,6 +163,10 @@ class EndpointRead(BaseModel):
     sql: str
     parameters: list[EndpointParameter]
     max_rows: int
+    missing_grants: list[MissingGrantRead] = Field(
+        description="What its run-as account lacks to read what the query names: calls fail "
+        "until an owner gives it"
+    )
     collections: list[NamedRef] = Field(description="The collections that hold it")
     created_at: datetime
     updated_at: datetime

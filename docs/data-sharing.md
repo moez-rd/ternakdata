@@ -29,7 +29,8 @@ as `run_as_id` and shows it as `run_as`.
 | Is to be deleted | Refused with `409` while endpoints run as it, naming them |
 
 A query reads what its account has a [grant](./projects-and-catalogs.md#grants) on, `read` or
-`write`, and not what its caller may read.
+`write`, and not what its caller may read. An endpoint saved without
+[warns](./projects-and-catalogs.md#missing-grants).
 
 ## Defining parameters
 

@@ -43,6 +43,7 @@ export function summaryOf(form: TransformationForm): SummaryPart[] {
         { label: 'Catalog', text: catalog?.display_name ?? values.catalog },
         { label: 'Default namespace', text: values.namespace },
         { label: 'Runs as', text: form.runAs ? runAsText(form.runAs) : '' },
+        ...form.offer.summary,
       ],
     },
   ]

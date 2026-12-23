@@ -2585,6 +2585,11 @@ export interface components {
              */
             use_permission: boolean;
             /**
+             * Missing Grants
+             * @description What its run-as account lacks: its runs fail at their start until an owner gives it. Only what is known before a run: where it writes, and the volume it reads
+             */
+            missing_grants: components["schemas"]["MissingGrantRead"][];
+            /**
              * Published Version
              * @description The latest version, which runs run: code from a workspace only. Null until one is published
              */
@@ -2691,6 +2696,11 @@ export interface components {
             parameters: components["schemas"]["EndpointParameter"][];
             /** Max Rows */
             max_rows: number;
+            /**
+             * Missing Grants
+             * @description What its run-as account lacks to read what the query names: calls fail until an owner gives it
+             */
+            missing_grants: components["schemas"]["MissingGrantRead"][];
             /**
              * Collections
              * @description The collections that hold it
@@ -3154,6 +3164,11 @@ export interface components {
              */
             use_permission: boolean;
             /**
+             * Missing Grants
+             * @description What its run-as account lacks: its runs fail at their start until an owner gives it. Only what is known before a run: where it writes, and the volume it reads
+             */
+            missing_grants: components["schemas"]["MissingGrantRead"][];
+            /**
              * Created At
              * Format: date-time
              */
@@ -3405,6 +3420,20 @@ export interface components {
         MemberUpdate: {
             role: components["schemas"]["ProjectRole"];
         };
+        /**
+         * MissingGrantRead
+         * @description A grant that the run-as account lacks: without it, runs or calls fail.
+         */
+        MissingGrantRead: {
+            access: components["schemas"]["Access"];
+            /** @description What to give the account the access on */
+            object: components["schemas"]["GrantObject"];
+            /**
+             * Message
+             * @description The same in a sentence, with the account and the object
+             */
+            message: string;
+        };
         /** MysqlConnectionCreate */
         MysqlConnectionCreate: {
             /**
@@ -3640,6 +3669,11 @@ export interface components {
              * @description Whether you have use permission on its run-as account: to start runs with other than the default parameters, and to publish a transformation
              */
             use_permission: boolean;
+            /**
+             * Missing Grants
+             * @description What its run-as account lacks: its runs fail at their start until an owner gives it. Only what is known before a run: where it writes, and the volume it reads
+             */
+            missing_grants: components["schemas"]["MissingGrantRead"][];
             /**
              * Published Version
              * @description The latest version, which runs run: code from a workspace only. Null until one is published
@@ -4135,6 +4169,11 @@ export interface components {
              * @description Whether you have use permission on its run-as account: to start runs with other than the default parameters, and to publish a transformation
              */
             use_permission: boolean;
+            /**
+             * Missing Grants
+             * @description What its run-as account lacks: its runs fail at their start until an owner gives it. Only what is known before a run: where it writes, and the volume it reads
+             */
+            missing_grants: components["schemas"]["MissingGrantRead"][];
             /**
              * Published Version
              * @description The latest version, which runs run: code from a workspace only. Null until one is published

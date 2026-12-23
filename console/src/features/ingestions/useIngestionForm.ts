@@ -10,6 +10,8 @@ import {
   volumeSourceQuery,
 } from '@/features/connections/api'
 import type { Item } from '@/features/connections/items'
+import { objectOf } from '@/features/grants/grants'
+import { useGrantOffer } from '@/features/grants/useGrantOffer'
 import { ingestionsQuery } from '@/features/ingestions/api'
 import {
   loadedFolder,
@@ -83,6 +85,7 @@ export function useIngestionForm(
   const files = connector?.reads === 'files'
 
   const usable = catalogs.filter((c) => c.status === 'active' || c.sql_name === values.catalog)
+  const active = catalogs.some((c) => c.status === 'active' && c.sql_name === values.catalog)
   const readable = useQueries({
     queries: usable.map((c) => ({
       ...volumesQuery(project, c.sql_name),
@@ -152,6 +155,15 @@ export function useIngestionForm(
     destination: placeProblem ?? (values.runAs ? null : 'pick the service account it runs as'),
   }
 
+  const request = requestOf(filled, connector?.kind, files)
+  const offer = useGrantOffer(
+    project,
+    values.runAs,
+    placeProblem || !active
+      ? null
+      : objectOf(request.catalog, request.namespace, '', request.volume ?? ''),
+  )
+
   function change(changed: Partial<IngestionValues>) {
     setValues((current) => ({ ...current, ...changed }))
   }
@@ -207,7 +219,9 @@ export function useIngestionForm(
     problems,
     /** The first problem of any section. */
     problem: problems.source ?? problems.data ?? problems.destination,
-    request: requestOf(filled, connector?.kind, files),
+    request,
+    /** To give the account it runs as write access to where it writes. */
+    offer,
   }
 }
 

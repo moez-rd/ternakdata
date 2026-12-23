@@ -19,14 +19,17 @@ from control_plane.runs.models import Run
 from control_plane.sealing import SecretBox
 from control_plane.service_accounts.run_as import find_run_as
 from control_plane.targets.execution import (
+    MissingByTarget,
     check_starts_no_job,
     ensure_no_active_run,
     find_active_catalog,
     list_target_runs,
+    missing_target_grants,
     target_names,
 )
 from control_plane.targets.models import Target, TargetKind
 from control_plane.targets.registry import start_run
+from control_plane.transformations.execution import needs_of
 from control_plane.transformations.kinds.registry import kind_of
 from control_plane.transformations.models import Transformation
 from control_plane.transformations.schemas import TransformationCreate, TransformationUpdate
@@ -85,6 +88,11 @@ class TransformationService:
     async def usable_accounts(self, project_id: str) -> UsableAccounts:
         project = await self._project(project_id)
         return await usable_accounts(self.session, self.principal, project.id)
+
+    async def missing_grants(self, transformations: Sequence[Transformation]) -> MissingByTarget:
+        """The grants that the run-as account of each, all of one project, lacks to run it, by
+        the transformation's id."""
+        return await missing_target_grants(self.session, transformations, needs_of)
 
     async def create(self, project_id: str, data: TransformationCreate) -> Transformation:
         project = await self._project(project_id, owner=True)

@@ -7,6 +7,8 @@ from pydantic import ValidationError
 
 from control_plane.code_sources.registry import CODE_SOURCES
 from control_plane.errors import InvalidRequestError
+from control_plane.grants.missing import Need
+from control_plane.issuer.subjects import Access
 from control_plane.sealing import SecretBox
 from control_plane.targets.execution import (
     Internet,
@@ -36,6 +38,12 @@ def _code_secret_of(transformation: Transformation, secret_box: SecretBox) -> st
         f"The {label.lower()} of transformation '{transformation.display_name}'",
     )
     return secrets["secret"]
+
+
+def needs_of(transformation: Transformation) -> list[Need]:
+    """The access its run-as account needs, as build_spec checks it when a run starts. What else
+    its code reads and writes is only known while it runs."""
+    return [Need(Access.WRITE, transformation.catalog, (transformation.namespace,))]
 
 
 class TransformationExecutor:

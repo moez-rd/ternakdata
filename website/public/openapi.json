@@ -9726,6 +9726,14 @@
             "title": "Use Permission",
             "description": "Whether you have use permission on its run-as account: to start runs with other than the default parameters, and to publish a transformation"
           },
+          "missing_grants": {
+            "items": {
+              "$ref": "#/components/schemas/MissingGrantRead"
+            },
+            "type": "array",
+            "title": "Missing Grants",
+            "description": "What its run-as account lacks: its runs fail at their start until an owner gives it. Only what is known before a run: where it writes, and the volume it reads"
+          },
           "published_version": {
             "anyOf": [
               {
@@ -9762,6 +9770,7 @@
           "namespace",
           "run_as",
           "use_permission",
+          "missing_grants",
           "published_version",
           "created_at",
           "updated_at"
@@ -9934,6 +9943,14 @@
             "type": "integer",
             "title": "Max Rows"
           },
+          "missing_grants": {
+            "items": {
+              "$ref": "#/components/schemas/MissingGrantRead"
+            },
+            "type": "array",
+            "title": "Missing Grants",
+            "description": "What its run-as account lacks to read what the query names: calls fail until an owner gives it"
+          },
           "collections": {
             "items": {
               "$ref": "#/components/schemas/NamedRef"
@@ -9962,6 +9979,7 @@
           "sql",
           "parameters",
           "max_rows",
+          "missing_grants",
           "collections",
           "created_at",
           "updated_at"
@@ -11011,6 +11029,14 @@
             "title": "Use Permission",
             "description": "Whether you have use permission on its run-as account: to start runs with other than the default parameters, and to publish a transformation"
           },
+          "missing_grants": {
+            "items": {
+              "$ref": "#/components/schemas/MissingGrantRead"
+            },
+            "type": "array",
+            "title": "Missing Grants",
+            "description": "What its run-as account lacks: its runs fail at their start until an owner gives it. Only what is known before a run: where it writes, and the volume it reads"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -11036,6 +11062,7 @@
           "folder",
           "run_as",
           "use_permission",
+          "missing_grants",
           "created_at",
           "updated_at"
         ],
@@ -11723,6 +11750,30 @@
         ],
         "title": "MemberUpdate"
       },
+      "MissingGrantRead": {
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Access"
+          },
+          "object": {
+            "$ref": "#/components/schemas/GrantObject",
+            "description": "What to give the account the access on"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "The same in a sentence, with the account and the object"
+          }
+        },
+        "type": "object",
+        "required": [
+          "access",
+          "object",
+          "message"
+        ],
+        "title": "MissingGrantRead",
+        "description": "A grant that the run-as account lacks: without it, runs or calls fail."
+      },
       "MysqlConnectionCreate": {
         "properties": {
           "display_name": {
@@ -12171,6 +12222,14 @@
             "title": "Use Permission",
             "description": "Whether you have use permission on its run-as account: to start runs with other than the default parameters, and to publish a transformation"
           },
+          "missing_grants": {
+            "items": {
+              "$ref": "#/components/schemas/MissingGrantRead"
+            },
+            "type": "array",
+            "title": "Missing Grants",
+            "description": "What its run-as account lacks: its runs fail at their start until an owner gives it. Only what is known before a run: where it writes, and the volume it reads"
+          },
           "published_version": {
             "anyOf": [
               {
@@ -12207,6 +12266,7 @@
           "namespace",
           "run_as",
           "use_permission",
+          "missing_grants",
           "published_version",
           "created_at",
           "updated_at"
@@ -13119,6 +13179,14 @@
             "title": "Use Permission",
             "description": "Whether you have use permission on its run-as account: to start runs with other than the default parameters, and to publish a transformation"
           },
+          "missing_grants": {
+            "items": {
+              "$ref": "#/components/schemas/MissingGrantRead"
+            },
+            "type": "array",
+            "title": "Missing Grants",
+            "description": "What its run-as account lacks: its runs fail at their start until an owner gives it. Only what is known before a run: where it writes, and the volume it reads"
+          },
           "published_version": {
             "anyOf": [
               {
@@ -13155,6 +13223,7 @@
           "namespace",
           "run_as",
           "use_permission",
+          "missing_grants",
           "published_version",
           "created_at",
           "updated_at"

@@ -162,6 +162,8 @@ function IngestionPage() {
           owner={owner}
           noun="ingestion"
           label={ingestion.display_name}
+          runAs={ingestion.run_as}
+          missingGrants={ingestion.missing_grants}
           created={created}
           saved={saved}
           onDismissDone={() => void navigate({ to: '.', search: {}, replace: true })}

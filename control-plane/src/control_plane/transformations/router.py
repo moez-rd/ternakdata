@@ -26,7 +26,10 @@ router = APIRouter(prefix="/projects/{project_id}/transformations", tags=["trans
 async def _read(
     service: TransformationService, project_id: str, transformation: Transformation
 ) -> TransformationRead:
-    return transformation_read(transformation, await service.usable_accounts(project_id))
+    missing = await service.missing_grants([transformation])
+    return transformation_read(
+        transformation, await service.usable_accounts(project_id), missing[transformation.id]
+    )
 
 
 @router.get("")
@@ -34,7 +37,9 @@ async def list_transformations(
     project_id: str, service: TransformationServiceDep
 ) -> list[TransformationRead]:
     usable = await service.usable_accounts(project_id)
-    return [transformation_read(t, usable) for t in await service.list(project_id)]
+    transformations = await service.list(project_id)
+    missing = await service.missing_grants(transformations)
+    return [transformation_read(t, usable, missing[t.id]) for t in transformations]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

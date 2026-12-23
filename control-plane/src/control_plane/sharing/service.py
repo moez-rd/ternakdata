@@ -1,5 +1,6 @@
 import uuid
 from collections.abc import Iterable, Sequence
+from dataclasses import replace
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -8,8 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
+from control_plane.catalogs.models import Catalog
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
 from control_plane.grants.losses import LossWaitsError
+from control_plane.grants.missing import Need, RunsAs, missing_grants
+from control_plane.grants.schemas import MissingGrantRead
 from control_plane.ids import NamedRef, new_id, short_id
 from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.names import Names, commit_named
@@ -18,6 +22,8 @@ from control_plane.projects.models import Project
 from control_plane.queries.service import (
     QueryNotAllowedError,
     check_project_query,
+    may_select_from,
+    read_by,
     run_project_query,
 )
 from control_plane.service_accounts.run_as import account_disabled, find_run_as
@@ -47,6 +53,8 @@ from control_plane.sharing.schemas import (
 from control_plane.users.models import User
 from control_plane.users.schemas import RunAsRead, ServiceAccountRef
 from control_plane.users.service import find_or_register
+from control_plane.volumes.models import Volume
+from control_plane.volumes.paths import VolumePath
 
 
 def _collection_names(project_id: uuid.UUID) -> Names:
@@ -481,7 +489,8 @@ class SharingService:
         return read
 
     async def _reads(self, endpoints: Sequence[QueryEndpoint]) -> list[EndpointRead]:
-        """The endpoints, each with the collections that hold it."""
+        """The endpoints, all of one project, each with the collections that hold it and the
+        grants its account lacks."""
         rows = (
             await self.session.execute(
                 select(CollectionEndpoint.endpoint_id, Collection)
@@ -490,6 +499,7 @@ class SharingService:
                 .order_by(func.lower(Collection.display_name))
             )
         ).all()
+        missing = await self._missing_grants(endpoints)
         return [
             EndpointRead(
                 id=short_id(endpoint.id),
@@ -499,6 +509,7 @@ class SharingService:
                 sql=endpoint.sql,
                 parameters=parameters_of(endpoint.parameters),
                 max_rows=endpoint.max_rows,
+                missing_grants=missing[endpoint.id],
                 collections=[
                     NamedRef.model_validate(collection)
                     for endpoint_id, collection in rows
@@ -509,6 +520,58 @@ class SharingService:
             )
             for endpoint in endpoints
         ]
+
+    async def _missing_grants(
+        self, endpoints: Sequence[QueryEndpoint]
+    ) -> dict[uuid.UUID, list[MissingGrantRead]]:
+        """What the account of each lacks to read what its query names, by the endpoint's id.
+        A catalog or volume that is gone is no missing grant."""
+        if not endpoints:
+            return {}
+        project_id = endpoints[0].project_id
+        reads = {endpoint.id: read_by(endpoint.sql) for endpoint in endpoints}
+        found = await self.session.scalars(select(Catalog).where(Catalog.project_id == project_id))
+        catalogs = {catalog.sql_name: catalog for catalog in found}
+        volumes: dict[tuple[str, str, str], Volume] = {}
+        if any(isinstance(read, VolumePath) for named in reads.values() for read in named):
+            in_project = await self.session.scalars(
+                select(Volume)
+                .join(Catalog, Catalog.id == Volume.catalog_id)
+                .where(Catalog.project_id == project_id)
+            )
+            volumes = {(v.catalog.sql_name, v.namespace.lower(), v.name): v for v in in_project}
+
+        def needs(named: Iterable[tuple[str, ...] | VolumePath]) -> list[Need]:
+            # By name, as the catalog server compares them: without case.
+            found: dict[tuple[str, ...], Need] = {}
+            for read in named:
+                if isinstance(read, VolumePath):
+                    key = (read.catalog.lower(), read.namespace.lower(), read.volume)
+                    if volume := volumes.get(key):
+                        found["volume", *key] = Need.of_volume(Access.READ, volume)
+                    continue
+                name, *namespace, table = read
+                if catalog := catalogs.get(name.lower()):
+                    need = Need(Access.READ, catalog, tuple(namespace), table=table)
+                    if may_select_from(read):
+                        read = read[:-1]
+                        need = replace(
+                            need,
+                            namespace=read[1:-1],
+                            table=read[-1],
+                            or_table=(need.namespace, table),
+                        )
+                    key = ("table", *(part.lower() for part in read))
+                    # The table named itself asks more than one that its name may mean.
+                    if key not in found or need.or_table is None:
+                        found[key] = need
+            return list(found.values())
+
+        return await missing_grants(
+            self.session,
+            project_id,
+            {e.id: RunsAs(e.run_as, needs(reads[e.id])) for e in endpoints},
+        )
 
     async def _check(
         self, project: Project, sql: str, parameters: Sequence[EndpointParameter]

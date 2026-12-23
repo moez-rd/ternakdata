@@ -47,6 +47,7 @@ export function summaryOf(form: IngestionForm): SummaryPart[] {
         ]
       : [{ label: 'Namespace', text: values.namespace }]),
     { label: 'Runs as', text: form.runAs ? runAsText(form.runAs) : '' },
+    ...form.offer.summary,
   ]
   return [
     { title: 'Source', pairs: source },

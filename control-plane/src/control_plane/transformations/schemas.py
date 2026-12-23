@@ -5,10 +5,17 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter
 
 from control_plane.access import UsableAccounts
 from control_plane.code_sources.registry import Code
+from control_plane.grants.schemas import MissingGrantRead
 from control_plane.ids import ShortId
 from control_plane.ingestions.schemas import Identifier
 from control_plane.projects.schemas import DisplayName
-from control_plane.targets.schemas import RUN_AS, RUN_AS_ID, USE_PERMISSION, CatalogName
+from control_plane.targets.schemas import (
+    MISSING_GRANTS,
+    RUN_AS,
+    RUN_AS_ID,
+    USE_PERMISSION,
+    CatalogName,
+)
 from control_plane.transformations.kinds.registry import variants
 from control_plane.transformations.models import Transformation
 from control_plane.users.schemas import RunAsRead
@@ -49,6 +56,7 @@ class TransformationReadBase(BaseModel):
     namespace: str
     run_as: RunAsRead = Field(description=RUN_AS)
     use_permission: bool = Field(description=USE_PERMISSION)
+    missing_grants: list[MissingGrantRead] = Field(description=MISSING_GRANTS)
     published_version: int | None = Field(
         description="The latest version, which runs run: code from a workspace only. Null "
         "until one is published"
@@ -77,7 +85,9 @@ _read: TypeAdapter[TransformationReadBase] = TypeAdapter(TransformationRead)
 
 
 def transformation_read(
-    transformation: Transformation, usable: UsableAccounts
+    transformation: Transformation,
+    usable: UsableAccounts,
+    missing_grants: list[MissingGrantRead],
 ) -> TransformationReadBase:
     code = transformation.code_source()
     workspace = transformation.workspace
@@ -94,6 +104,7 @@ def transformation_read(
             "namespace": transformation.namespace,
             "run_as": transformation.run_as,
             "use_permission": transformation.run_as_id in usable,
+            "missing_grants": missing_grants,
             "published_version": transformation.published_version if code.published else None,
             "created_at": transformation.created_at,
             "updated_at": transformation.updated_at,

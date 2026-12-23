@@ -5,6 +5,7 @@ import { DetailPage } from '@/components/templates/DetailPage'
 import { Banner } from '@/components/ui/Banner'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { catalogsQuery } from '@/features/catalogs/api'
+import { MissingGrants } from '@/features/grants/MissingGrants'
 import { useCanManageProject } from '@/features/projects/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { serviceAccountsQuery } from '@/features/service-accounts/api'
@@ -110,6 +111,12 @@ function EndpointPage() {
           runs as, is disabled. An owner enables it or picks another one.
         </Banner>
       )}
+      <MissingGrants
+        project={project}
+        account={endpoint.run_as}
+        missing={endpoint.missing_grants}
+        fails="Calls"
+      />
       <Outlet />
     </DetailPage>
   )

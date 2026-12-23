@@ -10,6 +10,7 @@ import { RadioCards } from '@/components/ui/RadioCards'
 import { Select } from '@/components/ui/Select'
 import { CatalogPart, NamespaceField } from '@/features/catalogs/NamespaceField'
 import { can } from '@/features/connections/api'
+import { GrantOfferField } from '@/features/grants/MissingGrants'
 import { placeOf, type ReadsFrom } from '@/features/ingestions/ingestionForm'
 import { PythonSourceFields } from '@/features/ingestions/PythonSourceFields'
 import { NO_CONNECTION } from '@/features/ingestions/pythonSource'
@@ -252,6 +253,7 @@ export function DestinationSection({ form }: { form: IngestionForm }) {
         value={values.runAs}
         onChange={(runAs) => form.change({ runAs })}
       />
+      <GrantOfferField offer={form.offer} account={form.runAs?.name} />
     </FormSection>
   )
 }

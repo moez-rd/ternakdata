@@ -42,7 +42,8 @@ to, `read` on what it only reads. A new account has none.
 
 Before a run starts, `write` is checked on one place: the namespace an ingestion loads into, the
 volume it copies into, or a transformation's default namespace. For an ingestion that loads files
-of a volume, so is `read` on that volume. A grant on what holds the place counts too. What else the code reads or writes is known only as it runs: there the run
+of a volume, so is `read` on that volume. A grant on what holds the place counts too. A target
+saved without [warns](./projects-and-catalogs.md#missing-grants). What else the code reads or writes is known only as it runs: there the run
 fails, and says of a table it does not find `not found, or the run's service account has no
 access`.
 

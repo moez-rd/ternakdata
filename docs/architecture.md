@@ -154,7 +154,7 @@ deletes the environments no version uses every 15 minutes.
   ([Grants](/projects-and-catalogs#grants)). PostgreSQL holds them
   (`control_plane/grants/`): `access.py` answers from there what a subject reaches, which also
   decides what the console, the API and MCP list, who may work with volumes and namespaces, and what the
-  volume signer signs. Lakekeeper knows no volumes; for the rest
+  volume signer signs. `missing.py` tells which grants a run-as account lacks. Lakekeeper knows no volumes; for the rest
   `applier.py` makes Lakekeeper match, in the request that changes a grant, a group or a member. While
   Lakekeeper is down the change waits, and `losses.py` keeps new tokens from who loses by it.
   `after_runs.py` looks each second for runs that ended, and puts right the access to what
