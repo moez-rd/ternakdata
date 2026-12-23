@@ -1,5 +1,4 @@
-"""Access on Lakekeeper: the client against a fake of its management API, and the
-reapplying at start against the in-memory catalog server."""
+"""Access on Lakekeeper: the client against a fake of its management API."""
 
 import json
 import uuid
@@ -10,16 +9,21 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.auth.principal import LOCAL_PRINCIPAL
-from control_plane.catalogs.models import Catalog, CatalogStatus
+from control_plane.catalogs.models import CatalogStatus
 from control_plane.catalogs.schemas import CatalogCreate
 from control_plane.catalogs.service import CatalogService
-from control_plane.issuer.subjects import Access, ProjectSubject
+from control_plane.grants.applier import AccessApplier
+from control_plane.issuer.subjects import (
+    Access,
+    ProjectSubject,
+    SubjectRole,
+    all_people,
+    owners,
+)
 from control_plane.lakekeeper.client import LakekeeperClient, S3Storage
-from control_plane.lakekeeper.grants import reapply
 from control_plane.ports import CatalogServerError
 from control_plane.projects.models import Project, ProjectStatus
-from control_plane.users.models import User
-from tests.conftest import FakeCatalogServer, FakeObjectStorage, FakeRunOutputStorage
+from tests.conftest import FakeObjectStorage, FakeRunOutputStorage
 
 pytestmark = pytest.mark.anyio
 
@@ -29,16 +33,25 @@ STORAGE = S3Storage("http://rustfs:9000", "us-east-1", "key", "secret")
 
 
 class FakeManagementApi:
-    """Lakekeeper's endpoints for warehouses, users and access, as strict as Lakekeeper:
-    writing a tuple that exists is a 409, deleting one that does not is a 404; creating a
-    warehouse again is a 400, and one that is missing gets no managed access (403)."""
+    """Lakekeeper's endpoints for projects, warehouses, users, roles and access, as strict as
+    Lakekeeper: writing a tuple that exists is a 409, deleting one that does not is a 404;
+    creating a warehouse again is a 400, and one that is missing gets no managed access (403).
+    A project keeps its roles, and is kept while it has some (409). Role members are the
+    exception: adding and removing them again is no error."""
+
+    PAGE = 100
 
     def __init__(self) -> None:
+        self.projects: set[str] = {str(PROJECT)}
         self.warehouses: dict[str, bool] = {}  # id → whether its access is managed
         self.refuse_managed_access = False
-        self.tuples: dict[str, set[tuple[str, str]]] = {}
+        # path → (type, "user" or "role", its id)
+        self.tuples: dict[str, set[tuple[str, str, str]]] = {}
         self.users: dict[str, str] = {}  # id → user type
-        self.posts = 0
+        self.roles: dict[str, dict[str, str]] = {}  # id → its project, provider, source, name
+        self.members: dict[str, list[str]] = {}  # role id → user ids, oldest first
+        self.posts = 0  # to assignments
+        self.member_changes: list[str] = []
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -48,10 +61,14 @@ class FakeManagementApi:
             created = user["id"] not in self.users
             self.users[user["id"]] = user["user-type"]
             return httpx.Response(201 if created else 200, json=user)
+        if path == "/management/v1/project":
+            return self._project(request)
+        if path.startswith("/management/v1/role"):
+            return self._role(request)
         if path == "/management/v1/warehouse":
             warehouse_id = json.loads(request.content)["warehouse-id"]
             if warehouse_id in self.warehouses:
-                return httpx.Response(400, json={"error": {"message": "overlaps"}})
+                return _refused(400, "overlaps")
             self.warehouses[warehouse_id] = False
             return httpx.Response(201, json={"warehouse-id": warehouse_id})
         if path.startswith("/management/v1/warehouse/"):
@@ -60,27 +77,130 @@ class FakeManagementApi:
         if path.endswith("/managed-access"):
             warehouse_id = path.split("/")[-2]
             if self.refuse_managed_access:
-                return httpx.Response(503, json={"error": {"message": "unavailable"}})
+                return _refused(503, "unavailable")
             if warehouse_id not in self.warehouses:
-                return httpx.Response(403, json={"error": {"message": "unauthorized"}})
+                return _refused(403, "unauthorized")
             self.warehouses[warehouse_id] = json.loads(request.content)["managed-access"]
             return httpx.Response(200)
         assert path.endswith("/assignments"), path
         tuples = self.tuples.setdefault(path, set())
         if request.method == "GET":
-            body = [{"type": kind, "user": user} for kind, user in sorted(tuples)]
+            body = [{"type": kind, holder: who} for kind, holder, who in sorted(tuples)]
             return httpx.Response(200, json={"assignments": body})
         self.posts += 1
         update = json.loads(request.content)
-        writes = {(a["type"], a["user"]) for a in update.get("writes", [])}
-        deletes = {(a["type"], a["user"]) for a in update.get("deletes", [])}
+        writes = {_tuple(item) for item in update.get("writes", [])}
+        deletes = {_tuple(item) for item in update.get("deletes", [])}
+        if len(writes) + len(deletes) > 100:
+            return _refused(503, "unavailable")
         if writes & tuples:
-            return httpx.Response(409, json={"error": {"message": "already exists"}})
+            return _refused(409, "already exists")
         if deletes - tuples:
-            return httpx.Response(404, json={"error": {"message": "does not exist"}})
+            return _refused(404, "does not exist")
         tuples |= writes
         tuples -= deletes
         return httpx.Response(204)
+
+    def _project(self, request: httpx.Request) -> httpx.Response:
+        assert request.method == "DELETE"
+        project = request.headers["x-project-id"]
+        if any(role["project"] == project for role in self.roles.values()):
+            return _refused(409, "Project is not empty")
+        if project not in self.projects:
+            return _refused(404, "does not exist")
+        self.projects.discard(project)
+        return httpx.Response(204)
+
+    def _role(self, request: httpx.Request) -> httpx.Response:
+        project = request.headers["x-project-id"]
+        match request.url.path.removeprefix("/management/v1/role").split("/")[1:]:
+            case []:
+                if project not in self.projects:
+                    return _refused(403, "forbidden on project")
+                if request.method == "GET":
+                    return self._list_roles(request, project)
+                return self._create_role(json.loads(request.content), project)
+            case [role_id, *rest]:
+                if role_id not in self.roles or self.roles[role_id]["project"] != project:
+                    return _refused(404, "role does not exist")
+                if not rest:
+                    assert request.method == "DELETE"
+                    del self.roles[role_id], self.members[role_id]
+                    for tuples in self.tuples.values():
+                        tuples -= {held for held in tuples if held[1:] == ("role", role_id)}
+                    return httpx.Response(204)
+                return self._role_members(request, role_id, rest)
+        raise AssertionError(request.url)
+
+    def _list_roles(self, request: httpx.Request, project: str) -> httpx.Response:
+        asked = request.url.params
+        found = [
+            {"id": role_id, "name": role["name"], "source-id": role["source"]}
+            for role_id, role in self.roles.items()
+            if role["project"] == project
+            and asked.get("sourceIds") in (None, role["source"])
+            and asked.get("providerIds") in (None, role["provider"])
+        ]
+        return self._page(request, "roles", found)
+
+    def _create_role(self, body: dict[str, str], project: str) -> httpx.Response:
+        role = {
+            "project": project,
+            "provider": body["provider-id"],
+            "source": body["source-id"],
+            "name": body["name"],
+        }
+        for other in self.roles.values():
+            if other["project"] == project and (
+                other["name"] == role["name"] or other["source"] == role["source"]
+            ):
+                return _refused(409, "already exists in the specified project")
+        role_id = str(uuid.uuid7())
+        self.roles[role_id] = role
+        self.members[role_id] = []
+        return httpx.Response(201, json={"id": role_id})
+
+    def _role_members(
+        self, request: httpx.Request, role_id: str, rest: list[str]
+    ) -> httpx.Response:
+        members = self.members[role_id]
+        if request.method == "GET":
+            found = [{"type": "user", "id": user, "name": user} for user in members]
+            return self._page(request, "members", found)
+        if request.method == "POST":
+            asked = json.loads(request.content)["members"]
+            assert asked
+            for member in asked:
+                assert member["type"] == "user"
+                assert member["id"] in self.users, "registered before it is a member"
+                if member["id"] not in members:
+                    members.append(member["id"])
+                self.member_changes.append(f"+{member['id']}")
+            return httpx.Response(200, json={"members": asked})
+        _, kind, user = rest
+        assert (request.method, kind) == ("DELETE", "user")
+        if user in members:
+            members.remove(user)
+        self.member_changes.append(f"-{user}")
+        return httpx.Response(204)
+
+    def _page(
+        self, request: httpx.Request, key: str, found: list[dict[str, str]]
+    ) -> httpx.Response:
+        """At most PAGE of them. As in Lakekeeper, a page may name a next one that is empty."""
+        start = int(request.url.params.get("pageToken", 0))
+        page = found[start : start + self.PAGE]
+        following = str(start + len(page)) if page else None
+        return httpx.Response(200, json={key: page, "next-page-token": following})
+
+
+def _refused(status: int, message: str) -> httpx.Response:
+    return httpx.Response(status, json={"error": {"message": message}})
+
+
+def _tuple(item: dict[str, str]) -> tuple[str, str, str]:
+    (holder,) = item.keys() - {"type"}
+    return item["type"], holder, item[holder]
 
 
 @pytest.fixture
@@ -96,8 +216,12 @@ async def client(lakekeeper: FakeManagementApi) -> LakekeeperClient:
     return LakekeeperClient(http, STORAGE)
 
 
+ASSIGNMENTS = f"/management/v1/permissions/warehouse/{CATALOG}/assignments"
+
+
 def warehouse(lakekeeper: FakeManagementApi) -> set[tuple[str, str]]:
-    return lakekeeper.tuples[f"/management/v1/permissions/warehouse/{CATALOG}/assignments"]
+    """The (type, user) pairs assigned on the catalog."""
+    return {(kind, who) for kind, holder, who in lakekeeper.tuples[ASSIGNMENTS] if holder == "user"}
 
 
 def subject(kind: str, access: Access = Access.READ) -> ProjectSubject:
@@ -136,10 +260,10 @@ async def test_granting_repairs_and_keeps_other_users(
 ) -> None:
     who = subject("sa", Access.WRITE)
     # Half done before, a grant from an older list, and an admin's own grant.
-    lakekeeper.tuples[f"/management/v1/permissions/warehouse/{CATALOG}/assignments"] = {
-        ("select", f"oidc~{who}"),
-        ("ownership", f"oidc~{who}"),
-        ("select", "oidc~user:ada"),
+    lakekeeper.tuples[ASSIGNMENTS] = {
+        ("select", "user", f"oidc~{who}"),
+        ("ownership", "user", f"oidc~{who}"),
+        ("select", "user", "oidc~user:ada"),
     }
 
     await client.grant_subject(CATALOG, who)
@@ -206,7 +330,7 @@ async def test_operators_come_and_go_and_leave_the_control_plane(
     client: LakekeeperClient, lakekeeper: FakeManagementApi
 ) -> None:
     lakekeeper.tuples["/management/v1/permissions/server/assignments"] = {
-        ("operator", "oidc~ternakdata")
+        ("operator", "user", "oidc~ternakdata")
     }
 
     for _ in range(2):
@@ -246,8 +370,14 @@ async def test_a_catalog_is_active_only_with_managed_access(
     project = Project(display_name="Sales", status=ProjectStatus.ACTIVE)
     session.add(project)
     await session.commit()
+    lakekeeper.projects.add(str(project.id))
     catalogs = CatalogService(
-        session, client, FakeObjectStorage(), FakeRunOutputStorage(), LOCAL_PRINCIPAL
+        session,
+        client,
+        FakeObjectStorage(),
+        FakeRunOutputStorage(),
+        AccessApplier(session, client, login_enabled=False),
+        LOCAL_PRINCIPAL,
     )
     lakekeeper.refuse_managed_access = True
 
@@ -267,36 +397,127 @@ async def test_a_catalog_is_active_only_with_managed_access(
     assert lakekeeper.warehouses == {str(catalog.id): True}
 
 
-async def test_reapply_syncs_platform_admins_only(
-    session: AsyncSession, catalog_server: FakeCatalogServer
+# --- Roles --------------------------------------------------------------------------------
+
+
+def role_of(lakekeeper: FakeManagementApi, role: SubjectRole) -> str:
+    (found,) = (key for key, value in lakekeeper.roles.items() if value["source"] == role.name)
+    return found
+
+
+def readers(count: int) -> list[ProjectSubject]:
+    return [subject("user") for _ in range(count)]
+
+
+async def test_a_role_has_exactly_its_members(
+    client: LakekeeperClient, lakekeeper: FakeManagementApi
 ) -> None:
-    project = Project(display_name="Sales")
-    session.add(project)
-    await session.flush()
-    catalog = Catalog(project_id=project.id, sql_name="prod", display_name="P", bucket="b1")
-    catalog.status = CatalogStatus.ACTIVE
-    admin = User(email="ada@example.com", is_platform_admin=True)
-    member = User(email="max@example.com")
-    session.add_all([catalog, admin, member])
-    await session.commit()
-    catalog_server.catalogs = {catalog.id: "b1"}
-    # A former admin, and the control plane, which is no admin of Ternakdata.
-    catalog_server.operator_subjects = {"ternakdata", f"user:{member.id}"}
+    role = all_people(PROJECT)
+    people = readers(250)  # more than two pages of them
 
-    await reapply(lambda: _session_context(session), catalog_server)
+    await client.set_role_members(role, set(people))
 
-    assert catalog_server.operator_subjects == {"ternakdata", f"user:{admin.id}"}
-    assert catalog_server.subject_grants == []
+    members = lakekeeper.members[role_of(lakekeeper, role)]
+    assert sorted(members) == sorted(f"oidc~{who}" for who in people)
+    assert {lakekeeper.users[user] for user in members} == {"human"}
+
+    # Only who comes and goes is changed.
+    lakekeeper.member_changes.clear()
+    (new,) = readers(1)
+    await client.set_role_members(role, {new, *people[1:]})
+    await client.set_role_members(role, {new, *people[1:]})
+
+    assert lakekeeper.member_changes == [f"+oidc~{new}", f"-oidc~{people[0]}"]
+    assert len(lakekeeper.roles) == 1
 
 
-class _session_context:
-    """The test's session, as `open_db` would give one."""
+async def test_a_project_has_one_role_per_name(
+    client: LakekeeperClient, lakekeeper: FakeManagementApi
+) -> None:
+    other = uuid.uuid7()
+    lakekeeper.projects.add(str(other))
+    (who,) = readers(1)
 
-    def __init__(self, session: AsyncSession) -> None:
-        self.session = session
+    await client.set_role_members(all_people(PROJECT), {who})
+    await client.set_role_members(owners(PROJECT), set())
+    await client.set_role_members(all_people(other), set())
 
-    async def __aenter__(self) -> AsyncSession:
-        return self.session
+    assert sorted((role["project"], role["name"]) for role in lakekeeper.roles.values()) == sorted(
+        [
+            (str(PROJECT), "all-people:read"),
+            (str(PROJECT), "owners:read"),
+            (str(other), "all-people:read"),
+        ]
+    )
+    assert sorted(map(len, lakekeeper.members.values())) == [0, 0, 1]
 
-    async def __aexit__(self, *exc: object) -> None:
-        return None
+
+async def test_a_role_made_meanwhile_is_used(lakekeeper: FakeManagementApi) -> None:
+    """Two requests ask for it at once: Lakekeeper lets one of them make it."""
+    role, first = owners(PROJECT), True
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        nonlocal first
+        if request.method == "GET" and first:
+            first = False
+            body = {"provider-id": "ternakdata", "source-id": role.name, "name": role.name}
+            answer = lakekeeper.handle(request)
+            lakekeeper._create_role(body, str(PROJECT))
+            return answer
+        return lakekeeper.handle(request)
+
+    http = httpx.AsyncClient(
+        base_url="http://lakekeeper:8181", transport=httpx.MockTransport(handle)
+    )
+    (who,) = readers(1)
+
+    await LakekeeperClient(http, STORAGE).set_role_members(role, {who})
+
+    assert lakekeeper.members == {role_of(lakekeeper, role): [f"oidc~{who}"]}
+
+
+async def test_a_role_has_what_it_is_given_on_a_catalog(
+    client: LakekeeperClient, lakekeeper: FakeManagementApi
+) -> None:
+    people, managers = all_people(PROJECT), owners(PROJECT)
+    lakekeeper.tuples[ASSIGNMENTS] = {("ownership", "user", "oidc~ternakdata")}
+
+    for _ in range(2):
+        await client.set_role_access(CATALOG, people, Access.READ)
+        await client.set_role_access(CATALOG, managers, Access.READ)
+
+    held = {
+        ("ownership", "user", "oidc~ternakdata"),
+        ("select", "role", role_of(lakekeeper, people)),
+        ("select", "role", role_of(lakekeeper, managers)),
+    }
+    assert lakekeeper.tuples[ASSIGNMENTS] == held
+
+    for _ in range(2):
+        await client.set_role_access(CATALOG, people, None)
+
+    assert lakekeeper.tuples[ASSIGNMENTS] == held - {
+        ("select", "role", role_of(lakekeeper, people))
+    }
+    # Asking again wrote nothing.
+    assert lakekeeper.posts == 3
+
+
+async def test_a_project_goes_with_its_roles(
+    client: LakekeeperClient, lakekeeper: FakeManagementApi
+) -> None:
+    other = uuid.uuid7()
+    lakekeeper.projects.add(str(other))
+    for project in (PROJECT, other):
+        await client.set_role_members(all_people(project), set(readers(1)))
+
+    for _ in range(2):
+        await client.delete_project(PROJECT)
+
+    assert lakekeeper.projects == {str(other)}
+    assert [role["project"] for role in lakekeeper.roles.values()] == [str(other)]
+
+
+async def test_a_role_of_a_missing_project_is_an_error(client: LakekeeperClient) -> None:
+    with pytest.raises(CatalogServerError, match="403"):
+        await client.set_role_members(all_people(uuid.uuid7()), set(readers(1)))

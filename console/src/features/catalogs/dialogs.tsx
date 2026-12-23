@@ -4,6 +4,7 @@ import { useState, type ComponentProps } from 'react'
 import { DeleteDialog } from '@/components/DeleteForm'
 import { DialogForm } from '@/components/DialogForm'
 import { Banner } from '@/components/ui/Banner'
+import { Checkbox } from '@/components/ui/Checkbox'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import {
   useCreateCatalog,
@@ -54,6 +55,7 @@ export function CreateCatalogDialog({ project, open, onOpenChange, finalFocus }:
   // null until the name in SQL is edited; until then it follows the display name.
   const [editedSqlName, setEditedSqlName] = useState<string | null>(null)
   const [description, setDescription] = useState('')
+  const [allPeopleRead, setAllPeopleRead] = useState(true)
   const sqlName = editedSqlName ?? sqlNameOf(displayName)
   const ready = details?.status === 'active'
 
@@ -63,6 +65,7 @@ export function CreateCatalogDialog({ project, open, onOpenChange, finalFocus }:
       setDisplayName('')
       setEditedSqlName(null)
       setDescription('')
+      setAllPeopleRead(true)
       create.reset()
     }
   }
@@ -85,7 +88,12 @@ export function CreateCatalogDialog({ project, open, onOpenChange, finalFocus }:
           disabled={!ready}
           onSubmit={() =>
             create.mutate(
-              { display_name: displayName, sql_name: sqlName, description },
+              {
+                display_name: displayName,
+                sql_name: sqlName,
+                description,
+                all_people_read: allPeopleRead,
+              },
               {
                 onSuccess: (catalog) => {
                   onChange(false)
@@ -126,6 +134,15 @@ export function CreateCatalogDialog({ project, open, onOpenChange, finalFocus }:
               onChange={(event) => setDescription(event.target.value)}
             />
           </Field>
+          <div className="flex flex-col gap-1">
+            <Checkbox checked={allPeopleRead} onCheckedChange={setAllPeopleRead}>
+              All people may read it
+            </Checkbox>
+            <p className="m-0 text-sm text-muted">
+              All people are the members of the project, without its service accounts. Change it
+              later on the page Access.
+            </p>
+          </div>
         </DialogForm>
       </DialogContent>
     </Dialog>

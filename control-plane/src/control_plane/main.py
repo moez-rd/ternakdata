@@ -22,6 +22,8 @@ from control_plane.db import create_engine_and_sessions
 from control_plane.deps import services_opener
 from control_plane.environments import service as environments
 from control_plane.errors import register_error_handlers
+from control_plane.grants import router as grants
+from control_plane.grants.applier import keep_reapplying
 from control_plane.ingestions import router as ingestions
 from control_plane.issuer import router as issuer_endpoints
 from control_plane.issuer.keys import KeyRing
@@ -34,7 +36,6 @@ from control_plane.issuer.subjects import (
 from control_plane.jobs import router as jobs
 from control_plane.lakekeeper.bootstrap import bootstrap
 from control_plane.lakekeeper.client import LakekeeperClient, S3Storage
-from control_plane.lakekeeper.grants import keep_reapplying
 from control_plane.mcp_server.server import create_mcp_server, mount_mcp
 from control_plane.members import router as members
 from control_plane.oauth import api as oauth_api
@@ -142,7 +143,9 @@ def create_app(
 
         async def prepare_catalog_server(catalog_server: LakekeeperClient) -> None:
             await bootstrap(http)
-            await keep_reapplying(session_factory, catalog_server)
+            await keep_reapplying(
+                session_factory, catalog_server, login_enabled=resolved_auth.enabled
+            )
 
         try:
             await keys.refresh()
@@ -256,6 +259,7 @@ def create_app(
     app.include_router(auth.me_router, prefix="/api/v1")
     app.include_router(projects.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(catalogs.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(grants.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(volumes.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(workspaces.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(workspaces.file_types_router, prefix="/api/v1", dependencies=signed_in)

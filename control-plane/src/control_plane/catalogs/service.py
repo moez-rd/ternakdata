@@ -14,6 +14,9 @@ from control_plane.errors import (
     NameTakenError,
     NotFoundError,
 )
+from control_plane.grants.applier import AccessApplier
+from control_plane.grants.service import log_given, new_grant
+from control_plane.issuer.subjects import Access
 from control_plane.names import Names, commit_named
 from control_plane.ports import (
     CatalogServer,
@@ -53,7 +56,8 @@ def _names(project_id: uuid.UUID) -> Names:
 class CatalogService:
     """Catalogs, as the caller (`principal`) may see and change them.
 
-    Every member of a project works with all of its catalogs; only owners manage them.
+    Every member of a project sees its catalogs and what they hold; grants say whose data
+    they may read. Only owners manage them.
     """
 
     def __init__(
@@ -62,12 +66,14 @@ class CatalogService:
         catalog_server: CatalogServer,
         object_storage: ObjectStorage,
         run_outputs: RunOutputStorage,
+        applier: AccessApplier,
         principal: Principal,
     ) -> None:
         self.session = session
         self.catalog_server = catalog_server
         self.object_storage = object_storage
         self.run_outputs = run_outputs
+        self.applier = applier
         self.principal = principal
 
     async def list(self, project_id: str) -> Sequence[Catalog]:
@@ -99,9 +105,15 @@ class CatalogService:
             description=data.description,
             bucket=bucket_name(catalog_id),
         )
+        # The grant is there before the catalog is, so what the request left closed is never
+        # open for a moment.
+        if data.all_people_read:
+            await new_grant(self.session, self.principal, catalog, Access.READ)
         self.session.add(catalog)
         # Saved as "provisioning" first, like projects: a crash leaves a row to retry.
         await commit_named(self.session)
+        if data.all_people_read:
+            log_given(self.principal, catalog, Access.READ)
         await self._provision(catalog)
         return catalog
 
@@ -131,11 +143,12 @@ class CatalogService:
         if confirm_sql_name != catalog_name:
             raise InvalidRequestError("confirm_sql_name must match the catalog's name in SQL")
         catalog = await self.get(project_id, catalog_name, owner=True)
+        await self.applier.lock()
         # Catalog server first: it refuses while namespaces or tables exist
         # (CatalogNotEmptyError, a 409), so no data is removed in that case.
         await self.catalog_server.delete_catalog(catalog.id)
         await self.object_storage.delete_bucket(catalog.bucket)
-        # Its targets go with it, and the outputs of their runs.
+        # Its targets go with it, and the outputs of their runs. So do its grants.
         for target_id in await self.session.scalars(
             select(Target.id).where(Target.catalog_id == catalog.id)
         ):
@@ -218,6 +231,8 @@ class CatalogService:
             await self.catalog_server.create_catalog(
                 catalog.project_id, catalog.id, catalog.sql_name, catalog.bucket
             )
+            await self.applier.lock()
+            await self.applier.apply_catalog(catalog.project_id, catalog.id)
         except (ObjectStorageError, CatalogServerError) as exc:
             catalog.status = CatalogStatus.FAILED
             catalog.status_message = str(exc)

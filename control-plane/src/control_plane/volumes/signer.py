@@ -33,6 +33,7 @@ from sqlalchemy import ColumnElement, and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
+from control_plane.grants.access import readable_by
 from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.paths import InvalidPathError
@@ -201,7 +202,7 @@ def _reach_of(request: S3Request, endpoint: str) -> _Reach:
 
 def _catalogs_of(subject: ProjectSubject) -> ColumnElement[bool]:
     """The condition on Catalog for those that `subject` reaches."""
-    return and_(Catalog.project_id == subject.project_id, Catalog.status == CatalogStatus.ACTIVE)
+    return and_(readable_by(subject), Catalog.status == CatalogStatus.ACTIVE)
 
 
 async def _check_reach(session: AsyncSession, reach: _Reach, subject: ProjectSubject) -> None:

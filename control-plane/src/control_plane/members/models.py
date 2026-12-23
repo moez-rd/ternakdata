@@ -9,9 +9,9 @@ from control_plane.db import Base
 
 
 class ProjectRole(StrEnum):
-    # Manages the project: its members, its catalogs, its settings.
+    # Manages the project: its members, its catalogs and who reads them, its settings.
     OWNER = "owner"
-    # Works with the data in every catalog of the project.
+    # Works with the data that grants give (grants/models.py).
     MEMBER = "member"
 
 

@@ -20,6 +20,7 @@ import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as ProjectsNewRouteImport } from './routes/projects/new'
 import { Route as SharedIndexRouteImport } from './routes/shared/index'
 import { Route as PProjectIndexRouteImport } from './routes/p/$project/index'
+import { Route as PProjectAccessRouteImport } from './routes/p/$project/access'
 import { Route as PProjectCatalogRouteRouteImport } from './routes/p/$project/catalog/route'
 import { Route as PProjectMembersRouteImport } from './routes/p/$project/members'
 import { Route as PProjectSettingsRouteImport } from './routes/p/$project/settings'
@@ -135,6 +136,11 @@ const SharedIndexRoute = SharedIndexRouteImport.update({
 const PProjectIndexRoute = PProjectIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => PProjectRouteRoute,
+} as any)
+const PProjectAccessRoute = PProjectAccessRouteImport.update({
+  id: '/access',
+  path: '/access',
   getParentRoute: () => PProjectRouteRoute,
 } as any)
 const PProjectCatalogRouteRoute = PProjectCatalogRouteRouteImport.update({
@@ -498,6 +504,7 @@ export interface FileRoutesByFullPath {
   '/shared/': typeof SharedIndexRoute
   '/p/$project/catalog': typeof PProjectCatalogRouteRouteWithChildren
   '/p/$project/workspace': typeof PProjectWorkspaceRouteRouteWithChildren
+  '/p/$project/access': typeof PProjectAccessRoute
   '/p/$project/members': typeof PProjectMembersRoute
   '/p/$project/settings': typeof PProjectSettingsRoute
   '/p/$project/sql': typeof PProjectSqlRoute
@@ -568,6 +575,7 @@ export interface FileRoutesByTo {
   '/projects/new': typeof ProjectsNewRoute
   '/projects': typeof ProjectsIndexRoute
   '/shared': typeof SharedIndexRoute
+  '/p/$project/access': typeof PProjectAccessRoute
   '/p/$project/members': typeof PProjectMembersRoute
   '/p/$project/settings': typeof PProjectSettingsRoute
   '/p/$project/sql': typeof PProjectSqlRoute
@@ -633,6 +641,7 @@ export interface FileRoutesById {
   '/shared/': typeof SharedIndexRoute
   '/p/$project/catalog': typeof PProjectCatalogRouteRouteWithChildren
   '/p/$project/workspace': typeof PProjectWorkspaceRouteRouteWithChildren
+  '/p/$project/access': typeof PProjectAccessRoute
   '/p/$project/members': typeof PProjectMembersRoute
   '/p/$project/settings': typeof PProjectSettingsRoute
   '/p/$project/sql': typeof PProjectSqlRoute
@@ -709,6 +718,7 @@ export interface FileRouteTypes {
     | '/shared/'
     | '/p/$project/catalog'
     | '/p/$project/workspace'
+    | '/p/$project/access'
     | '/p/$project/members'
     | '/p/$project/settings'
     | '/p/$project/sql'
@@ -779,6 +789,7 @@ export interface FileRouteTypes {
     | '/projects/new'
     | '/projects'
     | '/shared'
+    | '/p/$project/access'
     | '/p/$project/members'
     | '/p/$project/settings'
     | '/p/$project/sql'
@@ -843,6 +854,7 @@ export interface FileRouteTypes {
     | '/shared/'
     | '/p/$project/catalog'
     | '/p/$project/workspace'
+    | '/p/$project/access'
     | '/p/$project/members'
     | '/p/$project/settings'
     | '/p/$project/sql'
@@ -996,6 +1008,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/p/$project/'
       preLoaderRoute: typeof PProjectIndexRouteImport
+      parentRoute: typeof PProjectRouteRoute
+    }
+    '/p/$project/access': {
+      id: '/p/$project/access'
+      path: '/access'
+      fullPath: '/p/$project/access'
+      preLoaderRoute: typeof PProjectAccessRouteImport
       parentRoute: typeof PProjectRouteRoute
     }
     '/p/$project/catalog': {
@@ -1649,6 +1668,7 @@ const PProjectSharingEndpointsEndpointRouteRouteWithChildren =
 interface PProjectRouteRouteChildren {
   PProjectCatalogRouteRoute: typeof PProjectCatalogRouteRouteWithChildren
   PProjectWorkspaceRouteRoute: typeof PProjectWorkspaceRouteRouteWithChildren
+  PProjectAccessRoute: typeof PProjectAccessRoute
   PProjectMembersRoute: typeof PProjectMembersRoute
   PProjectSettingsRoute: typeof PProjectSettingsRoute
   PProjectSqlRoute: typeof PProjectSqlRoute
@@ -1682,6 +1702,7 @@ interface PProjectRouteRouteChildren {
 const PProjectRouteRouteChildren: PProjectRouteRouteChildren = {
   PProjectCatalogRouteRoute: PProjectCatalogRouteRouteWithChildren,
   PProjectWorkspaceRouteRoute: PProjectWorkspaceRouteRouteWithChildren,
+  PProjectAccessRoute: PProjectAccessRoute,
   PProjectMembersRoute: PProjectMembersRoute,
   PProjectSettingsRoute: PProjectSettingsRoute,
   PProjectSqlRoute: PProjectSqlRoute,

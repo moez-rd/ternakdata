@@ -74,9 +74,34 @@ except for the endpoints of the collections given to them as a consumer.
 | Role | Scope | Permissions |
 |---|---|---|
 | **Platform admin** | Whole platform | Register and remove people, create and delete projects, full owner access to every project |
-| **Project owner** | One project | Add and remove project members, manage service accounts, their tokens and who may use them, update project settings, create, update and delete catalogs, namespaces, volumes, connections, ingestions, transformations, jobs, query endpoints and collections, test and browse connections, give collections to consumers, plus everything a member can do |
-| **Project member** | One project | Browse catalogs and table schemas, list, read and delete the files of volumes, run SQL queries, view connections, ingestions, transformations, jobs, collections and service accounts (not their tokens), view and call the project's query endpoints, start runs with default parameters, run jobs, cancel runs. With [use permission](./jobs-and-runs.md#use-permission) on a service account, also publish the transformations that run as it, start its targets with any parameters and see its [runs' details](./jobs-and-runs.md#run-details) |
+| **Project owner** | One project | Add and remove project members, manage service accounts, their tokens and who may use them, update project settings, read every catalog, give and take [grants](#who-reads-a-catalog), create, update and delete catalogs, namespaces, volumes, connections, ingestions, transformations, jobs, query endpoints and collections, test and browse connections, give collections to consumers, plus everything a member can do |
+| **Project member** | One project | Browse catalogs and table schemas, list, read and delete the files of volumes, run SQL queries on the catalogs [they may read](#who-reads-a-catalog), view connections, ingestions, transformations, jobs, collections and service accounts (not their tokens), view and call the project's query endpoints, start runs with default parameters, run jobs, cancel runs. With [use permission](./jobs-and-runs.md#use-permission) on a service account, also publish the transformations that run as it, start its targets with any parameters and see its [runs' details](./jobs-and-runs.md#run-details) |
 | **Consumer** | Specific collections | List the collections given to them and call their query endpoints—cannot see an endpoint's SQL query or anything else in the project |
+
+## Who reads a catalog
+
+A **grant** on a catalog gives access to it and all it holds. For now it gives `read` to
+**All people**: the built-in group of every person in the project, without its service
+accounts. It follows the project's members by itself, and cannot be changed.
+
+| Who | Reads |
+|---|---|
+| Project owner, platform admin | Every catalog, without a grant |
+| Project member | The catalogs All people have a grant on |
+| Service account | Every catalog, without a grant. Its runs write them too |
+
+- A new catalog comes with the grant. To keep it closed, clear **All people may read it** in
+  the form, or send `all_people_read: false`.
+- Owners see, give and take grants on the page **Access**, or at
+  `/api/v1/projects/{project}/grants`. No MCP tool changes them.
+- A change works at once, also for people who are signed in; at most a query that already
+  reads its tables finishes. While Lakekeeper is unreachable or refuses it, the request
+  fails and nothing changes.
+- A grant goes when its catalog is deleted.
+
+A closed catalog is closed to queries: its tables, their sample data, and its volumes' files
+read [from Spark](./volumes.md#from-spark). Members still see what it holds (names, columns),
+and open its volumes' files in the console and the API.
 
 ## Adding members
 

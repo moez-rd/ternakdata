@@ -15,6 +15,7 @@ from control_plane.auth.principal import Principal
 from control_plane.catalogs.service import CatalogService
 from control_plane.connections.service import ConnectionService
 from control_plane.db import SessionDep
+from control_plane.grants.service import GrantService
 from control_plane.ingestions.service import IngestionService
 from control_plane.issuer.service import Issuer
 from control_plane.jobs.service import JobService
@@ -67,6 +68,7 @@ ClientResolverDep = Annotated[ClientResolver, _from_runtime(lambda runtime: runt
 OAuthServiceDep = Annotated[OAuthService, _service(Runtime.oauth)]
 ProjectServiceDep = Annotated[ProjectService, _service(Runtime.projects)]
 CatalogServiceDep = Annotated[CatalogService, _service(Runtime.catalogs)]
+GrantServiceDep = Annotated[GrantService, _service(Runtime.access_grants)]
 VolumeServiceDep = Annotated[VolumeService, _service(Runtime.volumes)]
 WorkspaceServiceDep = Annotated[WorkspaceService, _service(Runtime.workspaces)]
 QueryServiceDep = Annotated[QueryService, _service(Runtime.queries)]

@@ -128,8 +128,8 @@ async def run_project_query(
 class QueryService:
     """Runs SQL as the caller (`principal`), on the active catalogs of one project.
 
-    Every member of a project may query all of its catalogs. Only queries that read
-    run here; see check_query.
+    The catalog server refuses what the caller may not read (grants/). Only queries that
+    read run here; see check_query.
     """
 
     def __init__(

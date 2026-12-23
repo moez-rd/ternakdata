@@ -13,6 +13,8 @@ from control_plane.catalogs.grants import ProjectGrants
 from control_plane.catalogs.service import CatalogService
 from control_plane.connections.service import ConnectionService
 from control_plane.db import OpenDb
+from control_plane.grants.applier import AccessApplier
+from control_plane.grants.service import GrantService
 from control_plane.ingestions.service import IngestionService
 from control_plane.issuer.service import Issuer
 from control_plane.jobs.service import JobService
@@ -58,7 +60,7 @@ class Runtime:
     # Ternakdata's own issuer, of machine identities.
     issuer: Issuer
     catalog_server: CatalogServer
-    # Of people and service accounts, on the catalog server.
+    # Of service accounts, on the catalog server.
     grants: ProjectGrants
     object_storage: ObjectStorage
     # The files of volumes, and the limits of uploads to them.
@@ -81,13 +83,25 @@ class Runtime:
     def oauth(self, session: AsyncSession, principal: Principal) -> OAuthService:
         return OAuthService(session, principal)
 
+    def applier(self, session: AsyncSession) -> AccessApplier:
+        """Applies the changes of people and grants made in `session` to the catalog server."""
+        return AccessApplier(session, self.catalog_server, login_enabled=self.authenticator.enabled)
+
     def projects(self, session: AsyncSession, principal: Principal) -> ProjectService:
-        return ProjectService(session, self.catalog_server, principal)
+        return ProjectService(session, self.catalog_server, self.applier(session), principal)
 
     def catalogs(self, session: AsyncSession, principal: Principal) -> CatalogService:
         return CatalogService(
-            session, self.catalog_server, self.object_storage, self.run_outputs, principal
+            session,
+            self.catalog_server,
+            self.object_storage,
+            self.run_outputs,
+            self.applier(session),
+            principal,
         )
+
+    def access_grants(self, session: AsyncSession, principal: Principal) -> GrantService:
+        return GrantService(session, self.applier(session), principal)
 
     def volumes(self, session: AsyncSession, principal: Principal) -> VolumeService:
         return VolumeService(
@@ -120,10 +134,10 @@ class Runtime:
         return RunService(session, self.run_outputs, principal)
 
     def members(self, session: AsyncSession, principal: Principal) -> MemberService:
-        return MemberService(session, principal)
+        return MemberService(session, self.applier(session), principal)
 
     def users(self, session: AsyncSession, principal: Principal) -> UserService:
-        return UserService(session, principal, self.catalog_server)
+        return UserService(session, self.applier(session), principal)
 
     def service_accounts(
         self, session: AsyncSession, principal: Principal

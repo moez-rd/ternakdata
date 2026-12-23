@@ -6,6 +6,7 @@ from control_plane.catalogs.models import CatalogStatus
 from control_plane.catalogs.schemas import CatalogCreate, CatalogUpdate
 from control_plane.catalogs.service import CatalogService
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.grants.applier import AccessApplier
 from control_plane.ports import CatalogNotEmptyError
 from control_plane.projects.schemas import ProjectCreate
 from control_plane.projects.service import ProjectService
@@ -25,16 +26,20 @@ def service(
     catalog_server: FakeCatalogServer,
     object_storage: FakeObjectStorage,
     run_outputs: FakeRunOutputStorage,
+    applier: AccessApplier,
     principal: Principal,
 ) -> CatalogService:
-    return CatalogService(session, catalog_server, object_storage, run_outputs, principal)
+    return CatalogService(session, catalog_server, object_storage, run_outputs, applier, principal)
 
 
 @pytest.fixture
 def projects(
-    session: AsyncSession, catalog_server: FakeCatalogServer, principal: Principal
+    session: AsyncSession,
+    catalog_server: FakeCatalogServer,
+    applier: AccessApplier,
+    principal: Principal,
 ) -> ProjectService:
-    return ProjectService(session, catalog_server, principal)
+    return ProjectService(session, catalog_server, applier, principal)
 
 
 @pytest.fixture(autouse=True)

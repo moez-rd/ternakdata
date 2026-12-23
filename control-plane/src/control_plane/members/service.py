@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.errors import ConflictError, NotFoundError
+from control_plane.grants.applier import AccessApplier
 from control_plane.ids import NamedRef
 from control_plane.members.models import ProjectMember, ProjectRole
 from control_plane.members.schemas import MemberAdd, MemberRead, MemberUpdate
@@ -34,10 +35,14 @@ class MemberService:
 
     Adding someone who is not registered yet registers them: this is how people are
     invited to a project. A service account is a member for as long as it exists.
+
+    A change of who is in the project, or owns it, reaches the catalog server in the same
+    request, which fails if the catalog server does.
     """
 
-    def __init__(self, session: AsyncSession, principal: Principal) -> None:
+    def __init__(self, session: AsyncSession, applier: AccessApplier, principal: Principal) -> None:
         self.session = session
+        self.applier = applier
         self.principal = principal
 
     async def list(self, project_id: str) -> Sequence[MemberRead]:
@@ -53,13 +58,14 @@ class MemberService:
     async def add(self, project_id: str, data: MemberAdd) -> MemberRead:
         project = await find_project(self.session, self.principal, project_id, owner=True)
         name = project.display_name
+        await self.applier.lock()
         user = await find_or_register(self.session, data.email)
         await self.session.flush()
         if await self.session.get(ProjectMember, (project.id, user.id)) is not None:
             raise ConflictError(f"Already a member of project '{name}'")
         member = await join_project(self.session, project.id, user.id, data.role)
         try:
-            await self.session.commit()
+            await self.applier.commit_members(project.id)
         except IntegrityError:
             await self.session.rollback()
             raise ConflictError(f"Already a member of project '{name}'") from None
@@ -70,19 +76,21 @@ class MemberService:
         if data.role != ProjectRole.OWNER:
             await self._keep_an_owner(project, member)
         member.role = data.role
-        await self.session.commit()
+        await self.applier.commit_members(project.id)
         return member_read(project, member, user)
 
     async def remove(self, project_id: str, user_id: uuid.UUID) -> None:
         project, member, _ = await self._get(project_id, user_id)
         await self._keep_an_owner(project, member)
         await self.session.delete(member)
-        await self.session.commit()
+        await self.applier.commit_members(project.id)
 
     async def _get(
         self, project_id: str, user_id: uuid.UUID
     ) -> tuple[Project, ProjectMember, User]:
+        """A person of the project, for a change of their membership."""
         project = await find_project(self.session, self.principal, project_id, owner=True)
+        await self.applier.lock()
         member = await self.session.get(ProjectMember, (project.id, user_id))
         user = await self.session.get(User, user_id)
         if member is None or user is None:
@@ -100,12 +108,10 @@ class MemberService:
             return
         owners = (
             await self.session.scalars(
-                select(ProjectMember.user_id)
-                .where(
+                select(ProjectMember.user_id).where(
                     ProjectMember.project_id == project.id,
                     ProjectMember.role == ProjectRole.OWNER,
                 )
-                .with_for_update()
             )
         ).all()
         if len(owners) <= 1:

@@ -1,10 +1,8 @@
-"""Grants of people and service accounts on the catalogs of a project.
+"""What the service accounts of a project have on its catalogs, on the catalog server.
 
-Everyone who works in a project may read all its catalogs (access.py), and the runs of a
-service account write them too. The grant that lets the catalog server know is made at the
-first use, just before the first token of a subject for a catalog is issued. So a new
-member, service account or catalog needs no step of its own, and neither does a platform
-admin in a project they are not a member of.
+A service account reads every catalog of its project, and its runs write them too: no grants
+decide on that yet, as they do for people (grants/). The catalog server learns of it at the
+first use, just before the first token of an account for a catalog is issued.
 """
 
 from collections.abc import Iterable
@@ -24,7 +22,10 @@ class ProjectGrants:
 
     async def ensure(self, subject: ProjectSubject, catalog_ids: Iterable[UUID]) -> None:
         """Grants `subject` its access to these catalogs, which are active ones of its
-        project. Call it before issuing a token for `subject`."""
+        project. Call it before issuing a token for `subject`. A person has access through
+        the project's roles already (grants/applier.py)."""
+        if not subject.is_service_account:
+            return
         for catalog_id in catalog_ids:
             grant = (catalog_id, subject)
             if grant not in self._made:

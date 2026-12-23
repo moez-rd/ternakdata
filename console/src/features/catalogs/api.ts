@@ -16,6 +16,7 @@ import {
   unwrap,
   type Upload,
 } from '@/api/client'
+import { grantsQuery } from '@/features/grants/api'
 
 // Keys sit under the project's own key, ['projects', project], so they read as its children.
 export const catalogsQuery = (project: string) =>
@@ -56,7 +57,11 @@ export function useCreateCatalog(project: string) {
           body,
         }),
       ),
-    onSuccess: (catalog) => saved(queryClient, project, catalog),
+    onSuccess: (catalog) => {
+      // It may come with a grant for all people.
+      void queryClient.invalidateQueries({ queryKey: grantsQuery(project).queryKey })
+      return saved(queryClient, project, catalog)
+    },
   })
 }
 
@@ -102,6 +107,8 @@ export function useDeleteCatalog(project: string, name: string) {
       queryClient.setQueryData(catalogsQuery(project).queryKey, (catalogs) =>
         catalogs?.filter((catalog) => catalog.sql_name !== name),
       )
+      // Its grants went with it.
+      void queryClient.invalidateQueries({ queryKey: grantsQuery(project).queryKey })
       return queryClient.invalidateQueries({
         queryKey: catalogsQuery(project).queryKey,
         exact: true,

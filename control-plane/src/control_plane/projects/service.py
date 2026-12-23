@@ -7,6 +7,7 @@ from control_plane.access import find_project, require_platform_admin
 from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog
 from control_plane.errors import ConflictError, InvalidRequestError
+from control_plane.grants.applier import AccessApplier
 from control_plane.ids import new_id, short_id
 from control_plane.members.models import ProjectMember
 from control_plane.names import Names, commit_named
@@ -22,10 +23,15 @@ class ProjectService:
     """Projects, as the caller (`principal`) may see and change them (see control_plane.access)."""
 
     def __init__(
-        self, session: AsyncSession, catalog_server: CatalogServer, principal: Principal
+        self,
+        session: AsyncSession,
+        catalog_server: CatalogServer,
+        applier: AccessApplier,
+        principal: Principal,
     ) -> None:
         self.session = session
         self.catalog_server = catalog_server
+        self.applier = applier
         self.principal = principal
 
     async def list(self) -> Sequence[Project]:
@@ -82,6 +88,7 @@ class ProjectService:
             raise ConflictError(
                 f"Project '{project.display_name}' still has catalogs. Delete them first."
             )
+        await self.applier.lock()
         # Catalog server first: if it fails, the row stays and the delete can be repeated.
         # CatalogServerError propagates and becomes a 502 response.
         await self.catalog_server.delete_project(project.id)
@@ -89,10 +96,12 @@ class ProjectService:
         await self.session.commit()
 
     async def _provision(self, project: Project) -> None:
+        await self.applier.lock()
         try:
             server_project_id = await self.catalog_server.create_project(
                 project.id, short_id(project.id)
             )
+            await self.applier.apply_members(project.id)
         except CatalogServerError as exc:
             project.status = ProjectStatus.FAILED
             project.status_message = str(exc)

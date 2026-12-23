@@ -1,12 +1,12 @@
 from collections.abc import AsyncGenerator, Set
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import quote
 from uuid import UUID
 
 import httpx
 
-from control_plane.issuer.subjects import Access, ProjectSubject
+from control_plane.issuer.subjects import Access, ProjectSubject, SubjectRole
 from control_plane.lakekeeper.iceberg import table_from_metadata
 from control_plane.ports import (
     CatalogNotEmptyError,
@@ -23,8 +23,11 @@ SERVER_ASSIGNMENTS_PATH = "/management/v1/permissions/server/assignments"
 WAREHOUSE_ASSIGNMENTS_PATH = "/management/v1/permissions/warehouse/{}/assignments"
 MANAGED_ACCESS_PATH = "/management/v1/permissions/warehouse/{}/managed-access"
 USER_PATH = "/management/v1/user"
+ROLE_PATH = "/management/v1/role"
 # Lakekeeper's user id for a subject of its OpenID provider, the issuer.
 USER_PREFIX = "oidc~"
+# Marks the roles we make: Lakekeeper finds a role by this and its name with us.
+ROLE_PROVIDER = "ternakdata"
 # Unrestricted access to everything: what the control plane and platform admins get.
 OPERATOR = "operator"
 # Warehouse assignments by access, inherited by the catalog's namespaces and tables.
@@ -50,13 +53,26 @@ class S3Storage:
     secret_key: str
 
 
-# What Lakekeeper answers when an assignment to write is there already, and when another
-# request writes it at the same moment: OpenFGA then aborts one of the two.
-ASSIGNMENT_CONFLICTS = (httpx.codes.CONFLICT, httpx.codes.SERVICE_UNAVAILABLE)
+# What Lakekeeper answers when an assignment to write is there already, when one to delete is
+# not, and when another request changes it at the same moment: OpenFGA then aborts one of the
+# two.
+ASSIGNMENT_CONFLICTS = (
+    httpx.codes.CONFLICT,
+    httpx.codes.NOT_FOUND,
+    httpx.codes.SERVICE_UNAVAILABLE,
+)
 
 
 class _AssignmentsChanged(CatalogServerError):
     """Another request may have written the same assignments."""
+
+
+class _Assignment(NamedTuple):
+    """What one user or role is given, on the server or on a warehouse."""
+
+    type: str
+    holder: str  # "user" or "role"
+    id: str
 
 
 class LakekeeperClient:
@@ -83,9 +99,19 @@ class LakekeeperClient:
         return response.json()["project-id"]
 
     async def delete_project(self, project_id: UUID) -> None:
-        # create_project uses our project id as the Lakekeeper project id.
+        response = await self._send("DELETE", PROJECT_PATH, headers=_in_project(project_id))
+        if response.status_code == httpx.codes.CONFLICT:
+            # Lakekeeper keeps a project that still has roles.
+            roles = self._pages(ROLE_PATH, {}, "roles", _in_project(project_id))
+            for role_id in [role["id"] async for role in roles]:
+                await self._delete_role(project_id, role_id)
+            response = await self._send("DELETE", PROJECT_PATH, headers=_in_project(project_id))
+        if response.status_code not in (httpx.codes.NO_CONTENT, httpx.codes.NOT_FOUND):
+            raise _error(response)
+
+    async def _delete_role(self, project_id: UUID, role_id: str) -> None:
         response = await self._send(
-            "DELETE", PROJECT_PATH, headers={"x-project-id": str(project_id)}
+            "DELETE", f"{ROLE_PATH}/{role_id}", headers=_in_project(project_id)
         )
         if response.status_code not in (httpx.codes.NO_CONTENT, httpx.codes.NOT_FOUND):
             raise _error(response)
@@ -116,7 +142,7 @@ class LakekeeperClient:
         response = await self._send(
             "POST",
             WAREHOUSE_PATH,
-            headers={"x-project-id": str(project_id)},
+            headers=_in_project(project_id),
             json={
                 "warehouse-id": str(catalog_id),
                 "warehouse-name": name,
@@ -151,27 +177,94 @@ class LakekeeperClient:
             raise _error(response)
 
     async def grant_subject(self, catalog_id: UUID, subject: ProjectSubject) -> None:
-        # Makes the assignments of its access the only ones it has on the catalog.
-        await self._register_user(
-            str(subject), "application" if subject.is_service_account else "human"
+        await self._register(subject)
+        await self._set_warehouse_access(catalog_id, "user", _user(str(subject)), subject.access)
+
+    async def set_role_members(self, role: SubjectRole, members: Set[ProjectSubject]) -> None:
+        role_id = await self._role_id(role)
+        path = f"{ROLE_PATH}/{role_id}/members"
+        in_project = _in_project(role.project_id)
+        current = {
+            member["id"]
+            async for member in self._pages(path, {"type": "user"}, "members", in_project)
+        }
+        wanted = {_user(str(subject)): subject for subject in members}
+        joining = sorted(wanted.keys() - current)
+        if joining:
+            for user in joining:
+                await self._register(wanted[user])
+            response = await self._send(
+                "POST",
+                path,
+                headers=in_project,
+                json={"members": [{"type": "user", "id": user} for user in joining]},
+            )
+            if not response.is_success:
+                raise _error(response)
+        for user in sorted(current - wanted.keys()):
+            response = await self._send(
+                "DELETE", f"{path}/user/{quote(user, safe='')}", headers=in_project
+            )
+            if not response.is_success:
+                raise _error(response)
+
+    async def set_role_access(
+        self, catalog_id: UUID, role: SubjectRole, access: Access | None
+    ) -> None:
+        await self._set_warehouse_access(catalog_id, "role", await self._role_id(role), access)
+
+    async def _role_id(self, role: SubjectRole) -> str:
+        """Lakekeeper's id for `role`, made now if it is not there."""
+        if found := await self._find_role(role):
+            return found
+        response = await self._send(
+            "POST",
+            ROLE_PATH,
+            headers=_in_project(role.project_id),
+            json={"name": role.name, "provider-id": ROLE_PROVIDER, "source-id": role.name},
         )
+        if response.status_code == httpx.codes.CREATED:
+            return response.json()["id"]
+        # A conflict: another request made it meanwhile.
+        if response.status_code == httpx.codes.CONFLICT and (found := await self._find_role(role)):
+            return found
+        raise _error(response)
+
+    async def _find_role(self, role: SubjectRole) -> str | None:
+        response = await self._send(
+            "GET",
+            ROLE_PATH,
+            headers=_in_project(role.project_id),
+            params={"providerIds": ROLE_PROVIDER, "sourceIds": role.name},
+        )
+        if response.status_code != httpx.codes.OK:
+            raise _error(response)
+        roles = response.json()["roles"]
+        return roles[0]["id"] if roles else None
+
+    async def _set_warehouse_access(
+        self, catalog_id: UUID, holder: str, holder_id: str, access: Access | None
+    ) -> None:
+        """Makes the assignments of `access` the only ones the user or role has on the
+        catalog."""
         path = WAREHOUSE_ASSIGNMENTS_PATH.format(catalog_id)
-        user = _user(str(subject))
-        wanted = {(kind, user) for kind in GRANTS[subject.access]}
+        kinds = GRANTS[access] if access is not None else ()
+        wanted = {_Assignment(kind, holder, holder_id) for kind in kinds}
         for last_try in (False, True):
             # Compared with what is there first: Lakekeeper refuses to write an assignment
-            # twice, and a grant is asked for again after every start.
-            current = {(kind, who) for kind, who in await self._assignments(path) if who == user}
+            # twice, or to delete one that is not there.
+            current = {
+                assignment
+                for assignment in await self._assignments(path)
+                if (assignment.holder, assignment.id) == (holder, holder_id)
+            }
             try:
                 await self._update_assignments(
-                    path,
-                    writes=wanted - current,
-                    # From an older version of GRANTS.
-                    deletes=current - wanted,
+                    path, writes=wanted - current, deletes=current - wanted
                 )
                 return
             except _AssignmentsChanged:
-                # Another first use wrote them since: look again. If OpenFGA is really
+                # Another request changed them since: look again. If OpenFGA is really
                 # unavailable, that fails as well.
                 if last_try:
                     raise
@@ -179,19 +272,24 @@ class LakekeeperClient:
     async def operators(self) -> set[str]:
         current = await self._assignments(SERVER_ASSIGNMENTS_PATH)
         return {
-            user.removeprefix(USER_PREFIX)
-            for kind, user in current
-            if kind == OPERATOR and user.startswith(USER_PREFIX)
+            assignment.id.removeprefix(USER_PREFIX)
+            for assignment in current
+            if assignment.type == OPERATOR and assignment.id.startswith(USER_PREFIX)
         }
 
     async def set_operator(self, subject: str, operator: bool) -> None:
         current = await self._assignments(SERVER_ASSIGNMENTS_PATH)
-        assignment = (OPERATOR, _user(subject))
+        assignment = _Assignment(OPERATOR, "user", _user(subject))
         if operator and assignment not in current:
             await self._register_user(subject, "human")
             await self._update_assignments(SERVER_ASSIGNMENTS_PATH, writes={assignment})
         elif not operator and assignment in current:
             await self._update_assignments(SERVER_ASSIGNMENTS_PATH, deletes={assignment})
+
+    async def _register(self, subject: ProjectSubject) -> None:
+        await self._register_user(
+            str(subject), "application" if subject.is_service_account else "human"
+        )
 
     async def _register_user(self, subject: str, user_type: str) -> None:
         """Registers `subject` as a Lakekeeper user before its first request. Lakekeeper
@@ -211,22 +309,22 @@ class LakekeeperClient:
         if not response.is_success:
             raise _error(response)
 
-    async def _assignments(self, path: str) -> set[tuple[str, str]]:
-        """The (type, user) pairs assigned at `path`. Assignments to roles are left out."""
+    async def _assignments(self, path: str) -> set[_Assignment]:
         response = await self._send("GET", path)
         if response.status_code != httpx.codes.OK:
             raise _error(response)
         return {
-            (item["type"], item["user"])
+            _Assignment(item["type"], holder, item[holder])
             for item in response.json()["assignments"]
-            if "user" in item
+            for holder in ("user", "role")
+            if holder in item
         }
 
     async def _update_assignments(
         self,
         path: str,
-        writes: Set[tuple[str, str]] = frozenset(),
-        deletes: Set[tuple[str, str]] = frozenset(),
+        writes: Set[_Assignment] = frozenset(),
+        deletes: Set[_Assignment] = frozenset(),
     ) -> None:
         if not writes and not deletes:
             return
@@ -234,8 +332,8 @@ class LakekeeperClient:
             "POST",
             path,
             json={
-                "writes": [{"type": kind, "user": user} for kind, user in sorted(writes)],
-                "deletes": [{"type": kind, "user": user} for kind, user in sorted(deletes)],
+                "writes": [{"type": a.type, a.holder: a.id} for a in sorted(writes)],
+                "deletes": [{"type": a.type, a.holder: a.id} for a in sorted(deletes)],
             },
         )
         if response.status_code in ASSIGNMENT_CONFLICTS:
@@ -282,12 +380,17 @@ class LakekeeperClient:
         _raise_for_catalog_status(response)
         return table_from_metadata(namespace, name, response.json()["metadata"])
 
-    async def _pages(self, path: str, params: dict[str, str], key: str) -> AsyncGenerator[Any]:
-        """Every item under `key` in a paged Iceberg REST list response."""
+    async def _pages(
+        self, path: str, params: dict[str, str], key: str, headers: dict[str, str] | None = None
+    ) -> AsyncGenerator[Any]:
+        """Every item under `key` in a paged list response, of either API."""
         token: str | None = None
         while True:
             response = await self._send(
-                "GET", path, params={**params, "pageToken": token} if token else params
+                "GET",
+                path,
+                headers=headers,
+                params={**params, "pageToken": token} if token else params,
             )
             _raise_for_catalog_status(response)
             body = response.json()
@@ -310,6 +413,11 @@ class LakekeeperClient:
             return await self._http.request(method, path, headers=headers, params=params, json=json)
         except httpx.HTTPError as exc:
             raise CatalogServerError(f"Lakekeeper is unreachable ({type(exc).__name__})") from exc
+
+
+def _in_project(project_id: UUID) -> dict[str, str]:
+    """Names the project of a management request. Its id there is ours (create_project)."""
+    return {"x-project-id": str(project_id)}
 
 
 def _user(subject: str) -> str:

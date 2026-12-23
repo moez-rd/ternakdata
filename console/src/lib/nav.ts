@@ -64,6 +64,12 @@ export const PROJECT_NAV: NavGroup[] = [
       { label: 'Members', icon: 'members', to: '/p/$project/members' },
       { label: 'Service accounts', icon: 'service-accounts', to: '/p/$project/service-accounts' },
       {
+        label: 'Access',
+        icon: 'access',
+        to: '/p/$project/access',
+        show: ({ canManage }) => canManage,
+      },
+      {
         label: 'Settings',
         icon: 'settings',
         to: '/p/$project/settings',

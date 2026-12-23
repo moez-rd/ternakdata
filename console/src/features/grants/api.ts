@@ -1,0 +1,47 @@
+import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
+import { api, type GrantGive, unwrap } from '@/api/client'
+
+/** The project's grants. Owners and platform admins only. */
+export const grantsQuery = (project: string) =>
+  queryOptions({
+    queryKey: ['projects', project, 'grants'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/projects/{project_id}/grants', {
+          params: { path: { project_id: project } },
+        }),
+      ),
+  })
+
+function useRefreshGrants(project: string) {
+  const queryClient = useQueryClient()
+  return () => queryClient.invalidateQueries({ queryKey: grantsQuery(project).queryKey })
+}
+
+export function useGiveGrant(project: string) {
+  const refresh = useRefreshGrants(project)
+  return useMutation({
+    mutationFn: (body: GrantGive) =>
+      unwrap(
+        api.PUT('/api/v1/projects/{project_id}/grants', {
+          params: { path: { project_id: project } },
+          body,
+        }),
+      ),
+    onSuccess: refresh,
+  })
+}
+
+export function useTakeGrant(project: string) {
+  const refresh = useRefreshGrants(project)
+  return useMutation({
+    mutationFn: (grantId: string) =>
+      unwrap(
+        api.DELETE('/api/v1/projects/{project_id}/grants/{grant_id}', {
+          params: { path: { project_id: project, grant_id: grantId } },
+        }),
+      ),
+    // Also when it fails: someone else may have taken it already.
+    onSettled: refresh,
+  })
+}

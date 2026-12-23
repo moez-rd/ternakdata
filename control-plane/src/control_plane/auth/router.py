@@ -33,6 +33,7 @@ from control_plane.auth.oidc import IdpError, InvalidTokenError, OidcClient
 from control_plane.auth.principal import identity_from_claims
 from control_plane.auth.sessions import SESSION_COOKIE, create_session, end_session
 from control_plane.db import SessionDep
+from control_plane.deps import RuntimeDep
 from control_plane.users.admission import admit
 
 logger = logging.getLogger(__name__)
@@ -146,6 +147,7 @@ async def login(
 async def callback(
     request: Request,
     db: SessionDep,
+    runtime: RuntimeDep,
     authenticator: AuthenticatorDep,
     code: str | None = None,
     state: str | None = None,
@@ -181,7 +183,7 @@ async def callback(
         return _to_login_page(request, Outcome.FAILED)
 
     identity = identity_from_claims(claims, oidc.config.groups_claim)
-    user = await admit(db, identity, authenticator.platform_admins)
+    user = await admit(db, identity, authenticator.platform_admins, runtime.applier(db))
     if user is None:
         logger.info("%s is not registered, login refused", identity.username)
         # They stay logged in at the IdP, so a new login would come straight back here:

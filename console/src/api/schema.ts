@@ -205,6 +205,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Grants
+         * @description The project's grants. Owners only. Owners and platform admins read every catalog
+         *     without one.
+         */
+        get: operations["list_grants_api_v1_projects__project_id__grants_get"];
+        /**
+         * Give Grant
+         * @description Gives access. Owners only. Works at once; a grant there already stays as it is.
+         */
+        put: operations["give_grant_api_v1_projects__project_id__grants_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/grants/{grant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take Grant
+         * @description Takes access away. Owners only. Works at once, also for people who are signed in: at
+         *     most a query that already reads its tables finishes.
+         */
+        delete: operations["take_grant_api_v1_projects__project_id__grants__grant_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes": {
         parameters: {
             query?: never;
@@ -1778,6 +1824,11 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * Access
+         * @enum {string}
+         */
+        Access: "read" | "write";
+        /**
          * AfterTrigger
          * @description Runs the job whenever a run of another target of the project succeeds: Run now, or
          *     one of a job.
@@ -1892,6 +1943,12 @@ export interface components {
              * @default
              */
             description: string;
+            /**
+             * All People Read
+             * @description Whether all people of the project may read it from the start. Without it, only owners and platform admins do, until an owner gives access
+             * @default true
+             */
+            all_people_read: boolean;
         };
         /** CatalogRead */
         CatalogRead: {
@@ -2719,6 +2776,42 @@ export interface components {
              */
             username?: string | null;
         };
+        /** GrantGive */
+        GrantGive: {
+            receiver: components["schemas"]["Receiver"];
+            object: components["schemas"]["GrantObject"];
+            /**
+             * Access
+             * @constant
+             */
+            access: "read";
+        };
+        /**
+         * GrantObject
+         * @description What a grant gives access to, with all it holds.
+         */
+        GrantObject: {
+            /**
+             * Catalog
+             * @description The catalog's name in SQL
+             */
+            catalog: string;
+        };
+        /** GrantRead */
+        GrantRead: {
+            /** Id */
+            id: string;
+            receiver: components["schemas"]["Receiver"];
+            object: components["schemas"]["GrantObject"];
+            access: components["schemas"]["Access"];
+            /** @description Unset once that person is removed, or when there was no login */
+            given_by: components["schemas"]["PersonRef"] | null;
+            /**
+             * Given At
+             * Format: date-time
+             */
+            given_at: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -3428,6 +3521,19 @@ export interface components {
          * @enum {string}
          */
         ParameterType: "string" | "integer" | "number" | "boolean" | "date";
+        /**
+         * PersonRef
+         * @description A person, as others see them.
+         */
+        PersonRef: {
+            /**
+             * Display Name
+             * @description Their name, from the IdP
+             */
+            display_name: string | null;
+            /** Email */
+            email: string | null;
+        };
         /** PostgresConnectionCreate */
         PostgresConnectionCreate: {
             /**
@@ -3806,6 +3912,19 @@ export interface components {
              */
             max_rows: number;
         };
+        /**
+         * Receiver
+         * @description Who a grant is given to.
+         */
+        Receiver: {
+            /** @description all_people: the built-in group of every person of the project, without its service accounts */
+            kind: components["schemas"]["ReceiverKind"];
+        };
+        /**
+         * ReceiverKind
+         * @enum {string}
+         */
+        ReceiverKind: "all_people";
         /** RestApiConnectionCreate */
         RestApiConnectionCreate: {
             /**
@@ -5904,6 +6023,102 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TableDescription"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_grants_api_v1_projects__project_id__grants_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrantRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    give_grant_api_v1_projects__project_id__grants_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantGive"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrantRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    take_grant_api_v1_projects__project_id__grants__grant_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                grant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

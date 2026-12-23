@@ -31,6 +31,11 @@ class CatalogCreate(BaseModel):
     display_name: DisplayName
     sql_name: SqlName
     description: Description = ""
+    all_people_read: bool = Field(
+        default=True,
+        description="Whether all people of the project may read it from the start. Without it, "
+        "only owners and platform admins do, until an owner gives access",
+    )
 
 
 class CatalogUpdate(BaseModel):

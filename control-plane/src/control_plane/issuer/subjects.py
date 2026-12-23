@@ -27,7 +27,7 @@ LOCAL_USER = "local"
 @dataclass(frozen=True)
 class ProjectSubject:
     """A person or a service account in one project: what queries and runs sign in to the
-    catalog server as. Reaches every active catalog of the project."""
+    catalog server as."""
 
     project_id: UUID
     # None: the local user, while authentication is off.
@@ -51,6 +51,29 @@ def parse_subject(subject: str) -> ProjectSubject:
                 UUID(project_id), UUID(account_id), Access(access), is_service_account=True
             )
     raise ValueError(f"Not a subject of a project: {subject}")
+
+
+@dataclass(frozen=True)
+class SubjectRole:
+    """A set of subjects of one project. What the catalog server gives it, all of them have,
+    so a change of who is in it touches no catalog."""
+
+    project_id: UUID
+    # Unique in the project, and the same for good: the catalog server's role carries it.
+    name: str
+
+    def __str__(self) -> str:
+        return self.name
+
+
+def all_people(project_id: UUID) -> SubjectRole:
+    """The built-in group "All people": every person of the project, reading."""
+    return SubjectRole(project_id, "all-people:read")
+
+
+def owners(project_id: UUID) -> SubjectRole:
+    """Who reads every catalog of the project without a grant. Shown nowhere."""
+    return SubjectRole(project_id, "owners:read")
 
 
 # Platform admins, who may do everything on the catalog server while they are admins.

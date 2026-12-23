@@ -53,6 +53,7 @@ import {
   Settings,
   Shapes,
   Share2,
+  ShieldUser,
   Sun,
   SquarePen,
   Table,
@@ -69,6 +70,7 @@ import { WorkspacePrivate, WorkspaceShared } from '@/components/workspaceIcons'
 import { cn } from '@/lib/cn'
 
 const ICONS = {
+  access: ShieldUser,
   back: ArrowLeft,
   catalog: Shapes,
   check: Check,

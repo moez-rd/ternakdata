@@ -1,6 +1,6 @@
 import asyncio
 import hashlib
-from collections.abc import AsyncGenerator, AsyncIterator, Generator, Mapping, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Generator, Mapping, Sequence, Set
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -21,9 +21,10 @@ from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
 from control_plane.catalogs.grants import ProjectGrants
 from control_plane.db import Base
 from control_plane.errors import ConflictError, InvalidRequestError
+from control_plane.grants.applier import AccessApplier
 from control_plane.issuer.keys import KeyRing
 from control_plane.issuer.service import Issuer
-from control_plane.issuer.subjects import CONTROL_PLANE, Access, ProjectSubject
+from control_plane.issuer.subjects import CONTROL_PLANE, Access, ProjectSubject, SubjectRole
 from control_plane.main import create_app
 from control_plane.oauth.clients import ClientResolver
 from control_plane.ports import (
@@ -119,8 +120,13 @@ class FakeCatalogServer:
         self.owners: dict[tuple[UUID, Namespace, str | None], str] = {}
         # The (catalog id, subject) of every grant_subject call, for catalogs still there.
         self.subject_grants: list[tuple[UUID, ProjectSubject]] = []
+        # Who is in each role, and what each role has on which catalog.
+        self.role_members: dict[SubjectRole, frozenset[ProjectSubject]] = {}
+        self.role_access: dict[tuple[UUID, SubjectRole], Access] = {}
         self.operator_subjects: set[str] = set()
         self.fail = False
+        # The role whose next change fails, once: a request that stops halfway.
+        self.fail_once_at: SubjectRole | None = None
 
     async def create_project(self, project_id: UUID, name: str) -> str:
         self._check()
@@ -130,6 +136,11 @@ class FakeCatalogServer:
     async def delete_project(self, project_id: UUID) -> None:
         self._check()
         self.projects.pop(project_id, None)
+        self.role_members = {
+            role: members
+            for role, members in self.role_members.items()
+            if role.project_id != project_id
+        }
 
     async def create_catalog(
         self, project_id: UUID, catalog_id: UUID, name: str, bucket: str
@@ -146,11 +157,38 @@ class FakeCatalogServer:
         self.views = {key: names for key, names in self.views.items() if key[0] != catalog_id}
         self.owners = {key: owner for key, owner in self.owners.items() if key[0] != catalog_id}
         self.subject_grants = [grant for grant in self.subject_grants if grant[0] != catalog_id]
+        self.role_access = {
+            key: access for key, access in self.role_access.items() if key[0] != catalog_id
+        }
 
     async def grant_subject(self, catalog_id: UUID, subject: ProjectSubject) -> None:
         self._check()
         assert catalog_id in self.catalogs, "grants need the catalog"
         self.subject_grants.append((catalog_id, subject))
+
+    async def set_role_members(self, role: SubjectRole, members: Set[ProjectSubject]) -> None:
+        self._check_role(role)
+        self.role_members[role] = frozenset(members)
+
+    async def set_role_access(
+        self, catalog_id: UUID, role: SubjectRole, access: Access | None
+    ) -> None:
+        self._check_role(role)
+        if catalog_id not in self.catalogs:
+            raise CatalogServerError(f"Catalog {catalog_id} does not exist")
+        self.role_members.setdefault(role, frozenset())
+        if access is None:
+            self.role_access.pop((catalog_id, role), None)
+        else:
+            self.role_access[catalog_id, role] = access
+
+    def _check_role(self, role: SubjectRole) -> None:
+        self._check()
+        if role.project_id not in self.projects:
+            raise CatalogServerError(f"Project {role.project_id} does not exist")
+        if role == self.fail_once_at:
+            self.fail_once_at = None
+            raise CatalogServerError("Catalog server is unreachable")
 
     async def operators(self) -> set[str]:
         self._check()
@@ -244,6 +282,11 @@ class FakeCatalogServer:
             grantee.access
             for granted_id, grantee in self.subject_grants
             if granted_id == catalog_id and str(grantee) == subject
+        }
+        granted |= {
+            access
+            for (granted_id, role), access in self.role_access.items()
+            if granted_id == catalog_id and subject in map(str, self.role_members[role])
         }
         if Access.WRITE in granted:
             return Access.WRITE
@@ -850,6 +893,12 @@ def client_documents() -> FakeClientDocuments:
 def principal() -> Principal:
     """Who the services act for in service tests: the local user, who may do everything."""
     return LOCAL_PRINCIPAL
+
+
+@pytest.fixture
+def applier(session: AsyncSession, catalog_server: FakeCatalogServer) -> AccessApplier:
+    """What applies changes of people and grants to the catalog server, without a login."""
+    return AccessApplier(session, catalog_server, login_enabled=False)
 
 
 @pytest.fixture

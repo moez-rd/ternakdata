@@ -22,15 +22,20 @@ from control_plane.errors import (
     NameTakenError,
     NotFoundError,
 )
+from control_plane.grants.applier import AccessApplier
+from control_plane.grants.schemas import GrantGive
+from control_plane.grants.service import GrantService
 from control_plane.ids import short_id
 from control_plane.ingestions.schemas import IngestionCreate, IngestionUpdate
 from control_plane.ingestions.service import IngestionService
+from control_plane.issuer.subjects import Access, ProjectSubject, all_people, owners
 from control_plane.jobs.schemas import JobCreate, JobUpdate
 from control_plane.jobs.service import JobService
 from control_plane.members.models import ProjectRole
 from control_plane.members.schemas import MemberAdd, MemberUpdate
 from control_plane.members.service import MemberService
-from control_plane.ports import CatalogServerError
+from control_plane.ports import CatalogObjectNotFoundError, CatalogServerError, QueryFailedError
+from control_plane.projects.models import Project
 from control_plane.projects.schemas import ProjectCreate, ProjectUpdate
 from control_plane.projects.service import ProjectService
 from control_plane.queries.service import QueryService
@@ -77,6 +82,8 @@ from tests.conftest import (
 pytestmark = pytest.mark.anyio
 
 ISSUER = "https://idp.test"
+# PLATFORM_ADMINS, where Ada gets in without being registered.
+ADMINS = frozenset({"ada@example.com"})
 
 
 def identity(name: str, *, email: str | None = None, verified: bool = True) -> Identity:
@@ -127,9 +134,16 @@ class Actors:
         await members.add(self.sales, MemberAdd(email="max@example.com"))
         await self.users_of(admin).create(UserCreate(email="nina@example.com"))
         for name in ("olivia", "max", "nina"):
-            user = await admit(self.session, identity(name), frozenset())
+            user = await self.log_in(name)
             assert user is not None
             self.users[name] = principal_of(user, ())
+
+    async def log_in(self, name: str, platform_admins: frozenset[str] = frozenset()) -> User | None:
+        applier = self.runtime.applier(self.session)
+        return await admit(self.session, identity(name), platform_admins, applier)
+
+    def grants(self, principal: Principal) -> GrantService:
+        return self.runtime.access_grants(self.session, principal)
 
     def projects(self, principal: Principal) -> ProjectService:
         return self.runtime.projects(self.session, principal)
@@ -539,7 +553,7 @@ async def test_members_query_their_projects_only(actors: Actors) -> None:
 
 
 async def test_each_query_runs_as_who_asks_for_it(actors: Actors, loader: str) -> None:
-    ada = await admit(actors.session, identity("ada"), frozenset({"ada@example.com"}))
+    ada = await actors.log_in("ada", ADMINS)
     account = await actors.session.scalar(select(User).where(User.short_id == loader))
     assert ada is not None and account is not None
     max_ = actors.users["max"]
@@ -1394,6 +1408,176 @@ async def test_only_platform_admins_manage_users(actors: Actors) -> None:
         await actors.users_of(actors.users["olivia"]).list()
 
 
+# --- Grants -----------------------------------------------------------------------------
+
+
+ALL_PEOPLE = GrantGive.model_validate(
+    {"receiver": {"kind": "all_people"}, "object": {"catalog": "prod"}, "access": "read"}
+)
+
+
+async def close_prod(actors: Actors) -> None:
+    """Takes away what all people have on catalog prod."""
+    grants = actors.grants(LOCAL_PRINCIPAL)
+    (grant,) = await grants.list(actors.sales)
+    await grants.take(actors.sales, grant.short_id)
+
+
+async def reads_prod(actors: Actors, principal: Principal) -> bool:
+    """Whether they read catalog prod with a query."""
+    try:
+        await actors.queries(principal).run(actors.sales, SQL, 10)
+    except QueryFailedError as exc:
+        assert "does not exist" in str(exc)
+        return False
+    return True
+
+
+async def test_people_read_a_catalog_while_all_people_have_a_grant(actors: Actors) -> None:
+    max_ = actors.users["max"]
+    assert await reads_prod(actors, max_)
+    (prod,) = actors.catalog_server.catalogs
+    # What a token issued by then lets them do.
+    token = actors.catalog_server.signed_in(actors.query_engine.subjects[-1])
+    token.read(prod, ("bronze",), "orders")
+
+    await close_prod(actors)
+
+    assert not await reads_prod(actors, max_)
+    with pytest.raises(CatalogObjectNotFoundError):
+        token.read(prod, ("bronze",), "orders")
+
+    await actors.grants(actors.users["olivia"]).give(actors.sales, ALL_PEOPLE)
+
+    assert await reads_prod(actors, max_)
+    token.read(prod, ("bronze",), "orders")
+
+
+async def test_who_reads_a_closed_catalog(actors: Actors, loader: str) -> None:
+    ada = await actors.log_in("ada", ADMINS)
+    account = await actors.session.scalar(select(User).where(User.short_id == loader))
+    assert ada is not None and account is not None
+    await close_prod(actors)
+
+    assert await reads_prod(actors, actors.users["olivia"])
+    # A platform admin, who is not a member of the project.
+    assert await reads_prod(actors, principal_of(ada, ()))
+    assert await reads_prod(actors, LOCAL_PRINCIPAL)
+    # A service account needs no grant yet.
+    assert await reads_prod(actors, principal_of(account, ()))
+    assert not await reads_prod(actors, actors.users["max"])
+
+
+async def test_who_stops_being_an_owner_keeps_what_grants_give(actors: Actors) -> None:
+    max_ = actors.users["max"]
+    assert max_.user_id is not None
+    members = actors.members(LOCAL_PRINCIPAL)
+    await close_prod(actors)
+
+    await members.update(actors.sales, max_.user_id, MemberUpdate(role=ProjectRole.OWNER))
+    assert await reads_prod(actors, max_)
+    await members.update(actors.sales, max_.user_id, MemberUpdate(role=ProjectRole.MEMBER))
+    assert not await reads_prod(actors, max_)
+
+    await actors.grants(LOCAL_PRINCIPAL).give(actors.sales, ALL_PEOPLE)
+    assert await reads_prod(actors, max_)
+
+
+async def test_who_stops_being_a_platform_admin_reads_no_other_project(actors: Actors) -> None:
+    nina = actors.users["nina"]
+    assert nina.user_id is not None
+    (prod,) = actors.catalog_server.catalogs
+    project = await actors.session.scalar(
+        select(Project.id).where(Project.short_id == actors.sales)
+    )
+    assert project is not None
+    token = actors.catalog_server.signed_in(ProjectSubject(project, nina.user_id, Access.READ))
+    users = actors.users_of(LOCAL_PRINCIPAL)
+
+    await users.update(nina.user_id, UserUpdate(is_platform_admin=True))
+    token.read(prod, ("bronze",), "orders")
+
+    await users.update(nina.user_id, UserUpdate(is_platform_admin=False))
+    with pytest.raises(CatalogObjectNotFoundError):
+        token.read(prod, ("bronze",), "orders")
+
+
+async def test_all_people_follows_the_members(actors: Actors) -> None:
+    nina = actors.users["nina"]
+    max_ = actors.users["max"]
+    assert nina.user_id is not None and max_.user_id is not None
+    members = actors.members(LOCAL_PRINCIPAL)
+
+    await members.add(actors.sales, MemberAdd(email="nina@example.com"))
+    assert await reads_prod(actors, nina)
+
+    await members.remove(actors.sales, nina.user_id)
+    token = actors.catalog_server.signed_in(actors.query_engine.subjects[-1])
+    (prod,) = actors.catalog_server.catalogs
+    with pytest.raises(CatalogObjectNotFoundError):
+        token.read(prod, ("bronze",), "orders")
+
+    assert await reads_prod(actors, max_)
+    token = actors.catalog_server.signed_in(actors.query_engine.subjects[-1])
+    await actors.users_of(LOCAL_PRINCIPAL).delete(max_.user_id)
+    with pytest.raises(CatalogObjectNotFoundError):
+        token.read(prod, ("bronze",), "orders")
+
+
+async def test_only_owners_see_and_change_grants(actors: Actors, loader: str) -> None:
+    account = await actors.session.scalar(select(User).where(User.short_id == loader))
+    assert account is not None
+    (grant,) = await actors.grants(actors.users["olivia"]).list(actors.sales)
+
+    refused = (
+        (actors.users["max"], ForbiddenError),
+        (principal_of(account, ()), ForbiddenError),
+        (actors.users["nina"], NotFoundError),
+    )
+    for principal, error in refused:
+        grants = actors.grants(principal)
+        for call in (
+            lambda grants=grants: grants.list(actors.sales),
+            lambda grants=grants: grants.give(actors.sales, ALL_PEOPLE),
+            lambda grants=grants: grants.take(actors.sales, grant.short_id),
+        ):
+            with pytest.raises(error):
+                await call()
+
+    assert await actors.grants(LOCAL_PRINCIPAL).list(actors.sales) == [grant]
+
+
+async def test_a_change_of_people_is_not_kept_when_the_catalog_server_fails(
+    actors: Actors,
+) -> None:
+    max_ = actors.users["max"]
+    assert max_.user_id is not None
+    user_id = max_.user_id
+    server = actors.catalog_server
+    before = dict(server.role_members)
+    members = actors.members(LOCAL_PRINCIPAL)
+    (project,) = {
+        role.project_id for role in before if role == all_people(role.project_id) and before[role]
+    }
+
+    for change in (
+        lambda: members.add(actors.sales, MemberAdd(email="new@example.com")),
+        lambda: members.update(actors.sales, user_id, MemberUpdate(role=ProjectRole.OWNER)),
+        lambda: members.remove(actors.sales, user_id),
+        lambda: actors.users_of(LOCAL_PRINCIPAL).delete(user_id),
+    ):
+        # The first role is changed by then, and has to be put back.
+        server.fail_once_at = owners(project)
+        with pytest.raises(CatalogServerError, match="Nothing was changed: .* is unreachable"):
+            await change()
+        assert server.role_members == before
+        listed = {m.email: m.role for m in await members.list(actors.sales)}
+        assert listed == {
+            "olivia@example.com": ProjectRole.OWNER,
+            "max@example.com": ProjectRole.MEMBER,
+        }
+
+
 async def test_platform_admins_are_operators_of_the_catalog_server_while_admin(
     actors: Actors,
 ) -> None:
@@ -1425,7 +1609,7 @@ async def test_admin_role_is_not_changed_when_the_catalog_server_fails(actors: A
 
 
 async def test_admins_cannot_lock_themselves_out(actors: Actors) -> None:
-    admin_user = await admit(actors.session, identity("ada"), frozenset({"ada@example.com"}))
+    admin_user = await actors.log_in("ada", ADMINS)
     assert admin_user is not None
     users = actors.users_of(principal_of(admin_user, ()))
 
@@ -1448,36 +1632,58 @@ async def test_removing_a_user_removes_their_memberships(actors: Actors) -> None
 # --- Admission --------------------------------------------------------------------------
 
 
-async def test_admission_binds_a_registered_email(session: AsyncSession) -> None:
+async def test_admission_binds_a_registered_email(
+    session: AsyncSession, applier: AccessApplier
+) -> None:
     session.add(User(email="pat@example.com"))
     await session.commit()
 
-    user = await admit(session, identity("pat"), frozenset())
+    user = await admit(session, identity("pat"), frozenset(), applier)
 
     assert user is not None
     assert (user.issuer, user.subject, user.display_name) == (ISSUER, "sub-pat", "Pat")
 
 
-async def test_admission_needs_a_verified_email(session: AsyncSession) -> None:
+async def test_admission_needs_a_verified_email(
+    session: AsyncSession, applier: AccessApplier
+) -> None:
     session.add(User(email="pat@example.com"))
     await session.commit()
 
-    assert await admit(session, identity("pat", verified=False), frozenset()) is None
+    assert await admit(session, identity("pat", verified=False), frozenset(), applier) is None
 
 
-async def test_admission_creates_configured_platform_admins(session: AsyncSession) -> None:
-    user = await admit(session, identity("ada"), frozenset({"ada@example.com"}))
+async def test_admission_creates_configured_platform_admins(
+    session: AsyncSession, applier: AccessApplier
+) -> None:
+    user = await admit(session, identity("ada"), frozenset({"ada@example.com"}), applier)
 
     assert user is not None
     assert user.is_platform_admin
 
 
-async def test_admission_promotes_but_never_demotes(session: AsyncSession) -> None:
+async def test_admission_promotes_but_never_demotes(
+    session: AsyncSession, applier: AccessApplier
+) -> None:
     session.add(User(email="pat@example.com"))
     await session.commit()
 
-    promoted = await admit(session, identity("pat"), frozenset({"pat@example.com"}))
-    again = await admit(session, identity("pat"), frozenset())
+    promoted = await admit(session, identity("pat"), frozenset({"pat@example.com"}), applier)
+    again = await admit(session, identity("pat"), frozenset(), applier)
 
     assert promoted is not None and again is not None
     assert again.is_platform_admin
+
+
+async def test_a_promoted_admin_reads_every_project_or_is_promoted_later(actors: Actors) -> None:
+    actors.catalog_server.fail = True
+    ada = await actors.log_in("ada", ADMINS)
+
+    # They are in, though not as a platform admin.
+    assert ada is not None and not ada.is_platform_admin
+
+    actors.catalog_server.fail = False
+    ada = await actors.log_in("ada", ADMINS)
+
+    assert ada is not None and ada.is_platform_admin
+    assert await reads_prod(actors, principal_of(ada, ()))

@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.auth.principal import Principal
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.grants.applier import AccessApplier
 from control_plane.ports import CatalogServerError
 from control_plane.projects.models import ProjectStatus
 from control_plane.projects.schemas import ProjectCreate, ProjectUpdate
@@ -14,9 +15,12 @@ pytestmark = pytest.mark.anyio
 
 @pytest.fixture
 def service(
-    session: AsyncSession, catalog_server: FakeCatalogServer, principal: Principal
+    session: AsyncSession,
+    catalog_server: FakeCatalogServer,
+    applier: AccessApplier,
+    principal: Principal,
 ) -> ProjectService:
-    return ProjectService(session, catalog_server, principal)
+    return ProjectService(session, catalog_server, applier, principal)
 
 
 def new_project() -> ProjectCreate:

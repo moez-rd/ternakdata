@@ -945,6 +945,149 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/grants": {
+      "get": {
+        "tags": [
+          "grants"
+        ],
+        "summary": "List Grants",
+        "description": "The project's grants. Owners only. Owners and platform admins read every catalog\nwithout one.",
+        "operationId": "list_grants_api_v1_projects__project_id__grants_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GrantRead"
+                  },
+                  "title": "Response List Grants Api V1 Projects  Project Id  Grants Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "grants"
+        ],
+        "summary": "Give Grant",
+        "description": "Gives access. Owners only. Works at once; a grant there already stays as it is.",
+        "operationId": "give_grant_api_v1_projects__project_id__grants_put",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantGive"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/grants/{grant_id}": {
+      "delete": {
+        "tags": [
+          "grants"
+        ],
+        "summary": "Take Grant",
+        "description": "Takes access away. Owners only. Works at once, also for people who are signed in: at\nmost a query that already reads its tables finishes.",
+        "operationId": "take_grant_api_v1_projects__project_id__grants__grant_id__delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "grant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Grant Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/catalogs/{catalog_name}/volumes": {
       "get": {
         "tags": [
@@ -7890,6 +8033,14 @@
   },
   "components": {
     "schemas": {
+      "Access": {
+        "type": "string",
+        "enum": [
+          "read",
+          "write"
+        ],
+        "title": "Access"
+      },
       "AfterTrigger": {
         "properties": {
           "kind": {
@@ -8054,6 +8205,12 @@
             "maxLength": 2000,
             "title": "Description",
             "default": ""
+          },
+          "all_people_read": {
+            "type": "boolean",
+            "title": "All People Read",
+            "description": "Whether all people of the project may read it from the start. Without it, only owners and platform admins do, until an owner gives access",
+            "default": true
           }
         },
         "additionalProperties": false,
@@ -9804,6 +9961,90 @@
         ],
         "title": "GitSettings"
       },
+      "GrantGive": {
+        "properties": {
+          "receiver": {
+            "$ref": "#/components/schemas/Receiver"
+          },
+          "object": {
+            "$ref": "#/components/schemas/GrantObject"
+          },
+          "access": {
+            "type": "string",
+            "const": "read",
+            "title": "Access"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "receiver",
+          "object",
+          "access"
+        ],
+        "title": "GrantGive"
+      },
+      "GrantObject": {
+        "properties": {
+          "catalog": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,39}$",
+            "title": "Catalog",
+            "description": "The catalog's name in SQL"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "catalog"
+        ],
+        "title": "GrantObject",
+        "description": "What a grant gives access to, with all it holds."
+      },
+      "GrantRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{12}$",
+            "title": "Id"
+          },
+          "receiver": {
+            "$ref": "#/components/schemas/Receiver"
+          },
+          "object": {
+            "$ref": "#/components/schemas/GrantObject"
+          },
+          "access": {
+            "$ref": "#/components/schemas/Access"
+          },
+          "given_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unset once that person is removed, or when there was no login"
+          },
+          "given_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Given At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "receiver",
+          "object",
+          "access",
+          "given_by",
+          "given_at"
+        ],
+        "title": "GrantRead"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -11449,6 +11690,40 @@
         ],
         "title": "ParameterType"
       },
+      "PersonRef": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name",
+            "description": "Their name, from the IdP"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "display_name",
+          "email"
+        ],
+        "title": "PersonRef",
+        "description": "A person, as others see them."
+      },
       "PostgresConnectionCreate": {
         "properties": {
           "display_name": {
@@ -12182,6 +12457,28 @@
           "sql"
         ],
         "title": "QueryRun"
+      },
+      "Receiver": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ReceiverKind",
+            "description": "all_people: the built-in group of every person of the project, without its service accounts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "Receiver",
+        "description": "Who a grant is given to."
+      },
+      "ReceiverKind": {
+        "type": "string",
+        "enum": [
+          "all_people"
+        ],
+        "title": "ReceiverKind"
       },
       "RestApiConnectionCreate": {
         "properties": {

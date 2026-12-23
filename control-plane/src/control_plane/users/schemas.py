@@ -24,6 +24,15 @@ class ServiceAccountRef(BaseModel):
     project: NamedRef
 
 
+class PersonRef(BaseModel):
+    """A person, as others see them."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    display_name: str | None = Field(description="Their name, from the IdP")
+    email: str | None
+
+
 class RunAsRead(BaseModel):
     """The service account a target, a run or a query endpoint runs as, as it is now."""
 

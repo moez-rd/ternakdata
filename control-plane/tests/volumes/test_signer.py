@@ -1,5 +1,5 @@
 """The volume signer: signs the S3 requests of runs and query sessions, only within volumes
-of the active catalogs of their token's project, and only reads for a query session."""
+of the active catalogs their token's subject reaches, and only reads for a query session."""
 
 import hashlib
 from dataclasses import dataclass, replace
@@ -54,7 +54,8 @@ class Setup:
     lab: Catalog
     # Catalog prod of another project.
     finance: Catalog
-    # Queries in project sales: a person's, and the service account etl's.
+    # Queries in project sales: a person's, who is a member of both projects, and the service
+    # account etl's.
     person: ProjectSubject
     account: ProjectSubject
     # The path of etl in the API.
@@ -104,6 +105,8 @@ async def setup(
     )
     run_id = (await client.post(f"{PROJECT}/ingestions/@shop/runs")).json()["id"]
     await orchestrator.claim(run_id)
+    for project in (PROJECT, "/api/v1/projects/@finance"):
+        member = await client.post(f"{project}/members", json={"email": "max@example.com"})
     account = await session.scalar(select(User).where(User.name == "etl"))
     assert account is not None and account.project_id is not None
     return Setup(
@@ -111,7 +114,7 @@ async def setup(
         prod,
         lab,
         finance,
-        person=ProjectSubject(account.project_id, uuid4(), Access.READ),
+        person=ProjectSubject(account.project_id, UUID(member.json()["user_id"]), Access.READ),
         account=ProjectSubject(
             account.project_id, account.id, Access.READ, is_service_account=True
         ),
@@ -237,6 +240,35 @@ async def test_a_query_session_cannot_write(
     response = await sign(client, query_token(issuer, setup.person), method, uri)
 
     assert refused(response) == "The token may only read"
+
+
+async def test_a_person_reads_the_volumes_of_catalogs_they_may_read(
+    client: httpx.AsyncClient, issuer: Issuer, setup: Setup
+) -> None:
+    member = f"{PROJECT}/members/{setup.person.user_id}"
+    person, uri = query_token(issuer, setup.person), url(setup.prod, "2026/orders.csv")
+    locate = f"{LOCATE}/prod/files/landing"
+    auth = {"Authorization": f"Bearer {person}"}
+    (grant,) = (
+        g
+        for g in (await client.get(f"{PROJECT}/grants")).json()
+        if g["object"]["catalog"] == "prod"
+    )
+
+    # All people read prod no more. The token is the one from before.
+    assert (await client.delete(f"{PROJECT}/grants/{grant['id']}")).status_code == 204
+
+    refused(await sign(client, person, "GET", uri))
+    located = await client.get(locate, headers=auth)
+    assert refused(located) == "The token reaches no catalog 'prod'"
+    lab = url(setup.lab, "2026/orders.csv")
+    assert_signed(await sign(client, person, "GET", lab), "GET", lab)
+    # Service accounts, and the owners of the project, still do.
+    for bearer in (query_token(issuer, setup.account), run_token(issuer, setup)):
+        assert_signed(await sign(client, bearer, "GET", uri), "GET", uri)
+    assert (await client.patch(member, json={"role": "owner"})).status_code == 200
+    assert_signed(await sign(client, person, "GET", uri), "GET", uri)
+    assert (await client.get(locate, headers=auth)).status_code == 200
 
 
 async def test_every_token_reaches_every_catalog_of_its_project(

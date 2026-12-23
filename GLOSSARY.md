@@ -57,7 +57,7 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Launcher | How the orchestrator starts and removes run and build containers: `docker` now |
 | Issuer | The control plane as an OIDC issuer: signs the tokens of every machine identity, and Lakekeeper trusts only it. The IdP proves who people are |
 | Run token | A run's short-lived token, its run-as account's, to read and write every active catalog of the project. Renewed while the run runs |
-| Query token | A query session's token for every active catalog of its project, to read only, as the principal the query runs as. Lasts one query |
+| Query token | A query session's token, to read only, as the principal the query runs as: it reaches the catalogs of the project that one may read. Lasts one query |
 | Storage keys | An ingestion run's temporary object storage keys, limited to its namespace, for dlt's own files |
 | Volume signer | The control plane signing the S3 requests of runs and Spark sessions for the files of their catalogs' volumes, so neither holds a storage key for them |
 | Volume file system | Spark's `volume://` paths: a Hadoop `FileSystem` whose every S3 request the volume signer signs |

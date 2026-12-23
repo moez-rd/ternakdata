@@ -7,7 +7,7 @@ system through its connector's Probe (ternakdata_connectors), which Runtime.prob
 the same way.
 """
 
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence, Set
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -21,7 +21,7 @@ from control_plane.errors import (
     NotFoundError,
     UpstreamError,
 )
-from control_plane.issuer.subjects import ProjectSubject
+from control_plane.issuer.subjects import Access, ProjectSubject, SubjectRole
 
 
 class CatalogServerError(UpstreamError):
@@ -94,8 +94,9 @@ class CatalogServer(Protocol):
     async def delete_project(self, project_id: UUID) -> None:
         """Delete the catalog server project for `project_id`, if there is one.
 
-        Idempotent: a missing project is not an error. Keyed by our project id, not the
-        catalog server's id, so a project whose creation timed out can still be cleaned up.
+        Its roles go with it. Idempotent: a missing project is not an error. Keyed by our
+        project id, not the catalog server's id, so a project whose creation timed out can
+        still be cleaned up.
         """
         ...
 
@@ -123,6 +124,19 @@ class CatalogServer(Protocol):
         Idempotent, also when two callers ask at the same time. Deleting the catalog
         removes the grant.
         """
+        ...
+
+    async def set_role_members(self, role: SubjectRole, members: Set[ProjectSubject]) -> None:
+        """Make `members`, and nobody else, the members of `role`. It is made if it is not
+        there. Works at once, also for tokens issued before. Idempotent."""
+        ...
+
+    async def set_role_access(
+        self, catalog_id: UUID, role: SubjectRole, access: Access | None
+    ) -> None:
+        """Make `access` all that `role` has on the catalog; None takes it away. The role is
+        made if it is not there. Works at once, also for tokens issued before. Idempotent.
+        Deleting the catalog takes it away too."""
         ...
 
     async def operators(self) -> set[str]:
