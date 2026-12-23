@@ -132,7 +132,6 @@
           "items": {
             "$ref": "#/$defs/SparkCatalog"
           },
-          "minItems": 1,
           "title": "Catalogs",
           "type": "array"
         },
@@ -141,23 +140,37 @@
           "type": "string"
         },
         "default_catalog": {
-          "maxLength": 63,
-          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-          "title": "Default Catalog",
-          "type": "string"
+          "anyOf": [
+            {
+              "maxLength": 63,
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default Catalog"
         },
         "default_namespace": {
-          "maxLength": 63,
-          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-          "title": "Default Namespace",
-          "type": "string"
+          "anyOf": [
+            {
+              "maxLength": 63,
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default Namespace"
         }
       },
       "required": [
         "catalogs",
-        "volume_signer_uri",
-        "default_catalog",
-        "default_namespace"
+        "volume_signer_uri"
       ],
       "title": "Spark",
       "type": "object"
@@ -226,10 +239,10 @@
   },
   "additionalProperties": false,
   "properties": {
-    "transformation": {
+    "target": {
       "maxLength": 63,
       "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-      "title": "Transformation",
+      "title": "Target",
       "type": "string"
     },
     "code": {
@@ -286,7 +299,7 @@
     }
   },
   "required": [
-    "transformation",
+    "target",
     "code",
     "main",
     "auth",

@@ -30,9 +30,19 @@ MIN_HEAP_MB = 512
 # Spark's own default, without a limit to go by.
 DEFAULT_HEAP = "1g"
 
+# A catalog without tables (runners/spark-catalog), which refuses them with what to write.
+NO_TABLES = "ternakdata.catalog.NoTables"
+# The default catalog until a session sets the run's: a name no catalog of a project can have.
+NO_DEFAULT = "no-default"
+
 SETTINGS = {
     # Static: Iceberg's SQL extensions (MERGE INTO, CALL) must be set at start.
     "spark.sql.extensions": "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions",
+    # At the server, so that they hold for every session the code makes. A table in Spark's own
+    # catalog would be lost with the container.
+    "spark.sql.defaultCatalog": NO_DEFAULT,
+    f"spark.sql.catalog.{NO_DEFAULT}": NO_TABLES,
+    "spark.sql.catalog.spark_catalog": NO_TABLES,
     # A volume:// file system holds the catalog token of its time: made new for each use.
     "spark.hadoop.fs.volume.impl.disable.cache": "true",
     # Reachable from inside the container only.

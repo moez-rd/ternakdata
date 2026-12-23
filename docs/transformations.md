@@ -180,12 +180,18 @@ orders.writeTo("daily_orders").createOrReplace()  # <catalog>.<namespace>.daily_
 
 | Name | What |
 |---|---|
-| `ternakdata.spark` | A Spark Connect session of the run's own, started on first use, on the run's catalogs. A table without a catalog is in the transformation's `catalog`; without a namespace, in its `namespace`, which Spark's start creates |
+| `ternakdata.spark` | A Spark Connect session of the run's own, started on first use, on the run's catalogs. A table without a catalog is in the transformation's `catalog`; without a namespace, in its `namespace` |
 | `ternakdata.parameters` | The run's parameters, read-only: `str`, `int`, `float`, `bool` or `datetime.date` |
 | `volume://…` paths | Files of the catalogs' volumes, in Spark ([From Spark](./volumes.md#from-spark)) and in pandas or any fsspec library: `pd.read_csv("volume://raw/shop/landing/orders.csv")` |
 
 - **Catalogs**: those of the project that are active when the run starts, for Spark and
   `volume://` paths alike.
+- **New namespaces**: a run creates none, the default one included. Code that writes to one
+  that may not exist creates it first, which takes `write` on the catalog when it is new:
+  `spark.sql("CREATE NAMESPACE IF NOT EXISTS mart.shop_daily")`. A `write`
+  [grant](./projects-and-catalogs.md#grants) on a namespace creates it too.
+- **`spark_catalog`**: Spark's own catalog holds no tables. They would be lost with the
+  run's container, so making one there fails.
 - **Packages**: pandas, pyarrow and `pyspark-client` always; a workspace version's
   `requirements.txt` too ([Packages](./workspaces.md#packages)). Spark's Python workers,
   which run UDFs (`udf`, `pandas_udf`, `mapInPandas`), run in the run container with the

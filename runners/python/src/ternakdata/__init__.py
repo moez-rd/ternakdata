@@ -1,4 +1,4 @@
-"""What a run of a Python transformation gives its code.
+"""What a run of a Python file or a notebook gives its code.
 
     from ternakdata import parameters, spark
 

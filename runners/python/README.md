@@ -1,8 +1,7 @@
 # Python runner
 
-Runs a Python or notebook transformation of Ternakdata: one `.py` file or notebook
-(`.ipynb`), from a Git repository or a published workspace version, with a Spark of the
-run's own.
+Runs one `.py` file or notebook (`.ipynb`), from a Git repository or a published workspace
+version, with a Spark of the run's own. Python and notebook transformations run with it.
 
 One process runs one run, in a [run container](../../docs/architecture.md#run-containers)
 of the runner image ([`../Dockerfile`](../Dockerfile)), as the [dbt runner](../dbt) does:
@@ -55,9 +54,29 @@ orders.writeTo("lab.analytics.daily_orders").createOrReplace()
 
 | Name | What |
 |---|---|
-| `spark` | A Spark Connect session on every active catalog of the project, of which the run-as account's grants open some. A table without a catalog is in the transformation's own; without a namespace, in its default namespace, which Spark's start creates |
+| `spark` | A Spark Connect session on every active catalog of the project, of which the run-as account's grants open some. [Which one a table named without a catalog is in](#default-catalog) |
 | `parameters` | Every parameter of the run, given or by default: `str`, `int`, `float`, `bool`, or `datetime.date` for a date |
 | `volume://<catalog>/<namespace>/<volume>/<path>` | Files of the catalogs' volumes, in Spark and through fsspec: `pd.read_csv("volume://…")` |
+
+### Default catalog
+
+The spec names a default catalog and namespace, or neither, and its list of catalogs may be
+empty.
+
+| A table named | With a default | Without |
+|---|---|---|
+| `orders`, `sales.orders` | In the default catalog | Refused: `write orders with its catalog, as catalog.namespace.table` |
+| `prd.sales.orders`, a catalog the run lacks | Not found | Refused: `This session has no catalog prd` |
+| `spark_catalog.default.orders` | Refused | Refused |
+
+- The runner creates no namespace. Code that writes to a new one creates it.
+- [`spark-catalog`](../spark-catalog), a catalog without tables, does the refusing. The Spark
+  server has it as `spark_catalog` and as its default catalog `no-default`, so every session
+  the code makes has both; the run's session sets the spec's default over it.
+- Temporary views, `MERGE` from one, `CALL`, `USE`, listing tables and `volume://` paths work
+  without a default.
+
+### Around the code
 
 - `sys.path`: the main file's folder, then the version's packages (`requirements.txt`,
   mounted at `/environment`), then the runner's own: `pyspark-client`, pandas, pyarrow,

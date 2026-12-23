@@ -10,7 +10,7 @@ How Python transformations run, and what the code gets: [Transformations](/trans
 
 | File | Does |
 |---|---|
-| `daily_sales.py` | The main file. Reads `lab.shop_raw.orders` and `order_items`, and overwrites the day's partition of `daily_sales` in the transformation's catalog and namespace |
+| `daily_sales.py` | The main file. Reads `lab.shop_raw.orders` and `order_items`, and overwrites the day's partition of `daily_sales` in the transformation's catalog and namespace, which it creates if new |
 | `bands.py` | `size_band`, a UDF that Spark runs on its Python workers, in the run container |
 | `daily_report.ipynb` | A notebook transformation: the last week of revenue in a SQL cell, then the day's bands with their share, as a pandas table ([Notebooks](/transformations#notebooks)) |
 

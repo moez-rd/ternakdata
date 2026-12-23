@@ -1,7 +1,7 @@
 [project]
 name = "python-runner"
 version = "0.1.0"
-description = "Ternakdata transformations: runs a Python file or a notebook on a Spark of the run's own, one run per process, described by a JSON spec on stdin"
+description = "Ternakdata's Python runs: runs a Python file or a notebook on a Spark of the run's own, one run per process, described by a JSON spec on stdin"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.15"

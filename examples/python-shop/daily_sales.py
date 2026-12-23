@@ -40,7 +40,9 @@ daily = (
     .select(F.lit(day).alias("day"), "band", "orders", "items", "revenue")
 )
 
-# A table named without catalog and namespace is in the transformation's own.
+# A table named without catalog and namespace is in the transformation's own. A run creates no
+# namespace, so the code does, in case it is new.
+spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {spark.catalog.currentDatabase()}")
 spark.sql(
     """
     CREATE TABLE IF NOT EXISTS daily_sales (

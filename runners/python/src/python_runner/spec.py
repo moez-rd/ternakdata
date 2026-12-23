@@ -103,21 +103,24 @@ class Spark(Strict):
     """The catalogs of the run's own Spark (python_runner.local_spark), which starts in
     its container the first time the code asks for it."""
 
-    # The catalogs the code may name.
-    catalogs: list[SparkCatalog] = Field(min_length=1)
+    # The catalogs the code may name. None: the code has Spark all the same.
+    catalogs: list[SparkCatalog]
     # The control plane's volume signer, as the run reaches it: volume:// files are
     # signed there, with the run token.
     volume_signer_uri: str
-    # Where tables named without a catalog, or without a namespace, are.
-    default_catalog: Identifier
-    default_namespace: Identifier
+    # Where tables named without a catalog, or without a namespace, are: both or neither.
+    # Without them, such a name is refused.
+    default_catalog: Identifier | None = None
+    default_namespace: Identifier | None = None
 
     @model_validator(mode="after")
     def _check_catalogs(self) -> Self:
         names = [catalog.name for catalog in self.catalogs]
         if len(names) != len(set(names)):
             raise ValueError("each catalog may be listed once")
-        if self.default_catalog not in names:
+        if (self.default_catalog is None) != (self.default_namespace is None):
+            raise ValueError("default_catalog and default_namespace go together")
+        if self.default_catalog is not None and self.default_catalog not in names:
             raise ValueError(f"default_catalog {self.default_catalog} is not in catalogs")
         return self
 
@@ -178,8 +181,8 @@ Parameters = Annotated[list[Parameter], Field(max_length=20), AfterValidator(_un
 
 
 class RunSpec(Strict):
-    # Names the transformation in logs.
-    transformation: Identifier
+    # Names what the run is of, such as transformation_<id>.
+    target: Identifier
     # Where the code is. Each code source has its own `kind`.
     code: Code
     # The .py file or the notebook the run runs, as a path in the code.

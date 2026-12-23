@@ -34,6 +34,7 @@
     "python-runner:check": "uv --directory runners/python run ruff check && uv --directory runners/python run ruff format --check && uv --directory runners/python run ty check --config-file ../../ty.toml",
 
     "volume-fs:test": "docker build -f runners/Dockerfile --target volume-fs .",
+    "spark-catalog:test": "docker build -f runners/Dockerfile --target spark-catalog .",
 
     "orchestrator:dev": "cd orchestrator && cargo run",
     "orchestrator:test": "cd orchestrator && cargo test",

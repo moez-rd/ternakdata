@@ -392,10 +392,13 @@ async def test_python_spec_matches_python_runner_contract(
 
     jsonschema.validate(spec, schema)
     assert (body["runner"], body["internet"]) == ("python", "fetch")
+    assert spec["target"].startswith("transformation_")
     assert spec["main"] == "jobs/daily.py"
     assert spec["parameters"] == [{"name": "day", "type": "date", "value": "2026-12-19"}]
     # Every active catalog of the project, as a dbt run has.
     assert [c["name"] for c in spec["spark"]["catalogs"]] == ["lab", "mart", "raw"]
+    assert spec["spark"]["default_catalog"] == "lab"
+    assert spec["spark"]["default_namespace"] == "analytics"
 
 
 async def test_notebook_spec_matches_python_runner_contract(

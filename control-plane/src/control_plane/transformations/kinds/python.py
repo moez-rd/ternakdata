@@ -178,7 +178,7 @@ def spec(parts: SpecParts, settings: PythonSettings, request: PythonRunRequest) 
     and a notebook alike."""
     types = {parameter.name: parameter.type for parameter in settings.parameters}
     return {
-        "transformation": parts.name,
+        "target": parts.name,
         "code": parts.code,
         "auth": parts.auth,
         "main": parts.main,

@@ -6,8 +6,10 @@ from typing import Any
 
 import pytest
 import ternakdata
+from pydantic import ValidationError
 from python_runner import context
 from python_runner.context import CONTEXT_VARIABLE, NotInARun, Run, current, session_conf
+from python_runner.local_spark import NO_DEFAULT, SETTINGS
 from python_runner.spec import RunContext, RunSpec
 
 
@@ -61,6 +63,49 @@ def test_the_session_has_every_catalog_and_the_default_namespace(spec: dict[str,
     assert conf["spark.ternakdata.volume-signer.uri"] == spec["spark"]["volume_signer_uri"]
 
 
+def test_without_a_default_the_session_names_none(spec: dict[str, Any]) -> None:
+    del spec["spark"]["default_catalog"], spec["spark"]["default_namespace"]
+
+    conf = session_conf(context_of(RunSpec.model_validate(spec)), "token-now")
+
+    assert "spark.sql.defaultCatalog" not in conf
+    assert not [key for key in conf if key.endswith(".default-namespace")]
+    assert conf["spark.sql.catalog.raw.token"] == "token-now"
+
+
+def test_a_run_may_have_no_catalog(spec: dict[str, Any]) -> None:
+    spec["spark"] = {"catalogs": [], "volume_signer_uri": spec["spark"]["volume_signer_uri"]}
+
+    conf = session_conf(context_of(RunSpec.model_validate(spec)), "token-now")
+
+    assert not [key for key in conf if key.startswith("spark.sql.catalog.")]
+    with pytest.raises(PermissionError, match="The run has no catalog lab"):
+        run_of(spec).token("lab")
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"default_catalog": None}, "go together"),
+        ({"default_namespace": None}, "go together"),
+        ({"default_catalog": "other"}, "default_catalog other is not in catalogs"),
+    ],
+)
+def test_a_default_is_a_catalog_of_the_run_and_a_namespace(
+    spec: dict[str, Any], change: dict[str, Any], reason: str
+) -> None:
+    spec["spark"] |= change
+
+    with pytest.raises(ValidationError, match=reason):
+        RunSpec.model_validate(spec)
+
+
+def test_every_session_has_a_default_catalog_that_refuses_tables() -> None:
+    assert SETTINGS["spark.sql.defaultCatalog"] == NO_DEFAULT
+    for catalog in (NO_DEFAULT, "spark_catalog"):
+        assert SETTINGS[f"spark.sql.catalog.{catalog}"] == "ternakdata.catalog.NoTables"
+
+
 def test_a_renewed_token_goes_to_spark_for_every_catalog(spec: dict[str, Any]) -> None:
     run = run_of(spec)
     # Before Spark starts there is nothing to hand the token to.
@@ -82,7 +127,7 @@ def test_outside_a_run_ternakdata_says_so(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.delenv(CONTEXT_VARIABLE, raising=False)
     monkeypatch.setattr(context, "_run", None)
 
-    with pytest.raises(NotInARun, match="works in a run of a Python transformation only"):
+    with pytest.raises(NotInARun, match="works in a run of a Python file or a notebook only"):
         ternakdata.parameters  # noqa: B018
 
 

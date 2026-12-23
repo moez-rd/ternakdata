@@ -16,8 +16,9 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 | [Orchestrator](https://github.com/moez-rd/ternakdata/tree/main/orchestrator) | Rust, tokio, sqlx | Headless. Fires schedules, claims queued runs, starts each in a run container, keeps logs, retries, cancels. Builds environments |
 | [dlt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dlt) | dlt | One run of an ingestion: PostgreSQL or MySQL tables, REST API resources, files of a volume or the dlt source of its Python code, into Iceberg; or S3 files into a volume |
 | [dbt runner](https://github.com/moez-rd/ternakdata/tree/main/runners/dbt) | dbt-spark, over Spark Connect | One run of a dbt transformation: a dbt project, on a Spark it starts in its run container |
-| [Python runner](https://github.com/moez-rd/ternakdata/tree/main/runners/python) | PySpark (Spark Connect client), fsspec, nbclient | One run of a Python or notebook transformation: its main file, in a process of its own, with a Spark it starts in its run container on first use |
+| [Python runner](https://github.com/moez-rd/ternakdata/tree/main/runners/python) | PySpark (Spark Connect client), fsspec, nbclient | One run of a Python file or a notebook, in a process of its own, with a Spark it starts in its run container on first use |
 | [Volume file system](https://github.com/moez-rd/ternakdata/tree/main/runners/volume-fs) | Java, Hadoop `FileSystem` | Spark's `volume://` paths, in the Spark image: each S3 request signed by the control plane's volume signer |
+| [Catalog without tables](https://github.com/moez-rd/ternakdata/tree/main/runners/spark-catalog) | Java, Spark `TableCatalog` | In the runner image: refuses tables in `spark_catalog`, and tables named without a catalog in a Python run without a default one, saying what to write |
 | PostgreSQL 17 | | Three databases: `ternakdata` (control plane and orchestrator), `lakekeeper` and `openfga` |
 | Lakekeeper | | Iceberg REST catalog. Trusts only the control plane's issuer |
 | OpenFGA | | Lakekeeper's authorization: which subject may do what on which catalog |
@@ -203,7 +204,7 @@ compose.yaml       PostgreSQL, OpenFGA, Lakekeeper, RustFS, Spark Connect, contr
 control-plane/     src/control_plane/<feature>/ (models, schemas, service, router), migrations/, tests/, Dockerfile (bundles the console)
 console/           src/routes/ (pages), src/features/<feature>/ (its queries, components, helpers), src/components/ and src/lib/ (shared)
 orchestrator/      the Rust orchestrator and its Dockerfile
-runners/           dlt/, dbt/, python/, volume-fs/ (Spark's volume:// file system, Java), and the Dockerfile of the runner image and the Spark image
+runners/           dlt/, dbt/, python/, volume-fs/ (Spark's volume:// file system, Java), spark-catalog/ (the catalog without tables of a Python run's Spark, Java), and the Dockerfile of the runner image and the Spark image
 packages/          connectors/: one folder per kind of connection, shared by the control plane and the dlt runner; _template/ to copy; tests/contract/
 examples/          an IdP (Keycloak), a source for each connector (PostgreSQL, MySQL, REST API, S3), a dbt project, a Python transformation and a notebook
 scripts/           install.sh and install.ps1: the installer; setup-env.sh and setup-env.ps1: create .env

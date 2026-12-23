@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 
 class NotInARun(RuntimeError):
-    """The code runs outside a run of a Python transformation."""
+    """The code runs outside a run of a Python file or a notebook."""
 
 
 class Run:
@@ -92,13 +92,7 @@ class Run:
         # SparkSession.builder.getOrCreate() in the code, or a library, finds it too.
         os.environ["SPARK_REMOTE"] = remote
         conf: dict[str, Any] = session_conf(self.context, token)
-        session = SparkSession.builder.remote(remote).config(map=conf).getOrCreate()
-        # A table named without a namespace lands in the default one, which may be new.
-        spark = self.context.spark
-        session.sql(
-            f"CREATE NAMESPACE IF NOT EXISTS `{spark.default_catalog}`.`{spark.default_namespace}`"
-        )
-        return session
+        return SparkSession.builder.remote(remote).config(map=conf).getOrCreate()
 
     def _renewed(self, token: str) -> None:
         """Hands a renewed token to Spark, which loads a catalog with the token of that
@@ -116,10 +110,10 @@ class Run:
 
 def session_conf(context: RunContext, token: str) -> dict[str, str]:
     """The Spark session's settings: the run's catalogs, each with `token`, the run token of
-    this moment, and which catalog and namespace a table named without them is in."""
+    this moment, and which catalog and namespace a table named without them is in, when it has
+    them. Without, the server's own default catalog refuses such a name (local_spark)."""
     spark = context.spark
     conf = {
-        "spark.sql.defaultCatalog": spark.default_catalog,
         # Files of the catalogs' volumes, as volume://<catalog>/…, with the run token.
         "spark.ternakdata.volume-signer.uri": spark.volume_signer_uri,
         # A new volume:// file system for each use, with the token of that moment.
@@ -139,7 +133,12 @@ def session_conf(context: RunContext, token: str) -> dict[str, str]:
             token_setting(catalog.name): token,
             f"{prefix}.oauth2-server-uri": context.auth.exchange_url,
         }
-    conf[f"spark.sql.catalog.{spark.default_catalog}.default-namespace"] = spark.default_namespace
+    if spark.default_catalog is not None and spark.default_namespace is not None:
+        conf |= {
+            "spark.sql.defaultCatalog": spark.default_catalog,
+            # Not created here: the run's account may have no right to.
+            f"spark.sql.catalog.{spark.default_catalog}.default-namespace": spark.default_namespace,
+        }
     return conf
 
 
@@ -161,7 +160,7 @@ def current() -> Run:
             if not path:
                 raise NotInARun(
                     "ternakdata gives the Spark and the parameters of a run: it works in a "
-                    "run of a Python transformation only"
+                    "run of a Python file or a notebook only"
                 )
             context = RunContext.model_validate_json(Path(path).read_text(encoding="utf-8"))
             _run = Run(context)
