@@ -18,6 +18,7 @@ function makeRun(change: Partial<Run>): Run {
     cause: 'manual',
     cause_run_id: null,
     code_version: null,
+    main_file: null,
     started_by: null,
     run_as: { id: '9a2342696cb8', name: 'etl', enabled: true },
     attempt: 1,

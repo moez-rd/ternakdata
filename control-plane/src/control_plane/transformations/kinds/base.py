@@ -13,7 +13,8 @@ class SpecParts:
     code: dict[str, Any]  # the code source's part, with its secret
     auth: dict[str, Any]  # the run token, and where to renew it
     spark: dict[str, Any]  # where to run, and the project's active catalogs
-    output_uri: str  # where the run keeps its output, for a kind whose runs keep one
+    main: str | None  # the file the run runs, for a kind whose runs run one
+    output_uri: str | None  # where the run keeps its output, for a run that keeps one
 
 
 def as_asked[S, R](settings: S, request: R) -> R:
@@ -38,5 +39,6 @@ class TransformationKind[S: BaseModel, R: BaseModel]:
     # The run request as the run keeps it, checked against the settings. Raises
     # ValueError, whose message is safe to show.
     check_request: Callable[[S, R], R] = as_asked
-    # Whether its runs keep an output (runs/outputs.py): a notebook's executed notebook.
-    output: bool = False
+    # The file a run runs with these settings, for a kind whose runs run one file. A run of
+    # published code runs its version's instead.
+    main: Callable[[S], str] | None = None

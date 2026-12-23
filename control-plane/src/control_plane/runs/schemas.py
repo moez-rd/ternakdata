@@ -151,6 +151,11 @@ class RunRead(BaseModel):
         description="The version of its code the run ran, for a target whose code "
         "is published from a workspace. Set when the run starts"
     )
+    main_file: str | None = Field(
+        description="The file a Python or notebook transformation's run ran, as a path in its "
+        "code, whatever the transformation runs now. A run of a notebook (`.ipynb`) keeps an "
+        "output. Set when the run starts; null for other targets"
+    )
     result: RunResultRead | None = Field(
         description="What the runner reported, by the target's family. Unset while the run "
         "goes on, when it ended without one (cancelled, or the runner crashed), and when it "
@@ -182,6 +187,7 @@ class RunRead(BaseModel):
             details_visible=visible,
             parameters=run.parameters if visible else {},
             code_version=run.code_version,
+            main_file=run.main_file,
             result=result_of(run.result) if visible else None,
             error=run.error if visible else run.missing_grant,
             created_at=run.created_at,

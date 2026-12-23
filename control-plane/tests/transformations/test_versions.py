@@ -477,6 +477,51 @@ async def test_a_run_keeps_the_version_it_started_with(
     assert [r["code_version"] for r in runs] == [2, 1]
 
 
+@pytest.mark.parametrize(("kind", "suffix"), [("python", "py"), ("notebook", "ipynb")])
+async def test_another_main_file_runs_from_the_next_version_on(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, kind: str, suffix: str
+) -> None:
+    old, new = f"old.{suffix}", f"new.{suffix}"
+    code = WORKSPACE_CODE | {"folder": "jobs"}
+    team = f"{PROJECT}/workspaces/@Shared"
+    created = await create(client, kind=kind, settings={"main": old}, code=code | {"main": old})
+    assert created.status_code == 201, created.text
+    await write(client, team, f"jobs/{old}", "")
+    await publish(client)
+    await client.delete(f"{team}/files", params={"path": f"jobs/{old}"})
+    await write(client, team, f"jobs/{new}", "")
+    changed = await client.patch(
+        SHOP, json={"settings": {"main": new}, "code": code | {"main": new}}
+    )
+    assert changed.status_code == 200, changed.text
+
+    async def ran() -> tuple[str, int, str]:
+        """What the next run runs: its spec's main file, and the version and file it records."""
+        run = await queue(client)
+        assert run["main_file"] is None
+        spec = (await orchestrator.claimed_spec(run["id"]))["spec"]
+        assert spec["main"] in spec["code"]["files"]
+        await orchestrator.finish(run["id"], RunStatus.FAILED)
+        read = (await client.get(f"{PROJECT}/runs/{run['id']}")).json()
+        return spec["main"], read["code_version"], read["main_file"]
+
+    assert await ran() == (old, 1, old)
+    await publish(client)
+    assert await ran() == (new, 2, new)
+
+
+async def test_a_dbt_run_records_no_main_file(
+    client: httpx.AsyncClient, team: str, orchestrator: FakeOrchestrator
+) -> None:
+    await create(client)
+    await publish(client)
+    run = await queue(client)
+
+    await orchestrator.claimed_spec(run["id"])
+
+    assert (await client.get(f"{PROJECT}/runs/{run['id']}")).json()["main_file"] is None
+
+
 # --- Blobs ------------------------------------------------------------------------------
 
 

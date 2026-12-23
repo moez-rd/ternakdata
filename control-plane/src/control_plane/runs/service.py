@@ -78,7 +78,7 @@ class RunService:
         run = await self.get(project_id, run_id)
         await require_details(self.session, self.principal, run, "see the run's output")
         target = await self.session.get_one(Target, run.target_id)
-        return run, target, await read_output(self.run_outputs, run, target)
+        return run, target, await read_output(self.run_outputs, run)
 
     async def logs(
         self, project_id: str, run_id: uuid.UUID, *, after: int, limit: int

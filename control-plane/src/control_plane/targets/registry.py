@@ -83,7 +83,8 @@ async def build_spec(
 ) -> RunnerSpec:
     """The runner for the run, and its spec. Records on the run the account it runs as, the
     target's when it starts, also when the run then cannot start: the account says who sees
-    why, and the grant it misses. Records the version of its code too: commit after.
+    why, and the grant it misses. Records the version of its code and the file it runs too: commit
+    after.
 
     Raises RunCannotStart when the target cannot be run, saying why.
     """

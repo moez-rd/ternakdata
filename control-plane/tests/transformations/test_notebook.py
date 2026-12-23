@@ -255,8 +255,25 @@ async def test_runs_of_a_python_transformation_keep_no_output(
     assert (kept.status_code, kept.json()["detail"]) == (403, f"Run {run_id} keeps no output")
     assert (read.status_code, read.json()["detail"]) == (
         404,
-        "Runs of Transformation 'daily' keep no output",
+        "The run kept no output: only a run of a notebook does",
     )
+
+
+async def test_an_output_stays_after_another_notebook_is_picked(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+) -> None:
+    await create(client)
+    run_id, token = await running(client, orchestrator)
+    changed = await client.patch(
+        f"{TRANSFORMATIONS}/@daily", json={"settings": {"main": "jobs/weekly.ipynb"}}
+    )
+    assert changed.status_code == 200, changed.text
+
+    kept = await put(client, token, executed())
+
+    assert kept.status_code == 204, kept.text
+    assert (await client.get(f"{RUNS}/{run_id}/output")).content == executed()
+    assert (await client.get(f"{RUNS}/{run_id}")).json()["main_file"] == "jobs/daily.ipynb"
 
 
 async def test_outputs_go_with_their_transformation(

@@ -85,7 +85,7 @@ async def get_run_spec(
         )
     except RunCannotStart as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
-    # What the spec recorded on the run, such as the version of its code it runs.
+    # What the spec recorded on the run, such as the version of its code and the file.
     await session.commit()
     return RunSpecRead(
         runner=built.runner,

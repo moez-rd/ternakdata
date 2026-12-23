@@ -210,6 +210,7 @@ async def published_code(session: AsyncSession, target: Target, run: Run) -> Pub
     # Workspace files are UTF-8 text: file types check it on every save.
     return PublishedCode(
         number,
+        version.main,
         {path: content.decode() for path, content in rows},
         environment=version.environment_hash,
     )

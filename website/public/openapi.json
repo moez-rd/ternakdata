@@ -13832,6 +13832,18 @@
             "title": "Code Version",
             "description": "The version of its code the run ran, for a target whose code is published from a workspace. Set when the run starts"
           },
+          "main_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main File",
+            "description": "The file a Python or notebook transformation's run ran, as a path in its code, whatever the transformation runs now. A run of a notebook (`.ipynb`) keeps an output. Set when the run starts; null for other targets"
+          },
           "result": {
             "anyOf": [
               {
@@ -13920,6 +13932,7 @@
           "details_visible",
           "parameters",
           "code_version",
+          "main_file",
           "result",
           "error",
           "created_at",

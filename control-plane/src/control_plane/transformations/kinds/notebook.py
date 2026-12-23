@@ -3,17 +3,17 @@ cell by cell on an IPython kernel, with the run's parameters in a cell after the
 tagged `parameters`. The executed notebook is kept as the run's output (runs/outputs.py).
 """
 
-from typing import Annotated, Any
+from typing import Annotated
 
 from pydantic import AfterValidator, Field
 
-from control_plane.transformations.kinds import python
-from control_plane.transformations.kinds.base import SpecParts, TransformationKind
+from control_plane.transformations.kinds.base import TransformationKind
 from control_plane.transformations.kinds.python import (
     PythonRunRequest,
     PythonSettings,
     check_request,
     main_file,
+    spec,
 )
 
 
@@ -27,11 +27,6 @@ class NotebookSettings(PythonSettings):
         title="Main file",
         description="The notebook a run runs, as a path in the code",
     )
-
-
-def spec(parts: SpecParts, settings: NotebookSettings, request: PythonRunRequest) -> dict[str, Any]:
-    """The Python runner's RunSpec, with where the run keeps the executed notebook."""
-    return python.spec(parts, settings, request) | {"output_uri": parts.output_uri}
 
 
 def check_main(settings: NotebookSettings, main: str) -> str | None:
@@ -49,5 +44,5 @@ NOTEBOOK = TransformationKind(
     spec=spec,
     check_main=check_main,
     check_request=check_request,
-    output=True,
+    main=lambda settings: settings.main,
 )

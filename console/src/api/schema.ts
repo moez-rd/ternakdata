@@ -4468,6 +4468,11 @@ export interface components {
              */
             code_version: number | null;
             /**
+             * Main File
+             * @description The file a Python or notebook transformation's run ran, as a path in its code, whatever the transformation runs now. A run of a notebook (`.ipynb`) keeps an output. Set when the run starts; null for other targets
+             */
+            main_file: string | null;
+            /**
              * Result
              * @description What the runner reported, by the target's family. Unset while the run goes on, when it ended without one (cancelled, or the runner crashed), and when it is of no shape the API knows
              */

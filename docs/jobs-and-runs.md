@@ -59,7 +59,7 @@ its targets depends on **use permission** on that account:
 | Start a target with a [required parameter](./transformations.md#parameters) | `403` | Yes |
 | **Run** a job, with the parameters its owner set; cancel a run | Yes | Yes |
 | [Publish a transformation](./transformations.md#publishing-workspace-code) | `403` | Yes |
-| See a run's status, times, cause, who started it, attempt, code version and missing grant | Yes | Yes |
+| See a run's status, times, cause, who started it, attempt, code version, main file and missing grant | Yes | Yes |
 | See its [details](#run-details) | Hidden | Yes |
 
 Owners and platform admins have it on every account of the project, and an account on itself.

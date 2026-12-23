@@ -109,6 +109,25 @@ async def test_a_workspace_main_file_is_the_one_its_settings_name(
     await create(client, code=code | {"main": "daily.py"}, **settings(main="daily.py"))
 
 
+async def test_a_run_of_git_code_runs_the_file_of_the_settings_when_it_starts(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+) -> None:
+    async def pick(main: str) -> None:
+        change = {"settings": {"main": main}}
+        assert (await client.patch(f"{TRANSFORMATIONS}/@daily", json=change)).status_code == 200
+
+    await create(client, settings={"main": "first.py"})
+    run = (await client.post(f"{TRANSFORMATIONS}/@daily/runs", json={})).json()
+    await pick("second.py")
+    spec = (await orchestrator.claimed_spec(run["id"]))["spec"]
+    await pick("third.py")
+    # Asked again, as an orchestrator that lost the answer does.
+    again = (await orchestrator.spec(run["id"])).json()["spec"]
+    read = (await client.get(f"/api/v1/projects/@sales/runs/{run['id']}")).json()
+
+    assert (spec["main"], again["main"], read["main_file"]) == ("second.py",) * 3
+
+
 async def test_a_run_gets_every_parameter_typed(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:

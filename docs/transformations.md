@@ -165,7 +165,7 @@ it. Example: [Python Shop](/examples/python-shop).
 
 | Setting | Description |
 |---|---|
-| `main` | The file it runs, from the code's top (default `main.py`). With workspace code, the same as `code.main` |
+| `main` | The file it runs, from the code's top (default `main.py`). With workspace code, the same as `code.main`, and runs keep running the published version's file until the next publish. A run records its file in `main_file` |
 | `parameters` | Up to 20 `{name, type, default, description}`: what each run may set ([Parameters](#parameters)) |
 
 ### What the code gets
@@ -250,8 +250,8 @@ output cannot be kept.
 
 ### Run outputs
 
-A notebook's run keeps the executed notebook as its **output**, at most 20 MB. The
-console shows it on the run's **Output** tab:
+A notebook's run keeps the executed notebook as its **output**, at most 20 MB, whatever
+file the transformation runs later. The console shows it on the run's **Output** tab:
 
 | A cell shows | The Output tab has |
 |---|---|

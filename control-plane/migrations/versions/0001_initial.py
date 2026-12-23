@@ -1270,6 +1270,7 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.Column("code_version", sa.Integer(), nullable=True),
+        sa.Column("main_file", sa.Text(), nullable=True),
         sa.Column("parameters", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("result", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
         sa.Column("error", sa.Text(), nullable=True),

@@ -174,18 +174,20 @@ def check_request(settings: PythonSettings, request: PythonRunRequest) -> Python
 
 
 def spec(parts: SpecParts, settings: PythonSettings, request: PythonRunRequest) -> dict[str, Any]:
-    """The Python runner's RunSpec (runners/python/src/python_runner/spec.py)."""
+    """The Python runner's RunSpec (runners/python/src/python_runner/spec.py), for a .py file
+    and a notebook alike."""
     types = {parameter.name: parameter.type for parameter in settings.parameters}
     return {
         "transformation": parts.name,
         "code": parts.code,
         "auth": parts.auth,
-        "main": settings.main,
+        "main": parts.main,
         "spark": parts.spark,
         "parameters": [
             {"name": name, "type": types[name], "value": value}
             for name, value in request.parameters.items()
         ],
+        "output_uri": parts.output_uri,
     }
 
 
@@ -204,4 +206,5 @@ PYTHON = TransformationKind(
     spec=spec,
     check_main=check_main,
     check_request=check_request,
+    main=lambda settings: settings.main,
 )

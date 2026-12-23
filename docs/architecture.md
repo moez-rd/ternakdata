@@ -284,8 +284,10 @@ A transformation has two axes, each a registry in
 `transformations` stores `kind` and `settings`, `code` (the code source's settings, with its
 own `kind`) and one sealed `code_secret`. Any kind may take code from any code source; a
 kind checks a workspace source's main file (`check_main`). A run's spec names every active
-catalog of the project, whatever the kind. A kind whose runs keep an output (`output`: the
-notebook) gets `output_uri` in its spec.
+catalog of the project, whatever the kind. A kind whose runs run one file says which
+(`main`), and the run records it in `runs.main_file` when its spec is built: the version's
+main file, or for Git the settings'. A run of a notebook keeps an output, and gets
+`output_uri` in its spec.
 
 Code from a workspace runs as published (`versions/service.py`), for any target whose
 `workspace_code()` names a folder and main file: a transformation's, or a Python

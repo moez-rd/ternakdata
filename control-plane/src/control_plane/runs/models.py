@@ -140,6 +140,9 @@ class Run(Base):
     # The version of its code the run runs, for a target whose code is published
     # from a workspace: the latest one when the run starts.
     code_version: Mapped[int | None] = mapped_column(Integer)
+    # The file the run runs, as a path in its code: its version's, or for code from Git its
+    # target's when the run starts. NULL until then, and for a target that runs no one file.
+    main_file: Mapped[str | None] = mapped_column(Text)
     # What this run was asked to do, as the target's run request says: an ingestion's
     # tables, a transformation's dbt command and selection.
     parameters: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
@@ -167,6 +170,11 @@ class Run(Base):
     target: Mapped[Target] = relationship(lazy="joined")
     started_by: Mapped[User | None] = relationship(lazy="joined", foreign_keys=[started_by_id])
     run_as: Mapped[User | None] = relationship(lazy="joined", foreign_keys=[run_as_id])
+
+    @property
+    def keeps_output(self) -> bool:
+        """Whether it keeps an output (runs/outputs.py): a run of a notebook does."""
+        return self.main_file is not None and self.main_file.endswith(".ipynb")
 
 
 class RunLog(Base):

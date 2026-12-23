@@ -63,7 +63,8 @@ class TransformationExecutor:
             raise InvalidRequestError(f"Not valid parameters for {target.label}: {error}") from None
 
     async def build_spec(self, target: Transformation, context: RunContext) -> RunnerSpec:
-        """Records on the run the version it runs, for published code: commit after."""
+        """Records on the run the version it runs, for published code, and the file: commit
+        after."""
         context.require_active(target.catalog)
         # Its code may name other namespaces: those are only known while it runs.
         await context.require_write(target.catalog, target.namespace)
@@ -76,10 +77,13 @@ class TransformationExecutor:
                 raise RunCannotStart(no_version(target))
         kind = kind_of(target.transformation_kind)
         settings = kind.settings.model_validate(target.settings)
+        run = context.run
+        if kind.main is not None:
+            # The version's, not the settings': they may name another since it was published.
+            # Asked again for the spec, code from Git keeps the file the run started with.
+            run.main_file = published.main if published else run.main_file or kind.main(settings)
         try:
-            request = kind.check_request(
-                settings, kind.run_request.model_validate(context.run.parameters)
-            )
+            request = kind.check_request(settings, kind.run_request.model_validate(run.parameters))
         except ValueError as error:
             raise RunCannotStart(f"Not valid parameters: {error}") from None
         catalogs = await context.active_catalogs()
@@ -101,7 +105,8 @@ class TransformationExecutor:
                 "default_catalog": target.catalog.sql_name,
                 "default_namespace": target.namespace,
             },
-            output_uri=context.environment.run_output_uri,
+            main=run.main_file,
+            output_uri=context.environment.run_output_uri if run.keeps_output else None,
         )
         spec = kind.spec(parts, settings, request)
         return RunnerSpec(

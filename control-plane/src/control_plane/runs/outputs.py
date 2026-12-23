@@ -1,8 +1,8 @@
 """Run outputs: what a run keeps besides its log and its result, now the executed notebook
-of a notebook's run. The run sends it with its run token, which says whose output it is
-(PUT /run-outputs/v1/output, outputs_router.py); members read it on the run's page. Outputs
-are kept in a bucket of their own (RunOutputStorage), apart from the catalogs', since a
-transformation may move to another catalog; they go with their target.
+of a run of a notebook, whatever its target runs since. The run sends it with its run token,
+which says whose output it is (PUT /run-outputs/v1/output, outputs_router.py); members read it
+on the run's page. Outputs are kept in a bucket of their own (RunOutputStorage), apart from
+the catalogs', since a transformation may move to another catalog; they go with their target.
 """
 
 import json
@@ -18,9 +18,6 @@ from control_plane.issuer.service import Issuer
 from control_plane.ports import ObjectStorageError, RunOutputNotFoundError, RunOutputStorage
 from control_plane.runs.models import Run
 from control_plane.runs.tokens import RunToken, TokenRefused, verify_catalog_token
-from control_plane.targets.models import Target
-from control_plane.transformations.kinds.registry import kind_of
-from control_plane.transformations.models import Transformation
 
 # Within the control plane's reach (s3/setup.py), and never a catalog's: theirs end in a UUID.
 RUN_OUTPUTS_BUCKET = f"{BUCKET_PREFIX}run-outputs"
@@ -43,11 +40,6 @@ async def prepare_storage(storage: RunOutputStorage) -> None:
             await anyio.sleep(RETRY_SECONDS)
 
 
-def keeps_output(target: Target) -> bool:
-    """Whether the target's runs keep an output: a transformation of a kind whose do."""
-    return isinstance(target, Transformation) and kind_of(target.transformation_kind).output
-
-
 async def keep_output(
     session: AsyncSession, issuer: Issuer, storage: RunOutputStorage, token: str, body: bytes
 ) -> None:
@@ -60,18 +52,17 @@ async def keep_output(
     if not isinstance(verified, RunToken):
         raise TokenRefused("Only a run's token keeps its output")
     run = await session.get(Run, verified.run_id)
-    target = await session.get(Target, run.target_id) if run is not None else None
-    if run is None or target is None or not keeps_output(target):
+    if run is None or not run.keeps_output:
         raise ForbiddenError(f"Run {verified.run_id} keeps no output")
     check_notebook(body)
-    await storage.put(target.id, run.id, body)
+    await storage.put(run.target_id, run.id, body)
 
 
-async def read_output(storage: RunOutputStorage, run: Run, target: Target) -> bytes:
+async def read_output(storage: RunOutputStorage, run: Run) -> bytes:
     """The output the run kept. Raises RunOutputNotFoundError when it kept none."""
-    if not keeps_output(target):
-        raise RunOutputNotFoundError(f"Runs of {target.label} keep no output")
-    return await storage.get(target.id, run.id)
+    if not run.keeps_output:
+        raise RunOutputNotFoundError("The run kept no output: only a run of a notebook does")
+    return await storage.get(run.target_id, run.id)
 
 
 def check_notebook(body: bytes) -> None:
