@@ -13,7 +13,7 @@
     "lint": "eslint .",
     "test": "bun test src",
     "preview": "vite preview",
-    "storybook": "storybook dev --port 6006 --no-open",
+    "storybook": "storybook dev --port 6006",
     "storybook:build": "storybook build --output-dir storybook-static",
     "api:types": "openapi-typescript ../website/public/openapi.json -o src/api/schema.ts"
   },
