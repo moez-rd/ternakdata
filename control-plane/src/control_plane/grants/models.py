@@ -1,8 +1,15 @@
 import uuid
 from datetime import datetime
-from enum import StrEnum
 
-from sqlalchemy import DateTime, Enum, ForeignKey, ForeignKeyConstraint, UniqueConstraint, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    ForeignKeyConstraint,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from control_plane.catalogs.models import Catalog
@@ -12,42 +19,40 @@ from control_plane.issuer.subjects import Access
 from control_plane.users.models import User
 
 
-class ReceiverKind(StrEnum):
-    # The built-in group: every person of the project, never a service account. Who is in it
-    # follows from the project's members, so nothing keeps it.
-    ALL_PEOPLE = "all_people"
-
-
 class Grant(Base):
-    """Access to a catalog, given to people of its project. Owners and platform admins reach
-    every catalog without one (access.py)."""
+    """Access to a catalog, given to one receiver: a person or a service account of its
+    project, or all people. Owners and platform admins reach every catalog without one
+    (access.py)."""
 
     __tablename__ = "grants"
     __table_args__ = (
-        # The receiver belongs to the project of the catalog. CASCADE: it goes with the catalog.
+        # The receiver belongs to the project of the catalog. CASCADE: a grant goes with its
+        # catalog, and when its receiver leaves the project.
         ForeignKeyConstraint(
             ["project_id", "catalog_id"],
             ["catalogs.project_id", "catalogs.id"],
             ondelete="CASCADE",
         ),
+        # A service account is a member of its project too.
+        ForeignKeyConstraint(
+            ["project_id", "user_id"],
+            ["project_members.project_id", "project_members.user_id"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("all_people = (user_id IS NULL)", name="one_receiver"),
         # One receiver has at most one grant on an object.
-        UniqueConstraint("catalog_id", "receiver"),
+        UniqueConstraint("catalog_id", "user_id", postgresql_nulls_not_distinct=True),
     )
     __mapper_args__ = {"eager_defaults": True}
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
     short_id: Mapped[str] = short_id_column()
     project_id: Mapped[uuid.UUID] = mapped_column(index=True)
-    receiver: Mapped[ReceiverKind] = mapped_column(
-        Enum(
-            ReceiverKind,
-            name="receiver",
-            native_enum=False,
-            create_constraint=True,
-            length=20,
-            values_callable=lambda kinds: [k.value for k in kinds],
-        )
-    )
+    # The built-in group: every person of the project, never a service account. Who is in it
+    # follows from the project's members, so nothing keeps it.
+    all_people: Mapped[bool] = mapped_column(default=False)
+    # The person or service account; None for all people.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
     catalog_id: Mapped[uuid.UUID]
     access: Mapped[Access] = mapped_column(
         Enum(
@@ -59,11 +64,20 @@ class Grant(Base):
             values_callable=lambda accesses: [a.value for a in accesses],
         )
     )
-    # None once that user is removed, or if authentication was off.
+    # Who gave the access it has now, and when. None once that user is removed, or if
+    # authentication was off.
     given_by_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
     given_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     catalog: Mapped[Catalog] = relationship(lazy="joined")
-    given_by: Mapped[User | None] = relationship(lazy="joined")
+    user: Mapped[User | None] = relationship(
+        primaryjoin=lambda: User.id == Grant.user_id,
+        foreign_keys=lambda: Grant.user_id,
+        viewonly=True,
+        lazy="joined",
+    )
+    given_by: Mapped[User | None] = relationship(
+        foreign_keys=lambda: Grant.given_by_id, lazy="joined"
+    )

@@ -1,9 +1,9 @@
 """Catalog tokens: the short-lived tokens of runs and query sessions for the catalog
 server.
 
-The subject is stable (issuer/subjects.py) and reaches every active catalog of its project;
-a claim says whose token it is. A run's names the run, and its subject is the account the
-run runs as, which may write: it is accepted only while the run is running and not
+The subject is stable (issuer/subjects.py), and grants decide what it reaches; a claim says
+whose token it is. A run's names the run, and its subject is the account the run runs as,
+which writes where a grant lets it: it is accepted only while the run is running and not
 cancelled, and is renewed by RFC 8693 token exchange (token_endpoint.py). A query session's
 only reads, lasts as long as one query may, and is never renewed. Neither is accepted once
 its service account is disabled. The volume signer (volumes/signer.py) verifies both before

@@ -54,7 +54,7 @@ orders.writeTo("lab.analytics.daily_orders").createOrReplace()
 
 | Name | What |
 |---|---|
-| `spark` | A Spark Connect session on every active catalog of the project. A table without a catalog is in the transformation's own; without a namespace, in its default namespace, which Spark's start creates |
+| `spark` | A Spark Connect session on every active catalog of the project, of which the run-as account's grants open some. A table without a catalog is in the transformation's own; without a namespace, in its default namespace, which Spark's start creates |
 | `parameters` | Every parameter of the run, given or by default: `str`, `int`, `float`, `bool`, or `datetime.date` for a date |
 | `volume://<catalog>/<namespace>/<volume>/<path>` | Files of the catalogs' volumes, in Spark and through fsspec: `pd.read_csv("volume://…")` |
 

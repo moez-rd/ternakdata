@@ -13,7 +13,7 @@ from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.runs.models import RunStatus
 from control_plane.runs.tokens import issue_query_token
-from tests.conftest import ISSUER_URL, FakeOrchestrator
+from tests.conftest import ISSUER_URL, FakeOrchestrator, give
 
 pytestmark = pytest.mark.anyio
 
@@ -28,6 +28,7 @@ async def sales(client: httpx.AsyncClient) -> None:
     await client.post("/api/v1/projects", json={"display_name": "sales"})
     await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "etl"})
     await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
+    await give(client, "etl", "write", "lab")
     await client.post(
         f"{PROJECT}/connections",
         json={

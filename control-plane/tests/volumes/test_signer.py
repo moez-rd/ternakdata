@@ -28,7 +28,7 @@ from control_plane.projects.models import Project
 from control_plane.runs.models import RunStatus
 from control_plane.runs.tokens import issue_query_token, issue_run_token
 from control_plane.users.models import User
-from tests.conftest import RUN_ENVIRONMENT, S3_ACCESS_KEY, S3_SECRET_KEY, FakeOrchestrator
+from tests.conftest import RUN_ENVIRONMENT, S3_ACCESS_KEY, S3_SECRET_KEY, FakeOrchestrator, give
 
 pytestmark = pytest.mark.anyio
 
@@ -67,7 +67,7 @@ async def setup(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator, session: AsyncSession
 ) -> Setup:
     """Catalogs prod and lab of project sales, and prod of project finance, each with a volume
-    files.landing, and a running run of sales, as etl."""
+    files.landing, and a running run of sales, as etl, which may write prod and lab."""
 
     async def add_catalog(project: str, name: str) -> Catalog:
         catalogs = f"{project}/catalogs"
@@ -83,6 +83,7 @@ async def setup(
     etl = await client.post(f"{PROJECT}/service-accounts", json={"name": "etl"})
     prod, lab = await add_catalog(PROJECT, "prod"), await add_catalog(PROJECT, "lab")
     finance = await add_catalog("/api/v1/projects/@finance", "prod")
+    await give(client, "etl", "write", "prod", "lab")
     await client.post(
         f"{PROJECT}/connections",
         json={
@@ -252,7 +253,7 @@ async def test_a_person_reads_the_volumes_of_catalogs_they_may_read(
     (grant,) = (
         g
         for g in (await client.get(f"{PROJECT}/grants")).json()
-        if g["object"]["catalog"] == "prod"
+        if (g["object"]["catalog"], g["receiver"]["kind"]) == ("prod", "all_people")
     )
 
     # All people read prod no more. The token is the one from before.
@@ -263,7 +264,7 @@ async def test_a_person_reads_the_volumes_of_catalogs_they_may_read(
     assert refused(located) == "The token reaches no catalog 'prod'"
     lab = url(setup.lab, "2026/orders.csv")
     assert_signed(await sign(client, person, "GET", lab), "GET", lab)
-    # Service accounts, and the owners of the project, still do.
+    # A service account with a grant, and the owners of the project, still do.
     for bearer in (query_token(issuer, setup.account), run_token(issuer, setup)):
         assert_signed(await sign(client, bearer, "GET", uri), "GET", uri)
     assert (await client.patch(member, json={"role": "owner"})).status_code == 200
@@ -271,7 +272,36 @@ async def test_a_person_reads_the_volumes_of_catalogs_they_may_read(
     assert (await client.get(locate, headers=auth)).status_code == 200
 
 
-async def test_every_token_reaches_every_catalog_of_its_project(
+async def test_a_service_account_reaches_the_volumes_its_grants_give(
+    client: httpx.AsyncClient, issuer: Issuer, setup: Setup
+) -> None:
+    query, run = query_token(issuer, setup.account), run_token(issuer, setup)
+    prod, lab = url(setup.prod, "2026/orders.csv"), url(setup.lab, "2026/orders.csv")
+
+    # The tokens are the ones from before.
+    await give(client, "etl", "read", "prod")
+    for bearer in (query, run):
+        assert_signed(await sign(client, bearer, "GET", prod), "GET", prod)
+    assert refused(await sign(client, run, "PUT", prod)) == "The token may only read this catalog"
+    assert_signed(await sign(client, run, "PUT", lab), "PUT", lab)
+
+    grants = (await client.get(f"{PROJECT}/grants")).json()
+    (grant,) = (
+        g
+        for g in grants
+        if (g["object"]["catalog"], g["receiver"]["kind"]) == ("prod", "service_account")
+    )
+    assert (await client.delete(f"{PROJECT}/grants/{grant['id']}")).status_code == 204
+    for bearer in (query, run):
+        refusal = refused(await sign(client, bearer, "GET", prod))
+        assert refusal == "The token reaches no catalog with this bucket"
+        located = await client.get(
+            f"{LOCATE}/prod/files/landing", headers={"Authorization": f"Bearer {bearer}"}
+        )
+        assert refused(located) == "The token reaches no catalog 'prod'"
+
+
+async def test_every_token_reaches_the_catalogs_it_has_a_grant_on(
     client: httpx.AsyncClient, issuer: Issuer, setup: Setup
 ) -> None:
     run = run_token(issuer, setup)

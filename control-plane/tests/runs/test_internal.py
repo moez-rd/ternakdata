@@ -16,7 +16,7 @@ from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.oidc import OidcClient
 from control_plane.sealing import SecretBox
 from control_plane.settings import get_settings
-from tests.conftest import RUN_ENVIRONMENT, FakeObjectStorage, FakeOrchestrator
+from tests.conftest import RUN_ENVIRONMENT, FakeObjectStorage, FakeOrchestrator, give
 from tests.fake_idp import CONFIG
 
 pytestmark = pytest.mark.anyio
@@ -43,6 +43,7 @@ async def sales(client: httpx.AsyncClient) -> None:
     await client.post("/api/v1/projects", json={"display_name": "sales"})
     await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "etl"})
     await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
+    await give(client, "etl", "write", "lab")
     await client.post(
         f"{PROJECT}/connections",
         json={

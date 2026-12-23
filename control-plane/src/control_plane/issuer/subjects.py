@@ -40,6 +40,17 @@ class ProjectSubject:
         return f"project:{self.project_id}:{kind}:{self.user_id or LOCAL_USER}:{self.access}"
 
 
+def subjects_of(
+    project_id: UUID, user_id: UUID, *, is_service_account: bool
+) -> dict[Access, ProjectSubject]:
+    """The two subjects of a person or a service account: queries sign in as the one that
+    reads, runs as the one that writes."""
+    return {
+        access: ProjectSubject(project_id, user_id, access, is_service_account=is_service_account)
+        for access in Access
+    }
+
+
 def parse_subject(subject: str) -> ProjectSubject:
     """The subject of a project written as `subject`. ValueError for any other."""
     match subject.split(":"):

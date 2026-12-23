@@ -1,4 +1,5 @@
-from collections.abc import AsyncGenerator, Set
+import itertools
+from collections.abc import AsyncGenerator, Mapping, Set
 from dataclasses import dataclass
 from typing import Any, NamedTuple
 from urllib.parse import quote
@@ -38,6 +39,8 @@ GRANTS = {
     Access.READ: ("select",),
     Access.WRITE: ("select", "write", "create", "modify"),
 }
+# OpenFGA takes at most this many assignments in one request.
+MAX_ASSIGNMENTS = 100
 # Iceberg REST catalog API. Lakekeeper's prefix for a warehouse is its id.
 CATALOG_PATH = "/catalog/v1"
 NAMESPACE_SEPARATOR = "\x1f"
@@ -176,10 +179,6 @@ class LakekeeperClient:
         if response.status_code not in (httpx.codes.NO_CONTENT, httpx.codes.NOT_FOUND):
             raise _error(response)
 
-    async def grant_subject(self, catalog_id: UUID, subject: ProjectSubject) -> None:
-        await self._register(subject)
-        await self._set_warehouse_access(catalog_id, "user", _user(str(subject)), subject.access)
-
     async def set_role_members(self, role: SubjectRole, members: Set[ProjectSubject]) -> None:
         role_id = await self._role_id(role)
         path = f"{ROLE_PATH}/{role_id}/members"
@@ -208,10 +207,43 @@ class LakekeeperClient:
             if not response.is_success:
                 raise _error(response)
 
-    async def set_role_access(
-        self, catalog_id: UUID, role: SubjectRole, access: Access | None
+    async def set_catalog_access(
+        self,
+        project_id: UUID,
+        catalog_id: UUID,
+        access: Mapping[ProjectSubject | SubjectRole, Access],
     ) -> None:
-        await self._set_warehouse_access(catalog_id, "role", await self._role_id(role), access)
+        path = WAREHOUSE_ASSIGNMENTS_PATH.format(catalog_id)
+        wanted: set[_Assignment] = set()
+        users: dict[str, ProjectSubject] = {}
+        for holder, given in access.items():
+            if isinstance(holder, SubjectRole):
+                kind, holder_id = "role", await self._role_id(holder)
+            else:
+                kind, holder_id = "user", _user(str(holder))
+                users[holder_id] = holder
+            wanted |= {_Assignment(name, kind, holder_id) for name in GRANTS[given]}
+        # Of the users, only the project's: the control plane and platform admins stay.
+        of_project = _user(f"project:{project_id}:")
+        for last_try in (False, True):
+            # Compared with what is there first: Lakekeeper refuses to write an assignment
+            # twice, or to delete one that is not there.
+            current = {
+                assignment
+                for assignment in await self._assignments(path)
+                if assignment.holder == "role" or assignment.id.startswith(of_project)
+            }
+            writes = wanted - current
+            for user in sorted({a.id for a in writes if a.holder == "user"}):
+                await self._register(users[user])
+            try:
+                await self._update_assignments(path, writes=writes, deletes=current - wanted)
+                return
+            except _AssignmentsChanged:
+                # Another request changed them since: look again. If OpenFGA is really
+                # unavailable, that fails as well.
+                if last_try:
+                    raise
 
     async def _role_id(self, role: SubjectRole) -> str:
         """Lakekeeper's id for `role`, made now if it is not there."""
@@ -242,32 +274,11 @@ class LakekeeperClient:
         roles = response.json()["roles"]
         return roles[0]["id"] if roles else None
 
-    async def _set_warehouse_access(
-        self, catalog_id: UUID, holder: str, holder_id: str, access: Access | None
-    ) -> None:
-        """Makes the assignments of `access` the only ones the user or role has on the
-        catalog."""
-        path = WAREHOUSE_ASSIGNMENTS_PATH.format(catalog_id)
-        kinds = GRANTS[access] if access is not None else ()
-        wanted = {_Assignment(kind, holder, holder_id) for kind in kinds}
-        for last_try in (False, True):
-            # Compared with what is there first: Lakekeeper refuses to write an assignment
-            # twice, or to delete one that is not there.
-            current = {
-                assignment
-                for assignment in await self._assignments(path)
-                if (assignment.holder, assignment.id) == (holder, holder_id)
-            }
-            try:
-                await self._update_assignments(
-                    path, writes=wanted - current, deletes=current - wanted
-                )
-                return
-            except _AssignmentsChanged:
-                # Another request changed them since: look again. If OpenFGA is really
-                # unavailable, that fails as well.
-                if last_try:
-                    raise
+    async def forget_subject(self, subject: ProjectSubject) -> None:
+        # Lakekeeper lists nobody's ownership, but deleting a user takes it all.
+        response = await self._send("DELETE", f"{USER_PATH}/{quote(_user(str(subject)), safe='')}")
+        if not response.is_success and response.status_code != httpx.codes.NOT_FOUND:
+            raise _error(response)
 
     async def operators(self) -> set[str]:
         current = await self._assignments(SERVER_ASSIGNMENTS_PATH)
@@ -295,7 +306,7 @@ class LakekeeperClient:
         """Registers `subject` as a Lakekeeper user before its first request. Lakekeeper
         would otherwise create it on that request, and several first requests at once (a
         run opening the catalog in parallel) race to create it: all but one fail with 500.
-        Users stay after their grants go, so Lakekeeper's audit log keeps naming them."""
+        Users stay after their grants go, unless they could write (`forget_subject`)."""
         response = await self._send(
             "POST",
             USER_PATH,
@@ -326,20 +337,19 @@ class LakekeeperClient:
         writes: Set[_Assignment] = frozenset(),
         deletes: Set[_Assignment] = frozenset(),
     ) -> None:
-        if not writes and not deletes:
-            return
-        response = await self._send(
-            "POST",
-            path,
-            json={
-                "writes": [{"type": a.type, a.holder: a.id} for a in sorted(writes)],
-                "deletes": [{"type": a.type, a.holder: a.id} for a in sorted(deletes)],
-            },
-        )
-        if response.status_code in ASSIGNMENT_CONFLICTS:
-            raise _AssignmentsChanged(str(_error(response)))
-        if not response.is_success:
-            raise _error(response)
+        # What is taken away goes first: if a later request fails, nobody has too much.
+        changes = [("deletes", a) for a in sorted(deletes)] + [
+            ("writes", a) for a in sorted(writes)
+        ]
+        for batch in itertools.batched(changes, MAX_ASSIGNMENTS, strict=False):
+            update: dict[str, list[dict[str, str]]] = {"writes": [], "deletes": []}
+            for change, a in batch:
+                update[change].append({"type": a.type, a.holder: a.id})
+            response = await self._send("POST", path, json=update)
+            if response.status_code in ASSIGNMENT_CONFLICTS:
+                raise _AssignmentsChanged(str(_error(response)))
+            if not response.is_success:
+                raise _error(response)
 
     async def create_namespace(self, catalog_id: UUID, namespace: Namespace) -> None:
         response = await self._send(

@@ -90,7 +90,10 @@ for its schema details and how to simulate incremental changes.
    - **Destination**: catalog `Lab`, namespace `shop_raw`. For **Run as**, click
      **New service account** and name it `etl`: the ingestion's runs run as it
 
-3. Click **Run**. Once the run finishes (`succeeded`), the four Iceberg tables appear
+3. A new service account reaches nothing. Open **Access** → **Give access**: to `etl`, on
+   catalog `Lab`, **Write**. See [Grants](./projects-and-catalogs.md#grants).
+
+4. Back in the ingestion, click **Run**. Once the run finishes (`succeeded`), the four Iceberg tables appear
    in the **Catalog** tree under `lab` → `shop_raw`.
 
 ## 4. Query with Spark SQL
@@ -129,6 +132,7 @@ Tables are always addressed in full: `catalog.namespace.table`.
    | `since` | Date (`date`) | `2000-01-01` |
 
 3. For **Run as**, pick or create a service account, such as `reader`: every call runs as it.
+   Give it **Read** on `Lab` under **Access**.
 
 4. Create the endpoint and test it on its page (**Call it** with `customer = 7`), or call it
    over HTTP. Its page shows the address, with the ids in it:

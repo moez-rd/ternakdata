@@ -12,7 +12,7 @@ from control_plane.auth.principal import Principal
 from control_plane.ingestions.models import Ingestion
 from control_plane.runs.models import RunStatus
 from control_plane.users.models import User
-from tests.conftest import FakeCatalogServer, FakeOrchestrator
+from tests.conftest import FakeCatalogServer, FakeOrchestrator, give
 
 pytestmark = pytest.mark.anyio
 
@@ -40,6 +40,7 @@ async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) ->
     await client.post(
         "/api/v1/projects/@sales/catalogs", json={"display_name": "lab", "sql_name": "lab"}
     )
+    await give(client, "etl", "write", "lab")
     catalog_server.fail = True
     await client.post(
         "/api/v1/projects/@sales/catalogs", json={"display_name": "broken", "sql_name": "broken"}

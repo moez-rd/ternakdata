@@ -47,7 +47,8 @@ with prefix `invoices` and glob `**/*.pdf`: it lists the three invoices.
 
 To copy them, first create a volume (**Catalog** → a namespace's ⋯ → **Create volume**), then
 pick it as the ingestion's volume, pick the service account it
-[runs as](/jobs-and-runs#run-as-account), create it and **Run**. The run copies the three invoices into
+[runs as](/jobs-and-runs#run-as-account), create it,
+[give](/projects-and-catalogs#grants) that account `write` on the volume's catalog and **Run**. The run copies the three invoices into
 `<volume>/invoices/`; a second run finds them up to date and copies none.
 
 ## Start over

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.errors import ConflictError, NameTakenError, NotFoundError
+from control_plane.grants.applier import AccessApplier
 from control_plane.ids import NamedRef, new_id
 from control_plane.members.models import ProjectMember, ProjectRole
 from control_plane.members.schemas import MemberRead
@@ -36,12 +37,14 @@ class ServiceAccountService:
 
     Every member sees the accounts and who has use permission on them; only owners change
     them, give and take use permission, and see their tokens. An
-    account is a member of its project for as long as it exists, never an owner. Owners of
-    any project may give it a collection, by its id.
+    account is a member of its project for as long as it exists, never an owner. A new one
+    reads and writes no data until a grant gives it some (grants/). Owners of any project may
+    give it a collection, by its id.
     """
 
-    def __init__(self, session: AsyncSession, principal: Principal) -> None:
+    def __init__(self, session: AsyncSession, applier: AccessApplier, principal: Principal) -> None:
         self.session = session
+        self.applier = applier
         self.principal = principal
 
     async def list(self, project_id: str) -> Sequence[User]:
@@ -101,8 +104,8 @@ class ServiceAccountService:
         return user
 
     async def delete(self, project_id: str, account_id: str) -> None:
-        """Deletes it: its tokens, its membership and the collections given to it go with it at
-        once (CASCADE). Refused while a target or a query endpoint runs as it."""
+        """Deletes it: its tokens, its membership, its grants and the collections given to it
+        go with it at once (CASCADE). Refused while a target or a query endpoint runs as it."""
         user = await self._get(project_id, account_id, owner=True)
         uses = [f"{t.kind.value} '{t.display_name}'" for t in await self._targets(user)]
         uses += [f"query endpoint '{e.display_name}'" for e in await self._endpoints(user)]
@@ -111,9 +114,11 @@ class ServiceAccountService:
                 f"Service account '{user.name}' cannot be deleted while these run as it: "
                 f"{', '.join(uses)}. Pick another account for them first"
             )
+        await self.applier.lock()
+        catalogs = await self.applier.granted_to(user.id)
         await self.session.delete(user)
         try:
-            await self.session.commit()
+            await self.applier.commit_catalogs(*catalogs)
         except IntegrityError:
             await self.session.rollback()
             raise ConflictError(

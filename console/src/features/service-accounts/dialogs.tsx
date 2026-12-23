@@ -68,7 +68,7 @@ export function CreateServiceAccountDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         title="Create service account"
-        description="It becomes a member of this project. Ingestions and transformations run as it, and with a token it calls the API and MCP server."
+        description="It becomes a member of this project. Ingestions and transformations run as it, and with a token it calls the API and MCP server. It reaches no catalog until an owner gives it access."
       >
         <DialogForm
           submit="Create service account"

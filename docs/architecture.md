@@ -148,10 +148,10 @@ deletes the environments no version uses every 15 minutes.
 - Lakekeeper enforces which catalogs each of those tokens may touch, with grants kept in
   OpenFGA ([Catalog grants](/authentication#catalog-grants)). A query session signs in as the
   person or service account that runs the query, to read only. A run signs in as its run-as
-  account, to read and write. No token reaches a catalog of another project.
-- **Grants** say which catalogs the people of a project read
-  ([Who reads a catalog](/projects-and-catalogs#who-reads-a-catalog)). PostgreSQL holds them
-  (`control_plane/grants/`): `access.py` answers from there what a subject may read, and
+  account. No token reaches a catalog of another project.
+- **Grants** say which catalogs the people and service accounts of a project read and write
+  ([Grants](/projects-and-catalogs#grants)). PostgreSQL holds them
+  (`control_plane/grants/`): `access.py` answers from there what a subject reaches, and
   `applier.py` makes Lakekeeper match, in the request that changes a grant or a member.
 - Only **registered** users get in. A **person** is registered by email and logs in at
   the IdP. No IdP token is accepted anywhere else.
@@ -336,8 +336,7 @@ project need no collection. `GET /api/v1/sharing-protocols` lists them for the c
 ## Deliberately deferred
 
 - A viewer role, mapping IdP groups to roles, invitation emails.
-- Grants to one person, a service account or a group, grants to write, and grants below a
-  catalog (namespaces, tables, volumes).
+- Grants to a group, and grants below a catalog (namespaces, tables, volumes).
 - Table objects, and the Postgres, Iceberg REST and Flight SQL protocols.
 - Caching for endpoints.
 - Other engines: Spark is the only one.

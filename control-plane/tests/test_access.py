@@ -143,7 +143,7 @@ class Actors:
         return await admit(self.session, identity(name), platform_admins, applier)
 
     def grants(self, principal: Principal) -> GrantService:
-        return self.runtime.access_grants(self.session, principal)
+        return self.runtime.grants(self.session, principal)
 
     def projects(self, principal: Principal) -> ProjectService:
         return self.runtime.projects(self.session, principal)
@@ -207,6 +207,21 @@ async def loader(actors: Actors) -> str:
     """A service account of project sales for targets to run as. Its id."""
     accounts = actors.service_accounts(LOCAL_PRINCIPAL)
     return (await accounts.create(actors.sales, ServiceAccountCreate(name="loader"))).short_id
+
+
+def prod_for(receiver: dict[str, Any], access: str = "read") -> GrantGive:
+    """The request that gives the receiver access to catalog prod."""
+    return GrantGive.model_validate(
+        {"receiver": receiver, "object": {"catalog": "prod"}, "access": access}
+    )
+
+
+@pytest.fixture
+async def reader(actors: Actors, loader: str) -> str:
+    """The same account, once it may read catalog prod. Its id."""
+    receiver = {"kind": "service_account", "id": loader}
+    await actors.grants(LOCAL_PRINCIPAL).give(actors.sales, prod_for(receiver))
+    return loader
 
 
 # --- Projects ---------------------------------------------------------------------------
@@ -552,9 +567,9 @@ async def test_members_query_their_projects_only(actors: Actors) -> None:
     assert len(actors.query_engine.runs) == 1
 
 
-async def test_each_query_runs_as_who_asks_for_it(actors: Actors, loader: str) -> None:
+async def test_each_query_runs_as_who_asks_for_it(actors: Actors, reader: str) -> None:
     ada = await actors.log_in("ada", ADMINS)
-    account = await actors.session.scalar(select(User).where(User.short_id == loader))
+    account = await actors.session.scalar(select(User).where(User.short_id == reader))
     assert ada is not None and account is not None
     max_ = actors.users["max"]
     callers = (
@@ -587,14 +602,14 @@ async def test_a_removed_member_queries_no_more(actors: Actors) -> None:
 
 
 async def test_an_endpoint_runs_as_its_account_whoever_calls_it(
-    actors: Actors, loader: str
+    actors: Actors, reader: str
 ) -> None:
     olivia = actors.sharing(actors.users["olivia"])
-    orders = (await olivia.create_endpoint(actors.sales, endpoint(loader))).id
+    orders = (await olivia.create_endpoint(actors.sales, endpoint(reader))).id
     partners = (await olivia.create_collection(actors.sales, PARTNERS)).short_id
     await olivia.add_to_collection(actors.sales, partners, orders)
     await olivia.add_consumer(actors.sales, partners, ConsumerAdd(email="nina@example.com"))
-    account = await actors.session.scalar(select(User).where(User.short_id == loader))
+    account = await actors.session.scalar(select(User).where(User.short_id == reader))
     assert account is not None
 
     for caller in (actors.users["max"], actors.users["nina"], LOCAL_PRINCIPAL):
@@ -1132,10 +1147,10 @@ async def test_only_owners_define_endpoints_and_collections(actors: Actors, load
         await actors.sharing(actors.users["nina"]).create_endpoint(actors.sales, endpoint(loader))
 
 
-async def test_members_call_every_endpoint(actors: Actors, loader: str) -> None:
+async def test_members_call_every_endpoint(actors: Actors, reader: str) -> None:
     """Whatever collection holds it, if any, and the protocols it enables."""
     olivia = actors.sharing(actors.users["olivia"])
-    orders = (await olivia.create_endpoint(actors.sales, endpoint(loader))).id
+    orders = (await olivia.create_endpoint(actors.sales, endpoint(reader))).id
     max_ = actors.sharing(actors.users["max"])
 
     await max_.call(actors.sales, orders, [], protocol="http")
@@ -1166,19 +1181,19 @@ async def test_only_owners_give_collections(actors: Actors) -> None:
 
 
 async def test_consumers_call_what_is_given_to_them_and_see_nothing_else(
-    actors: Actors, loader: str
+    actors: Actors, reader: str
 ) -> None:
     olivia = actors.sharing(actors.users["olivia"])
     partners = (await olivia.create_collection(actors.sales, PARTNERS)).short_id
-    orders = (await olivia.create_endpoint(actors.sales, endpoint(loader))).id
+    orders = (await olivia.create_endpoint(actors.sales, endpoint(reader))).id
     await olivia.add_to_collection(actors.sales, partners, orders)
     # One in a collection that is not given to them, and one in none.
     secret = CollectionCreate(display_name="Secret")
     secret_id = (await olivia.create_collection(actors.sales, secret)).short_id
-    salaries = endpoint(loader, "Salaries")
+    salaries = endpoint(reader, "Salaries")
     salaries_id = (await olivia.create_endpoint(actors.sales, salaries)).id
     await olivia.add_to_collection(actors.sales, secret_id, salaries_id)
-    draft = endpoint(loader, "Draft")
+    draft = endpoint(reader, "Draft")
     draft_id = (await olivia.create_endpoint(actors.sales, draft)).id
     nina = actors.sharing(actors.users["nina"])
     unknown = f"Project '{actors.sales}' not found"
@@ -1222,10 +1237,10 @@ async def test_consumers_call_what_is_given_to_them_and_see_nothing_else(
 
 
 async def test_a_consumer_needs_one_collection_that_allows_the_call(
-    actors: Actors, loader: str
+    actors: Actors, reader: str
 ) -> None:
     olivia = actors.sharing(actors.users["olivia"])
-    orders = (await olivia.create_endpoint(actors.sales, endpoint(loader))).id
+    orders = (await olivia.create_endpoint(actors.sales, endpoint(reader))).id
     nina = actors.sharing(actors.users["nina"])
 
     async def give(name: str, protocols: list[Any]) -> str:
@@ -1259,14 +1274,14 @@ async def test_a_consumer_needs_one_collection_that_allows_the_call(
 
 
 async def test_only_members_learn_why_an_endpoint_is_unavailable(
-    actors: Actors, loader: str
+    actors: Actors, reader: str
 ) -> None:
     olivia, max_, nina = (actors.sharing(actors.users[n]) for n in ("olivia", "max", "nina"))
     accounts = actors.service_accounts(actors.users["olivia"])
-    orders = (await olivia.create_endpoint(actors.sales, endpoint(loader))).id
+    orders = (await olivia.create_endpoint(actors.sales, endpoint(reader))).id
     partners = (await olivia.create_collection(actors.sales, PARTNERS)).short_id
     await olivia.add_to_collection(actors.sales, partners, orders)
-    await accounts.update(actors.sales, loader, ServiceAccountUpdate(enabled=False))
+    await accounts.update(actors.sales, reader, ServiceAccountUpdate(enabled=False))
 
     # Not given to her yet, so it does not exist for her.
     with pytest.raises(NotFoundError):
@@ -1283,7 +1298,7 @@ async def test_only_members_learn_why_an_endpoint_is_unavailable(
         assert not (await member.get_endpoint(actors.sales, orders)).run_as.enabled
     assert actors.query_engine.runs == []
 
-    await accounts.update(actors.sales, loader, ServiceAccountUpdate(enabled=True))
+    await accounts.update(actors.sales, reader, ServiceAccountUpdate(enabled=True))
     await nina.call(actors.sales, orders, [], protocol="http")
 
 
@@ -1411,9 +1426,7 @@ async def test_only_platform_admins_manage_users(actors: Actors) -> None:
 # --- Grants -----------------------------------------------------------------------------
 
 
-ALL_PEOPLE = GrantGive.model_validate(
-    {"receiver": {"kind": "all_people"}, "object": {"catalog": "prod"}, "access": "read"}
-)
+ALL_PEOPLE = prod_for({"kind": "all_people"})
 
 
 async def close_prod(actors: Actors) -> None:
@@ -1463,9 +1476,47 @@ async def test_who_reads_a_closed_catalog(actors: Actors, loader: str) -> None:
     # A platform admin, who is not a member of the project.
     assert await reads_prod(actors, principal_of(ada, ()))
     assert await reads_prod(actors, LOCAL_PRINCIPAL)
-    # A service account needs no grant yet.
-    assert await reads_prod(actors, principal_of(account, ()))
     assert not await reads_prod(actors, actors.users["max"])
+    # Nor a service account, whose name no list of people has.
+    assert not await reads_prod(actors, principal_of(account, ()))
+
+
+async def test_who_is_given_access_reads_a_closed_catalog(actors: Actors, loader: str) -> None:
+    max_ = actors.users["max"]
+    account = await actors.session.scalar(select(User).where(User.short_id == loader))
+    assert account is not None
+    etl = principal_of(account, ())
+    grants = actors.grants(actors.users["olivia"])
+    await actors.members(LOCAL_PRINCIPAL).add(actors.sales, MemberAdd(email="nina@example.com"))
+    await close_prod(actors)
+
+    for principal, other, receiver in (
+        (max_, etl, {"kind": "person", "user_id": max_.user_id}),
+        (etl, max_, {"kind": "service_account", "id": loader}),
+    ):
+        for access in ("read", "write"):
+            given = await grants.give(actors.sales, prod_for(receiver, access))
+            assert await reads_prod(actors, principal)
+            assert not await reads_prod(actors, other)
+            assert not await reads_prod(actors, actors.users["nina"])
+        await grants.take(actors.sales, given.short_id)
+        assert not await reads_prod(actors, principal)
+
+
+async def test_who_returns_starts_without_the_grants_they_had(actors: Actors) -> None:
+    max_ = actors.users["max"]
+    assert max_.user_id is not None
+    members = actors.members(LOCAL_PRINCIPAL)
+    await close_prod(actors)
+    receiver = {"kind": "person", "user_id": max_.user_id}
+    await actors.grants(LOCAL_PRINCIPAL).give(actors.sales, prod_for(receiver))
+    assert await reads_prod(actors, max_)
+
+    await members.remove(actors.sales, max_.user_id)
+    await members.add(actors.sales, MemberAdd(email="max@example.com"))
+
+    assert not await reads_prod(actors, max_)
+    assert await actors.grants(LOCAL_PRINCIPAL).list(actors.sales) == []
 
 
 async def test_who_stops_being_an_owner_keeps_what_grants_give(actors: Actors) -> None:

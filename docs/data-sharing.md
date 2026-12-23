@@ -27,8 +27,8 @@ as `run_as_id` and shows it as `run_as`.
 | Is disabled | Every call answers `409`. Members are told why; a consumer only that the endpoint is unavailable |
 | Is to be deleted | Refused with `409` while endpoints run as it, naming them |
 
-The account does not decide yet what the query may read: that is every catalog of the
-project.
+A query reads what its account has a [grant](./projects-and-catalogs.md#grants) on, `read` or
+`write`, and not what its caller may read.
 
 ## Defining parameters
 

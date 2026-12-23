@@ -72,12 +72,11 @@ class TransformationExecutor:
             )
         except ValueError as error:
             raise RunCannotStart(f"Not valid parameters: {error}") from None
-        # Before the token, whose grants are then on all of them.
         catalogs = await context.active_catalogs()
         parts = SpecParts(
             name=target.runner_name,
             code=code.runner_spec(secret, published),
-            auth=await context.auth(),
+            auth=context.auth(),
             spark={
                 "catalogs": [
                     {

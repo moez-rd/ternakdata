@@ -14,7 +14,6 @@ from control_plane.auth.deps import get_principal
 from control_plane.auth.oidc import OidcClient
 from control_plane.catalog_server import router as catalog_server_tokens
 from control_plane.catalogs import router as catalogs
-from control_plane.catalogs.grants import ProjectGrants
 from control_plane.connections import router as connections
 from control_plane.connectors import router as connectors
 from control_plane.console import mount_console
@@ -168,7 +167,6 @@ def create_app(
                     secret_box=secret_box,
                     issuer=issuer,
                     catalog_server=catalog_server,
-                    grants=ProjectGrants(catalog_server),
                     object_storage=S3ObjectStorage(s3, sts),
                     volume_storage=S3VolumeStorage(
                         s3,

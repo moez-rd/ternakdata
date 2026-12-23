@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
-from control_plane.catalogs.grants import ProjectGrants
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
 from control_plane.ids import NamedRef, new_id, short_id
 from control_plane.issuer.subjects import Access, ProjectSubject
@@ -71,12 +70,10 @@ class SharingService:
         self,
         session: AsyncSession,
         engine: QueryEngine,
-        grants: ProjectGrants,
         principal: Principal,
     ) -> None:
         self.session = session
         self.engine = engine
-        self.grants = grants
         self.principal = principal
 
     # --- Query endpoints ------------------------------------------------------------------
@@ -379,7 +376,7 @@ class SharingService:
         )
         try:
             return await run_project_query(
-                self.session, self.engine, self.grants, account, endpoint.sql, max_rows, args
+                self.session, self.engine, account, endpoint.sql, max_rows, args
             )
         except QueryNotAllowedError as error:
             # A catalog it reads was deleted or is not active.

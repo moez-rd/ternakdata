@@ -1,28 +1,30 @@
-"""How a run gets its access: one token, of the service account it runs as, granted write
-access to every active catalog of the project just before the token is issued."""
+"""How a run gets its access: one token, of the service account it runs as, which reaches
+what the grants give that account."""
 
 import json
 import re
 from collections.abc import Mapping
-from dataclasses import replace
 from typing import Any
 from uuid import UUID
 
 import httpx
 import pytest
-from fastapi import FastAPI
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_plane.catalogs.grants import ProjectGrants
-from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.ports import CatalogObjectNotFoundError
-from control_plane.runs.models import RunStatus
-from control_plane.runtime import Runtime
 from control_plane.users.models import User
-from tests.conftest import ISSUER_URL, FakeCatalogServer, FakeOrchestrator, make_table
+from tests.conftest import (
+    ISSUER_URL,
+    AccessRefusedError,
+    FakeCatalogServer,
+    FakeObjectStorage,
+    FakeOrchestrator,
+    give,
+    make_table,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -66,7 +68,8 @@ TARGETS: Mapping[str, dict[str, Any]] = {
 @pytest.fixture(autouse=True)
 async def etl(client: httpx.AsyncClient, session: AsyncSession) -> ProjectSubject:
     """Project sales with catalogs lab, raw and other, a volume landing.files in lab and in
-    raw, connections shop and files, and service account etl: whom its runs sign in as."""
+    raw, connections shop and files, and service account etl, which may write lab: whom its
+    runs sign in as."""
 
     async def add(path: str, **body: Any) -> None:
         created = await client.post(f"/api/v1/projects{path}", json=body)
@@ -84,6 +87,7 @@ async def etl(client: httpx.AsyncClient, session: AsyncSession) -> ProjectSubjec
         await add(
             "/@sales/connections", display_name=name, kind=kind, settings=settings, secret="s3cret"
         )
+    await give(client, "etl", "write", "lab")
     account = await session.scalar(select(User).where(User.name == "etl"))
     assert account is not None and account.project_id is not None
     return ProjectSubject(account.project_id, account.id, Access.WRITE, is_service_account=True)
@@ -120,7 +124,7 @@ async def test_every_kind_of_run_gets_one_token_of_its_service_account(
     kind: str,
 ) -> None:
     run_id = await claimed(client, orchestrator, kind)
-    assert catalog_server.subject_grants == []
+    before = dict(catalog_server.subject_access)
 
     answer = await orchestrator.spec(run_id)
 
@@ -134,75 +138,81 @@ async def test_every_kind_of_run_gets_one_token_of_its_service_account(
     assert claims["exp"] - claims["iat"] == 600
     # The only one: no other part of the spec has a token of its own.
     assert JWT.findall(json.dumps(spec)) == [spec["auth"]["token"]]
-    # Every active catalog, also one the target does not name.
-    assert sorted(catalog_server.subject_grants) == sorted(
-        (catalog_id, etl) for catalog_id in catalog_server.catalogs
+    # Starting a run gives its account nothing.
+    assert catalog_server.subject_access == before
+
+
+async def test_what_a_run_may_do_follows_the_grant_while_it_runs(
+    client: httpx.AsyncClient,
+    orchestrator: FakeOrchestrator,
+    catalog_server: FakeCatalogServer,
+    etl: ProjectSubject,
+) -> None:
+    assert (await orchestrator.spec(await claimed(client, orchestrator))).status_code == 200
+    lab, raw, _ = catalog_server.catalogs
+    for catalog_id in (lab, raw):
+        catalog_server.add_table(catalog_id, make_table(("landing",)))
+    run = catalog_server.signed_in(etl)
+
+    run.create_namespace(lab, ("marts",))
+    run.create_table(lab, make_table(("marts",)))
+    run.write(lab, ("landing",), "orders")
+    # No grant on this one.
+    with pytest.raises(CatalogObjectNotFoundError):
+        run.read(raw, ("landing",), "orders")
+
+    await give(client, "etl", "read", "lab")
+    run.read(lab, ("landing",), "orders")
+    with pytest.raises(AccessRefusedError):
+        run.write(lab, ("landing",), "orders")
+    with pytest.raises(AccessRefusedError):
+        run.create_namespace(lab, ("more",))
+    # Nor what it created itself.
+    run.read(lab, ("marts",), "orders")
+    with pytest.raises(AccessRefusedError):
+        run.write(lab, ("marts",), "orders")
+    await give(client, "etl", "write", "lab", "raw")
+    run.write(lab, ("marts",), "orders")
+    run.create_table(raw, make_table(("landing",), "copy"))
+
+    grants = (await client.get(f"{PROJECT}/grants")).json()
+    (grant,) = (
+        g
+        for g in grants
+        if (g["receiver"]["kind"], g["object"]["catalog"]) == ("service_account", "lab")
     )
-    assert len(catalog_server.catalogs) == 3
+    assert (await client.delete(f"{PROJECT}/grants/{grant['id']}")).status_code == 204
+    for namespace in ("landing", "marts"):
+        with pytest.raises(CatalogObjectNotFoundError):
+            run.read(lab, (namespace,), "orders")
+    # Its other grants stay, also on what it created there.
+    run.write(raw, ("landing",), "orders")
+    run.write(raw, ("landing",), "copy")
 
 
-async def test_later_runs_of_the_account_grant_only_new_catalogs(
-    app: FastAPI,
+@pytest.mark.parametrize("access", ["read", None])
+async def test_no_storage_keys_without_write_access(
     client: httpx.AsyncClient,
     orchestrator: FakeOrchestrator,
-    runtime: Runtime,
-    catalog_server: FakeCatalogServer,
+    object_storage: FakeObjectStorage,
+    access: str | None,
 ) -> None:
-    async def grants_of_a_run(run_id: str) -> int:
-        before = len(catalog_server.subject_grants)
-        assert (await orchestrator.spec(run_id)).status_code == 200
-        await orchestrator.finish(run_id, RunStatus.SUCCEEDED)
-        return len(catalog_server.subject_grants) - before
+    """They would reach the files of the namespace past the catalog server."""
+    if access:
+        await give(client, "etl", access, "lab")
+    else:
+        grants = (await client.get(f"{PROJECT}/grants")).json()
+        (grant,) = (g for g in grants if g["receiver"]["kind"] == "service_account")
+        await client.delete(f"{PROJECT}/grants/{grant['id']}")
 
-    assert await grants_of_a_run(await claimed(client, orchestrator)) == 3
-    assert await grants_of_a_run(await run_again(client, orchestrator)) == 0
-
-    await client.post(f"{PROJECT}/catalogs", json={"display_name": "dev", "sql_name": "dev"})
-    assert await grants_of_a_run(await run_again(client, orchestrator)) == 1
-
-    # After a restart, the catalog server is asked again.
-    app.state.runtime = replace(runtime, grants=ProjectGrants(catalog_server))
-    assert await grants_of_a_run(await run_again(client, orchestrator)) == 4
-
-
-async def test_a_catalog_that_is_not_active_is_not_granted(
-    client: httpx.AsyncClient,
-    orchestrator: FakeOrchestrator,
-    session: AsyncSession,
-    catalog_server: FakeCatalogServer,
-) -> None:
-    run_id = await claimed(client, orchestrator)
-    other = await session.scalar(
-        update(Catalog)
-        .where(Catalog.sql_name == "other")
-        .values(status=CatalogStatus.FAILED)
-        .returning(Catalog.id)
-    )
-
-    assert (await orchestrator.spec(run_id)).status_code == 200
-
-    granted = {catalog_id for catalog_id, _ in catalog_server.subject_grants}
-    assert granted == set(catalog_server.catalogs) - {other}
-
-
-@pytest.mark.parametrize("kind", ["dbt", "tables"])
-async def test_no_run_gets_a_token_without_its_grant(
-    client: httpx.AsyncClient,
-    orchestrator: FakeOrchestrator,
-    catalog_server: FakeCatalogServer,
-    kind: str,
-) -> None:
-    run_id = await claimed(client, orchestrator, kind)
-
-    catalog_server.fail = True
-    refused = await orchestrator.spec(run_id)
-    catalog_server.fail = False
+    refused = await orchestrator.spec(await claimed(client, orchestrator, "tables"))
 
     assert (refused.status_code, refused.json()["detail"]) == (
-        502,
-        "Catalog server is unreachable",
+        422,
+        "Service account 'etl' has no write access to catalog 'lab'. An owner of the project "
+        "can give it on the Access page",
     )
-    assert (await orchestrator.spec(run_id)).status_code == 200
+    assert object_storage.keys == []
 
 
 async def test_a_run_of_a_disabled_account_gets_no_token_and_no_grant(
@@ -214,11 +224,13 @@ async def test_a_run_of_a_disabled_account_gets_no_token_and_no_grant(
     disabled = await client.patch(f"{accounts}/{account['id']}", json={"enabled": False})
     assert disabled.status_code == 200, disabled.text
 
+    before = dict(catalog_server.subject_access)
     refused = await orchestrator.spec(run_id)
 
     assert refused.status_code == 422
     assert "service account 'etl', which is disabled" in refused.json()["detail"]
-    assert catalog_server.subject_grants == []
+    # It keeps its grants, so that enabling it is all it needs.
+    assert catalog_server.subject_access == before != {}
 
 
 async def test_a_run_signs_in_as_the_account_it_started_as(
@@ -260,7 +272,7 @@ async def test_a_run_owns_what_it_creates(
     owned = {(lab, ("marts",), name) for name in (None, "orders", "latest")}
     assert {key for key, owner in catalog_server.owners.items() if owner == str(etl)} == owned
     # Ownership reaches it without any grant, and nothing else in the catalog.
-    catalog_server.subject_grants.clear()
+    catalog_server.subject_access.clear()
     catalog_server.add_table(lab, make_table(("landing",)))
     run.write(lab, ("marts",), "orders")
     run.read(lab, ("marts",), "latest")

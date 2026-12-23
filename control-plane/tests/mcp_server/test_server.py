@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.auth.principal import LOCAL_PRINCIPAL
 from control_plane.catalogs.schemas import CatalogCreate
 from control_plane.connections.schemas import ConnectionCreate
+from control_plane.grants.schemas import GrantGive
 from control_plane.ingestions.schemas import IngestionCreate
 from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.mcp_server.server import Services, create_mcp_server
@@ -164,6 +165,16 @@ async def orders(
     )
     account = await runtime.service_accounts(session, LOCAL_PRINCIPAL).create(
         sales, ServiceAccountCreate(name="reader")
+    )
+    await runtime.grants(session, LOCAL_PRINCIPAL).give(
+        sales,
+        GrantGive.model_validate(
+            {
+                "receiver": {"kind": "service_account", "id": account.short_id},
+                "object": {"catalog": "prod"},
+                "access": "read",
+            }
+        ),
     )
     endpoint = await services.sharing.create_endpoint(
         sales,

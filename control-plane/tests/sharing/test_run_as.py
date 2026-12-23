@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.projects.models import Project
 from control_plane.sharing.models import QueryEndpoint
 from control_plane.users.models import User
-from tests.conftest import FakeCatalogServer, make_table
+from tests.conftest import FakeCatalogServer, give, make_table
 
 pytestmark = pytest.mark.anyio
 
@@ -90,6 +90,7 @@ async def test_a_call_is_refused_with_a_disabled_account(
 ) -> None:
     [lab] = catalog_server.catalogs
     catalog_server.add_table(lab, make_table(("shop",)))
+    await give(client, "nightly", "read", "lab")
     endpoint = await create(client)
     account = f"{PROJECT}/service-accounts/{accounts['reader']}"
     await client.patch(account, json={"enabled": False})
@@ -104,6 +105,23 @@ async def test_a_call_is_refused_with_a_disabled_account(
         "it or picks another one"
     )
     assert again.status_code == 200, again.text
+
+
+async def test_a_call_reads_what_its_account_is_given(
+    client: httpx.AsyncClient, catalog_server: FakeCatalogServer
+) -> None:
+    """Not what the caller may read."""
+    [lab] = catalog_server.catalogs
+    catalog_server.add_table(lab, make_table(("shop",)))
+    endpoint = await create(client)
+
+    refused = await client.get(f"{endpoint}/data")
+    await give(client, "reader", "read", "lab")
+    answered = await client.get(f"{endpoint}/data")
+
+    assert refused.status_code == 400
+    assert "lab.shop.orders" in refused.json()["detail"]
+    assert answered.status_code == 200, answered.text
 
 
 async def test_an_account_lists_its_endpoints_and_stays_while_it_has_any(

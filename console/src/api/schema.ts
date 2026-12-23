@@ -220,7 +220,8 @@ export interface paths {
         get: operations["list_grants_api_v1_projects__project_id__grants_get"];
         /**
          * Give Grant
-         * @description Gives access. Owners only. Works at once; a grant there already stays as it is.
+         * @description Gives a person or service account of the project, or all its people, access. Owners
+         *     only. It replaces what the receiver has on the object, and works at once.
          */
         put: operations["give_grant_api_v1_projects__project_id__grants_put"];
         post?: never;
@@ -242,8 +243,8 @@ export interface paths {
         post?: never;
         /**
          * Take Grant
-         * @description Takes access away. Owners only. Works at once, also for people who are signed in: at
-         *     most a query that already reads its tables finishes.
+         * @description Takes access away. Owners only. Works at once, also for a running run: at most
+         *     a query that already reads its tables finishes.
          */
         delete: operations["take_grant_api_v1_projects__project_id__grants__grant_id__delete"];
         options?: never;
@@ -1843,6 +1844,17 @@ export interface components {
             target: components["schemas"]["TargetRef"];
         };
         /**
+         * AllPeopleReceiver
+         * @description The built-in group of every person of the project, without its service accounts.
+         */
+        AllPeopleReceiver: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "all_people";
+        };
+        /**
          * ApiKeyAuth
          * @description The secret as a header or a query parameter of every request.
          */
@@ -2778,13 +2790,11 @@ export interface components {
         };
         /** GrantGive */
         GrantGive: {
-            receiver: components["schemas"]["Receiver"];
+            /** Receiver */
+            receiver: components["schemas"]["AllPeopleReceiver"] | components["schemas"]["PersonReceiver"] | components["schemas"]["ServiceAccountReceiver"];
             object: components["schemas"]["GrantObject"];
-            /**
-             * Access
-             * @constant
-             */
-            access: "read";
+            /** @description read: read everything in the catalog. write: also create, change, drop and rename it. All people can only be given read */
+            access: components["schemas"]["Access"];
         };
         /**
          * GrantObject
@@ -2801,10 +2811,11 @@ export interface components {
         GrantRead: {
             /** Id */
             id: string;
-            receiver: components["schemas"]["Receiver"];
+            /** Receiver */
+            receiver: components["schemas"]["AllPeopleReceiver"] | components["schemas"]["PersonReceiverRead"] | components["schemas"]["ServiceAccountReceiverRead"];
             object: components["schemas"]["GrantObject"];
             access: components["schemas"]["Access"];
-            /** @description Unset once that person is removed, or when there was no login */
+            /** @description Who gave the access it has now. Unset once that person is removed, or when there was no login */
             given_by: components["schemas"]["PersonRef"] | null;
             /**
              * Given At
@@ -3522,6 +3533,42 @@ export interface components {
          */
         ParameterType: "string" | "integer" | "number" | "boolean" | "date";
         /**
+         * PersonReceiver
+         * @description One person of the project.
+         */
+        PersonReceiver: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "person";
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /** PersonReceiverRead */
+        PersonReceiverRead: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "person";
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Email */
+            email: string;
+            /**
+             * Display Name
+             * @description Their name, from the IdP
+             */
+            display_name: string | null;
+        };
+        /**
          * PersonRef
          * @description A person, as others see them.
          */
@@ -3912,19 +3959,6 @@ export interface components {
              */
             max_rows: number;
         };
-        /**
-         * Receiver
-         * @description Who a grant is given to.
-         */
-        Receiver: {
-            /** @description all_people: the built-in group of every person of the project, without its service accounts */
-            kind: components["schemas"]["ReceiverKind"];
-        };
-        /**
-         * ReceiverKind
-         * @enum {string}
-         */
-        ReceiverKind: "all_people";
         /** RestApiConnectionCreate */
         RestApiConnectionCreate: {
             /**
@@ -4470,6 +4504,31 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * ServiceAccountReceiver
+         * @description One service account of the project.
+         */
+        ServiceAccountReceiver: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "service_account";
+            /** Id */
+            id: string;
+        };
+        /** ServiceAccountReceiverRead */
+        ServiceAccountReceiverRead: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "service_account";
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /**
          * ServiceAccountRef

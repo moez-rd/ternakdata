@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.grants.applier import AccessApplier, keep_reapplying, reapply
-from control_plane.grants.models import Grant, ReceiverKind
+from control_plane.grants.models import Grant
 from control_plane.issuer.subjects import (
     Access,
     ProjectSubject,
@@ -26,8 +26,9 @@ pytestmark = pytest.mark.anyio
 
 class Sales:
     """Project Sales as PostgreSQL has it: Olivia owns it, Max is a member who has not logged
-    in, etl its service account, and Ada a platform admin outside of it. All people read
-    catalog prod, and not payroll. The catalog server has the project and the catalogs only."""
+    in, etl and reader its service accounts, and Ada a platform admin outside of it. All people
+    read catalog prod, and not payroll, which Max and reader read and etl writes. The catalog
+    server has the project and the catalogs only."""
 
     def __init__(self) -> None:
         self.project = Project(display_name="Sales", status=ProjectStatus.ACTIVE)
@@ -41,6 +42,7 @@ class Sales:
         await session.flush()
         project_id = self.project.id
         self.etl = User(name="etl", project_id=project_id)
+        self.reader = User(name="reader", project_id=project_id)
         self.prod, self.payroll, self.failed = (
             Catalog(
                 project_id=project_id,
@@ -55,21 +57,30 @@ class Sales:
                 ("failed", CatalogStatus.FAILED),
             )
         )
-        session.add_all([self.etl, self.prod, self.payroll, self.failed])
+        session.add_all([self.etl, self.reader, self.prod, self.payroll, self.failed])
         await session.flush()
         for user, role in (
             (self.olivia, ProjectRole.OWNER),
             (self.max, ProjectRole.MEMBER),
             (self.etl, ProjectRole.MEMBER),
+            (self.reader, ProjectRole.MEMBER),
         ):
             session.add(ProjectMember(project_id=project_id, user_id=user.id, role=role))
-        for catalog in (self.prod, self.failed):
+        await session.flush()
+        for catalog, user, access in (
+            (self.prod, None, Access.READ),
+            (self.failed, None, Access.READ),
+            (self.payroll, self.max, Access.READ),
+            (self.payroll, self.reader, Access.READ),
+            (self.payroll, self.etl, Access.WRITE),
+        ):
             session.add(
                 Grant(
                     project_id=project_id,
-                    receiver=ReceiverKind.ALL_PEOPLE,
+                    all_people=user is None,
+                    user_id=user.id if user else None,
                     catalog_id=catalog.id,
-                    access=Access.READ,
+                    access=access,
                 )
             )
         await session.commit()
@@ -82,6 +93,9 @@ class Sales:
             ProjectSubject(self.project.id, user.id if user else None, Access.READ)
             for user in users
         )
+
+    def account(self, user: User, access: Access) -> ProjectSubject:
+        return ProjectSubject(self.project.id, user.id, access, is_service_account=True)
 
 
 @pytest.fixture
@@ -101,6 +115,10 @@ async def test_reapply_makes_the_catalog_server_match(
     catalog_server.role_members[people] = sales.readers(sales.nina)
     catalog_server.role_members[managers] = sales.readers(sales.max, None)
     catalog_server.role_access[sales.payroll.id, people] = Access.READ
+    catalog_server.subject_access = {
+        (sales.prod.id, sales.account(sales.etl, Access.WRITE)): Access.WRITE,
+        (sales.payroll.id, sales.account(sales.reader, Access.WRITE)): Access.WRITE,
+    }
     catalog_server.operator_subjects = {"ternakdata", f"user:{sales.nina.id}"}
 
     for _ in range(2):
@@ -118,7 +136,15 @@ async def test_reapply_makes_the_catalog_server_match(
         (sales.payroll.id, managers): Access.READ,
     }
     assert catalog_server.operator_subjects == {"ternakdata", f"user:{sales.ada.id}"}
-    assert catalog_server.subject_grants == []
+    (max_,) = sales.readers(sales.max)
+    # Runs sign in as the subject that writes, also those of an account that only reads.
+    assert catalog_server.subject_access == {
+        (sales.payroll.id, max_): Access.READ,
+        (sales.payroll.id, sales.account(sales.reader, Access.READ)): Access.READ,
+        (sales.payroll.id, sales.account(sales.reader, Access.WRITE)): Access.READ,
+        (sales.payroll.id, sales.account(sales.etl, Access.READ)): Access.READ,
+        (sales.payroll.id, sales.account(sales.etl, Access.WRITE)): Access.WRITE,
+    }
 
 
 async def test_a_project_that_is_not_there_yet_is_left_alone(

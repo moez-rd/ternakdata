@@ -19,7 +19,7 @@ from control_plane.runtime import Runtime
 from control_plane.sealing import SecretBox
 from control_plane.users.admission import principal_of
 from control_plane.users.models import User
-from tests.conftest import FakeOrchestrator, FakeRunOutputStorage
+from tests.conftest import FakeOrchestrator, FakeRunOutputStorage, give
 
 pytestmark = pytest.mark.anyio
 
@@ -108,6 +108,7 @@ async def world(app: FastAPI, client: httpx.AsyncClient, session: AsyncSession) 
         created = await client.post(f"{PROJECT}/service-accounts", json={"name": name})
         accounts[name] = created.json()["id"]
         await world.add(name, name=name)
+        await give(client, name, "write", "lab")
     for name, role in {"olivia": "owner", "max": "member", "mia": "member"}.items():
         email = f"{name}@example.com"
         await client.post(f"{PROJECT}/members", json={"email": email, "role": role})

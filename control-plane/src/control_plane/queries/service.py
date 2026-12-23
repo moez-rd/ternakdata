@@ -18,7 +18,6 @@ from sqlglot.errors import ParseError
 
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
-from control_plane.catalogs.grants import ProjectGrants
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.errors import InvalidRequestError
 from control_plane.issuer.subjects import Access, ProjectSubject
@@ -111,17 +110,15 @@ async def check_project_query(session: AsyncSession, project_id: uuid.UUID, sql:
 async def run_project_query(
     session: AsyncSession,
     engine: QueryEngine,
-    grants: ProjectGrants,
     subject: ProjectSubject,
     sql: str,
     max_rows: int,
     args: Mapping[str, QueryArg] | None = None,
 ) -> QueryResult:
     """Check `sql` against the active catalogs of `subject`'s project and run it on
-    `engine`, as `subject`."""
+    `engine`, as `subject`: the catalog server refuses what its grants do not give."""
     catalogs = await _active_catalogs(session, subject.project_id)
     check_query(sql, [c.name for c in catalogs])
-    await grants.ensure(subject, [c.catalog_id for c in catalogs])
     return await engine.run(subject, catalogs, sql, max_rows, args)
 
 
@@ -136,12 +133,10 @@ class QueryService:
         self,
         session: AsyncSession,
         engine: QueryEngine,
-        grants: ProjectGrants,
         principal: Principal,
     ) -> None:
         self.session = session
         self.engine = engine
-        self.grants = grants
         self.principal = principal
 
     async def run(self, project_id: str, sql: str, max_rows: int) -> QueryResult:
@@ -152,9 +147,7 @@ class QueryService:
             Access.READ,
             is_service_account=self.principal.is_service_account,
         )
-        return await run_project_query(
-            self.session, self.engine, self.grants, subject, sql, max_rows
-        )
+        return await run_project_query(self.session, self.engine, subject, sql, max_rows)
 
 
 def _check_files(path: str, catalogs: Collection[str]) -> None:

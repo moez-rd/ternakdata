@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 import pytest
 
-from tests.conftest import RUN_ENVIRONMENT, FakeOrchestrator
+from tests.conftest import RUN_ENVIRONMENT, FakeOrchestrator, give
 from tests.ingestions.test_router import INGESTIONS, SHOP
 from tests.runs.test_internal import _load_runner_spec
 
@@ -37,6 +37,7 @@ async def uploads(client: httpx.AsyncClient) -> None:
         await client.post(
             "/api/v1/projects/@sales/catalogs", json={"display_name": name, "sql_name": name}
         )
+    await give(client, "etl", "write", "lab", "raw")
     await client.post(
         "/api/v1/projects/@sales/connections",
         json={

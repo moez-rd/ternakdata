@@ -82,8 +82,10 @@ class MemberService:
     async def remove(self, project_id: str, user_id: uuid.UUID) -> None:
         project, member, _ = await self._get(project_id, user_id)
         await self._keep_an_owner(project, member)
+        # Those on other projects' catalogs stay: applying them again changes nothing.
+        catalogs = await self.applier.granted_to(user_id)
         await self.session.delete(member)
-        await self.applier.commit_members(project.id)
+        await self.applier.commit_members(project.id, catalogs=catalogs)
 
     async def _get(
         self, project_id: str, user_id: uuid.UUID

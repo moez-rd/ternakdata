@@ -1,15 +1,14 @@
-"""How a query gets its access to the catalogs. A person has it through the roles of the
-project; a service account is granted it at its first use, just before its token.
-FakeQueryEngine reads the tables a query names as its subject."""
+"""What a query reaches on the catalogs: what the grants give the person or service account
+that runs it. FakeQueryEngine reads the tables a query names as its subject."""
 
 import uuid
-from dataclasses import replace
+from contextlib import nullcontext
 
 import httpx
 import pytest
-from fastapi import FastAPI
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_plane.catalogs.grants import ProjectGrants
+from control_plane.grants.applier import reapply
 from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.ports import (
     CatalogObjectNotFoundError,
@@ -17,11 +16,11 @@ from control_plane.ports import (
     QueryCatalog,
     QueryFailedError,
 )
-from control_plane.runtime import Runtime
 from tests.conftest import (
     AccessRefusedError,
     FakeCatalogServer,
     FakeQueryEngine,
+    give,
     make_table,
 )
 
@@ -60,92 +59,110 @@ async def query(
     return await client.post(f"{PROJECT}/query", json={"sql": sql}, headers=headers)
 
 
-async def test_a_persons_query_grants_nothing(
+ORDERS = "SELECT * FROM {}.bronze.orders"
+
+
+@pytest.fixture
+def orders(catalog_server: FakeCatalogServer, sales: None) -> None:
+    """A table bronze.orders in both catalogs."""
+    for catalog_id in catalog_server.catalogs:
+        catalog_server.add_table(catalog_id, make_table())
+
+
+@pytest.mark.usefixtures("orders")
+async def test_a_service_account_reads_only_what_it_is_given(
+    client: httpx.AsyncClient, agent: dict[str, str]
+) -> None:
+    async def reads() -> set[str]:
+        """The catalogs it reads."""
+        found = set()
+        for catalog in ("lab", "prod"):
+            answer = await query(client, agent, ORDERS.format(catalog))
+            if answer.status_code == 200:
+                found.add(catalog)
+            else:
+                assert "does not exist" in answer.json()["detail"]
+        return found
+
+    # All people read both, and it is no person.
+    assert await reads() == set()
+    await give(client, "agent", "read", "prod")
+    assert await reads() == {"prod"}
+    await give(client, "agent", "write", "lab")
+    assert await reads() == {"lab", "prod"}
+
+
+@pytest.mark.usefixtures("orders")
+async def test_taking_a_grant_away_works_for_a_token_issued_before(
+    client: httpx.AsyncClient,
+    agent: dict[str, str],
+    catalog_server: FakeCatalogServer,
+    query_engine: FakeQueryEngine,
+) -> None:
+    await give(client, "agent", "read", "prod")
+    assert (await query(client, agent, ORDERS.format("prod"))).status_code == 200
+    token = catalog_server.signed_in(query_engine.subjects[-1])
+    prod = list(catalog_server.catalogs)[-1]
+    token.read(prod, ("bronze",), "orders")
+
+    grants = (await client.get(f"{PROJECT}/grants")).json()
+    (grant,) = (g for g in grants if g["receiver"]["kind"] == "service_account")
+    assert (await client.delete(f"{PROJECT}/grants/{grant['id']}")).status_code == 204
+
+    with pytest.raises(CatalogObjectNotFoundError):
+        token.read(prod, ("bronze",), "orders")
+    assert (await query(client, agent, ORDERS.format("prod"))).status_code == 400
+
+
+@pytest.mark.usefixtures("orders")
+async def test_queries_and_a_restart_change_no_access(
+    client: httpx.AsyncClient,
+    agent: dict[str, str],
+    catalog_server: FakeCatalogServer,
+    session: AsyncSession,
+) -> None:
+    await give(client, "agent", "read", "prod")
+
+    def access() -> tuple[object, ...]:
+        server = catalog_server
+        return dict(server.subject_access), dict(server.role_access), dict(server.role_members)
+
+    before = access()
+
+    for headers in (None, agent):
+        for catalog in ("lab", "prod"):
+            await query(client, headers, ORDERS.format(catalog))
+    assert access() == before
+    await reapply(lambda: nullcontext(session), catalog_server, login_enabled=False)
+    assert access() == before
+
+
+@pytest.mark.usefixtures("orders")
+async def test_a_person_who_may_write_still_only_reads_in_a_query(
     client: httpx.AsyncClient, catalog_server: FakeCatalogServer
 ) -> None:
+    member = await client.post(f"{PROJECT}/members", json={"email": "max@example.com"})
+    user_id = member.json()["user_id"]
+    given = await client.put(
+        f"{PROJECT}/grants",
+        json={
+            "receiver": {"kind": "person", "user_id": user_id},
+            "object": {"catalog": "prod"},
+            "access": "write",
+        },
+    )
+    assert given.status_code == 200, given.text
+
     prod = list(catalog_server.catalogs)[-1]
-    catalog_server.add_table(prod, make_table())
-
-    read = await query(client, sql="SELECT * FROM prod.bronze.orders")
-
-    assert read.status_code == 200, read.text
-    assert catalog_server.subject_grants == []
-
-
-async def test_the_first_query_grants_every_catalog_and_later_ones_nothing(
-    client: httpx.AsyncClient,
-    agent: dict[str, str],
-    catalog_server: FakeCatalogServer,
-    query_engine: FakeQueryEngine,
-) -> None:
-    assert catalog_server.subject_grants == []
-
-    for _ in range(3):
-        assert (await query(client, agent)).status_code == 200
-
-    (subject,) = set(query_engine.subjects)
-    assert sorted(catalog_server.subject_grants) == sorted(
-        (catalog_id, subject) for catalog_id in catalog_server.catalogs
-    )
-
-
-async def test_a_new_catalog_is_granted_at_the_next_query(
-    client: httpx.AsyncClient,
-    agent: dict[str, str],
-    catalog_server: FakeCatalogServer,
-    query_engine: FakeQueryEngine,
-) -> None:
-    await query(client, agent)
-    await add_catalog(client, "dev")
-
-    assert (await query(client, agent)).status_code == 200
-
-    assert [c.name for c in query_engine.runs[-1][0]] == ["dev", "lab", "prod"]
-    assert len(catalog_server.subject_grants) == 3
-
-
-async def test_the_first_query_after_a_restart_asks_the_catalog_server_again(
-    app: FastAPI,
-    client: httpx.AsyncClient,
-    agent: dict[str, str],
-    runtime: Runtime,
-    catalog_server: FakeCatalogServer,
-) -> None:
-    await query(client, agent)
-    app.state.runtime = replace(runtime, grants=ProjectGrants(catalog_server))
-
-    for _ in range(2):
-        assert (await query(client, agent)).status_code == 200
-
-    assert len(catalog_server.subject_grants) == 4
-
-
-async def test_no_query_runs_without_its_grant(
-    client: httpx.AsyncClient,
-    agent: dict[str, str],
-    catalog_server: FakeCatalogServer,
-    query_engine: FakeQueryEngine,
-) -> None:
-    catalog_server.fail = True
-    refused = await query(client, agent)
-    catalog_server.fail = False
-
-    assert (refused.status_code, refused.json()["detail"]) == (
-        502,
-        "Catalog server is unreachable",
-    )
-    assert query_engine.runs == []
-    # Nothing is remembered as granted that was not.
-    assert (await query(client, agent)).status_code == 200
-
-
-async def test_a_query_that_is_refused_grants_nothing(
-    client: httpx.AsyncClient, agent: dict[str, str], catalog_server: FakeCatalogServer
-) -> None:
-    refused = await query(client, agent, "SELECT * FROM other.s.t")
-
-    assert refused.status_code == 400
-    assert catalog_server.subject_grants == []
+    held = {
+        subject.access: access
+        for (catalog_id, subject), access in catalog_server.subject_access.items()
+        if (catalog_id, subject.user_id) == (prod, uuid.UUID(user_id))
+    }
+    # Queries sign in as the one that reads. The other one is for later: no token names it.
+    assert held == {Access.READ: Access.READ, Access.WRITE: Access.WRITE}
+    changed = await query(client, sql="DROP TABLE prod.bronze.orders")
+    assert changed.status_code == 400
 
 
 async def test_a_querys_subject_reads_and_changes_nothing(

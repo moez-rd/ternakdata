@@ -117,7 +117,7 @@ are (`bucket`, `prefix`, `endpoint`, `region`), for a token that reaches that ca
 | A request is signed when | |
 |---|---|
 | Token | A run token, while its run runs and no cancel was asked for; or a query token. Neither once its service account is disabled |
-| Bucket | Of an active catalog of the token's project, for a person's query one they [may read](./projects-and-catalogs.md#who-reads-a-catalog) |
+| Bucket | Of an active catalog of the token's project that who it signs in as has a [grant](./projects-and-catalogs.md#grants) on. To write, a `write` grant |
 | Keys | Under `volumes/<id>/` of a volume of that catalog, with a path the rules above accept. So are a list's `prefix`, a copy's source and every key of a DeleteObjects |
 | Query token | `GET`, `HEAD`, lists |
 | Run token | Also `PUT`, `DELETE`, copies, multipart uploads and DeleteObjects |
@@ -141,8 +141,8 @@ bucket: paths, listings, `input_file_name()` and errors are all `volume://…`.
 
 | Where | Token | Files of a catalog's volumes |
 |---|---|---|
-| SQL editor, endpoints, MCP | The query token | Read, in the active catalogs of the project that who runs the query [may read](./projects-and-catalogs.md#who-reads-a-catalog) |
-| dbt, Python or notebook run | The run token | Read and write, in every active catalog of the project. In Python also from pandas or any fsspec library ([Python](./transformations.md#python)) |
+| SQL editor, endpoints, MCP | The query token | Read, in the active catalogs of the project that who runs the query [may read](./projects-and-catalogs.md#grants) |
+| dbt, Python or notebook run | The run token | Read, in the active catalogs of the project that the run-as account has a grant on; write, where that is `write`. In Python also from pandas or any fsspec library ([Python](./transformations.md#python)) |
 
 In SQL, name the files with Spark's ``<format>.`path` ``. The format is one of `binaryFile`,
 `csv`, `json`, `orc`, `parquet`, `text` and `xml`, and the catalog one of the project's;

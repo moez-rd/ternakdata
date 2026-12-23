@@ -2,7 +2,7 @@
 
 Ternakdata runs all analytical SQL through **Spark Connect** (Apache Spark 4.1 with Iceberg
 SQL extensions). Project members run ad-hoc queries on the project's catalogs that
-[they may read](./projects-and-catalogs.md#who-reads-a-catalog). To give a query to others,
+[they may read](./projects-and-catalogs.md#grants). To give a query to others,
 see [Data sharing](./data-sharing.md).
 
 Open **SQL editor** inside a project, or call `POST /api/v1/projects/{project}/query`, or

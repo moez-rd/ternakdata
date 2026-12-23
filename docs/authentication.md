@@ -90,17 +90,17 @@ The control plane is an OIDC **issuer** of its own, at `ISSUER_URL`
   the old one every 7 days; the old one stays published until its tokens expire.
 - Each token names a subject, which Lakekeeper's audit log shows
   ([Catalog grants](#catalog-grants)). Subjects hold full ids, so names can change.
-- A **run token** is a run's token for every active catalog of its project, to read and
-  write. Its subject is the run's [run-as account](./jobs-and-runs.md#run-as-account). It
-  lasts `RUN_TOKEN_LIFETIME` (10 minutes) and names its run (`run_id`). The runner, or
-  Spark for it, renews it at `/oauth/token` while the run is running; once the run ends or
-  is cancelled, or the account is disabled, renewal is refused. See
+- A **run token** is a run's token. Its subject is the run's
+  [run-as account](./jobs-and-runs.md#run-as-account), whose
+  [grants](./projects-and-catalogs.md#grants) decide what it reads and writes. It lasts
+  `RUN_TOKEN_LIFETIME` (10 minutes) and names its run (`run_id`). The runner, or Spark for
+  it, renews it at `/oauth/token` while the run is running; once the run ends or is
+  cancelled, or the account is disabled, renewal is refused. See
   [Jobs & Runs](./jobs-and-runs.md#run-tokens).
-- A **query token** is a query session's token for the catalogs of its project that its
-  subject [may read](./projects-and-catalogs.md#who-reads-a-catalog), to read only. The
-  subject is who runs the query: the person or service account that asks, or a query
-  endpoint's [run-as account](./data-sharing.md#run-as-account), whoever calls it.
-  It outlasts one query (`QUERY_TIMEOUT`) and is never renewed.
+- A **query token** is a query session's token, to read only. Its subject is who runs the
+  query: the person or service account that asks, or a query endpoint's
+  [run-as account](./data-sharing.md#run-as-account), whoever calls it. Their grants decide
+  what it reads. It outlasts one query (`QUERY_TIMEOUT`) and is never renewed.
 - The same tokens get S3 requests for the files of volumes signed, at `/volume-signer`, on
   the same terms ([Volumes](./volumes.md#from-runs)). A disabled service account's tokens
   are refused there at once; Lakekeeper accepts them until they expire.
@@ -110,7 +110,7 @@ The control plane is an OIDC **issuer** of its own, at `ISSUER_URL`
 
 Lakekeeper checks every request against grants kept in OpenFGA
 (`LAKEKEEPER__AUTHZ_BACKEND=openfga`). The control plane writes them, from the members and
-[grants](./projects-and-catalogs.md#who-reads-a-catalog) in PostgreSQL. People have theirs
+[grants](./projects-and-catalogs.md#grants) in PostgreSQL. People have theirs
 through two Lakekeeper roles of each project:
 
 | Role | Its members | Lakekeeper assignment |
@@ -118,15 +118,14 @@ through two Lakekeeper roles of each project:
 | `all-people:read` | Every person in the project | `select` on the warehouse of each catalog All people have a grant on |
 | `owners:read` | The project's owners, all platform admins, and the local user while there is no login | `select` on the warehouse of every catalog |
 
-So adding or removing a person changes only the roles' members, and giving or taking a grant
-only one catalog. The subjects:
+A person or service account given access itself has it directly. The subjects:
 
 | Subject | Lakekeeper assignments | Used by |
 |---|---|---|
-| `project:<project id>:user:<user id>:read` | None, only the roles | A person's queries: SQL editor, MCP |
+| `project:<project id>:user:<user id>:read` | `select` on the warehouse of each catalog they have a grant on, `read` or `write`, besides the roles | A person's queries: SQL editor, MCP |
 | `project:<project id>:user:local:read` | None, only the owners' role | Everyone's queries while there is no login |
-| `project:<project id>:sa:<user id>:read` | `select` on the warehouse of each catalog of the project | A service account's queries, and calls of the query endpoints that run as it |
-| `project:<project id>:sa:<user id>:write` | `select`, `write`, `create`, `modify` on the same warehouses | Runs that run as the service account: read, create namespaces and tables, commit, drop and rename |
+| `project:<project id>:sa:<user id>:read` | `select` on the warehouse of each catalog it has a grant on, `read` or `write` | A service account's queries, and calls of the query endpoints that run as it |
+| `project:<project id>:sa:<user id>:write` | With `read`: `select`. With `write`: also `write`, `create` and `modify`, to create namespaces and tables, commit, drop and rename | Runs that run as the service account |
 | `user:<id>` | `operator` on the server | A platform admin, while the role lasts |
 | `ternakdata` | `operator` on the server | The control plane: warehouses, grants, browsing catalogs |
 
@@ -135,18 +134,18 @@ only one catalog. The subjects:
 - A change of people, owners, platform admins or grants reaches Lakekeeper in the same
   request, and works at once, also for tokens issued before. If Lakekeeper refuses or is
   unreachable, the request fails and nothing is kept.
-- A service account's subject gets its assignments on a catalog at its first query or run,
-  just before its token. The control plane remembers in memory what it assigned; after a
-  restart, the first query or run checks again. While Lakekeeper refuses or is unreachable,
-  no token is issued: the query or run fails.
 - Every catalog has Lakekeeper's **managed access** on before it counts as active. Whoever
   creates a table, view or namespace owns it in Lakekeeper, but cannot give others access
   to it.
+- An owner in Lakekeeper reaches what they own without a grant. So when `write` is taken away
+  or lowered to `read`, the control plane deletes the Lakekeeper user of the `:write` subject,
+  which removes all it owns, and makes it again with what its other grants give. A run of the
+  same service account that uses another catalog at that moment may be refused once.
 - Deleting a catalog deletes its warehouse, and all grants on it.
 - `PLATFORM_ADMINS` promotes at login. While Lakekeeper is unreachable, the person gets in
   and is promoted at a later login. They become `operator` at the next start, or with their
   first debugging token.
-- At every start the control plane makes the platform admins, the roles and what these have on
+- At every start the control plane makes the platform admins, the roles and the assignments on
   each catalog match PostgreSQL again.
 - Giving and taking a grant is logged with who did it.
 

@@ -87,6 +87,9 @@ async def _resolved(session: AsyncSession, request: httpx.Request) -> httpx.Requ
                 Workspace.user_id.is_(None),
                 Workspace.project_id == (project.id if project else None),
             )
+        elif key == "id" and owner.get("kind") == "service_account":
+            query = select(User.short_id).where(User.name == value[1:])
+            query = query.where(User.project_id == (project.id if project else None))
         elif key in ("id", "target_id"):
             query = select(Target.short_id).where(Target.display_name == value[1:])
             if "kind" in owner:

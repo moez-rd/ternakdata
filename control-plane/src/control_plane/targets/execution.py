@@ -10,11 +10,11 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_plane.catalogs.grants import ProjectGrants
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.errors import ConflictError, InvalidRequestError
+from control_plane.grants.access import reachable_by
 from control_plane.issuer.service import Issuer
-from control_plane.issuer.subjects import ProjectSubject
+from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.jobs.models import Job, JobTrigger
 from control_plane.names import Names
 from control_plane.ports import ObjectStorage, StorageKeys
@@ -67,7 +67,6 @@ class RunContext:
     secret_box: SecretBox
     environment: RunEnvironment
     issuer: Issuer
-    grants: ProjectGrants
     object_storage: ObjectStorage
 
     async def active_catalogs(self) -> Sequence[Catalog]:
@@ -82,10 +81,9 @@ class RunContext:
         )
         return found.all()
 
-    async def auth(self) -> dict[str, Any]:
-        """The spec's `auth`: the run's one token, for every active catalog of its project,
-        and where to renew it."""
-        await self.grants.ensure(self.subject, [c.id for c in await self.active_catalogs()])
+    def auth(self) -> dict[str, Any]:
+        """The spec's `auth`: the run's one token, which reaches what the grants of its
+        account give, and where to renew it."""
         token = issue_run_token(
             self.issuer, self.run.id, self.subject, self.environment.run_token_lifetime
         )
@@ -96,7 +94,17 @@ class RunContext:
             raise RunCannotStart(f"Catalog '{catalog.sql_name}' is not active")
 
     async def storage_keys(self, catalog: Catalog, prefix: str) -> StorageKeys:
-        """Temporary object storage keys scoped to `prefix` inside `catalog`'s bucket."""
+        """Temporary object storage keys scoped to `prefix` inside `catalog`'s bucket, only
+        for an account that may write the catalog: no grant limits what they do."""
+        writes = select(Catalog.id).where(
+            Catalog.id == catalog.id, reachable_by(self.subject, Access.WRITE)
+        )
+        if await self.session.scalar(writes) is None:
+            account = self.run.run_as.name if self.run.run_as else self.subject.user_id
+            raise RunCannotStart(
+                f"Service account '{account}' has no write access to catalog "
+                f"'{catalog.sql_name}'. An owner of the project can give it on the Access page"
+            )
         return await self.object_storage.keys_for(
             catalog.bucket, prefix, self.environment.storage_key_lifetime
         )

@@ -18,7 +18,6 @@ from sqlglot import exp
 
 from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
-from control_plane.catalogs.grants import ProjectGrants
 from control_plane.db import Base
 from control_plane.errors import ConflictError, InvalidRequestError
 from control_plane.grants.applier import AccessApplier
@@ -118,11 +117,10 @@ class FakeCatalogServer:
         # Who created each namespace (its name is None), table and view, and so owns it.
         # What add_namespace and add_table put there has no owner.
         self.owners: dict[tuple[UUID, Namespace, str | None], str] = {}
-        # The (catalog id, subject) of every grant_subject call, for catalogs still there.
-        self.subject_grants: list[tuple[UUID, ProjectSubject]] = []
-        # Who is in each role, and what each role has on which catalog.
+        # Who is in each role, and what each role and subject has on which catalog.
         self.role_members: dict[SubjectRole, frozenset[ProjectSubject]] = {}
         self.role_access: dict[tuple[UUID, SubjectRole], Access] = {}
+        self.subject_access: dict[tuple[UUID, ProjectSubject], Access] = {}
         self.operator_subjects: set[str] = set()
         self.fail = False
         # The role whose next change fails, once: a request that stops halfway.
@@ -156,31 +154,36 @@ class FakeCatalogServer:
         self.contents.pop(catalog_id, None)
         self.views = {key: names for key, names in self.views.items() if key[0] != catalog_id}
         self.owners = {key: owner for key, owner in self.owners.items() if key[0] != catalog_id}
-        self.subject_grants = [grant for grant in self.subject_grants if grant[0] != catalog_id]
-        self.role_access = {
-            key: access for key, access in self.role_access.items() if key[0] != catalog_id
-        }
+        self._forget_access(catalog_id)
 
-    async def grant_subject(self, catalog_id: UUID, subject: ProjectSubject) -> None:
-        self._check()
-        assert catalog_id in self.catalogs, "grants need the catalog"
-        self.subject_grants.append((catalog_id, subject))
+    def _forget_access(self, catalog_id: UUID) -> None:
+        self.role_access = {k: a for k, a in self.role_access.items() if k[0] != catalog_id}
+        self.subject_access = {k: a for k, a in self.subject_access.items() if k[0] != catalog_id}
 
     async def set_role_members(self, role: SubjectRole, members: Set[ProjectSubject]) -> None:
         self._check_role(role)
         self.role_members[role] = frozenset(members)
 
-    async def set_role_access(
-        self, catalog_id: UUID, role: SubjectRole, access: Access | None
+    async def set_catalog_access(
+        self,
+        project_id: UUID,
+        catalog_id: UUID,
+        access: Mapping[ProjectSubject | SubjectRole, Access],
     ) -> None:
-        self._check_role(role)
+        self._check()
+        for holder in access:
+            assert holder.project_id == project_id
+            if isinstance(holder, SubjectRole):
+                self._check_role(holder)
+                self.role_members.setdefault(holder, frozenset())
         if catalog_id not in self.catalogs:
             raise CatalogServerError(f"Catalog {catalog_id} does not exist")
-        self.role_members.setdefault(role, frozenset())
-        if access is None:
-            self.role_access.pop((catalog_id, role), None)
-        else:
-            self.role_access[catalog_id, role] = access
+        self._forget_access(catalog_id)
+        for holder, given in access.items():
+            if isinstance(holder, SubjectRole):
+                self.role_access[catalog_id, holder] = given
+            else:
+                self.subject_access[catalog_id, holder] = given
 
     def _check_role(self, role: SubjectRole) -> None:
         self._check()
@@ -189,6 +192,11 @@ class FakeCatalogServer:
         if role == self.fail_once_at:
             self.fail_once_at = None
             raise CatalogServerError("Catalog server is unreachable")
+
+    async def forget_subject(self, subject: ProjectSubject) -> None:
+        self._check()
+        self.subject_access = {k: a for k, a in self.subject_access.items() if k[1] != subject}
+        self.owners = {key: who for key, who in self.owners.items() if who != str(subject)}
 
     async def operators(self) -> set[str]:
         self._check()
@@ -279,8 +287,8 @@ class FakeCatalogServer:
         if any(self.owners.get(key) == subject for key in [*around, (catalog_id, namespace, name)]):
             return Access.WRITE
         granted = {
-            grantee.access
-            for granted_id, grantee in self.subject_grants
+            access
+            for (granted_id, grantee), access in self.subject_access.items()
             if granted_id == catalog_id and str(grantee) == subject
         }
         granted |= {
@@ -928,7 +936,6 @@ def runtime(
         secret_box=secret_box,
         issuer=issuer,
         catalog_server=catalog_server,
-        grants=ProjectGrants(catalog_server),
         object_storage=object_storage,
         volume_storage=volume_storage,
         volume_signer=VolumeSigner(
@@ -963,6 +970,26 @@ async def client(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient]:
     transport = NamingTransport(app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
+
+
+async def give(
+    client: httpx.AsyncClient,
+    account: str,
+    access: str,
+    *catalogs: str,
+    project: str = "/api/v1/projects/@sales",
+) -> None:
+    """Gives the service account, by name, the access to these catalogs of its project."""
+    for catalog in catalogs:
+        given = await client.put(
+            f"{project}/grants",
+            json={
+                "receiver": {"kind": "service_account", "id": f"@{account}"},
+                "object": {"catalog": catalog},
+                "access": access,
+            },
+        )
+        assert given.status_code == 200, given.text
 
 
 @pytest.fixture

@@ -15,12 +15,13 @@ async def list_grants(project_id: str, service: GrantServiceDep) -> list[GrantRe
 
 @router.put("")
 async def give_grant(project_id: str, data: GrantGive, service: GrantServiceDep) -> GrantRead:
-    """Gives access. Owners only. Works at once; a grant there already stays as it is."""
+    """Gives a person or service account of the project, or all its people, access. Owners
+    only. It replaces what the receiver has on the object, and works at once."""
     return GrantRead.of(await service.give(project_id, data))
 
 
 @router.delete("/{grant_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def take_grant(project_id: str, grant_id: str, service: GrantServiceDep) -> None:
-    """Takes access away. Owners only. Works at once, also for people who are signed in: at
-    most a query that already reads its tables finishes."""
+    """Takes access away. Owners only. Works at once, also for a running run: at most
+    a query that already reads its tables finishes."""
     await service.take(project_id, grant_id)

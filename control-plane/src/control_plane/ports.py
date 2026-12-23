@@ -118,25 +118,26 @@ class CatalogServer(Protocol):
         """
         ...
 
-    async def grant_subject(self, catalog_id: UUID, subject: ProjectSubject) -> None:
-        """Let `subject` read the catalog, or read and write it, as its access says.
-
-        Idempotent, also when two callers ask at the same time. Deleting the catalog
-        removes the grant.
-        """
-        ...
-
     async def set_role_members(self, role: SubjectRole, members: Set[ProjectSubject]) -> None:
         """Make `members`, and nobody else, the members of `role`. It is made if it is not
         there. Works at once, also for tokens issued before. Idempotent."""
         ...
 
-    async def set_role_access(
-        self, catalog_id: UUID, role: SubjectRole, access: Access | None
+    async def set_catalog_access(
+        self,
+        project_id: UUID,
+        catalog_id: UUID,
+        access: Mapping[ProjectSubject | SubjectRole, Access],
     ) -> None:
-        """Make `access` all that `role` has on the catalog; None takes it away. The role is
-        made if it is not there. Works at once, also for tokens issued before. Idempotent.
+        """Make `access` all that the project's subjects and roles have on the catalog. A role
+        is made if it is not there. Works at once, also for tokens issued before. Idempotent.
         Deleting the catalog takes it away too."""
+        ...
+
+    async def forget_subject(self, subject: ProjectSubject) -> None:
+        """Take everything away from the subject, on every catalog: also its ownership of
+        what it created, which gives access without a grant. Works at once, also for tokens
+        issued before. Idempotent."""
         ...
 
     async def operators(self) -> set[str]:

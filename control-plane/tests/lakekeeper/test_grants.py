@@ -61,6 +61,17 @@ class FakeManagementApi:
             created = user["id"] not in self.users
             self.users[user["id"]] = user["user-type"]
             return httpx.Response(201 if created else 200, json=user)
+        if path.startswith("/management/v1/user/"):
+            assert request.method == "DELETE"
+            user_id = path.removeprefix("/management/v1/user/")
+            if self.users.pop(user_id, None) is None:
+                return _refused(404, "does not exist")
+            for tuples in self.tuples.values():
+                tuples -= {held for held in tuples if held[1:] == ("user", user_id)}
+            for members in self.members.values():
+                if user_id in members:
+                    members.remove(user_id)
+            return httpx.Response(204)
         if path == "/management/v1/project":
             return self._project(request)
         if path.startswith("/management/v1/role"):
@@ -247,7 +258,7 @@ async def test_a_subject_gets_what_its_access_says(
     who = subject(kind, access)
 
     for _ in range(2):
-        await client.grant_subject(CATALOG, who)
+        await client.set_catalog_access(PROJECT, CATALOG, {who: who.access})
 
     assert warehouse(lakekeeper) == {(name, f"oidc~{who}") for name in assignments}
     # Registered before their first request, so parallel first requests do not race.
@@ -255,27 +266,81 @@ async def test_a_subject_gets_what_its_access_says(
     assert lakekeeper.posts == 1
 
 
-async def test_granting_repairs_and_keeps_other_users(
+async def test_access_is_exactly_what_is_asked_for(
     client: LakekeeperClient, lakekeeper: FakeManagementApi
 ) -> None:
-    who = subject("sa", Access.WRITE)
-    # Half done before, a grant from an older list, and an admin's own grant.
-    lakekeeper.tuples[ASSIGNMENTS] = {
-        ("select", "user", f"oidc~{who}"),
-        ("ownership", "user", f"oidc~{who}"),
+    writer, reader = subject("sa", Access.WRITE), subject("sa", Access.WRITE)
+    left, managers = subject("user"), owners(PROJECT)
+    others = {
+        ("ownership", "user", "oidc~ternakdata"),
         ("select", "user", "oidc~user:ada"),
     }
-
-    await client.grant_subject(CATALOG, who)
-
-    assert warehouse(lakekeeper) == {
-        ("select", "oidc~user:ada"),
-        *((name, f"oidc~{who}") for name in ("select", "write", "create", "modify")),
+    lakekeeper.tuples[ASSIGNMENTS] = others | {
+        # Half done before, a grant from an older list, more than it has now, and who left.
+        ("select", "user", f"oidc~{writer}"),
+        ("ownership", "user", f"oidc~{writer}"),
+        *((name, "user", f"oidc~{reader}") for name in ("select", "write", "create", "modify")),
+        ("select", "user", f"oidc~{left}"),
+        ("select", "role", str(uuid.uuid7())),
     }
+
+    for _ in range(2):
+        await client.set_catalog_access(
+            PROJECT,
+            CATALOG,
+            {writer: Access.WRITE, reader: Access.READ, managers: Access.READ},
+        )
+
+    assert lakekeeper.tuples[ASSIGNMENTS] == others | {
+        *((name, "user", f"oidc~{writer}") for name in ("select", "write", "create", "modify")),
+        ("select", "user", f"oidc~{reader}"),
+        ("select", "role", role_of(lakekeeper, managers)),
+    }
+    assert lakekeeper.posts == 1
+
+    await client.set_catalog_access(PROJECT, CATALOG, {})
+    assert lakekeeper.tuples[ASSIGNMENTS] == others
+
+
+async def test_a_forgotten_subject_keeps_nothing(
+    client: LakekeeperClient, lakekeeper: FakeManagementApi
+) -> None:
+    writer, other = subject("sa", Access.WRITE), subject("sa", Access.WRITE)
+    given: dict[ProjectSubject | SubjectRole, Access] = {
+        writer: Access.WRITE,
+        other: Access.WRITE,
+    }
+    await client.set_catalog_access(PROJECT, CATALOG, given)
+    table = "/management/v1/permissions/warehouse/w/table/t/assignments"
+    lakekeeper.tuples[table] = {("ownership", "user", f"oidc~{writer}")}
+
+    # Again is no error.
+    for _ in range(2):
+        await client.forget_subject(writer)
+
+    assert lakekeeper.tuples[table] == set()
+    assert {who for _, _, who in lakekeeper.tuples[ASSIGNMENTS]} == {f"oidc~{other}"}
+    # It can be given access again.
+    await client.set_catalog_access(PROJECT, CATALOG, given)
+    assert f"oidc~{writer}" in lakekeeper.users
+
+
+async def test_access_of_many_is_sent_in_parts(
+    client: LakekeeperClient, lakekeeper: FakeManagementApi
+) -> None:
+    many: dict[ProjectSubject | SubjectRole, Access] = {
+        subject("sa", Access.WRITE): Access.WRITE for _ in range(60)
+    }
+
+    await client.set_catalog_access(PROJECT, CATALOG, many)
+    assert (len(warehouse(lakekeeper)), lakekeeper.posts) == (240, 3)
+
+    await client.set_catalog_access(PROJECT, CATALOG, {})
+    assert (len(warehouse(lakekeeper)), lakekeeper.posts) == (0, 6)
 
 
 @pytest.mark.parametrize("refusal", [409, 503])
-async def test_two_first_uses_at_the_same_time_both_succeed(
+async def test_two_changes_at_the_same_time_both_succeed(
     lakekeeper: FakeManagementApi, refusal: int
 ) -> None:
     """The second one to write is refused: with 409 after the first one's write, with 503
@@ -301,9 +366,9 @@ async def test_two_first_uses_at_the_same_time_both_succeed(
     )
     client, who = LakekeeperClient(http, STORAGE), subject("user")
 
-    async with anyio.create_task_group() as uses:
-        uses.start_soon(client.grant_subject, CATALOG, who)
-        uses.start_soon(client.grant_subject, CATALOG, who)
+    async with anyio.create_task_group() as changes:
+        for _ in range(2):
+            changes.start_soon(client.set_catalog_access, PROJECT, CATALOG, {who: Access.READ})
 
     assert warehouse(lakekeeper) == {("select", f"oidc~{who}")}
     # Both wrote, one was refused, looked again and found it done.
@@ -323,7 +388,9 @@ async def test_a_grant_fails_when_the_catalog_server_stays_unavailable(
     )
 
     with pytest.raises(CatalogServerError, match="unavailable"):
-        await LakekeeperClient(http, STORAGE).grant_subject(CATALOG, subject("user"))
+        await LakekeeperClient(http, STORAGE).set_catalog_access(
+            PROJECT, CATALOG, {subject("user"): Access.READ}
+        )
 
 
 async def test_operators_come_and_go_and_leave_the_control_plane(
@@ -474,33 +541,6 @@ async def test_a_role_made_meanwhile_is_used(lakekeeper: FakeManagementApi) -> N
     await LakekeeperClient(http, STORAGE).set_role_members(role, {who})
 
     assert lakekeeper.members == {role_of(lakekeeper, role): [f"oidc~{who}"]}
-
-
-async def test_a_role_has_what_it_is_given_on_a_catalog(
-    client: LakekeeperClient, lakekeeper: FakeManagementApi
-) -> None:
-    people, managers = all_people(PROJECT), owners(PROJECT)
-    lakekeeper.tuples[ASSIGNMENTS] = {("ownership", "user", "oidc~ternakdata")}
-
-    for _ in range(2):
-        await client.set_role_access(CATALOG, people, Access.READ)
-        await client.set_role_access(CATALOG, managers, Access.READ)
-
-    held = {
-        ("ownership", "user", "oidc~ternakdata"),
-        ("select", "role", role_of(lakekeeper, people)),
-        ("select", "role", role_of(lakekeeper, managers)),
-    }
-    assert lakekeeper.tuples[ASSIGNMENTS] == held
-
-    for _ in range(2):
-        await client.set_role_access(CATALOG, people, None)
-
-    assert lakekeeper.tuples[ASSIGNMENTS] == held - {
-        ("select", "role", role_of(lakekeeper, people))
-    }
-    # Asking again wrote nothing.
-    assert lakekeeper.posts == 3
 
 
 async def test_a_project_goes_with_its_roles(

@@ -6,7 +6,7 @@ from typing import Any
 import httpx
 import pytest
 
-from tests.conftest import RUN_ENVIRONMENT, FakeOrchestrator
+from tests.conftest import RUN_ENVIRONMENT, FakeOrchestrator, give
 
 pytestmark = pytest.mark.anyio
 
@@ -36,6 +36,7 @@ async def sales(client: httpx.AsyncClient) -> None:
     await client.post("/api/v1/projects", json={"display_name": "sales"})
     await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "etl"})
     await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
+    await give(client, "etl", "write", "lab")
     await client.post(
         f"{PROJECT}/connections",
         json={

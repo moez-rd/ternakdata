@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.runs.models import RunStatus
 from control_plane.targets.models import Target
 from control_plane.users.models import User
-from tests.conftest import FakeOrchestrator
+from tests.conftest import FakeOrchestrator, give
 
 pytestmark = pytest.mark.anyio
 
@@ -50,6 +50,8 @@ async def accounts(client: httpx.AsyncClient) -> dict[str, str]:
             )
             ids[name] = created.json()["id"]
     await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
+    for account in ("etl", "nightly"):
+        await give(client, account, "write", "lab")
     await client.post(
         f"{PROJECT}/connections",
         json={

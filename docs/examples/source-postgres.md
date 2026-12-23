@@ -45,7 +45,8 @@ In a project with an active catalog (for example `lab`):
    | `orders` | `merge` | `id` | `updated_at` |
    | `order_items` | `merge` | `order_id`, `line_no` | `updated_at` |
 
-3. **Run**, then query:
+3. [Give](/projects-and-catalogs#grants) that service account `write` on the catalog.
+4. **Run**, then query:
 
    ```sql
    SELECT status, count(*) AS orders
@@ -56,7 +57,7 @@ In a project with an active catalog (for example `lab`):
 
 ## Example query endpoint (`customer-orders`)
 
-In **Data sharing**, create an endpoint with parameters `customer` (`integer`, required) and `since` (`date`, default `2000-01-01`), [run as](/data-sharing#run-as-account) a service account:
+In **Data sharing**, create an endpoint with parameters `customer` (`integer`, required) and `since` (`date`, default `2000-01-01`), [run as](/data-sharing#run-as-account) a service account with a [grant](/projects-and-catalogs#grants) to `read` the catalog:
 
 ```sql
 SELECT o.id, o.status, CAST(o.ordered_at AS DATE) AS day,

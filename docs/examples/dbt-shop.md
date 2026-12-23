@@ -29,7 +29,8 @@ Tests in `_staging.yml` and `_marts.yml` check primary keys, order statuses and 
    | Catalog / Default namespace | `lab` / `analytics` |
    | Run as | a service account; **New service account** creates one |
 
-4. Click **Run**, then query:
+4. [Give](/projects-and-catalogs#grants) that service account `write` on `lab`.
+5. Click **Run**, then query:
 
    ```sql
    SELECT order_date, orders, revenue
@@ -44,7 +45,7 @@ Tests in `_staging.yml` and `_marts.yml` check primary keys, order statuses and 
    (`dbt_project.yml` into `dbt/shop`, the staging models into `dbt/shop/models/staging`, …).
 2. Create the transformation with code from **Workspace**: workspace **Shared**, folder
    `dbt/shop`, main file `dbt_project.yml`, and an empty project folder.
-3. **Publish** it, then **Run**. Edits run once published again
+3. Give its service account `write` on `lab`, **Publish** it, then **Run**. Edits run once published again
    ([Publishing workspace code](/transformations#publishing-workspace-code)).
 
 After running `changes.sql` and refreshing the `shop_raw` ingestion, the next transformation run merges only changed order lines into `fct_order_lines`.

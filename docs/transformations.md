@@ -10,7 +10,9 @@ says what the code is:
 | `python` | A `.py` file, with the files beside it ([Python](#python)) |
 | `notebook` | A notebook (`.ipynb`), with the files beside it ([Notebooks](#notebooks)) |
 
-Its code can read and write every active catalog of the project.
+Its code reaches the project's active catalogs that its
+[run-as account](./jobs-and-runs.md#run-as-account) has a
+[grant](./projects-and-catalogs.md#grants) on.
 
 | Code source | Runs take |
 |---|---|

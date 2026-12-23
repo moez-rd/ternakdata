@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.service_accounts.models import ServiceAccountToken
 from control_plane.users.models import User
-from tests.conftest import FakeCatalogServer, FakeQueryEngine, make_table
+from tests.conftest import FakeCatalogServer, FakeQueryEngine, give, make_table
 
 pytestmark = pytest.mark.anyio
 
@@ -300,6 +300,7 @@ async def test_token_calls_an_endpoint_of_another_projects_collection(
     orders = "/api/v1/projects/@sales/endpoints/@orders"
     await client.post("/api/v1/projects/@sales/collections", json={"display_name": "partners"})
     reader = await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "reader"})
+    await give(client, "reader", "read", "lab")
     endpoint = {
         "display_name": "orders",
         "run_as_id": reader.json()["id"],

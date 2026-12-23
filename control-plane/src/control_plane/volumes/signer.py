@@ -10,11 +10,12 @@ What is signed, RustFS enforces: it refuses `x-amz-*` headers that were not sign
 query changed after signing, and a body that does not match `x-amz-content-sha256`. So
 checking the method, the URL and the headers here decides what the request can do.
 
-A token names its project and its access (issuer/subjects.py). A request is signed only when
-everything it reaches lies in volumes of one active catalog of that project
-(`volumes/<id>/…` in the catalog's bucket), its path passes volumes/paths.py, and a token
-that may only read asks only to read. Bucket-level operations are refused, except a list
-whose prefix lies in a volume and a DeleteObjects whose every key does.
+A token names its project, whose it is and its access (issuer/subjects.py). A request is
+signed only when everything it reaches lies in volumes of one active catalog that the grants
+let its holder read (`volumes/<id>/…` in the catalog's bucket), and write if it writes, its
+path passes volumes/paths.py, and a token that may only read asks only to read. Bucket-level
+operations are refused, except a list whose prefix lies in a volume and a DeleteObjects whose
+every key does.
 """
 
 import hashlib
@@ -33,7 +34,7 @@ from sqlalchemy import ColumnElement, and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
-from control_plane.grants.access import readable_by
+from control_plane.grants.access import reachable_by
 from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.paths import InvalidPathError
@@ -202,21 +203,27 @@ def _reach_of(request: S3Request, endpoint: str) -> _Reach:
 
 def _catalogs_of(subject: ProjectSubject) -> ColumnElement[bool]:
     """The condition on Catalog for those that `subject` reaches."""
-    return and_(readable_by(subject), Catalog.status == CatalogStatus.ACTIVE)
+    return and_(reachable_by(subject, Access.READ), Catalog.status == CatalogStatus.ACTIVE)
 
 
 async def _check_reach(session: AsyncSession, reach: _Reach, subject: ProjectSubject) -> None:
     """Refuses `reach` unless a token of `subject` may have it."""
     if reach.write and subject.access != Access.WRITE:
         raise SignRefused("The token may only read")
-    catalog_id = await session.scalar(
-        select(Catalog.id).where(Catalog.bucket == reach.bucket, _catalogs_of(subject))
-    )
-    if catalog_id is None:
+    catalog = (
+        await session.execute(
+            select(Catalog.id, reachable_by(subject, Access.WRITE).label("writable")).where(
+                Catalog.bucket == reach.bucket, _catalogs_of(subject)
+            )
+        )
+    ).one_or_none()
+    if catalog is None:
         raise SignRefused("The token reaches no catalog with this bucket")
+    if reach.write and not catalog.writable:
+        raise SignRefused("The token may only read this catalog")
     found = set(
         await session.scalars(
-            select(Volume.id).where(Volume.id.in_(reach.volumes), Volume.catalog_id == catalog_id)
+            select(Volume.id).where(Volume.id.in_(reach.volumes), Volume.catalog_id == catalog.id)
         )
     )
     if missing := reach.volumes - found:
