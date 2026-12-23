@@ -28,7 +28,7 @@ else:
     # The settings of any code source, told apart by `kind`.
     Code = _union()
 
-_adapter: TypeAdapter[CodeSourceSettings] = TypeAdapter(Code)
+CODE: TypeAdapter[CodeSourceSettings] = TypeAdapter(Code)
 
 
 def stored_code(code: CodeSourceSettings) -> dict[str, Any]:
@@ -37,8 +37,10 @@ def stored_code(code: CodeSourceSettings) -> dict[str, Any]:
     return code.model_dump(mode="json", exclude={"workspace_id"})
 
 
-def code_settings(stored: dict[str, Any], workspace_id: uuid.UUID | None) -> CodeSourceSettings:
-    """A target's stored `code`, and the workspace it is in, as its code source's model."""
+def code_settings[T: CodeSourceSettings](
+    model: TypeAdapter[T], stored: dict[str, Any], workspace_id: uuid.UUID | None
+) -> T:
+    """A target's stored `code`, and the workspace it is in, as its code source's `model`."""
     if workspace_id is None:
-        return _adapter.validate_python(stored)
-    return _adapter.validate_python(stored | {"workspace_id": short_id(workspace_id)})
+        return model.validate_python(stored)
+    return model.validate_python(stored | {"workspace_id": short_id(workspace_id)})

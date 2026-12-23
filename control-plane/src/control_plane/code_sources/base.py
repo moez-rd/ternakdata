@@ -49,7 +49,7 @@ class SecretInfo:
 
 @dataclass(frozen=True)
 class CodeSource:
-    kind: str  # stored in transformations.code_source: never rename it
+    kind: str  # stored in the `kind` of transformations.code and scripts.code: never rename it
     title: str
     settings: type[CodeSourceSettings]
     # None: the code source takes no secret.

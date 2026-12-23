@@ -1,21 +1,20 @@
 import uuid
-from typing import Any
 
 from sqlalchemy import ForeignKeyConstraint
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from control_plane.code_sources.registry import code_settings
-from control_plane.code_sources.workspace import WorkspaceSettings
-from control_plane.targets.models import Target, TargetKind
+from control_plane.scripts.code import SCRIPT_CODE, ScriptCode
+from control_plane.targets.models import CodeTarget, TargetKind
 
 
-class Script(Target):
+class Script(CodeTarget):
     """The Python file or notebook that one job runs: made with the job, and with its id and
     name. The job keeps the parameters.
 
-    A run gets the published code, with a Spark of its own that has every active catalog of
-    the project. `catalog` and `namespace` are where a table named without them is, if set.
+    A run gets the published code, or the latest commit of code from Git, with a Spark of its
+    own that has every active catalog of the project. `catalog` and `namespace` are where a
+    table named without them is, if set.
     """
 
     __tablename__ = "scripts"
@@ -34,16 +33,12 @@ class Script(Target):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     project_id: Mapped[uuid.UUID] = mapped_column()
-    # Where the code is, as transformations.code has it. Its main file says whether it is a
-    # notebook.
-    code: Mapped[dict[str, Any]] = mapped_column(JSONB)
 
     @property
     def noun(self) -> str:
         """People see the job only."""
         return "job"
 
-    def workspace_code(self) -> WorkspaceSettings:
-        code = code_settings(self.code, self.workspace.id if self.workspace else None)
-        assert isinstance(code, WorkspaceSettings), "a script's code is in a workspace"
-        return code
+    def code_source(self) -> ScriptCode:
+        """Its main file says whether it is a notebook."""
+        return code_settings(SCRIPT_CODE, self.code, self.workspace.id if self.workspace else None)

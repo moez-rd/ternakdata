@@ -107,7 +107,7 @@ every member: it holds no data. `/logs` and `/output` answer `403` and name the 
 |---|---|
 | `queued` | Waiting for an orchestrator slot and for its target to be free (and past `not_before` on a retry) |
 | `running` | Claimed by an orchestrator with a 60-second lease, renewed every 20 seconds. Live `stderr` streams into the run log (up to 5 MB) |
-| `succeeded` | Completed with exit code `0`. Records the runner's `result`: row counts per table (ingestions) or commit and node results (transformations; a script has neither). The API leaves out fields it does not know, and shows a result of no known shape as unset |
+| `succeeded` | Completed with exit code `0`. Records the runner's `result`: row counts per table (ingestions) or the commit of code from Git (transformations and scripts) and node results (dbt). The API leaves out fields it does not know, and shows a result of no known shape as unset |
 | `failed` | Exited non-zero, could not start (for example an undecryptable secret or a [run-as account](#run-as-account) that is disabled or misses a grant), went over `RUN_MEMORY`, hit `RUN_TIMEOUT_SECONDS`, or lost its orchestrator lease |
 | `cancelled` | Stopped by a user before or during execution |
 
@@ -206,27 +206,43 @@ published and deleted only through the API:
 
 | Field | Description |
 |---|---|
-| `code` | A `.py` file or notebook of a shared workspace, and the folder to publish: every run gets the files in it |
+| `code` | A `.py` file or notebook (`main`), and where it is ([Workspace or Git](#workspace-or-git)) |
+| `code_secret` | The access token of a private Git repository. Encrypted at rest and write-only: `has_code_secret` says whether there is one |
 | `run_as_id` | Its [run-as account](#run-as-account) |
 | `catalog`, `namespace` | Optional, together: where a table that the code names without them is. Without them, the code writes `catalog.namespace.table` |
 | `parameters` | Of the job, up to 20: each with a name, a [type](./transformations.md#parameters) and a value |
 
-- **Publishing**: making the job publishes the folder as version 1, which its runs run. If the
-  file is missing or the packages cannot be resolved, no job is made and the answer says why.
-  Later edits run once they are published: `/versions` and `/changes` under the job work
-  [as for a transformation](./transformations.md#publishing-workspace-code).
 - **What the code gets**: the same as a [Python](./transformations.md#what-the-code-gets) or
   [notebook](./transformations.md#notebooks) transformation.
 - **Other values for one run**: `POST …/jobs/{job}/runs` with
   `{"parameters": {"day": "2026-12-01"}}`. A retry keeps them.
 - **Grants**: none is checked before a run. What the code may not read or write fails there.
 
+#### Workspace or Git
+
+Fixed when the job is made:
+
+| `code.kind` | Where the file is | What a run gets |
+|---|---|---|
+| `workspace` | `main` in `folder` of the shared workspace `workspace_id` | The version of the folder published last, with its [packages](./workspaces.md#packages) |
+| `git` | `main` in the repository `url` (`https://` or `http://`), on the branch or tag `ref` (default `main`). `username` goes with the token (default `x-access-token`) | The latest commit, which the run records in its `result`. A `requirements.txt` is not installed |
+
+Making a job with workspace code publishes the folder as version 1. If the file is missing or the
+packages cannot be resolved, no job is made and the answer says why. Later edits run once they
+are published: `/versions` and `/changes` under the job work
+[as for a transformation](./transformations.md#publishing-workspace-code). For code from Git they
+answer `400`.
+
+#### Changing and deleting it
+
 Owners change it with `PATCH …/jobs/{job}`, giving only what changes, as in
 `{"script": {"run_as_id": "…"}}`:
 
 | Change | Counts from |
 |---|---|
-| `code`: another file, folder or shared workspace | The next publish. Until then runs keep the published code. Its `kind` is fixed |
+| `code` of a workspace: another file, folder or shared workspace | The next publish. Until then runs keep the published code |
+| `code` from Git: another file, repository, branch or tag | The next run that starts. A new `url` removes the saved token, unless `code_secret` gives a new one |
+| `code_secret` | The next run that starts. Empty removes it |
 | `run_as_id`, `catalog`, `namespace` | The next run that starts. `null` for both `catalog` and `namespace` takes the default away |
 | `parameters` | The next run that is queued. A waiting run and a retry keep theirs |
 

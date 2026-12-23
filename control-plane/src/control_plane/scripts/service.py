@@ -4,8 +4,6 @@ from collections.abc import Mapping
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_plane.code_sources.registry import stored_code
-from control_plane.code_sources.workspace import WorkspaceSettings
 from control_plane.errors import InvalidRequestError
 from control_plane.ids import new_id
 from control_plane.jobs.models import Job
@@ -13,46 +11,57 @@ from control_plane.projects.models import Project
 from control_plane.scripts.models import Script
 from control_plane.scripts.parameters import Value, with_values
 from control_plane.scripts.schemas import ScriptCreate, ScriptUpdate
+from control_plane.sealing import SecretBox
 from control_plane.service_accounts.run_as import find_run_as
+from control_plane.targets.code import set_code, set_code_secret
 from control_plane.targets.execution import find_active_catalog
 from control_plane.targets.models import RunParameters, Target
-from control_plane.workspaces.service import find_code_workspace
 
 
 async def new_script(
-    session: AsyncSession, project: Project, display_name: str, data: ScriptCreate
+    session: AsyncSession,
+    secret_box: SecretBox,
+    project: Project,
+    display_name: str,
+    data: ScriptCreate,
 ) -> Script:
     """The script of a new job named `display_name`, not saved. The job takes its id."""
-    return Script(
+    script = Script(
+        # Known before the insert: the secret is sealed for this row.
         id=await new_id(session, Job, Target),
         project_id=project.id,
         display_name=display_name,
-        code=stored_code(data.code),
-        workspace=await find_code_workspace(session, project, data.code.workspace_id),
         catalog=None
         if data.catalog is None
         else await find_active_catalog(session, project, data.catalog),
         namespace=data.namespace,
         run_as=await find_run_as(session, project, data.run_as_id),
     )
+    await set_code(session, project, script, data.code)
+    if data.code_secret is not None:
+        set_code_secret(script, secret_box, data.code_secret)
+    return script
 
 
 async def change_script(
-    session: AsyncSession, project: Project, script: Script, data: ScriptUpdate
+    session: AsyncSession,
+    secret_box: SecretBox,
+    project: Project,
+    script: Script,
+    data: ScriptUpdate,
 ) -> None:
     """Changes what is given, and saves nothing."""
     if data.code is not None:
-        code = stored_code(data.code)
-        if code["kind"] != script.code["kind"]:
+        kind = script.code["kind"]
+        if data.code.kind != kind:
             # The script would be left without published code, or with versions it never runs.
             raise InvalidRequestError(
                 f"Where the code of {script.label} comes from is fixed: make another job to move "
-                f"from {script.code['kind']} to {code['kind']}"
+                f"from {kind} to {data.code.kind}"
             )
-        assert isinstance(data.code, WorkspaceSettings), "a script's code is in a workspace"
-        workspace = await find_code_workspace(session, project, data.code.workspace_id)
-        script.code = code
-        script.workspace = workspace
+        await set_code(session, project, script, data.code)
+    if data.code_secret is not None:
+        set_code_secret(script, secret_box, data.code_secret)
     given = data.model_fields_set
     if given & {"catalog", "namespace"}:
         namespace = data.namespace if "namespace" in given else script.namespace

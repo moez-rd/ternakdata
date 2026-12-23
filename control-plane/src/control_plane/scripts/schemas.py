@@ -1,22 +1,21 @@
-from typing import Annotated, Self
+from typing import Self
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from control_plane.access import UsableAccounts
-from control_plane.code_sources.base import CodeSourceSettings
-from control_plane.code_sources.registry import Code
-from control_plane.code_sources.workspace import WorkspaceSettings
 from control_plane.ids import ShortId
 from control_plane.ingestions.schemas import Identifier
+from control_plane.scripts.code import GivenCode, ScriptCode
 from control_plane.scripts.models import Script
-from control_plane.targets.schemas import RUN_AS, RUN_AS_ID, CatalogName
+from control_plane.targets.schemas import (
+    CODE_SECRET,
+    HAS_CODE_SECRET,
+    RUN_AS,
+    RUN_AS_ID,
+    CatalogName,
+    CodeSecret,
+)
 from control_plane.users.schemas import RunAsRead
-
-
-def _check_main[T: CodeSourceSettings](code: T) -> T:
-    if isinstance(code, WorkspaceSettings) and not code.main.endswith((".py", ".ipynb")):
-        raise ValueError("The main file must be a Python file (.py) or a notebook (.ipynb)")
-    return code
 
 
 class ScriptCreate(BaseModel):
@@ -24,9 +23,11 @@ class ScriptCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    code: Annotated[WorkspaceSettings, AfterValidator(_check_main)] = Field(
-        description="The file, and the folder to publish: every run gets the files in it"
+    code: GivenCode = Field(
+        description="The file, and where it is: a folder of a workspace, which is published, or "
+        "a Git repository. Every run gets all the files there"
     )
+    code_secret: CodeSecret | None = Field(default=None, description=CODE_SECRET)
     run_as_id: ShortId = Field(description=RUN_AS_ID)
     catalog: CatalogName | None = Field(
         default=None,
@@ -45,15 +46,18 @@ class ScriptCreate(BaseModel):
 
 
 class ScriptUpdate(BaseModel):
-    """Only what is given changes. Runs keep the published code until the next publish; the rest
-    counts for the runs that start from now on."""
+    """Only what is given changes. Runs keep the published code until the next publish; the rest,
+    and code from Git, counts for the runs that start from now on. Code settings that may not
+    keep the saved secret (another Git server) remove it, unless code_secret gives a new one."""
 
     model_config = ConfigDict(extra="forbid")
 
-    code: Annotated[Code, AfterValidator(_check_main)] | None = Field(
+    code: GivenCode | None = Field(
         default=None,
-        description="Another file, folder or workspace. Its `kind` stays as the job was made with",
+        description="Another file, folder, workspace, repository or branch. Its `kind` stays as "
+        "the job was made with",
     )
+    code_secret: CodeSecret | None = Field(default=None, description="Empty to remove it")
     run_as_id: ShortId | None = Field(default=None, description=RUN_AS_ID)
     catalog: CatalogName | None = Field(
         default=None,
@@ -66,8 +70,9 @@ class ScriptUpdate(BaseModel):
 class ScriptRead(BaseModel):
     """The Python file or notebook a job runs."""
 
-    code: WorkspaceSettings
+    code: ScriptCode
     code_location: str = Field(description="Where the file is, as people write it")
+    has_code_secret: bool = Field(description=HAS_CODE_SECRET)
     catalog: str | None = Field(description="Where tables named without a catalog are, if set")
     namespace: str | None = Field(description="Where tables named without a namespace are, if set")
     run_as: RunAsRead = Field(description=RUN_AS)
@@ -75,16 +80,16 @@ class ScriptRead(BaseModel):
         description="Whether you have use permission on its run-as account: to publish its code, "
         "to start runs with other values, and to see the values, logs and outputs of its runs"
     )
-    published_version: int | None = Field(description="The latest version, which runs run")
+    published_version: int | None = Field(
+        description="The latest version, which runs run. Null for code from Git"
+    )
 
     @classmethod
     def of(cls, script: Script, usable: UsableAccounts) -> Self:
-        code = script.workspace_code()
         return cls(
-            code=code,
-            code_location=code.location(
-                script.workspace.display_name if script.workspace else None
-            ),
+            code=script.code_source(),
+            code_location=script.code_location,
+            has_code_secret=script.sealed_code_secret is not None,
             catalog=script.catalog.sql_name if script.catalog else None,
             namespace=script.namespace,
             run_as=RunAsRead.model_validate(script.run_as),

@@ -7,6 +7,8 @@ decides which status code each category becomes.
 from typing import ClassVar
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 
@@ -72,5 +74,13 @@ async def handle_app_error(request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(body, status_code=status_code)
 
 
+async def handle_invalid_body(request: Request, exc: Exception) -> JSONResponse:
+    """As FastAPI does, but without repeating what was sent: it may hold a secret."""
+    assert isinstance(exc, RequestValidationError)
+    problems = [{k: v for k, v in error.items() if k != "input"} for error in exc.errors()]
+    return JSONResponse({"detail": jsonable_encoder(problems)}, status_code=422)
+
+
 def register_error_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(RequestValidationError, handle_invalid_body)
     app.add_exception_handler(AppError, handle_app_error)

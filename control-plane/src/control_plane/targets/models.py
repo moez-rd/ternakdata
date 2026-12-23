@@ -11,17 +11,21 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    LargeBinary,
     String,
     UniqueConstraint,
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 # Ingestion, Transformation and Script join targets as soon as they are defined, which needs
 # the table of every foreign key of targets.
 import control_plane.projects.models  # noqa: F401
 from control_plane.catalogs.models import Catalog
+from control_plane.code_sources.base import CodeSourceSettings
+from control_plane.code_sources.registry import CODE, code_settings
 from control_plane.code_sources.workspace import WorkspaceSettings
 from control_plane.db import Base
 from control_plane.ids import short_id_column
@@ -155,3 +159,30 @@ class Target(Base):
     def runner_name(self) -> str:
         """Stable identifier used by runners for state and logs, independent of its name."""
         return f"{self.kind.value}_{self.id.hex}"
+
+
+class CodeTarget(Target):
+    """A target whose code is in a code source: a transformation or a script. targets.code
+    sets both columns."""
+
+    __abstract__ = True
+
+    # Where the code is: a code source's settings, with its `kind` (code_sources.registry),
+    # but without the workspace, which Target.workspace_id keeps.
+    code: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # The code source's secret, such as a Git access token: sealed with SecretBox, bound to
+    # this row's id.
+    sealed_code_secret: Mapped[bytes | None] = mapped_column(LargeBinary)
+
+    def code_source(self) -> CodeSourceSettings:
+        """Where the code is, as its code source's model."""
+        return code_settings(CODE, self.code, self.workspace.id if self.workspace else None)
+
+    @property
+    def code_location(self) -> str:
+        """Where the code is, as people write it."""
+        return self.code_source().location(self.workspace.display_name if self.workspace else None)
+
+    def workspace_code(self) -> WorkspaceSettings | None:
+        code = self.code_source()
+        return code if isinstance(code, WorkspaceSettings) else None

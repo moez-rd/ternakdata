@@ -5,11 +5,10 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from control_plane.code_sources.registry import CODE_SOURCES
 from control_plane.errors import InvalidRequestError
 from control_plane.grants.missing import Need
 from control_plane.issuer.subjects import Access
-from control_plane.sealing import SecretBox
+from control_plane.targets.code import code_secret_of
 from control_plane.targets.execution import (
     Internet,
     RunCannotStart,
@@ -21,23 +20,6 @@ from control_plane.transformations.kinds.base import SpecParts
 from control_plane.transformations.kinds.registry import kind_of
 from control_plane.transformations.models import Transformation
 from control_plane.versions.service import no_version, published_code
-
-
-def _code_secret_of(transformation: Transformation, secret_box: SecretBox) -> str | None:
-    """The decrypted secret of the code source, or None when none is saved.
-
-    Raises UnreadableSecretError when a saved secret cannot be decrypted.
-    """
-    secret = CODE_SOURCES[transformation.code["kind"]].secret
-    if transformation.sealed_code_secret is None or secret is None:
-        return None
-    label = secret.label
-    secrets = secret_box.open_for(
-        transformation.sealed_code_secret,
-        transformation.id.bytes,
-        f"The {label.lower()} of transformation '{transformation.display_name}'",
-    )
-    return secrets["secret"]
 
 
 def needs_of(transformation: Transformation) -> list[Need]:
@@ -68,7 +50,7 @@ class TransformationExecutor:
         context.require_active(target.catalog)
         # Its code may name other namespaces: those are only known while it runs.
         await context.require_write(target.catalog, target.namespace)
-        secret = _code_secret_of(target, context.secret_box)
+        secret = code_secret_of(target, context.secret_box)
         code = target.code_source()
         published = None
         if code.published:

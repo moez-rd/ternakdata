@@ -40,8 +40,8 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Ingestion | Copies data from a connection into a catalog namespace, loads files of a volume into tables, or loads what its own Python code gives |
 | Python ingestion | An ingestion whose source is a dlt source defined in a published workspace file, given its connection's settings and secret |
 | Transformation | Builds tables from tables, with code of a kind (dbt, Python or notebook) from a code source |
-| Code source | Where a transformation's code lives: Git, or a folder of a shared workspace of the project |
-| Script | The Python file or notebook of a job, for any work: made with the job, with its id and name. In the console, "Python file" or "Notebook" |
+| Code source | Where the code of a transformation or a script lives: Git, or a folder of a shared workspace of the project |
+| Script | The Python file or notebook of a job, for any work, from a code source: made with the job, with its id and name. In the console, "Python file" or "Notebook" |
 | Main file | The file a target runs: a dbt project's `dbt_project.yml`, a `.py` file, or a notebook's `.ipynb` |
 | Run parameters | What one run is asked to do, by its target: an ingestion's tables, a dbt command, or the typed parameters of a script, or of a Python or notebook transformation |
 | Version | A target's workspace code as it was published (a transformation's, a Python ingestion's or a script's): what its runs run, never the live files |

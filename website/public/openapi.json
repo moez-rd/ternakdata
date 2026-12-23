@@ -5740,7 +5740,7 @@
           "jobs"
         ],
         "summary": "Publish Job",
-        "description": "Publishes the folder of the job's script as the next version: runs run it from then on,\nonce its environment is built. Needs use permission on the run-as account. 400 for a job\nwithout a script, and when its requirements.txt cannot be resolved with wheels; 409 when\nnothing changed since the latest version.",
+        "description": "Publishes the folder of the job's script as the next version: runs run it from then on,\nonce its environment is built. Needs use permission on the run-as account. 400 for a job\nwithout a script or with one from Git, and when its requirements.txt cannot be resolved with\nwheels; 409 when nothing changed since the latest version.",
         "operationId": "publish_job_api_v1_projects__project_id__jobs__job_id__versions_post",
         "parameters": [
           {
@@ -5790,7 +5790,7 @@
           "jobs"
         ],
         "summary": "List Job Versions",
-        "description": "The versions of the job's script, the latest first.",
+        "description": "The versions of the job's script, the latest first. 400 for a script from Git.",
         "operationId": "list_job_versions_api_v1_projects__project_id__jobs__job_id__versions_get",
         "parameters": [
           {
@@ -5906,7 +5906,7 @@
           "jobs"
         ],
         "summary": "Get Job Changes",
-        "description": "What publishing the job's script now would change: the paths added, changed and removed\nsince the latest version.",
+        "description": "What publishing the job's script now would change: the paths added, changed and removed\nsince the latest version. 400 for a script from Git.",
         "operationId": "get_job_changes_api_v1_projects__project_id__jobs__job_id__changes_get",
         "parameters": [
           {
@@ -10642,6 +10642,56 @@
         ],
         "title": "FolderListing"
       },
+      "GitFile": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "git",
+            "title": "Kind"
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^https?://\\S+$",
+            "title": "Repository URL",
+            "description": "https:// (or http://) URL to clone from"
+          },
+          "ref": {
+            "type": "string",
+            "maxLength": 255,
+            "pattern": "^[A-Za-z0-9._][A-Za-z0-9._/-]*$",
+            "title": "Branch or tag",
+            "default": "main"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User name",
+            "description": "For a private repository, sent with the token; most Git servers take any"
+          },
+          "main": {
+            "type": "string",
+            "title": "Main file",
+            "description": "The file to run, as a path in the repository: a Python file (.py) or a notebook (.ipynb)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "url",
+          "main"
+        ],
+        "title": "GitFile",
+        "description": "A file of a Git repository."
+      },
       "GitSettings": {
         "properties": {
           "kind": {
@@ -11587,7 +11637,7 @@
           "display_name"
         ],
         "title": "JobCreate",
-        "description": "A job runs either a target or a script of its own. Creating a job with a script also\npublishes the script's folder, as version 1; when that is refused, no job is made."
+        "description": "A job runs either a target or a script of its own. Creating a job with a script from a\nworkspace also publishes the script's folder, as version 1; when that is refused, no job is\nmade."
       },
       "JobRead": {
         "properties": {
@@ -14664,8 +14714,38 @@
       "ScriptCreate": {
         "properties": {
           "code": {
-            "$ref": "#/components/schemas/WorkspaceSettings",
-            "description": "The file, and the folder to publish: every run gets the files in it"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GitFile"
+              },
+              {
+                "$ref": "#/components/schemas/WorkspaceSettings"
+              }
+            ],
+            "title": "Code",
+            "description": "The file, and where it is: a folder of a workspace, which is published, or a Git repository. Every run gets all the files there",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "git": "#/components/schemas/GitFile",
+                "workspace": "#/components/schemas/WorkspaceSettings"
+              }
+            }
+          },
+          "code_secret": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Secret",
+            "description": "The code source's secret, such as a Git access token. Never shown again"
           },
           "run_as_id": {
             "type": "string",
@@ -14751,12 +14831,32 @@
       "ScriptRead": {
         "properties": {
           "code": {
-            "$ref": "#/components/schemas/WorkspaceSettings"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GitFile"
+              },
+              {
+                "$ref": "#/components/schemas/WorkspaceSettings"
+              }
+            ],
+            "title": "Code",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "git": "#/components/schemas/GitFile",
+                "workspace": "#/components/schemas/WorkspaceSettings"
+              }
+            }
           },
           "code_location": {
             "type": "string",
             "title": "Code Location",
             "description": "Where the file is, as people write it"
+          },
+          "has_code_secret": {
+            "type": "boolean",
+            "title": "Has Code Secret",
+            "description": "Whether a secret is saved; it is never shown"
           },
           "catalog": {
             "anyOf": [
@@ -14801,13 +14901,14 @@
               }
             ],
             "title": "Published Version",
-            "description": "The latest version, which runs run"
+            "description": "The latest version, which runs run. Null for code from Git"
           }
         },
         "type": "object",
         "required": [
           "code",
           "code_location",
+          "has_code_secret",
           "catalog",
           "namespace",
           "run_as",
@@ -14824,7 +14925,7 @@
               {
                 "oneOf": [
                   {
-                    "$ref": "#/components/schemas/GitSettings"
+                    "$ref": "#/components/schemas/GitFile"
                   },
                   {
                     "$ref": "#/components/schemas/WorkspaceSettings"
@@ -14833,7 +14934,7 @@
                 "discriminator": {
                   "propertyName": "kind",
                   "mapping": {
-                    "git": "#/components/schemas/GitSettings",
+                    "git": "#/components/schemas/GitFile",
                     "workspace": "#/components/schemas/WorkspaceSettings"
                   }
                 }
@@ -14843,7 +14944,22 @@
               }
             ],
             "title": "Code",
-            "description": "Another file, folder or workspace. Its `kind` stays as the job was made with"
+            "description": "Another file, folder, workspace, repository or branch. Its `kind` stays as the job was made with"
+          },
+          "code_secret": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Secret",
+            "description": "Empty to remove it"
           },
           "run_as_id": {
             "anyOf": [
@@ -14889,7 +15005,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ScriptUpdate",
-        "description": "Only what is given changes. Runs keep the published code until the next publish; the rest\ncounts for the runs that start from now on."
+        "description": "Only what is given changes. Runs keep the published code until the next publish; the rest,\nand code from Git, counts for the runs that start from now on. Code settings that may not\nkeep the saved secret (another Git server) remove it, unless code_secret gives a new one."
       },
       "SecretRead": {
         "properties": {

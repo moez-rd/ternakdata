@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from control_plane.access import UsableAccounts
 from control_plane.code_sources.registry import Code
@@ -10,17 +10,18 @@ from control_plane.ids import ShortId
 from control_plane.ingestions.schemas import Identifier
 from control_plane.projects.schemas import DisplayName
 from control_plane.targets.schemas import (
+    CODE_SECRET,
+    HAS_CODE_SECRET,
     MISSING_GRANTS,
     RUN_AS,
     RUN_AS_ID,
     USE_PERMISSION,
     CatalogName,
+    CodeSecret,
 )
 from control_plane.transformations.kinds.registry import variants
 from control_plane.transformations.models import Transformation
 from control_plane.users.schemas import RunAsRead
-
-CodeSecret = Annotated[SecretStr, Field(max_length=1000)]
 
 
 class TransformationCreateBase(BaseModel):
@@ -33,10 +34,7 @@ class TransformationCreateBase(BaseModel):
     kind: str
     settings: BaseModel
     code: Code = Field(description="Where the code is")
-    code_secret: CodeSecret | None = Field(
-        default=None,
-        description="The code source's secret, such as a Git access token. Never shown again",
-    )
+    code_secret: CodeSecret | None = Field(default=None, description=CODE_SECRET)
     catalog: CatalogName = Field(description="Name in SQL of a catalog of the project, to write to")
     namespace: Identifier = Field(
         description="Where tables are written when the code names no namespace of its own"
@@ -51,7 +49,7 @@ class TransformationReadBase(BaseModel):
     settings: BaseModel
     code: Code
     code_location: str = Field(description="Where the code is, as people write it")
-    has_code_secret: bool = Field(description="Whether a secret is saved; it is never shown")
+    has_code_secret: bool = Field(description=HAS_CODE_SECRET)
     catalog: str
     namespace: str
     run_as: RunAsRead = Field(description=RUN_AS)
@@ -90,7 +88,6 @@ def transformation_read(
     missing_grants: list[MissingGrantRead],
 ) -> TransformationReadBase:
     code = transformation.code_source()
-    workspace = transformation.workspace
     return _read.validate_python(
         {
             "id": transformation.id,
@@ -98,7 +95,7 @@ def transformation_read(
             "kind": transformation.transformation_kind,
             "settings": transformation.settings,
             "code": code.model_dump(mode="json"),
-            "code_location": code.location(workspace.display_name if workspace else None),
+            "code_location": transformation.code_location,
             "has_code_secret": transformation.sealed_code_secret is not None,
             "catalog": transformation.catalog.sql_name,
             "namespace": transformation.namespace,

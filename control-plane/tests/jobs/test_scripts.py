@@ -22,6 +22,8 @@ from control_plane.environments.service import delete_unused as delete_unused_en
 from control_plane.jobs.models import Job, JobTrigger
 from control_plane.ports import ObjectStorageError
 from control_plane.runs.models import Run, RunCause, RunLog, RunStatus
+from control_plane.scripts.models import Script
+from control_plane.sealing import SecretBox
 from control_plane.targets.models import Target
 from control_plane.users.admission import principal_of
 from control_plane.users.models import User
@@ -41,6 +43,14 @@ SPEC_SCHEMA = Path(__file__).resolve().parents[3] / "runners" / "python" / "spec
 CODE = {"kind": "workspace", "workspace_id": "@Shared", "folder": "reports", "main": "daily.py"}
 SCRIPT: dict[str, Any] = {"code": CODE, "run_as_id": "@etl"}
 DEFAULT = {"catalog": "lab", "namespace": "analytics"}
+GIT = {
+    "kind": "git",
+    "url": "https://git.example.com/jobs.git",
+    "ref": "main",
+    "username": None,
+    "main": "reports/daily.py",
+}
+TOKEN = "glpat-s3cret"
 DAY = {"name": "day", "type": "date", "value": "2026-12-19"}
 LIMIT = {"name": "limit", "type": "integer", "value": 100}
 FILES = {
@@ -161,6 +171,7 @@ async def test_a_job_is_made_with_its_script(client: httpx.AsyncClient) -> None:
     assert job["script"] == {
         "code": CODE | {"workspace_id": shared["id"]},
         "code_location": "Shared/reports/daily.py",
+        "has_code_secret": False,
         "catalog": "lab",
         "namespace": "analytics",
         "run_as": {"id": accounts[0]["id"], "name": "etl", "enabled": True},
@@ -543,9 +554,6 @@ async def test_a_file_that_is_not_there_cannot_be_published(
     assert (await ran(client, orchestrator))["main"] == "daily.py"
 
 
-GIT = {"kind": "git", "url": "https://git.example.com/jobs.git"}
-
-
 @pytest.mark.parametrize(
     ("changes", "status", "problem"),
     [
@@ -566,6 +574,7 @@ GIT = {"kind": "git", "url": "https://git.example.com/jobs.git"}
             400,
             f"Project 'sales' has no shared workspace '{'0' * 12}'",
         ),
+        ({"script": {"code_secret": "glpat-x"}}, 400, "Code from a workspace takes no secret"),
         (
             {"parameters": {"day": "2026-12-19"}},
             400,
@@ -1007,6 +1016,207 @@ async def test_a_disabled_account_runs_nothing(client: httpx.AsyncClient) -> Non
     )
     assert kept.status_code == 409
     assert "transformation 'mart', job 'report'" in kept.json()["detail"]
+
+
+# --- Code from Git -----------------------------------------------------------------------
+
+
+async def test_a_job_takes_its_file_from_git(
+    client: httpx.AsyncClient, session: AsyncSession
+) -> None:
+    code = {key: GIT[key] for key in ("kind", "url", "main")}
+
+    job = await create(client, {"code": code}, parameters=[DAY])
+
+    script = job["script"]
+    assert script["code"] == GIT
+    assert script["code_location"] == "https://git.example.com/jobs.git @ main: reports/daily.py"
+    assert (script["has_code_secret"], script["published_version"]) == (False, None)
+    assert (await client.get(JOBS)).json() == [job]
+    assert await session.scalar(select(func.count()).select_from(TargetVersion)) == 0
+
+
+@pytest.mark.parametrize(
+    ("code", "problem"),
+    [
+        ({"main": "daily.sql"}, "The main file must be a Python file (.py) or a notebook"),
+        ({"main": "../daily.py"}, "has an empty, '.' or '..' part"),
+        ({"main": None}, "Input should be a valid string"),
+        ({"url": "git@git.example.com:jobs.git"}, "String should match pattern"),
+        ({"ref": "--upload-pack=x"}, "String should match pattern"),
+        ({"folder": "reports"}, "Extra inputs are not permitted"),
+    ],
+)
+async def test_code_from_git_is_checked(
+    client: httpx.AsyncClient, code: dict[str, Any], problem: str
+) -> None:
+    created = await ask(client, {"code": GIT | code})
+    await create(client, {"code": GIT})
+    changed = await client.patch(REPORT, json={"script": {"code": GIT | code}})
+
+    for refused in (created, changed):
+        assert refused.status_code == 422
+        assert problem in refused.json()["detail"][0]["msg"]
+
+
+async def test_the_token_is_sealed_and_never_shown(
+    client: httpx.AsyncClient, session: AsyncSession, secret_box: SecretBox
+) -> None:
+    created = await ask(client, {"code": GIT, "code_secret": TOKEN})
+    row = (await session.scalars(select(Script))).one()
+    answers = [
+        created,
+        await client.get(REPORT),
+        await client.get(JOBS),
+        await client.patch(REPORT, json={"script": {"code_secret": TOKEN}}),
+        await client.post(f"{REPORT}/runs"),
+        # What is refused does not repeat it.
+        await ask(client, {"code": GIT, "code_secret": TOKEN, "catalog": "lab"}),
+        await ask(client, {"code": GIT, "code_secret": TOKEN * 100}),
+        await ask(client, {"code": CODE, "code_secret": TOKEN}, display_name="other"),
+    ]
+
+    assert [a.status_code for a in answers] == [201, 200, 200, 200, 202, 422, 422, 400]
+    assert not [answer.text for answer in answers if TOKEN in answer.text]
+    assert created.json()["script"]["has_code_secret"] is True
+    assert row.sealed_code_secret is not None
+    assert TOKEN.encode() not in row.sealed_code_secret
+    assert secret_box.open(row.sealed_code_secret, row.id.bytes) == {"secret": TOKEN}
+    assert answers[-1].json()["detail"] == "Code from a workspace takes no secret"
+
+
+async def test_a_new_repository_drops_the_token(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+) -> None:
+    async def token_after(**script: Any) -> tuple[bool, str | None]:
+        """Whether one is saved after this change, and the one the next run gets."""
+        job = await change(client, script=script)
+        return job["script"]["has_code_secret"], (await ran(client, orchestrator))["code"]["token"]
+
+    await create(client, {"code": GIT, "code_secret": TOKEN})
+    elsewhere = GIT | {"url": "https://evil.example.com/jobs.git"}
+
+    assert await token_after(code=GIT | {"ref": "v2", "main": "a.ipynb"}) == (True, TOKEN)
+    assert await token_after(run_as_id="@etl") == (True, TOKEN)
+    assert await token_after(code=elsewhere) == (False, None)
+    assert await token_after(code=GIT) == (False, None)
+    assert await token_after(code=elsewhere, code_secret="new") == (True, "new")
+    assert await token_after(code_secret="") == (False, None)
+
+
+async def test_code_from_git_stays_in_git(client: httpx.AsyncClient) -> None:
+    job = await create(client, {"code": GIT, "code_secret": TOKEN})
+
+    refused = await client.patch(REPORT, json={"script": {"code": CODE}})
+
+    assert (refused.status_code, refused.json()["detail"]) == (
+        400,
+        "Where the code of Job 'report' comes from is fixed: make another job to move from git to "
+        "workspace",
+    )
+    assert (await client.get(REPORT)).json() == job
+
+
+async def test_code_from_git_has_no_versions(client: httpx.AsyncClient) -> None:
+    await create(client, {"code": GIT})
+
+    refused = [
+        await client.post(f"{REPORT}/versions"),
+        await client.get(f"{REPORT}/versions"),
+        await client.get(f"{REPORT}/versions/1"),
+        await client.get(f"{REPORT}/changes"),
+    ]
+
+    for response in refused:
+        assert (response.status_code, response.json()["detail"]) == (
+            400,
+            "The code of Job 'report' comes from Git: it is not published and has no versions, "
+            "as each run takes the latest commit",
+        )
+
+
+@pytest.mark.parametrize("main", ["reports/daily.py", "reports/daily.ipynb"])
+@pytest.mark.parametrize("token", [TOKEN, None])
+async def test_the_spec_of_code_from_git_matches_the_python_runner_contract(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, main: str, token: str | None
+) -> None:
+    code = GIT | {"main": main, "username": "ci"}
+    await create(client, DEFAULT | {"code": code, "code_secret": token}, parameters=[DAY])
+
+    body = await orchestrator.claimed_spec((await start(client))["id"])
+
+    spec = body["spec"]
+    jsonschema.validate(spec, json.loads(SPEC_SCHEMA.read_text(encoding="utf-8")))
+    # The internet only while the code is fetched, and no packages of a version.
+    assert (body["runner"], body["internet"], body["environment"]) == ("python", "fetch", None)
+    assert spec["code"] == {
+        "kind": "git",
+        "url": "https://git.example.com/jobs.git",
+        "ref": "main",
+        "username": "ci",
+        "token": token,
+    }
+    assert (spec["main"], spec["parameters"]) == (main, [DAY])
+    assert (spec["output_uri"] is not None) == main.endswith(".ipynb")
+
+
+async def test_a_run_of_git_code_records_its_commit_and_file(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+) -> None:
+    await create(client, {"code": GIT})
+    run = await start(client)
+    await orchestrator.claimed_spec(run["id"])
+    result = {"commit": "4f2a9c1", "nodes": []}
+    await orchestrator.finish(run["id"], RunStatus.SUCCEEDED, result=result)
+
+    read = (await client.get(f"{PROJECT}/runs/{run['id']}")).json()
+
+    assert (read["result"], read["main_file"]) == (result, "reports/daily.py")
+    assert read["code_version"] is None
+
+
+async def test_another_repository_branch_or_file_counts_from_the_next_run(
+    client: httpx.AsyncClient, session: AsyncSession, orchestrator: FakeOrchestrator
+) -> None:
+    await create(client, {"code": GIT})
+    first = (await start(client))["id"]
+    before = (await orchestrator.claimed_spec(first))["spec"]
+    moved = {"url": "https://git.example.com/new.git", "ref": "v2"}
+
+    await change(client, script={"code": GIT | moved | {"main": "weekly.ipynb"}})
+    # Asked again, as an orchestrator that lost the answer does: the run keeps its file.
+    again = (await orchestrator.spec(first)).json()["spec"]
+    await orchestrator.finish(first, RunStatus.SUCCEEDED)
+    # As a trigger queues it.
+    after_change = await ran(client, orchestrator, str(await triggered(session, RunCause.SCHEDULE)))
+
+    assert (before["main"], again["main"]) == ("reports/daily.py",) * 2
+    assert after_change["main"] == "weekly.ipynb"
+    assert {key: after_change["code"][key] for key in moved} == moved
+    runs = (await client.get(f"{REPORT}/runs")).json()
+    assert [run["main_file"] for run in runs] == ["weekly.ipynb", "reports/daily.py"]
+
+
+async def test_a_token_that_cannot_be_opened_fails_the_run(
+    client: httpx.AsyncClient,
+    session: AsyncSession,
+    orchestrator: FakeOrchestrator,
+    secret_box: SecretBox,
+) -> None:
+    await create(client, {"code": GIT, "code_secret": TOKEN})
+    of_another_row = secret_box.seal({"secret": TOKEN}, b"another row")
+    await session.execute(update(Script).values(sealed_code_secret=of_another_row))
+    await session.commit()
+    session.expire_all()
+    run_id = (await start(client))["id"]
+    await orchestrator.claim(run_id)
+
+    refused = await orchestrator.spec(run_id)
+
+    assert (refused.status_code, refused.json()["detail"]) == (
+        422,
+        "The access token of job 'report' cannot be decrypted: enter it again",
+    )
 
 
 # --- Who may do what ---------------------------------------------------------------------

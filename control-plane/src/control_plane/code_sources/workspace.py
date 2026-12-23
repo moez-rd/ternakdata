@@ -28,6 +28,10 @@ def _file(value: str) -> str:
         raise ValueError(str(error)) from None
 
 
+# A file's path in the code.
+FilePath = Annotated[str, AfterValidator(_file)]
+
+
 class WorkspaceSettings(CodeSourceSettings):
     kind: Literal["workspace"]
     # Kept in targets.workspace_id, not with the other settings.
@@ -38,7 +42,7 @@ class WorkspaceSettings(CodeSourceSettings):
         description="A folder of the workspace, such as dbt/shop; empty for its top. Runs "
         "get every file in it",
     )
-    main: Annotated[str, AfterValidator(_file)] = Field(
+    main: FilePath = Field(
         title="Main file",
         description="The file to run, as a path in the folder: dbt_project.yml for dbt, else a "
         "Python file (.py) or a notebook (.ipynb)",

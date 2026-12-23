@@ -285,12 +285,13 @@ A transformation has two axes, each a registry in
 | **Code source** (where the code is) | `code_sources/registry.py` | Settings model, secret label (if any), whether runs run only published versions, and its part of a runner's spec (`code`) | `git.py`, `workspace.py` |
 
 `transformations` stores `kind` and `settings`, `code` (the code source's settings, with its
-own `kind`) and one sealed `code_secret`. Any kind may take code from any code source; a
-kind checks a workspace source's main file (`check_main`). A run's spec names every active
-catalog of the project, whatever the kind. A kind whose runs run one file says which
-(`main`), and the run records it in `runs.main_file` when its spec is built: the version's
-main file, or for Git the settings'. A run of a notebook keeps an output, and gets
-`output_uri` in its spec.
+own `kind`) and one sealed `code_secret`. `scripts` stores the last two in the same way
+(`targets/code.py`), with the file to run in `code` for Git too. Any kind may take code from
+any code source; a kind checks a workspace source's main file (`check_main`). A run's spec
+names every active catalog of the project, whatever the kind. A kind whose runs run one file
+says which (`main`), and the run records it in `runs.main_file` when its spec is built: the
+version's main file, or for Git the settings' (a script's `code`). A run of a notebook keeps
+an output, and gets `output_uri` in its spec.
 
 Code from a workspace runs as published (`versions/service.py`), for any target whose
 `workspace_code()` names a folder and main file: a transformation's, a Python ingestion's

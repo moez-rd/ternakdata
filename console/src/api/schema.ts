@@ -1230,7 +1230,7 @@ export interface paths {
         };
         /**
          * List Job Versions
-         * @description The versions of the job's script, the latest first.
+         * @description The versions of the job's script, the latest first. 400 for a script from Git.
          */
         get: operations["list_job_versions_api_v1_projects__project_id__jobs__job_id__versions_get"];
         put?: never;
@@ -1238,8 +1238,8 @@ export interface paths {
          * Publish Job
          * @description Publishes the folder of the job's script as the next version: runs run it from then on,
          *     once its environment is built. Needs use permission on the run-as account. 400 for a job
-         *     without a script, and when its requirements.txt cannot be resolved with wheels; 409 when
-         *     nothing changed since the latest version.
+         *     without a script or with one from Git, and when its requirements.txt cannot be resolved with
+         *     wheels; 409 when nothing changed since the latest version.
          */
         post: operations["publish_job_api_v1_projects__project_id__jobs__job_id__versions_post"];
         delete?: never;
@@ -1275,7 +1275,7 @@ export interface paths {
         /**
          * Get Job Changes
          * @description What publishing the job's script now would change: the paths added, changed and removed
-         *     since the latest version.
+         *     since the latest version. 400 for a script from Git.
          */
         get: operations["get_job_changes_api_v1_projects__project_id__jobs__job_id__changes_get"];
         put?: never;
@@ -2972,6 +2972,37 @@ export interface components {
              */
             cursor: string | null;
         };
+        /**
+         * GitFile
+         * @description A file of a Git repository.
+         */
+        GitFile: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "git";
+            /**
+             * Repository URL
+             * @description https:// (or http://) URL to clone from
+             */
+            url: string;
+            /**
+             * Branch or tag
+             * @default main
+             */
+            ref: string;
+            /**
+             * User name
+             * @description For a private repository, sent with the token; most Git servers take any
+             */
+            username?: string | null;
+            /**
+             * Main file
+             * @description The file to run, as a path in the repository: a Python file (.py) or a notebook (.ipynb)
+             */
+            main: string;
+        };
         /** GitSettings */
         GitSettings: {
             /**
@@ -3297,8 +3328,9 @@ export interface components {
         };
         /**
          * JobCreate
-         * @description A job runs either a target or a script of its own. Creating a job with a script also
-         *     publishes the script's folder, as version 1; when that is refused, no job is made.
+         * @description A job runs either a target or a script of its own. Creating a job with a script from a
+         *     workspace also publishes the script's folder, as version 1; when that is refused, no job is
+         *     made.
          */
         JobCreate: {
             /**
@@ -4793,8 +4825,16 @@ export interface components {
          * @description A Python file or notebook for a job to run.
          */
         ScriptCreate: {
-            /** @description The file, and the folder to publish: every run gets the files in it */
-            code: components["schemas"]["WorkspaceSettings"];
+            /**
+             * Code
+             * @description The file, and where it is: a folder of a workspace, which is published, or a Git repository. Every run gets all the files there
+             */
+            code: components["schemas"]["GitFile"] | components["schemas"]["WorkspaceSettings"];
+            /**
+             * Code Secret
+             * @description The code source's secret, such as a Git access token. Never shown again
+             */
+            code_secret?: string | null;
             /**
              * Run As Id
              * @description The service account of the project its runs run as, whoever starts them
@@ -4827,12 +4867,18 @@ export interface components {
          * @description The Python file or notebook a job runs.
          */
         ScriptRead: {
-            code: components["schemas"]["WorkspaceSettings"];
+            /** Code */
+            code: components["schemas"]["GitFile"] | components["schemas"]["WorkspaceSettings"];
             /**
              * Code Location
              * @description Where the file is, as people write it
              */
             code_location: string;
+            /**
+             * Has Code Secret
+             * @description Whether a secret is saved; it is never shown
+             */
+            has_code_secret: boolean;
             /**
              * Catalog
              * @description Where tables named without a catalog are, if set
@@ -4852,21 +4898,27 @@ export interface components {
             use_permission: boolean;
             /**
              * Published Version
-             * @description The latest version, which runs run
+             * @description The latest version, which runs run. Null for code from Git
              */
             published_version: number | null;
         };
         /**
          * ScriptUpdate
-         * @description Only what is given changes. Runs keep the published code until the next publish; the rest
-         *     counts for the runs that start from now on.
+         * @description Only what is given changes. Runs keep the published code until the next publish; the rest,
+         *     and code from Git, counts for the runs that start from now on. Code settings that may not
+         *     keep the saved secret (another Git server) remove it, unless code_secret gives a new one.
          */
         ScriptUpdate: {
             /**
              * Code
-             * @description Another file, folder or workspace. Its `kind` stays as the job was made with
+             * @description Another file, folder, workspace, repository or branch. Its `kind` stays as the job was made with
              */
-            code?: (components["schemas"]["GitSettings"] | components["schemas"]["WorkspaceSettings"]) | null;
+            code?: (components["schemas"]["GitFile"] | components["schemas"]["WorkspaceSettings"]) | null;
+            /**
+             * Code Secret
+             * @description Empty to remove it
+             */
+            code_secret?: string | null;
             /**
              * Run As Id
              * @description The service account of the project its runs run as, whoever starts them

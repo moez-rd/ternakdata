@@ -53,8 +53,8 @@ async def delete_job(project_id: str, job_id: str, service: JobServiceDep) -> No
 async def publish_job(project_id: str, job_id: str, service: JobServiceDep) -> VersionRead:
     """Publishes the folder of the job's script as the next version: runs run it from then on,
     once its environment is built. Needs use permission on the run-as account. 400 for a job
-    without a script, and when its requirements.txt cannot be resolved with wheels; 409 when
-    nothing changed since the latest version."""
+    without a script or with one from Git, and when its requirements.txt cannot be resolved with
+    wheels; 409 when nothing changed since the latest version."""
     return VersionRead.model_validate(await service.publish(project_id, job_id))
 
 
@@ -62,7 +62,7 @@ async def publish_job(project_id: str, job_id: str, service: JobServiceDep) -> V
 async def list_job_versions(
     project_id: str, job_id: str, service: JobServiceDep
 ) -> list[VersionRead]:
-    """The versions of the job's script, the latest first."""
+    """The versions of the job's script, the latest first. 400 for a script from Git."""
     return [
         VersionRead.model_validate(version)
         for version in await service.list_versions(project_id, job_id)
@@ -81,7 +81,7 @@ async def get_job_changes(
     project_id: str, job_id: str, service: JobServiceDep
 ) -> VersionChangesRead:
     """What publishing the job's script now would change: the paths added, changed and removed
-    since the latest version."""
+    since the latest version. 400 for a script from Git."""
     return VersionChangesRead.model_validate(await service.changes(project_id, job_id))
 
 

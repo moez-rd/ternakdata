@@ -19,6 +19,7 @@ from control_plane.runs.models import Run, RunCause, RunStatus
 from control_plane.scripts.models import Script
 from control_plane.scripts.parameters import ScriptParameter, Value
 from control_plane.scripts.service import change_script, new_script, other_values
+from control_plane.sealing import SecretBox
 from control_plane.targets.execution import check_starts_no_job, enqueue_run, ensure_no_running_run
 from control_plane.targets.models import RunParameters, Target
 from control_plane.targets.registry import validate_parameters
@@ -43,9 +44,14 @@ class JobService:
     """
 
     def __init__(
-        self, session: AsyncSession, run_outputs: RunOutputStorage, principal: Principal
+        self,
+        session: AsyncSession,
+        secret_box: SecretBox,
+        run_outputs: RunOutputStorage,
+        principal: Principal,
     ) -> None:
         self.session = session
+        self.secret_box = secret_box
         self.run_outputs = run_outputs
         self.principal = principal
 
@@ -70,14 +76,14 @@ class JobService:
         return await usable_accounts(self.session, self.principal, project.id)
 
     async def create(self, project_id: str, data: JobCreate) -> Job:
-        """With a script, also publishes its code as version 1: all of it is saved, or nothing
-        when the code cannot be published."""
+        """With a script whose code is in a workspace, also publishes that as version 1: all of
+        it is saved, or nothing when the code cannot be published."""
         project = await self._project(project_id, owner=True)
         await _names(project).check_free(self.session, data.display_name)
         script = None
         if data.script is not None:
             target = script = await new_script(
-                self.session, project, data.display_name, data.script
+                self.session, self.secret_box, project, data.display_name, data.script
             )
         else:
             assert data.target is not None, "JobCreate takes one of them"
@@ -94,7 +100,7 @@ class JobService:
             triggers=[],
         )
         job.triggers = await self._triggers(project, job, target, [], data.triggers)
-        if script is None:
+        if script is None or script.workspace_code() is None:
             self.session.add(job)
             await commit_named(self.session)
         else:
@@ -119,7 +125,9 @@ class JobService:
             if isinstance(target, Script):
                 target.display_name = data.display_name
         if data.script is not None:
-            await change_script(self.session, project, _script_of(job), data.script)
+            await change_script(
+                self.session, self.secret_box, project, _script_of(job), data.script
+            )
             job.updated_at = func.now()
         if data.parameters is not None:
             if isinstance(target, Script) and isinstance(data.parameters, dict):
@@ -202,24 +210,24 @@ class JobService:
     async def publish(self, project_id: str, job_id: str) -> TargetVersion:
         """Publishes the folder of the job's script as the next version, which runs run from
         then on."""
-        script = _script_of(await self.get(project_id, job_id))
+        script = _published_script_of(await self.get(project_id, job_id))
         await require_use(self.session, self.principal, script.run_as, f"publish {script.label}")
         return await versions.publish(self.session, script, self.principal.user_id)
 
     async def changes(self, project_id: str, job_id: str) -> versions.Changes:
         """What publishing now would change."""
-        script = _script_of(await self.get(project_id, job_id))
+        script = _published_script_of(await self.get(project_id, job_id))
         return await versions.changes(self.session, script)
 
     async def list_versions(self, project_id: str, job_id: str) -> Sequence[TargetVersion]:
         """The latest first."""
-        script = _script_of(await self.get(project_id, job_id))
+        script = _published_script_of(await self.get(project_id, job_id))
         return await versions.list_versions(self.session, script)
 
     async def get_version(
         self, project_id: str, job_id: str, number: int
     ) -> tuple[TargetVersion, Sequence[TargetVersionFile]]:
-        script = _script_of(await self.get(project_id, job_id))
+        script = _published_script_of(await self.get(project_id, job_id))
         return await versions.get_version(self.session, script, number)
 
     async def _triggers(
@@ -333,6 +341,17 @@ def _script_of(job: Job) -> Script:
             f"Job '{job.display_name}' runs {job.target.label}: it has no script of its own"
         )
     return job.target
+
+
+def _published_script_of(job: Job) -> Script:
+    """The job's script, for what only published code has."""
+    script = _script_of(job)
+    if script.workspace_code() is None:
+        raise InvalidRequestError(
+            f"The code of {script.label} comes from Git: it is not published and has no versions, "
+            "as each run takes the latest commit"
+        )
+    return script
 
 
 def _checked_parameters(

@@ -53,8 +53,9 @@ Triggers = Annotated[list[Trigger], Field(max_length=20)]
 
 
 class JobCreate(BaseModel):
-    """A job runs either a target or a script of its own. Creating a job with a script also
-    publishes the script's folder, as version 1; when that is refused, no job is made."""
+    """A job runs either a target or a script of its own. Creating a job with a script from a
+    workspace also publishes the script's folder, as version 1; when that is refused, no job is
+    made."""
 
     model_config = ConfigDict(extra="forbid")
 

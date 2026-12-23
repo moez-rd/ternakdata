@@ -1007,6 +1007,7 @@ def upgrade() -> None:
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("project_id", sa.Uuid(), nullable=False),
         sa.Column("code", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+        sa.Column("sealed_code_secret", sa.LargeBinary(), nullable=True),
         sa.ForeignKeyConstraint(
             ["id", "project_id"],
             ["targets.id", "targets.project_id"],
