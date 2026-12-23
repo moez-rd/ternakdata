@@ -21,7 +21,7 @@ services:
     volumes:
       - source-mysql-data:/var/lib/mysql
     configs:
-      - source: init
+      - source: source-mysql-init
         target: /docker-entrypoint-initdb.d/init.sql
     healthcheck:
       # Over TCP: the temporary server that runs init.sql only listens on the unix
@@ -31,8 +31,9 @@ services:
       timeout: 5s
       retries: 20
 
+# Named after the example: overlays used together share these names.
 configs:
-  init:
+  source-mysql-init:
     content: |
       -- A small shop, as an example source: customers, products, orders and their lines.
       -- The data is generated, not random, so every fresh start has exactly the same rows.

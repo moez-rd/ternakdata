@@ -29,7 +29,8 @@ Tests in `_staging.yml` and `_marts.yml` check primary keys, order statuses and 
    | Catalog / Default namespace | `lab` / `analytics` |
    | Run as | a service account; **New service account** creates one |
 
-4. [Give](/projects-and-catalogs#grants) that service account `write` on `lab`.
+4. [Give](/projects-and-catalogs#grants) that service account `write` on `lab`. The form offers
+   only `analytics`, but the models also read `shop_raw` and write `shop_staging` and `shop_mart`.
 5. Click **Run**, then query:
 
    ```sql

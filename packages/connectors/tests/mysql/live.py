@@ -22,7 +22,7 @@ def start() -> Generator[Live]:
     port = url.port or 3306
 
     # The tests log in as MYSQL_URL's user, so the file's user and grant are left out.
-    seed = example_file("mysql", "init").split("CREATE USER", 1)[0]
+    seed = example_file("mysql", "source-mysql-init").split("CREATE USER", 1)[0]
     database = f"contract_{uuid4().hex[:8]}"
     connection = pymysql.connect(
         host=url.host, port=port, user=url.username, password=url.password, autocommit=True

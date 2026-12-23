@@ -25,10 +25,10 @@ services:
     volumes:
       - source-postgres-data:/var/lib/postgresql/data
     configs:
-      - source: init
+      - source: source-postgres-init
         target: /docker-entrypoint-initdb.d/init.sql
       # Not run at start: for `psql -f`, to simulate new activity in the shop.
-      - source: changes
+      - source: source-postgres-changes
         target: /examples/changes.sql
     healthcheck:
       # Over TCP: the temporary server that runs init.sql only listens on the unix
@@ -38,8 +38,9 @@ services:
       timeout: 5s
       retries: 10
 
+# Named after the example: overlays used together share these names.
 configs:
-  init:
+  source-postgres-init:
     content: |
       -- A small shop, as an example source: customers, products, orders and their lines.
       -- The data is generated, not random, so every fresh start has exactly the same rows.
@@ -135,7 +136,7 @@ configs:
       GRANT USAGE ON SCHEMA public TO shop_reader;
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO shop_reader;
       ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO shop_reader;
-  changes:
+  source-postgres-changes:
     content: |
       -- New activity in the shop, to see what the next ingestion run picks up.
       -- Each run: 10 new orders, 20 orders move one status further, one customer moves city.

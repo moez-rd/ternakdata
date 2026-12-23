@@ -74,9 +74,10 @@ of its main file, and lists the changes first; **Versions** lists what was publi
    `--depth 1 --branch <ref>` of the repository and records the commit in the run's
    result; a `workspace` run writes the files of its version, which come in its spec.
 2. Opens a Spark Connect session configured with **every active catalog** of the project,
-   setting the transformation's catalog as `spark.sql.defaultCatalog`. Models also read the
-   files of the catalogs' volumes, and write those of the target catalog, by
-   `volume://` path ([From Spark](./volumes.md#from-spark)).
+   setting the transformation's catalog as `spark.sql.defaultCatalog` and its default
+   namespace, created if new, as the one for names without a namespace: dbt puts the view it
+   merges a snapshot from there. Models also read the files of the catalogs' volumes, and
+   write those of the target catalog, by `volume://` path ([From Spark](./volumes.md#from-spark)).
 3. Generates a temporary `profiles.yml` using dbt-spark's `session` method (`threads: 1`).
    Your repository does not need a `profiles.yml` and holds no credentials.
 4. Runs `dbt deps` automatically if `packages.yml` or `dependencies.yml` is present, then

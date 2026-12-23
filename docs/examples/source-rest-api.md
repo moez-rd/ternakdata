@@ -56,7 +56,7 @@ In the console, in a project with an active catalog:
 
    `order_items` is a child of `orders`: one request per order the run reads, and each line gets the order's id as `_orders_id`. A customer's nested `address` becomes the columns `address__city` and `address__country`; a nested list would become a child table.
 
-3. [Give](/projects-and-catalogs#grants) that service account `write` on the catalog.
+3. The form offers to [give](/projects-and-catalogs#grants) that service account `write` on the namespace: leave it on.
 4. **Run**. Then, in a catalog `lab`:
 
    ```sql

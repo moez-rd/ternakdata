@@ -42,7 +42,7 @@ connection's `base_url` value.
    | Catalog / Namespace | `lab` / `shop_py_raw` |
    | Run as | a service account; **New service account** creates one |
 
-5. [Give](/projects-and-catalogs#grants) that service account `write` on `lab`.
+5. The form offers to [give](/projects-and-catalogs#grants) that service account `write` on the namespace: leave it on.
 6. **Publish**, then **Run**. The first run loads 50 customers and 200 orders; the next
    loads again only the orders changed since. Then query:
 

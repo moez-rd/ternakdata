@@ -22,7 +22,7 @@ def start() -> Generator[Live]:
     assert url.host and url.database and url.username and url.password
 
     # The tests log in as DATABASE_URL's user, so the file's role and grants are left out.
-    seed = example_file("postgres", "init").split("CREATE ROLE", 1)[0]
+    seed = example_file("postgres", "source-postgres-init").split("CREATE ROLE", 1)[0]
     name = f"contract_{uuid4().hex[:8]}"
     schema = sql.Identifier(name)
     with psycopg.connect(

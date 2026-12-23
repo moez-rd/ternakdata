@@ -43,7 +43,7 @@ class DbtFailed(Exception):
 
 def session_conf(spark: Spark, auth: RunAuth) -> dict[str, str]:
     """The Spark session's settings: the run's catalogs, each with the run token, and which
-    one is the default."""
+    catalog and namespace a name without them is in."""
     conf = {
         "spark.sql.defaultCatalog": spark.default_catalog,
         # Files of the catalogs' volumes, as volume://<catalog>/…, with the run token.
@@ -65,6 +65,8 @@ def session_conf(spark: Spark, auth: RunAuth) -> dict[str, str]:
             token_setting(catalog.name): auth.token.get_secret_value(),
             f"{prefix}.oauth2-server-uri": auth.exchange_url,
         }
+    # dbt-spark names the view a snapshot is merged from without a namespace.
+    conf[f"spark.sql.catalog.{spark.default_catalog}.default-namespace"] = spark.default_namespace
     return conf
 
 
@@ -106,6 +108,9 @@ def run_dbt(
             session.conf.set(token_setting(catalog.name), token)
 
     try:
+        # May be new, and dbt only creates the namespaces its models name.
+        default = f"`{spec.spark.default_catalog}`.`{spec.spark.default_namespace}`"
+        session.sql(f"CREATE NAMESPACE IF NOT EXISTS {default}")
         with renewing(spec.auth, hand_on):
             result = _invoke(spec, project, workdir, remote)
     finally:

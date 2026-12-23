@@ -45,7 +45,7 @@ In a project with an active catalog (for example `lab`):
    | `orders` | `merge` | `id` | `updated_at` |
    | `order_items` | `merge` | `order_id`, `line_no` | `updated_at` |
 
-3. [Give](/projects-and-catalogs#grants) that service account `write` on the catalog.
+3. The form offers to [give](/projects-and-catalogs#grants) that service account `write` on the namespace: leave it on.
 4. **Run**, then query:
 
    ```sql

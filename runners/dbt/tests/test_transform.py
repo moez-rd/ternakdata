@@ -12,12 +12,13 @@ from dbt_runner.transform import (
 )
 
 
-def test_session_conf_has_every_catalog(spec: dict[str, Any]) -> None:
+def test_session_conf_has_every_catalog_and_the_default_namespace(spec: dict[str, Any]) -> None:
     run = RunSpec.model_validate(spec)
 
     conf = session_conf(run.spark, run.auth)
 
     assert conf["spark.sql.defaultCatalog"] == "lab"
+    assert conf["spark.sql.catalog.lab.default-namespace"] == "analytics"
     for catalog in spec["spark"]["catalogs"]:
         name = catalog["name"]
         prefix = f"spark.sql.catalog.{name}"
