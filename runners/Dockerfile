@@ -29,6 +29,29 @@ ADD --chown=spark:spark --chmod=644 \
 COPY --from=volume-fs --chown=spark:spark --chmod=644 \
     /build/target/ternakdata-volume-fs.jar /opt/spark/jars/
 
+# Spark 4.1 ships Jackson 2.21.2, which has known vulnerabilities, so these five jars are
+# replaced; jackson-annotations stays. Drop this once Spark ships 2.21.7 or newer.
+# The build stops when runners/volume-fs/pom.xml names another version, or when the base
+# image no longer has the 2.21.2 jars.
+ARG JACKSON_VERSION=2.21.7
+ARG JACKSON=https://repo1.maven.org/maven2/com/fasterxml/jackson
+RUN --mount=type=bind,source=runners/volume-fs/pom.xml,target=/tmp/pom.xml \
+    grep -qF "<jackson.version>${JACKSON_VERSION}</jackson.version>" /tmp/pom.xml \
+    || { echo "runners/volume-fs/pom.xml does not name Jackson ${JACKSON_VERSION}" >&2; exit 1; }
+RUN cd /opt/spark/jars && rm \
+    jackson-core-2.21.2.jar \
+    jackson-databind-2.21.2.jar \
+    jackson-dataformat-yaml-2.21.2.jar \
+    jackson-datatype-jsr310-2.21.2.jar \
+    jackson-module-scala_2.13-2.21.2.jar
+ADD --chown=spark:spark --chmod=644 \
+    ${JACKSON}/core/jackson-core/${JACKSON_VERSION}/jackson-core-${JACKSON_VERSION}.jar \
+    ${JACKSON}/core/jackson-databind/${JACKSON_VERSION}/jackson-databind-${JACKSON_VERSION}.jar \
+    ${JACKSON}/dataformat/jackson-dataformat-yaml/${JACKSON_VERSION}/jackson-dataformat-yaml-${JACKSON_VERSION}.jar \
+    ${JACKSON}/datatype/jackson-datatype-jsr310/${JACKSON_VERSION}/jackson-datatype-jsr310-${JACKSON_VERSION}.jar \
+    ${JACKSON}/module/jackson-module-scala_2.13/${JACKSON_VERSION}/jackson-module-scala_2.13-${JACKSON_VERSION}.jar \
+    /opt/spark/jars/
+
 FROM python:3.15-slim-trixie AS runners-build
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential \
