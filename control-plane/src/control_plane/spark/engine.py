@@ -10,6 +10,7 @@ Connect client blocks, so it runs in worker threads.
 
 import base64
 import datetime as dt
+import logging
 import math
 import uuid
 from collections.abc import Callable, Mapping, Sequence
@@ -17,9 +18,10 @@ from decimal import Decimal
 from typing import Any, Protocol
 
 import anyio
+import grpc
 from anyio import to_thread
 from pyspark.errors import PySparkException
-from pyspark.sql.connect.session import SparkSession
+from pyspark.errors.exceptions.connect import SparkConnectGrpcException
 
 from control_plane.issuer.subjects import ProjectSubject
 from control_plane.ports import (
@@ -31,6 +33,13 @@ from control_plane.ports import (
     QueryResult,
     ResultColumn,
 )
+from control_plane.spark.session import ConnectSession
+
+logger = logging.getLogger(__name__)
+
+# Seconds to wait for Spark to stop a query or close a session: a Spark that hangs never
+# answers, and the caller holds a request and its transaction.
+CLEAN_UP_TIMEOUT = 5.0
 
 # Returns a token of the subject for the catalog server, valid for at least the given
 # seconds.
@@ -80,29 +89,34 @@ class SparkConnectEngine:
         args: Mapping[str, QueryArg] | None = None,
     ) -> QueryResult:
         conf = self._session_conf(subject, catalogs)
-        spark = await to_thread.run_sync(self._open, conf)
+        spark: _SparkSession | None = None
         try:
             with anyio.fail_after(self._timeout):
+                spark = await to_thread.run_sync(self._open, conf, abandon_on_cancel=True)
                 return await to_thread.run_sync(
                     _fetch, spark, sql, max_rows, args, abandon_on_cancel=True
                 )
         except TimeoutError:
-            await to_thread.run_sync(spark.interruptAll)
+            if spark is None:
+                raise QueryEngineError(
+                    f"Could not reach the query engine: no answer in {self._timeout:g} seconds"
+                ) from None
+            await _clean_up(spark.interruptAll)
             raise QueryFailedError(
                 f"The query took longer than {self._timeout:g} seconds and was stopped"
             ) from None
         finally:
-            await to_thread.run_sync(spark.stop)
+            if spark is not None:
+                await _clean_up(spark.stop)
 
     def _open(self, conf: dict[str, str]) -> _SparkSession:
         try:
             return self._open_session(conf)
         except Exception as exc:
-            raise QueryEngineError(f"Could not reach the query engine: {exc}") from exc
+            raise QueryEngineError(f"Could not reach the query engine: {_reason(exc)}") from exc
 
-    def _connect(self, conf: Mapping[str, str]) -> SparkSession:
-        # A Builder of its own: SparkSession.builder is shared by the whole process.
-        return SparkSession.Builder().remote(self._url).config(map=dict(conf)).create()
+    def _connect(self, conf: Mapping[str, str]) -> ConnectSession:
+        return ConnectSession(self._url, conf)
 
     def _session_conf(
         self, subject: ProjectSubject, catalogs: Sequence[QueryCatalog]
@@ -137,6 +151,17 @@ class SparkConnectEngine:
         return conf
 
 
+async def _clean_up(call: Callable[[], object]) -> None:
+    """Runs `call`, also after the caller was cancelled, without failing or waiting long."""
+    with anyio.move_on_after(CLEAN_UP_TIMEOUT, shield=True) as scope:
+        try:
+            await to_thread.run_sync(call, abandon_on_cancel=True)
+        except Exception as exc:
+            logger.warning("Cleaning up a Spark session failed: %s", _reason(exc))
+    if scope.cancelled_caught:
+        logger.warning("Cleaning up a Spark session took over %g seconds", CLEAN_UP_TIMEOUT)
+
+
 def _fetch(
     spark: _SparkSession, sql: str, max_rows: int, args: Mapping[str, QueryArg] | None
 ) -> QueryResult:
@@ -147,14 +172,27 @@ def _fetch(
         # One row more than asked for, to know whether there are more.
         table = frame.limit(max_rows + 1).toArrow()
     except PySparkException as exc:
+        if _unavailable(exc):
+            raise QueryEngineError(f"The query engine failed: {_reason(exc)}") from exc
         raise QueryFailedError(_message(exc)) from None
     except Exception as exc:
-        raise QueryEngineError(f"The query engine failed: {exc}") from exc
+        raise QueryEngineError(f"The query engine failed: {_reason(exc)}") from exc
     columns = [ResultColumn(f.name, f.dataType.simpleString()) for f in schema.fields]
     # By position, not by name: a query may return two columns with the same name.
     values = [table.column(i).to_pylist() for i in range(table.num_columns)]
     rows = [[_json(value) for value in row] for row in zip(*values, strict=True)]
     return QueryResult(columns=columns, rows=rows[:max_rows], truncated=len(rows) > max_rows)
+
+
+def _unavailable(error: Exception) -> bool:
+    if isinstance(error, SparkConnectGrpcException):
+        return error.getGrpcStatusCode() == grpc.StatusCode.UNAVAILABLE
+    return isinstance(error, grpc.Call) and error.code() == grpc.StatusCode.UNAVAILABLE
+
+
+def _reason(error: Exception) -> str:
+    # Of a Spark that is gone, gRPC tells many lines, with its address.
+    return "it is not running" if _unavailable(error) else str(error)
 
 
 def _message(error: PySparkException) -> str:

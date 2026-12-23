@@ -4,11 +4,12 @@ import datetime as dt
 import itertools
 import threading
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
+import anyio
 import pytest
 from pyspark.errors import PySparkException
 
@@ -19,6 +20,7 @@ from control_plane.ports import (
     QueryFailedError,
     ResultColumn,
 )
+from control_plane.spark import engine as engine_module
 from control_plane.spark.engine import VOLUME_SIGNER_URI, SparkConnectEngine
 
 pytestmark = pytest.mark.anyio
@@ -298,6 +300,77 @@ async def test_unexpected_error_maps_to_query_engine_error_and_stops_session() -
     engine, _, spark = _make_engine(session)
 
     with pytest.raises(QueryEngineError, match="The query engine failed: boom"):
+        await engine.run(MAX, [CATALOG], "SELECT 1", max_rows=10)
+
+    assert spark.stopped is True
+
+
+class _StuckSparkSession(_FakeSparkSession):
+    """Its calls named in `stuck` do not return before `released`."""
+
+    def __init__(self, *stuck: str, released: threading.Event) -> None:
+        super().__init__(block_until_interrupted="sql" in stuck)
+        self._stuck = stuck
+        self._released = released
+
+    def interruptAll(self) -> list[str]:
+        if "interruptAll" in self._stuck:
+            self._released.wait(timeout=30)
+        return super().interruptAll()
+
+    def stop(self) -> None:
+        super().stop()
+        if "stop" in self._stuck:
+            self._released.wait(timeout=30)
+
+
+@pytest.fixture
+def released(monkeypatch: pytest.MonkeyPatch) -> Iterator[threading.Event]:
+    """Lets the stuck calls go at the end, so that their threads end too."""
+    monkeypatch.setattr(engine_module, "CLEAN_UP_TIMEOUT", 0.05)
+    event = threading.Event()
+    yield event
+    event.set()
+
+
+async def test_a_session_that_does_not_close_does_not_hold_the_result(
+    released: threading.Event,
+) -> None:
+    engine, _, spark = _make_engine(_StuckSparkSession("stop", released=released))
+
+    with anyio.fail_after(5):
+        await engine.run(MAX, [CATALOG], "SELECT 1", max_rows=10)
+
+    assert spark.stopped is True
+
+
+async def test_a_query_that_cannot_be_interrupted_still_times_out(
+    released: threading.Event,
+) -> None:
+    session = _StuckSparkSession("sql", "interruptAll", "stop", released=released)
+    engine, _, _ = _make_engine(session, timeout=0.05)
+
+    with anyio.fail_after(5), pytest.raises(QueryFailedError, match="took longer than 0.05"):
+        await engine.run(MAX, [CATALOG], "SELECT 1", max_rows=10)
+
+
+async def test_an_engine_that_does_not_answer_times_out(released: threading.Event) -> None:
+    def open_session(conf: Mapping[str, str]) -> _FakeSparkSession:
+        released.wait(timeout=30)
+        return _FakeSparkSession()
+
+    engine = SparkConnectEngine(
+        "sc://spark:15002", "", "", 0.05, lambda subject, valid_for: "", open_session=open_session
+    )
+
+    with anyio.fail_after(5), pytest.raises(QueryEngineError, match="no answer in 0.05 seconds"):
+        await engine.run(MAX, [CATALOG], "SELECT 1", max_rows=10)
+
+
+async def test_a_cancelled_query_still_closes_its_session() -> None:
+    engine, _, spark = _make_engine(_FakeSparkSession(block_until_interrupted=True))
+
+    with anyio.move_on_after(0.05):
         await engine.run(MAX, [CATALOG], "SELECT 1", max_rows=10)
 
     assert spark.stopped is True
