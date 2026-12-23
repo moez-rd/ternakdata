@@ -1,11 +1,11 @@
-// Copies the installer and the files it downloads into the built site (docs/build).
+// Copies the installer and the files it downloads into the built site (website/build).
 // scripts/install.sh and install.ps1 fetch the second group from <site>/install/, by these names.
 import { copyFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const build = join(root, "docs", "build");
+const build = join(root, "website", "build");
 
 const files = {
   "install.sh": "scripts/install.sh",

@@ -15,12 +15,12 @@ __pycache__/
 .coverage
 htmlcov/
 
-# JavaScript / Bun (console, docs)
+# JavaScript / Bun (console, website)
 node_modules/
 dist/
 dist-ssr/
-docs/build/
-docs/.docusaurus/
+website/build/
+website/.docusaurus/
 storybook-static/
 *.tsbuildinfo
 

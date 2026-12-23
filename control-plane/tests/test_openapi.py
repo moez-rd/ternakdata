@@ -3,7 +3,7 @@ from pathlib import Path
 
 from control_plane.openapi import schema
 
-SNAPSHOT = Path(__file__).parents[2] / "docs" / "public" / "openapi.json"
+SNAPSHOT = Path(__file__).parents[2] / "website" / "public" / "openapi.json"
 
 
 def test_the_docs_snapshot_matches_the_api() -> None:

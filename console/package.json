@@ -15,7 +15,7 @@
     "preview": "vite preview",
     "storybook": "storybook dev --port 6006 --no-open",
     "storybook:build": "storybook build --output-dir storybook-static",
-    "api:types": "openapi-typescript ../docs/public/openapi.json -o src/api/schema.ts"
+    "api:types": "openapi-typescript ../website/public/openapi.json -o src/api/schema.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

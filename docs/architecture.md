@@ -197,7 +197,8 @@ runners/           dlt/, dbt/, python/, volume-fs/ (Spark's volume:// file syste
 packages/          connectors/: one folder per kind of connection, shared by the control plane and the dlt runner; _template/ to copy; tests/contract/
 examples/          an IdP (Keycloak), a source for each connector (PostgreSQL, MySQL, REST API, S3), a dbt project, a Python transformation and a notebook
 scripts/           install.sh and install.ps1: the installer; setup-env.sh and setup-env.ps1: create .env
-docs/              these pages (Markdown), connectors/ (one page per connector) and the Docusaurus site: docusaurus.config.ts, sidebars.ts, src/ (home page, theme), public/ (logo)
+docs/              these pages (Markdown), connectors/ (one page per connector), examples/, images/, and agents/ (for coding agents, not on the site)
+website/           the Docusaurus site that shows docs/: docusaurus.config.ts, sidebars.ts, src/ (home page, theme), public/ (logo, openapi.json)
 ```
 
 Commands are in the root [package.json](https://github.com/moez-rd/ternakdata/blob/main/package.json): `scripts/setup-env.sh`

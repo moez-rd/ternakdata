@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { cn } from '@/lib/cn'
 
-// The mark and wordmark of docs/public/brand/logo.svg, drawn inline so they take the
+// The mark and wordmark of website/public/brand/logo.svg, drawn inline so they take the
 // theme's accent and text colors. Change both together.
 // `markOnly` draws the round mark alone, for the collapsed sidebar.
 export function Logo({ className, markOnly = false }: { className?: string; markOnly?: boolean }) {

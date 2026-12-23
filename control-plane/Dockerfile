@@ -5,7 +5,7 @@ FROM oven/bun:1.4-slim AS console-build
 WORKDIR /build
 COPY package.json bun.lock ./
 COPY console/package.json ./console/
-COPY docs/package.json ./docs/
+COPY website/package.json ./website/
 RUN bun install --frozen-lockfile
 COPY console ./console
 RUN bun run --cwd console build

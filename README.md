@@ -1,7 +1,7 @@
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/public/brand/logo-dark.svg">
-    <img alt="Ternakdata" src="docs/public/brand/logo.svg" height="48">
+    <source media="(prefers-color-scheme: dark)" srcset="website/public/brand/logo-dark.svg">
+    <img alt="Ternakdata" src="website/public/brand/logo.svg" height="48">
   </picture>
 </h1>
 

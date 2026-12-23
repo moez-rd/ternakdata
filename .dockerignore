@@ -9,5 +9,5 @@
 **/.ruff_cache
 **/node_modules
 console/dist
-docs/build
-docs/.docusaurus
+website/build
+website/.docusaurus

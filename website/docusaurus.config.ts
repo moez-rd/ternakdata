@@ -12,7 +12,6 @@ const config: Config = {
   baseUrl: "/ternakdata/",
   trailingSlash: false,
   onBrokenLinks: "throw",
-  // The site's own files sit beside the Markdown; `public/` holds the logo.
   staticDirectories: ["public"],
   markdown: {
     format: "detect",
@@ -23,11 +22,11 @@ const config: Config = {
       "classic",
       {
         docs: {
-          path: ".",
+          path: "../docs",
           routeBasePath: "/",
           sidebarPath: "./sidebars.ts",
-          exclude: ["node_modules/**", "build/**", "src/**", "public/**", ".docusaurus/**", "agents/**"],
-          editUrl: `${repo}/edit/main/docs/`,
+          exclude: ["agents/**"],
+          editUrl: ({ docPath }) => `${repo}/edit/main/docs/${docPath}`,
           showLastUpdateTime: true,
         },
         blog: false,
@@ -60,7 +59,7 @@ const config: Config = {
   themes: [
     [
       "@easyops-cn/docusaurus-search-local",
-      { hashed: true, docsDir: ".", docsRouteBasePath: "/", indexBlog: false, highlightSearchTermsOnTargetPage: true },
+      { hashed: true, docsDir: "../docs", docsRouteBasePath: "/", indexBlog: false, highlightSearchTermsOnTargetPage: true },
     ],
   ],
   themeConfig: {
