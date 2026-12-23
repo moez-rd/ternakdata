@@ -104,8 +104,9 @@ class CatalogServer(Protocol):
     ) -> None:
         """Create catalog `catalog_id` in the project, storing its data in `bucket`.
 
-        `name` is the name engines use for the catalog. Idempotent: an existing
-        catalog with this id is left as it is.
+        `name` is the name engines use for the catalog. Its access is managed: whoever
+        owns a table or namespace in it cannot grant access to it. Idempotent: an existing
+        catalog with this id only gets managed access, if it lacks it.
         """
         ...
 

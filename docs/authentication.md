@@ -127,6 +127,9 @@ Lakekeeper checks every request against grants kept in OpenFGA
   granted; after a restart, the first query or run checks again. While Lakekeeper refuses
   or is unreachable, no token is issued: the query or run fails.
 - Someone removed from a project gets no new token for it.
+- Every catalog has Lakekeeper's **managed access** on before it counts as active. Whoever
+  creates a table, view or namespace owns it in Lakekeeper, but cannot give others access
+  to it.
 - Deleting a catalog deletes its warehouse, and all grants on it.
 - Making someone a platform admin, or taking the role away, changes their grant in the
   same request, which fails if Lakekeeper does. `PLATFORM_ADMINS` promotions at login

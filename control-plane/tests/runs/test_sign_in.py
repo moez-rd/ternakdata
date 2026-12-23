@@ -18,10 +18,11 @@ from control_plane.catalogs.grants import ProjectGrants
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import Access, ProjectSubject
+from control_plane.ports import CatalogObjectNotFoundError
 from control_plane.runs.models import RunStatus
 from control_plane.runtime import Runtime
 from control_plane.users.models import User
-from tests.conftest import ISSUER_URL, FakeCatalogServer, FakeOrchestrator
+from tests.conftest import ISSUER_URL, FakeCatalogServer, FakeOrchestrator, make_table
 
 pytestmark = pytest.mark.anyio
 
@@ -240,3 +241,31 @@ async def test_a_run_signs_in_as_the_account_it_started_as(
         "sub"
     ].split(":")
     assert (kind, UUID(account_id), access) == ("sa", loader, "write")
+
+
+async def test_a_run_owns_what_it_creates(
+    client: httpx.AsyncClient,
+    orchestrator: FakeOrchestrator,
+    catalog_server: FakeCatalogServer,
+    etl: ProjectSubject,
+) -> None:
+    assert (await orchestrator.spec(await claimed(client, orchestrator))).status_code == 200
+    lab = next(iter(catalog_server.catalogs))
+    run = catalog_server.signed_in(etl)
+
+    run.create_namespace(lab, ("marts",))
+    run.create_table(lab, make_table(("marts",)))
+    run.create_view(lab, ("marts",), "latest")
+
+    owned = {(lab, ("marts",), name) for name in (None, "orders", "latest")}
+    assert {key for key, owner in catalog_server.owners.items() if owner == str(etl)} == owned
+    # Ownership reaches it without any grant, and nothing else in the catalog.
+    catalog_server.subject_grants.clear()
+    catalog_server.add_table(lab, make_table(("landing",)))
+    run.write(lab, ("marts",), "orders")
+    run.read(lab, ("marts",), "latest")
+    with pytest.raises(CatalogObjectNotFoundError):
+        run.read(lab, ("landing",), "orders")
+    # It goes with the object.
+    run.drop(lab, ("marts",), "orders")
+    assert (lab, ("marts",), "orders") not in catalog_server.owners

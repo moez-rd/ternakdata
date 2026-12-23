@@ -1,8 +1,10 @@
+from uuid import UUID
+
 import httpx
 import pytest
 
 from control_plane.ports import QueryEngineError, QueryFailedError, QueryResult, ResultColumn
-from tests.conftest import FakeCatalogServer, FakeQueryEngine
+from tests.conftest import FakeCatalogServer, FakeQueryEngine, make_table
 
 pytestmark = pytest.mark.anyio
 
@@ -12,11 +14,12 @@ SQL = "SELECT * FROM prod.bronze.orders"
 
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) -> None:
-    """Project sales with catalogs prod (active) and broken (failed)."""
+    """Project sales with catalogs prod (active), holding bronze.orders, and broken (failed)."""
     await client.post("/api/v1/projects", json={"display_name": "sales"})
-    await client.post(
+    prod = await client.post(
         "/api/v1/projects/@sales/catalogs", json={"display_name": "prod", "sql_name": "prod"}
     )
+    catalog_server.add_table(UUID(prod.json()["id"]), make_table())
     catalog_server.fail = True
     await client.post(
         "/api/v1/projects/@sales/catalogs", json={"display_name": "broken", "sql_name": "broken"}

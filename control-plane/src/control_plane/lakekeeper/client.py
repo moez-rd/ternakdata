@@ -21,6 +21,7 @@ PROJECT_PATH = "/management/v1/project"
 WAREHOUSE_PATH = "/management/v1/warehouse"
 SERVER_ASSIGNMENTS_PATH = "/management/v1/permissions/server/assignments"
 WAREHOUSE_ASSIGNMENTS_PATH = "/management/v1/permissions/warehouse/{}/assignments"
+MANAGED_ACCESS_PATH = "/management/v1/permissions/warehouse/{}/managed-access"
 USER_PATH = "/management/v1/user"
 # Lakekeeper's user id for a subject of its OpenID provider, the issuer.
 USER_PREFIX = "oidc~"
@@ -90,6 +91,18 @@ class LakekeeperClient:
             raise _error(response)
 
     async def create_catalog(
+        self, project_id: UUID, catalog_id: UUID, name: str, bucket: str
+    ) -> None:
+        await self._create_warehouse(project_id, catalog_id, name, bucket)
+        # Not part of creating a warehouse, so also for one a failed attempt left behind.
+        # Lakekeeper accepts it again when it is on already.
+        response = await self._send(
+            "POST", MANAGED_ACCESS_PATH.format(catalog_id), json={"managed-access": True}
+        )
+        if not response.is_success:
+            raise _error(response)
+
+    async def _create_warehouse(
         self, project_id: UUID, catalog_id: UUID, name: str, bucket: str
     ) -> None:
         # Lakekeeper answers a repeated create with 400 (storage profile overlap), not

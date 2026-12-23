@@ -71,6 +71,7 @@ from tests.conftest import (
     FakePostgresProbe,
     FakeQueryEngine,
     FakeVolumeStorage,
+    make_table,
 )
 
 pytestmark = pytest.mark.anyio
@@ -91,7 +92,8 @@ def identity(name: str, *, email: str | None = None, verified: bool = True) -> I
 
 
 class Actors:
-    """Project sales with catalog prod: Olivia owns it, Max is a member, Nina is not in it."""
+    """Project sales with catalog prod, holding bronze.orders: Olivia owns it, Max is a member,
+    Nina is not in it."""
 
     def __init__(
         self,
@@ -116,9 +118,10 @@ class Actors:
         sales = await self.projects(admin).create(ProjectCreate(display_name="Sales"))
         self.sales = sales.short_id
         await self.projects(admin).create(ProjectCreate(display_name="Finance"))
-        await self.catalogs(admin).create(
+        prod = await self.catalogs(admin).create(
             self.sales, CatalogCreate(sql_name="prod", display_name="P")
         )
+        self.catalog_server.add_table(prod.id, make_table())
         members = self.members(admin)
         await members.add(self.sales, MemberAdd(email="olivia@example.com", role=ProjectRole.OWNER))
         await members.add(self.sales, MemberAdd(email="max@example.com"))
@@ -239,7 +242,7 @@ async def test_members_work_with_catalogs(actors: Actors) -> None:
     catalogs = actors.catalogs(actors.users["max"])
 
     assert [c.sql_name for c in await catalogs.list(actors.sales)] == ["prod"]
-    assert await catalogs.list_namespaces(actors.sales, "prod") == []
+    assert await catalogs.list_namespaces(actors.sales, "prod") == [("bronze",)]
 
 
 async def test_owners_manage_volumes_and_members_work_with_their_files(actors: Actors) -> None:
@@ -600,10 +603,10 @@ async def test_only_owners_manage_catalogs(actors: Actors) -> None:
     with pytest.raises(ForbiddenError):
         await max_.delete(actors.sales, "prod", confirm_sql_name="prod")
     with pytest.raises(ForbiddenError):
-        await max_.create_namespace(actors.sales, "prod", ("bronze",))
-    await olivia.create_namespace(actors.sales, "prod", ("bronze",))
+        await max_.create_namespace(actors.sales, "prod", ("silver",))
+    await olivia.create_namespace(actors.sales, "prod", ("silver",))
     with pytest.raises(ForbiddenError):
-        await max_.delete_namespace(actors.sales, "prod", ("bronze",))
+        await max_.delete_namespace(actors.sales, "prod", ("silver",))
     assert (await olivia.create(actors.sales, new)).sql_name == "dev"
 
 

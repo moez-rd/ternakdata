@@ -9,19 +9,21 @@ from uuid import UUID
 
 import httpx
 import pytest
+import sqlglot
 from fastapi import FastAPI
 from sqlalchemy import func, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
+from sqlglot import exp
 
 from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
 from control_plane.catalogs.grants import ProjectGrants
 from control_plane.db import Base
-from control_plane.errors import InvalidRequestError
+from control_plane.errors import ConflictError, InvalidRequestError
 from control_plane.issuer.keys import KeyRing
 from control_plane.issuer.service import Issuer
-from control_plane.issuer.subjects import ProjectSubject
+from control_plane.issuer.subjects import CONTROL_PLANE, Access, ProjectSubject
 from control_plane.main import create_app
 from control_plane.oauth.clients import ClientResolver
 from control_plane.ports import (
@@ -34,6 +36,7 @@ from control_plane.ports import (
     ObjectStorageError,
     QueryArg,
     QueryCatalog,
+    QueryFailedError,
     QueryResult,
     ResultColumn,
     RunOutputNotFoundError,
@@ -92,8 +95,16 @@ def make_table(namespace: Namespace = ("bronze",), name: str = "orders") -> Tabl
     )
 
 
+class AccessRefusedError(Exception):
+    """The catalog server's 403: the subject may read the object, but not change it."""
+
+
 class FakeCatalogServer:
-    """In-memory CatalogServer. Set `fail = True` to simulate an unreachable catalog server."""
+    """In-memory CatalogServer. Set `fail = True` to simulate an unreachable catalog server.
+
+    The port's methods act as the control plane, who may do everything. `signed_in` acts as
+    any other subject, held to its grants and to what it owns, as Lakekeeper does.
+    """
 
     def __init__(self) -> None:
         self.projects: dict[UUID, str] = {}
@@ -101,6 +112,11 @@ class FakeCatalogServer:
         self.non_empty: set[UUID] = set()  # catalogs that still hold namespaces
         # catalog id → namespace → table name → table. Fill with add_namespace/add_table.
         self.contents: dict[UUID, dict[Namespace, dict[str, Table]]] = {}
+        # (catalog id, namespace) → the names of its views.
+        self.views: dict[tuple[UUID, Namespace], set[str]] = {}
+        # Who created each namespace (its name is None), table and view, and so owns it.
+        # What add_namespace and add_table put there has no owner.
+        self.owners: dict[tuple[UUID, Namespace, str | None], str] = {}
         # The (catalog id, subject) of every grant_subject call, for catalogs still there.
         self.subject_grants: list[tuple[UUID, ProjectSubject]] = []
         self.operator_subjects: set[str] = set()
@@ -126,6 +142,9 @@ class FakeCatalogServer:
         if catalog_id in self.non_empty:
             raise CatalogNotEmptyError("The catalog still holds namespaces or tables.")
         self.catalogs.pop(catalog_id, None)
+        self.contents.pop(catalog_id, None)
+        self.views = {key: names for key, names in self.views.items() if key[0] != catalog_id}
+        self.owners = {key: owner for key, owner in self.owners.items() if key[0] != catalog_id}
         self.subject_grants = [grant for grant in self.subject_grants if grant[0] != catalog_id]
 
     async def grant_subject(self, catalog_id: UUID, subject: ProjectSubject) -> None:
@@ -156,7 +175,14 @@ class FakeCatalogServer:
 
     async def create_namespace(self, catalog_id: UUID, namespace: Namespace) -> None:
         self._check()
+        self.create_as(CONTROL_PLANE, catalog_id, namespace)
+
+    def create_as(self, subject: str, catalog_id: UUID, namespace: Namespace) -> None:
+        """Creates the namespace and its missing parents, owned by `subject`."""
+        existing = set(self.contents.get(catalog_id, {}))
         self.add_namespace(catalog_id, namespace)
+        for created in self.contents[catalog_id].keys() - existing:
+            self.owners[catalog_id, created, None] = subject
 
     async def drop_namespace(self, catalog_id: UUID, namespace: Namespace) -> None:
         self._check()
@@ -164,9 +190,10 @@ class FakeCatalogServer:
         if namespace not in contents:
             return
         inside = [ns for ns in contents if ns != namespace and ns[: len(namespace)] == namespace]
-        if contents[namespace] or inside:
+        if contents[namespace] or self.views.get((catalog_id, namespace)) or inside:
             raise NamespaceNotEmptyError(f"Namespace {'.'.join(namespace)} is not empty")
         del contents[namespace]
+        self.owners.pop((catalog_id, namespace, None), None)
 
     async def list_namespaces(self, catalog_id: UUID, parent: Namespace = ()) -> list[Namespace]:
         self._check()
@@ -198,6 +225,101 @@ class FakeCatalogServer:
     def _check(self) -> None:
         if self.fail:
             raise CatalogServerError("Catalog server is unreachable")
+
+    def signed_in(self, subject: ProjectSubject | str) -> SignedIn:
+        return SignedIn(self, str(subject))
+
+    def access(
+        self, subject: str, catalog_id: UUID, namespace: Namespace = (), name: str | None = None
+    ) -> Access | None:
+        """What `subject` may do with a catalog, a namespace or a table or view in it, and
+        with all it holds. None: nothing, not even see that it exists."""
+        if subject in self.operator_subjects:
+            return Access.WRITE
+        # The object itself and the namespaces around it: owning one reaches all in it.
+        around = [(catalog_id, namespace[:depth], None) for depth in range(1, len(namespace) + 1)]
+        if any(self.owners.get(key) == subject for key in [*around, (catalog_id, namespace, name)]):
+            return Access.WRITE
+        granted = {
+            grantee.access
+            for granted_id, grantee in self.subject_grants
+            if granted_id == catalog_id and str(grantee) == subject
+        }
+        if Access.WRITE in granted:
+            return Access.WRITE
+        return Access.READ if granted else None
+
+
+class SignedIn:
+    """The catalog server as one subject finds it with its token: what a query or a run may
+    do there.
+
+    Raises CatalogObjectNotFoundError for what is missing or the subject may not see, which
+    look the same to it, and AccessRefusedError for a change to what it may only read.
+    """
+
+    def __init__(self, server: FakeCatalogServer, subject: str) -> None:
+        self.server = server
+        self.subject = subject
+
+    def read(self, catalog_id: UUID, namespace: Namespace, name: str) -> None:
+        """Reads the table or view."""
+        self._find(catalog_id, namespace, name)
+
+    def write(self, catalog_id: UUID, namespace: Namespace, name: str) -> None:
+        """Commits to the table or view."""
+        self._find(catalog_id, namespace, name)
+        self._require(Access.WRITE, catalog_id, namespace, name)
+
+    def drop(self, catalog_id: UUID, namespace: Namespace, name: str) -> None:
+        self.write(catalog_id, namespace, name)
+        self.server.contents[catalog_id][namespace].pop(name, None)
+        self.server.views.get((catalog_id, namespace), set()).discard(name)
+        self.server.owners.pop((catalog_id, namespace, name), None)
+
+    def create_namespace(self, catalog_id: UUID, namespace: Namespace) -> None:
+        self._require(Access.WRITE, catalog_id, namespace[:-1])
+        if namespace in self.server.contents.get(catalog_id, {}):
+            raise ConflictError(f"Namespace {'.'.join(namespace)} already exists")
+        self.server.create_as(self.subject, catalog_id, namespace)
+
+    def create_table(self, catalog_id: UUID, table: Table) -> None:
+        self._claim(catalog_id, table.namespace, table.name)
+        self.server.contents[catalog_id][table.namespace][table.name] = table
+
+    def create_view(self, catalog_id: UUID, namespace: Namespace, name: str) -> None:
+        self._claim(catalog_id, namespace, name)
+        self.server.views.setdefault((catalog_id, namespace), set()).add(name)
+
+    def _claim(self, catalog_id: UUID, namespace: Namespace, name: str) -> None:
+        """Makes the subject the owner of a new table or view."""
+        self._require(Access.READ, catalog_id, namespace)
+        if namespace not in self.server.contents.get(catalog_id, {}):
+            raise CatalogObjectNotFoundError(f"Namespace {'.'.join(namespace)} does not exist")
+        self._require(Access.WRITE, catalog_id, namespace)
+        if self._exists(catalog_id, namespace, name):
+            raise ConflictError(f"{name} already exists")
+        self.server.owners[catalog_id, namespace, name] = self.subject
+
+    def _find(self, catalog_id: UUID, namespace: Namespace, name: str) -> None:
+        self._require(Access.READ, catalog_id, namespace, name)
+        if not self._exists(catalog_id, namespace, name):
+            raise CatalogObjectNotFoundError(f"{name} does not exist")
+
+    def _exists(self, catalog_id: UUID, namespace: Namespace, name: str) -> bool:
+        tables = self.server.contents.get(catalog_id, {}).get(namespace, {})
+        return name in tables or name in self.server.views.get((catalog_id, namespace), set())
+
+    def _require(
+        self, needed: Access, catalog_id: UUID, namespace: Namespace = (), name: str | None = None
+    ) -> None:
+        self.server._check()
+        access = self.server.access(self.subject, catalog_id, namespace, name)
+        what = ".".join([*namespace, *([name] if name else [])]) or str(catalog_id)
+        if access is None:
+            raise CatalogObjectNotFoundError(f"{what} does not exist")
+        if needed is Access.WRITE and access is Access.READ:
+            raise AccessRefusedError(f"{self.subject} may only read {what}")
 
 
 class FakeObjectStorage:
@@ -415,7 +537,8 @@ class FakeVolumeStorage:
 class FakeQueryEngine:
     """QueryEngine that keeps every run it gets and answers with `result`.
 
-    Refuses a subject that `catalog_server` does not know as granted, as the real one would.
+    First reads the tables and views the query names, signed in to `catalog_server` as the
+    run's subject: the query fails when one is missing or refused, as on the real one.
     Set `error` to an exception to make runs fail with it.
     """
 
@@ -436,14 +559,23 @@ class FakeQueryEngine:
         max_rows: int,
         args: Mapping[str, QueryArg] | None = None,
     ) -> QueryResult:
-        for catalog in catalogs:
-            granted = (catalog.catalog_id, subject) in self.catalog_server.subject_grants
-            assert granted, f"{subject} is not granted catalog {catalog.name}"
         self.runs.append((list(catalogs), sql, max_rows))
         self.args.append(dict(args or {}))
         self.subjects.append(subject)
         if self.error is not None:
             raise self.error
+        signed_in = self.catalog_server.signed_in(subject)
+        ids = {catalog.name.lower(): catalog.catalog_id for catalog in catalogs}
+        for table in sqlglot.parse_one(sql, read="spark").find_all(exp.Table):
+            parts = [part.name for part in table.parts]
+            # A CTE (orders), or files of a volume (binaryFile.`volume://…`): not a table.
+            if len(parts) < 3:
+                continue
+            catalog, *namespace, name = parts
+            try:
+                signed_in.read(ids[catalog.lower()], tuple(namespace), name)
+            except (CatalogObjectNotFoundError, CatalogServerError) as exc:
+                raise QueryFailedError(f"{'.'.join(parts)}: {exc}") from None
         return self.result
 
 

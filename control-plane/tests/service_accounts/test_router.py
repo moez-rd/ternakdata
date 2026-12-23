@@ -6,6 +6,7 @@ and acts as its service account.
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import UUID
 
 import httpx
 import pytest
@@ -15,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.service_accounts.models import ServiceAccountToken
 from control_plane.users.models import User
-from tests.conftest import FakeQueryEngine
+from tests.conftest import FakeCatalogServer, FakeQueryEngine, make_table
 
 pytestmark = pytest.mark.anyio
 
@@ -286,14 +287,15 @@ async def test_token_acts_as_its_account(client: httpx.AsyncClient) -> None:
 
 
 async def test_token_calls_an_endpoint_of_another_projects_collection(
-    client: httpx.AsyncClient, query_engine: FakeQueryEngine
+    client: httpx.AsyncClient, catalog_server: FakeCatalogServer, query_engine: FakeQueryEngine
 ) -> None:
     account_id = await create_account(client, accounts=IN_FINANCE)
     created = await client.post(f"{IN_FINANCE}/{account_id}/tokens", json={"name": "prod"})
     token = created.json()["token"]
-    await client.post(
+    lab = await client.post(
         "/api/v1/projects/@sales/catalogs", json={"display_name": "lab", "sql_name": "lab"}
     )
+    catalog_server.add_table(UUID(lab.json()["id"]), make_table(("s",), "t"))
     collection = "/api/v1/projects/@sales/collections/@partners"
     orders = "/api/v1/projects/@sales/endpoints/@orders"
     await client.post("/api/v1/projects/@sales/collections", json={"display_name": "partners"})

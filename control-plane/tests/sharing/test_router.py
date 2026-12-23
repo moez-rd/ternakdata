@@ -1,6 +1,7 @@
 from datetime import date
 from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 import httpx
 import pytest
@@ -9,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.ports import QueryResult, ResultColumn
-from tests.conftest import FakeQueryEngine
+from tests.conftest import FakeCatalogServer, FakeQueryEngine, make_table
 
 pytestmark = pytest.mark.anyio
 
@@ -32,11 +33,13 @@ ORDERS: dict[str, Any] = {
 
 
 @pytest.fixture(autouse=True)
-async def sales(client: httpx.AsyncClient) -> None:
-    """Project sales with catalog lab, service account reader and collection partners."""
+async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) -> None:
+    """Project sales with catalog lab, holding shop.orders, service account reader and
+    collection partners."""
     await client.post("/api/v1/projects", json={"display_name": "sales"})
     await client.post(f"{PROJECT}/service-accounts", json={"name": "reader"})
-    await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
+    lab = await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
+    catalog_server.add_table(UUID(lab.json()["id"]), make_table(("shop",)))
     response = await client.post(COLLECTIONS, json={"display_name": "partners"})
     assert response.status_code == 201, response.text
 
