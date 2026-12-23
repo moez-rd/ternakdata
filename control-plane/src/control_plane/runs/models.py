@@ -12,6 +12,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    false,
     func,
     text,
 )
@@ -50,6 +51,10 @@ QUEUED_CHANNEL = "runs_queued"
 CANCEL_CHANNEL = "runs_cancel"
 
 
+# A run that started and ended, whose changes to catalogs nobody checked yet.
+ACCESS_TO_CHECK = "started_at IS NOT NULL AND finished_at IS NOT NULL AND NOT access_checked"
+
+
 def _one_per_target(status: str) -> Index:
     return Index(
         f"uq_runs_one_{status}_per_target",
@@ -80,6 +85,7 @@ class Run(Base):
             ["target_versions.target_id", "target_versions.number"],
             ondelete="CASCADE",
         ),
+        Index("ix_runs_access_to_check", "id", postgresql_where=text(ACCESS_TO_CHECK)),
     )
     __mapper_args__ = {"eager_defaults": True}
 
@@ -154,6 +160,9 @@ class Run(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Whether access to what it created was put right after it ended (grants/after_runs.py).
+    # The orchestrator queues runs too, without it.
+    access_checked: Mapped[bool] = mapped_column(server_default=false())
 
     target: Mapped[Target] = relationship(lazy="joined")
     started_by: Mapped[User | None] = relationship(lazy="joined", foreign_keys=[started_by_id])

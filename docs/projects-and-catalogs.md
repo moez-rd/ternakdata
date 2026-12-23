@@ -130,10 +130,21 @@ lowercase: the catalog server compares them without case.
 | `write` on a namespace | Creates the namespace. One it is in must exist |
 | `read` on a namespace, or either on a table | Is kept, and shown as **waiting for object** |
 
-A waiting grant starts to work when its namespace is created in the console or the API, or at
-the control plane's next start. For what a run creates, give the grant again. So too after a run
-renames a table, or drops one and creates it again: a grant is for whatever has the name, but
-until then it still works on the table that had it.
+A grant is for whatever has the name. When a run ends, in any way, the control plane checks the
+catalogs its service account may write, and those of its target:
+
+| The run | After it |
+|---|---|
+| Created what a grant waits for | The grant works |
+| Dropped a table and created it again | Its grants work on the new one |
+| Renamed a table | The table loses the grants on its old name, and gets those on its new one |
+
+The check takes a moment, and the project's next run starts after it. Until then a table that was
+created again is closed to its readers, and a renamed one still open to those of its old name. A
+waiting grant also starts to work when its namespace is created in the console or the API.
+
+Creating a table, view or namespace gives no lasting access to it: after the check, the run's
+service account reaches it by its grants only.
 
 ### Hide one namespace
 

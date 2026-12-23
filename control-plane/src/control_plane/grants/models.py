@@ -100,3 +100,16 @@ class Grant(Base):
     given_by: Mapped[User | None] = relationship(
         foreign_keys=lambda: Grant.given_by_id, lazy="joined"
     )
+
+
+class CheckedObject(Base):
+    """A namespace, table or view that gives its creator no access any more, by its place on
+    the catalog server (CatalogServer.find_object). Only making an object gives that access,
+    so one check is enough."""
+
+    __tablename__ = "checked_objects"
+
+    catalog_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("catalogs.id", ondelete="CASCADE"), primary_key=True
+    )
+    place: Mapped[str] = mapped_column(Text, primary_key=True)

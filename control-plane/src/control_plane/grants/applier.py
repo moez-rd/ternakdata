@@ -9,20 +9,24 @@ grants touches only its object.
 A grant names its object, and the catalog server knows objects by place. So each time a grant
 is applied its object is looked up by name, and the grant remembers the place: access is taken
 away there, also when the object has another name by then.
+
+What runs create, rename and drop, nobody tells: `check_catalog` finds it, after each run
+(after_runs.py).
 """
 
 import logging
 from collections.abc import Awaitable, Callable, Iterable, Sequence
+from itertools import batched
 from typing import NamedTuple
 from uuid import UUID
 
 import anyio
-from sqlalchemy import and_, delete, func, not_, or_, select, update
+from sqlalchemy import and_, delete, func, insert, not_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.db import OpenDb
-from control_plane.grants.models import Grant
+from control_plane.grants.models import CheckedObject, Grant
 from control_plane.issuer.subjects import (
     ADMIN_PREFIX,
     Access,
@@ -199,6 +203,52 @@ class AccessApplier:
             await self.session.commit()
         return len(projects)
 
+    async def check_catalog(self, project_id: UUID, catalog_id: UUID) -> None:
+        """Puts right what changed in the catalog without us, as runs do. Whoever created a
+        namespace, table or view has no more access to it than the grants give, and each grant
+        works on what has its name now. Looks only at what is new since the last check, and at
+        what has another name. Neither locks nor commits."""
+        found = await self.catalog_server.list_objects(catalog_id)
+        names = {
+            place: GrantedObject(
+                project_id, catalog_id, grant_name(namespace), table and table.lower()
+            )
+            for place, (namespace, table) in found.items()
+        }
+        places = {name: place for place, name in names.items()}
+        checked = set(
+            await self.session.scalars(
+                select(CheckedObject.place).where(CheckedObject.catalog_id == catalog_id)
+            )
+        )
+        new = names.keys() - checked
+        to_apply = {place: names[place] for place in new}
+        granted = await self.session.execute(
+            select(Grant.namespace, Grant.table_name, Grant.applied_to).where(
+                Grant.catalog_id == catalog_id, Grant.namespace.is_not(None)
+            )
+        )
+        moved = {
+            name
+            for namespace, table, applied_to in granted
+            if places.get(name := GrantedObject(project_id, catalog_id, namespace, table))
+            != applied_to
+        }
+        for name in moved:
+            for place in await self._note(name, places.get(name)):
+                to_apply[place] = name
+        for place, name in to_apply.items():
+            await self._apply_at(place, name)
+        of_catalog = CheckedObject.catalog_id == catalog_id
+        for gone in batched(checked - names.keys(), 1000, strict=False):
+            await self.session.execute(
+                delete(CheckedObject).where(of_catalog, CheckedObject.place.in_(gone))
+            )
+        if new:
+            await self.session.execute(
+                insert(CheckedObject), [{"catalog_id": catalog_id, "place": p} for p in new]
+            )
+
     async def apply_members(self, project_id: UUID) -> None:
         """Puts everyone in the project's roles who belongs there now, and nobody else."""
         rows = await self.session.execute(
@@ -243,10 +293,14 @@ class AccessApplier:
         return apply
 
     async def _find(self, name: GrantedObject) -> set[str]:
-        """Notes on the grants of this name where its object is now. Returns that place, and
-        those where these grants were applied before."""
+        """Looks up where the object of this name is now, for `_note`."""
         levels = tuple(name.namespace.split(".")) if name.namespace else ()
         place = await self.catalog_server.find_object(name.catalog_id, levels, name.table_name)
+        return await self._note(name, place)
+
+    async def _note(self, name: GrantedObject, place: str | None) -> set[str]:
+        """Notes on the grants of this name that its object is at `place`. Returns that place,
+        and those where these grants were applied before."""
         of_name = and_(
             Grant.catalog_id == name.catalog_id,
             Grant.namespace == name.namespace,

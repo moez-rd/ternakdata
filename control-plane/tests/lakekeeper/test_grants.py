@@ -368,6 +368,53 @@ async def test_an_object_is_found_by_name(
     assert await client.find_object(CATALOG, ("raw",), "orders") is None
 
 
+async def test_objects_are_listed_with_their_places() -> None:
+    root = f"/catalog/v1/{CATALOG}/namespaces"
+    ids, tables = "namespace-uuids", "table-uuids"
+    # Path, parent and page → the answer. Namespace gone is dropped after it was listed.
+    pages: dict[tuple[str, str | None, str | None], dict[str, object]] = {
+        (root, None, None): {"namespaces": [["ops"]], ids: ["5c"], "next-page-token": "2"},
+        (root, None, "2"): {"namespaces": [["gone"]], ids: ["4b"]},
+        (root, "ops", None): {"namespaces": [["ops", "inner"]], ids: ["6d"]},
+        (root, "ops\x1finner", None): {"namespaces": [], ids: []},
+        (f"{root}/ops/tables", None, None): {
+            "identifiers": [{"namespace": ["ops"], "name": "orders"}],
+            tables: ["7a"],
+            "next-page-token": "2",
+        },
+        (f"{root}/ops/tables", None, "2"): {
+            "identifiers": [{"namespace": ["ops"], "name": "Items"}],
+            tables: ["8b"],
+        },
+        (f"{root}/ops/views", None, None): {"identifiers": [], tables: []},
+        (f"{root}/ops%1Finner/tables", None, None): {"identifiers": [], tables: []},
+        (f"{root}/ops%1Finner/views", None, None): {
+            "identifiers": [{"namespace": ["ops", "inner"], "name": "recent"}],
+            tables: ["9e"],
+        },
+    }
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked = request.url.params
+        assert asked["returnUuids"] == "true"
+        path = request.url.raw_path.decode().partition("?")[0]
+        page = pages.get((path, asked.get("parent"), asked.get("pageToken")))
+        return httpx.Response(200, json=page) if page else _refused(404, "does not exist")
+
+    transport = httpx.MockTransport(answer)
+    async with httpx.AsyncClient(transport=transport, base_url="http://lakekeeper") as http:
+        found = await LakekeeperClient(http, STORAGE).list_objects(CATALOG)
+
+    assert found == {
+        "namespace/5c": (("ops",), None),
+        "namespace/4b": (("gone",), None),
+        "namespace/6d": (("ops", "inner"), None),
+        TABLE: (("ops",), "orders"),
+        f"warehouse/{CATALOG}/table/8b": (("ops",), "Items"),
+        f"warehouse/{CATALOG}/view/9e": (("ops", "inner"), "recent"),
+    }
+
+
 async def test_what_is_gone_took_its_access_with_it(
     client: LakekeeperClient, lakekeeper: FakeManagementApi
 ) -> None:

@@ -337,14 +337,6 @@ function GiveAccessForm({
   const has = picked && catalog ? accessOf(before, receiver, object) : null
   const there = useObjects(project, object)
 
-  function submitLabel(): string {
-    if (has === null || (has === access && namespace === '')) {
-      return 'Give access'
-    }
-    // Again gives it to what has the name now: a run may have made or renamed a table since.
-    return has === access ? 'Give again' : 'Change access'
-  }
-
   function namespaceHint(): string {
     if (namespace === '') {
       return 'Empty: the whole catalog.'
@@ -369,11 +361,11 @@ function GiveAccessForm({
 
   return (
     <DialogForm
-      submit={submitLabel()}
+      submit={has === null || has === access ? 'Give access' : 'Change access'}
       pending="Giving…"
       error={give.error}
       isPending={give.isPending}
-      disabled={picked === '' || catalog === '' || (has === access && namespace === '')}
+      disabled={picked === '' || catalog === '' || has === access}
       onSubmit={() =>
         give.mutate(
           { receiver, object, access },

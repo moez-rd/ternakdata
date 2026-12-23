@@ -553,6 +553,18 @@ def upgrade() -> None:
     op.create_index(op.f("ix_grants_project_id"), "grants", ["project_id"], unique=False)
     op.create_index(op.f("ix_grants_user_id"), "grants", ["user_id"], unique=False)
     op.create_table(
+        "checked_objects",
+        sa.Column("catalog_id", sa.Uuid(), nullable=False),
+        sa.Column("place", sa.Text(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["catalog_id"],
+            ["catalogs.id"],
+            name=op.f("fk_checked_objects_catalog_id_catalogs"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("catalog_id", "place", name=op.f("pk_checked_objects")),
+    )
+    op.create_table(
         "use_permissions",
         sa.Column("account_id", sa.Uuid(), nullable=False),
         sa.Column("user_id", sa.Uuid(), nullable=False),
@@ -1167,6 +1179,7 @@ def upgrade() -> None:
         ),
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("access_checked", sa.Boolean(), server_default=sa.text("false"), nullable=False),
         sa.ForeignKeyConstraint(
             ["cause_run_id"],
             ["runs.id"],
@@ -1207,6 +1220,15 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_runs_job_id"), "runs", ["job_id"], unique=False)
     op.create_index(op.f("ix_runs_target_id"), "runs", ["target_id"], unique=False)
+    op.create_index(
+        "ix_runs_access_to_check",
+        "runs",
+        ["id"],
+        unique=False,
+        postgresql_where=sa.text(
+            "started_at IS NOT NULL AND finished_at IS NOT NULL AND NOT access_checked"
+        ),
+    )
     # One running and one queued run at most per target.
     for status in ("running", "queued"):
         op.create_index(
@@ -1425,6 +1447,13 @@ def downgrade() -> None:
             table_name="runs",
             postgresql_where=sa.text(f"status = '{status}'"),
         )
+    op.drop_index(
+        "ix_runs_access_to_check",
+        table_name="runs",
+        postgresql_where=sa.text(
+            "started_at IS NOT NULL AND finished_at IS NOT NULL AND NOT access_checked"
+        ),
+    )
     op.drop_index(op.f("ix_runs_target_id"), table_name="runs")
     op.drop_index(op.f("ix_runs_job_id"), table_name="runs")
     op.drop_table("runs")
@@ -1475,6 +1504,7 @@ def downgrade() -> None:
     op.drop_table("workspace_blobs")
     op.drop_index(op.f("ix_use_permissions_user_id"), table_name="use_permissions")
     op.drop_table("use_permissions")
+    op.drop_table("checked_objects")
     op.drop_index(op.f("ix_grants_user_id"), table_name="grants")
     op.drop_index(op.f("ix_grants_project_id"), table_name="grants")
     op.drop_table("grants")

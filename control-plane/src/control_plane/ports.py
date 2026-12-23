@@ -134,6 +134,12 @@ class CatalogServer(Protocol):
         """
         ...
 
+    async def list_objects(self, catalog_id: UUID) -> dict[str, tuple[Namespace, str | None]]:
+        """Every namespace, table and view of the catalog, by its place (`find_object`): the
+        namespace, and the table's or view's name in it. An object that is made or dropped
+        meanwhile may be missing."""
+        ...
+
     async def set_access(
         self,
         project_id: UUID,

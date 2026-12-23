@@ -22,6 +22,7 @@ from control_plane.deps import services_opener
 from control_plane.environments import service as environments
 from control_plane.errors import register_error_handlers
 from control_plane.grants import router as grants
+from control_plane.grants.after_runs import keep_checking_ended_runs
 from control_plane.grants.applier import keep_reapplying
 from control_plane.ingestions import router as ingestions
 from control_plane.issuer import router as issuer_endpoints
@@ -142,8 +143,10 @@ def create_app(
 
         async def prepare_catalog_server(catalog_server: LakekeeperClient) -> None:
             await bootstrap(http)
-            await keep_reapplying(
-                session_factory, catalog_server, login_enabled=resolved_auth.enabled
+            login_enabled = resolved_auth.enabled
+            await keep_reapplying(session_factory, catalog_server, login_enabled=login_enabled)
+            await keep_checking_ended_runs(
+                session_factory, catalog_server, login_enabled=login_enabled
             )
 
         try:

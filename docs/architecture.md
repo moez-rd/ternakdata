@@ -154,6 +154,8 @@ deletes the environments no version uses every 15 minutes.
   ([Grants](/projects-and-catalogs#grants)). PostgreSQL holds them
   (`control_plane/grants/`): `access.py` answers from there what a subject reaches, and
   `applier.py` makes Lakekeeper match, in the request that changes a grant or a member.
+  `after_runs.py` looks each second for runs that ended, and puts right the access to what
+  they created, renamed and dropped.
 - Only **registered** users get in. A **person** is registered by email and logs in at
   the IdP. No IdP token is accepted anywhere else.
 - A person's **AI agent** signs in through the control plane, the authorization server of

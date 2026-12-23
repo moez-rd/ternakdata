@@ -231,6 +231,48 @@ class LakekeeperClient:
                 return f"{catalog}/{kind}/{found['metadata'][f'{kind}-uuid']}"
         return None
 
+    async def list_objects(self, catalog_id: UUID) -> dict[str, tuple[Namespace, str | None]]:
+        found: dict[str, tuple[Namespace, str | None]] = {}
+        parents: list[Namespace] = [()]
+        while parents:
+            parent = parents.pop()
+            for namespace_id, levels in await self._list_ids(catalog_id, parent, "namespaces"):
+                namespace = tuple(levels)
+                found[f"namespace/{namespace_id}"] = (namespace, None)
+                parents.append(namespace)
+            if not parent:
+                continue
+            for kind in ("table", "view"):
+                for object_id, identifier in await self._list_ids(catalog_id, parent, f"{kind}s"):
+                    place = f"warehouse/{catalog_id}/{kind}/{object_id}"
+                    found[place] = (parent, identifier["name"])
+        return found
+
+    async def _list_ids(
+        self, catalog_id: UUID, namespace: Namespace, kind: str
+    ) -> list[tuple[str, Any]]:
+        """The ids and names of the namespaces, tables or views directly in `namespace`. None
+        if it was dropped meanwhile."""
+        path = f"{CATALOG_PATH}/{catalog_id}/namespaces"
+        params = {"returnUuids": "true"}
+        names, ids = "identifiers", "table-uuids"
+        if kind == "namespaces":
+            names, ids = "namespaces", "namespace-uuids"
+            if namespace:
+                params["parent"] = NAMESPACE_SEPARATOR.join(namespace)
+        else:
+            path = f"{path}/{_namespace_path(namespace)}/{kind}"
+        try:
+            return [
+                (object_id, name)
+                async for body in self._bodies(path, params)
+                for object_id, name in zip(body[ids] or [], body[names], strict=True)
+            ]
+        except CatalogObjectNotFoundError:
+            if not namespace:
+                raise
+            return []
+
     async def _find(self, path: str) -> dict[str, Any] | None:
         response = await self._send("GET", path)
         if response.status_code == httpx.codes.NOT_FOUND:
@@ -446,6 +488,13 @@ class LakekeeperClient:
         self, path: str, params: dict[str, str], key: str, headers: dict[str, str] | None = None
     ) -> AsyncGenerator[Any]:
         """Every item under `key` in a paged list response, of either API."""
+        async for body in self._bodies(path, params, headers):
+            for item in body.get(key) or []:
+                yield item
+
+    async def _bodies(
+        self, path: str, params: dict[str, str], headers: dict[str, str] | None = None
+    ) -> AsyncGenerator[dict[str, Any]]:
         token: str | None = None
         while True:
             response = await self._send(
@@ -456,8 +505,7 @@ class LakekeeperClient:
             )
             _raise_for_catalog_status(response)
             body = response.json()
-            for item in body.get(key) or []:
-                yield item
+            yield body
             token = body.get("next-page-token")
             if not token:
                 return

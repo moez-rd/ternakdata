@@ -127,6 +127,8 @@ class FakeCatalogServer:
         self.role_access: dict[tuple[UUID | str, SubjectRole], Access] = {}
         self.subject_access: dict[tuple[UUID | str, ProjectSubject], Access] = {}
         self.operator_subjects: set[str] = set()
+        # The place of each set_access, in order.
+        self.access_changes: list[str] = []
         self.fail = False
         # The role whose next change fails, once: a request that stops halfway.
         self.fail_once_at: SubjectRole | None = None
@@ -184,8 +186,18 @@ class FakeCatalogServer:
         asked = (tuple(level.lower() for level in namespace), table and table.lower())
         for levels, name in self._objects(catalog_id):
             if (tuple(level.lower() for level in levels), name and name.lower()) == asked:
-                return self.places.setdefault((catalog_id, levels, name), f"object/{uuid4()}")
+                return self._place(catalog_id, levels, name)
         return None
+
+    def _place(self, catalog_id: UUID, namespace: Namespace, name: str | None) -> str:
+        return self.places.setdefault((catalog_id, namespace, name), f"object/{uuid4()}")
+
+    async def list_objects(self, catalog_id: UUID) -> dict[str, tuple[Namespace, str | None]]:
+        self._check()
+        return {
+            self._place(catalog_id, namespace, name): (namespace, name)
+            for namespace, name in self._objects(catalog_id)
+        }
 
     def _objects(self, catalog_id: UUID) -> list[tuple[Namespace, str | None]]:
         """Every namespace (its name is None), table and view of the catalog."""
@@ -204,6 +216,7 @@ class FakeCatalogServer:
         access: Mapping[ProjectSubject | SubjectRole, Access],
     ) -> None:
         self._check()
+        self.access_changes.append(place)
         for holder in access:
             assert holder.project_id == project_id
             if isinstance(holder, SubjectRole):

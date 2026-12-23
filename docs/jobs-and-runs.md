@@ -108,6 +108,9 @@ every member: it holds no data. `/logs` and `/output` answer `403` and name the 
 | `failed` | Exited non-zero, could not start (for example an undecryptable secret or a [run-as account](#run-as-account) that is disabled or misses a grant), went over `RUN_MEMORY`, hit `RUN_TIMEOUT_SECONDS`, or lost its orchestrator lease |
 | `cancelled` | Stopped by a user before or during execution |
 
+However a run that started ends, [access to what it created](./projects-and-catalogs.md#grants-go-by-name)
+is then put right. The project's next run waits for that, at most 30 seconds.
+
 ### Cancelling and timeouts
 
 - **Queued runs** cancel immediately in the control plane.

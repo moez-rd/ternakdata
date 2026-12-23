@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from control_plane.db import SessionDep
 from control_plane.deps import RuntimeDep
+from control_plane.grants.after_runs import check_before_run
 from control_plane.runs.models import Run, RunStatus
 from control_plane.targets.execution import Internet, RunCannotStart
 from control_plane.targets.registry import build_spec
@@ -62,6 +63,12 @@ async def get_run_spec(
 ) -> RunSpecRead:
     """The runner to start for the run, and the spec to give it. 422 when the run cannot
     start as its target is now, with why: the orchestrator fails the run with that."""
+    await check_before_run(
+        runtime.open_db,
+        runtime.catalog_server,
+        run_id,
+        login_enabled=runtime.authenticator.enabled,
+    )
     run = await session.get(Run, run_id)
     if run is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Run {run_id} not found")

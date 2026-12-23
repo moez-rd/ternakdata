@@ -138,8 +138,12 @@ warehouse, a namespace, a table or a view; an assignment also holds for all in i
 - Every catalog has Lakekeeper's **managed access** on before it counts as active. Whoever
   creates a table, view or namespace owns it in Lakekeeper, but cannot give others access
   to it.
-- An owner in Lakekeeper reaches what they own without a grant. So when `write` is taken away
-  or lowered to `read`, the control plane deletes the Lakekeeper user of the `:write` subject,
+- An owner in Lakekeeper reaches what they own without a grant. So after each run the control
+  plane takes ownership away from what is new in the catalogs the run may have changed
+  (`grants/after_runs.py`). It lists their objects with ids, and reads the assignments only of
+  those not checked before (`checked_objects`) or that have another name now.
+- What a run that still goes on created is still owned. So when `write` is taken away or lowered
+  to `read`, the control plane deletes the Lakekeeper user of the `:write` subject,
   which removes all it owns, and makes it again with what its other grants give. A run of the
   same service account that uses something else at that moment may be refused once.
 - An assignment is on an object, a grant on a [name](./projects-and-catalogs.md#grants-go-by-name).
