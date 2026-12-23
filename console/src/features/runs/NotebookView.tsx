@@ -1,21 +1,23 @@
+import { CellFrame } from '@/components/CellFrame'
+import { Code } from '@/components/Code'
 import { Markdown } from '@/components/Markdown'
+import { CellResult } from '@/features/runs/CellResult'
 import {
+  cellResults,
   type ExecutedNotebook,
   isInjectedParameters,
+  isSql,
   type NotebookCell,
-  type NotebookOutput,
-  outputView,
+  notRun,
   text,
 } from '@/features/runs/notebook'
-import { OutputFrame } from '@/features/runs/OutputFrame'
-import { cn } from '@/lib/cn'
 
-/** An executed notebook, read-only: each cell's source, then what it showed. */
+/** An executed notebook, read-only: each cell's code, and what it gave below it, in one border. */
 export function NotebookView({ notebook }: { notebook: ExecutedNotebook }) {
   return (
-    <ol className="m-0 list-none space-y-3 p-0">
+    <ol className="m-0 list-none space-y-5 rounded-lg border border-border bg-code-bg py-6 pr-6 pl-2 max-md:pr-3 max-md:pl-0">
       {notebook.cells.map((cell, index) => (
-        <li key={cell.id ?? index}>
+        <li key={cell.id ?? index} className="empty:hidden">
           <Cell cell={cell} />
         </li>
       ))}
@@ -27,83 +29,57 @@ function Cell({ cell }: { cell: NotebookCell }) {
   const source = text(cell.source)
   if (cell.cell_type === 'markdown') {
     return source.trim() ? (
-      <div className="pl-14 max-md:pl-0">
+      // In line with the text of the code cells.
+      <div className="pr-3.5 pl-[3.8125rem] max-md:pl-[3.25rem]">
         <Markdown>{source}</Markdown>
       </div>
     ) : null
   }
   if (cell.cell_type !== 'code') {
-    return <Pre className="ml-14 max-md:ml-0">{source}</Pre>
+    return (
+      <CellFrame aria-label="Raw cell">
+        <Source label="Raw text">{source}</Source>
+      </CellFrame>
+    )
   }
-  const count = cell.execution_count ? `[${cell.execution_count}]` : '[ ]'
-  const label = isInjectedParameters(cell)
-    ? 'Parameters of this run'
-    : cell.metadata?.language === 'sql'
-      ? 'SQL'
-      : null
+  const name = cell.execution_count ? `Cell ${cell.execution_count}` : 'Cell not run'
+  const caption = notRun(cell) ? 'Not run' : isInjectedParameters(cell) ? 'Parameters of this run' : null
+  const results = cellResults(cell)
   return (
-    <div className="flex gap-2">
-      <span
-        className="w-12 shrink-0 pt-2 text-right font-mono text-xs text-muted tabular-nums max-md:hidden"
-        aria-label={cell.execution_count ? `Cell ${count}` : 'Cell not run'}
-      >
-        {count}
-      </span>
-      <div className="min-w-0 flex-1 overflow-hidden rounded-md border border-border">
-        {label && (
-          <div className="border-b border-border bg-surface px-3 py-1 text-xs text-muted">{label}</div>
-        )}
-        <Pre className="border-0 rounded-none">{source}</Pre>
-        {(cell.outputs ?? []).length > 0 && (
-          <div className="space-y-1 border-t border-border bg-code-bg px-3 py-2">
-            {(cell.outputs ?? []).map((output, index) => (
-              <Output key={index} output={output} title={`Output ${index + 1} of cell ${count}`} />
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+    <CellFrame aria-label={name} number={cell.execution_count ? `[${cell.execution_count}]` : '[ ]'} sql={isSql(cell)}>
+      {caption && <p className="m-0 pt-2.5 pr-3.5 pl-[2.125rem] text-sm text-muted">{caption}</p>}
+      <Source label={`Code of ${name.toLowerCase()}`} language={isSql(cell) ? 'sql' : 'python'}>
+        {source}
+      </Source>
+      {results.map((view, index) => (
+        <div key={index} className="border-t border-border">
+          <CellResult view={view} title={`${results.length > 1 ? `Result ${index + 1}` : 'Result'} of ${name.toLowerCase()}`} />
+        </div>
+      ))}
+    </CellFrame>
   )
 }
 
-function Output({ output, title }: { output: NotebookOutput; title: string }) {
-  const view = outputView(output)
-  switch (view?.kind) {
-    case 'text':
-      return (
-        <pre
-          className={cn(
-            'm-0 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere',
-            view.error && 'rounded-sm bg-fail-bg px-2 py-1 text-fail',
-          )}
-        >
-          {view.text}
-        </pre>
-      )
-    case 'markdown':
-      return <Markdown>{view.text}</Markdown>
-    case 'image':
-      return <img src={view.src} alt={title} className="max-w-full" />
-    case 'frame':
-      return <OutputFrame html={view.html} title={title} />
-    default:
-      return (
-        <p className="m-0 text-xs italic text-muted">
-          An output of a kind the console does not show ({Object.keys(output.data ?? {}).join(', ') || output.output_type})
-        </p>
-      )
-  }
-}
-
-function Pre({ children, className }: { children: string; className?: string }) {
+/** A cell's code with its line numbers, in the measures of the editor's cells (CodeMirror.tsx). */
+function Source({ children, language, label }: { children: string; language?: string; label: string }) {
+  const lines = children.split('\n').length
   return (
-    <pre
-      className={cn(
-        'm-0 overflow-x-auto rounded-md border border-border bg-code-bg px-3 py-2 font-mono text-sm leading-relaxed',
-        className,
-      )}
+    <div
+      role="group"
+      aria-label={label}
+      // A scroll box needs to take the focus, so the keyboard can scroll it.
+      tabIndex={0}
+      className="flex overflow-x-auto py-[0.6875rem] font-mono text-code focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
     >
-      {children || ' '}
-    </pre>
+      <pre
+        aria-hidden
+        className="m-0 w-[2.125rem] shrink-0 pr-2.5 text-right font-mono text-xs leading-5 text-muted tabular-nums select-none"
+      >
+        {Array.from({ length: lines }, (_, index) => index + 1).join('\n')}
+      </pre>
+      <pre className="m-0 pr-4 font-mono whitespace-pre">
+        <Code language={language}>{children}</Code>
+      </pre>
+    </div>
   )
 }

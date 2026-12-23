@@ -237,7 +237,8 @@ packages, network and run requests. Example: `daily_report.ipynb` in
 | | In a notebook's run |
 |---|---|
 | Parameters | A cell after the one tagged `parameters` (as papermill does; first when no cell is tagged) sets each as a variable: `day = _date(2026, 12, 19)`. `ternakdata.parameters` has them too |
-| SQL cells | A cell the editor marks as SQL runs on `ternakdata.spark`; a query shows its first 1,000 rows |
+| SQL cells | A cell the editor marks as SQL runs on `ternakdata.spark` and shows its rows as a [table](#run-outputs) |
+| DataFrames | A pandas or Spark DataFrame that a cell shows is a [table](#run-outputs) too. Showing a Spark DataFrame runs its query |
 | Folder | Cells run in the notebook's folder, which is first on `sys.path`, as in Jupyter |
 | Kernel | The runner's own, whatever kernel the notebook names |
 | Log | What cells print, and which cell runs, as it happens |
@@ -252,15 +253,23 @@ output cannot be kept.
 A notebook's run keeps the executed notebook as its **output**, at most 20 MB. The
 console shows it on the run's **Output** tab:
 
-- Markdown, text, tracebacks and images show in the page. An image is an `<img>`, so an
-  SVG runs no script.
-- HTML and JavaScript outputs, such as a pandas table, show only in a frame sandboxed to
-  an origin of its own (`sandbox="allow-scripts"`): their scripts run, but reach nothing of
-  the console, its storage or its cookies, and open nothing.
-- `GET /api/v1/projects/{project}/runs/{run}/output` gives the notebook to those who see the
-  [run's details](./jobs-and-runs.md#run-details), as a file
-  to save (`Content-Disposition: attachment`, `Content-Security-Policy: sandbox`), or `404`
-  when the run kept none.
+| A cell shows | The Output tab has |
+|---|---|
+| A query's rows, a pandas or Spark DataFrame | A grid with column types and statistics, as in the SQL editor: the first 1,000 rows, or fewer when they take over 2 MB |
+| A statement without rows, such as `create table` | "Done", with the time it took |
+| Printed text | The text; over 12 lines, folded |
+| stderr | The text, on yellow |
+| An error | Its name and message, with the traceback folded. The cells after it are marked "Not run" |
+| A value, such as a dict or JSON | Colored text |
+| Markdown | Formatted text |
+| An image | An `<img>` on white, so an SVG runs no script |
+| Other HTML and JavaScript, such as an interactive chart | A frame sandboxed to an origin of its own (`sandbox="allow-scripts"`): its scripts run, but reach nothing of the console, its storage or its cookies, and open nothing |
+| Anything else | Its plain text, or that the console cannot show it |
+
+`GET /api/v1/projects/{project}/runs/{run}/output` gives the notebook to those who see the
+[run's details](./jobs-and-runs.md#run-details), as a file
+to save (`Content-Disposition: attachment`, `Content-Security-Policy: sandbox`), or `404`
+when the run kept none.
 
 The runner sends it to the control plane (`PUT /run-outputs/v1/output`) with the run token,
 which says whose output it is, while the run runs. Outputs are kept in RustFS bucket

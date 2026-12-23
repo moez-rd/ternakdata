@@ -1,21 +1,11 @@
-import { python } from '@codemirror/lang-python'
-import { sql } from '@codemirror/lang-sql'
-import { yaml } from '@codemirror/lang-yaml'
-import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
-import { EditorState, Prec, type Extension } from '@codemirror/state'
+import { syntaxHighlighting } from '@codemirror/language'
+import { EditorState, Prec } from '@codemirror/state'
 import { keymap } from '@codemirror/view'
 import { indentWithTab } from '@codemirror/commands'
-import { tags } from '@lezer/highlight'
 import { basicSetup, EditorView } from 'codemirror'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/cn'
-
-// Highlighting per a file type's `language`. One it does not name is edited as plain text.
-const LANGUAGES: Record<string, () => Extension> = {
-  sql: () => sql(),
-  python: () => python(),
-  yaml: () => yaml(),
-}
+import { highlightStyle, LANGUAGES } from '@/lib/highlight'
 
 // The console's colors, so the editor follows its light and dark themes.
 const theme = EditorView.theme({
@@ -65,15 +55,17 @@ const bareTheme = EditorView.theme({
   '.cm-gutters': { borderRadius: '0' },
 })
 
-const highlight = HighlightStyle.define([
-  { tag: [tags.keyword, tags.operatorKeyword, tags.modifier, tags.controlKeyword], color: 'var(--code-keyword)' },
-  { tag: [tags.string, tags.special(tags.string), tags.regexp], color: 'var(--code-string)' },
-  { tag: [tags.number, tags.bool, tags.null, tags.atom], color: 'var(--code-number)' },
-  { tag: [tags.comment, tags.lineComment, tags.blockComment], color: 'var(--code-comment)', fontStyle: 'italic' },
-  { tag: [tags.function(tags.variableName), tags.function(tags.propertyName), tags.definition(tags.function(tags.variableName))], color: 'var(--code-function)' },
-  { tag: [tags.typeName, tags.className, tags.standard(tags.name)], color: 'var(--code-type)' },
-  { tag: tags.invalid, color: 'var(--danger)' },
-])
+// The same measures as the code of a run's output (features/runs/NotebookView.tsx).
+const cellTheme = EditorView.theme({
+  '.cm-scroller': { lineHeight: '1.25rem' },
+  '.cm-content': { padding: '0.6875rem 0' },
+  '.cm-line': { padding: '0 1rem 0 0' },
+  '.cm-gutters': { borderRight: 'none' },
+  '.cm-lineNumbers .cm-gutterElement': { minWidth: '2.125rem', padding: '0 0.625rem 0 0', fontSize: '0.75rem' },
+  // Every cell has an active line of its own, also the cells without the focus.
+  '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'transparent' },
+  '.cm-activeLineGutter': { color: 'inherit' },
+})
 
 /**
  * A CodeMirror editor. It starts from `initial` and owns its text from then on, telling
@@ -91,6 +83,7 @@ export function CodeMirror({
   onCursorChange,
   fill = false,
   bare = false,
+  cell = false,
   autoFocus = false,
   className,
 }: {
@@ -110,6 +103,8 @@ export function CodeMirror({
    * own lines; the caret and the active line show where typing goes.
    */
   bare?: boolean
+  /** One of a notebook's cells: `bare`, and only as much around the text as a cell needs. */
+  cell?: boolean
   autoFocus?: boolean
   className?: string
 }) {
@@ -126,7 +121,7 @@ export function CodeMirror({
     cursorChanged.current = onCursorChange
   })
   // What the editor was made with: later values of these are not applied.
-  const [start] = useState({ initial, language, label, fill, bare, autoFocus })
+  const [start] = useState({ initial, language, label, fill, bare, cell, autoFocus })
 
   useEffect(() => {
     const view = new EditorView({
@@ -164,10 +159,12 @@ export function CodeMirror({
           theme,
           start.fill ? EditorView.theme({ '&': { height: '100%' } }) : [],
           // Above `theme`: of two themes, the one listed first wins.
-          start.bare ? Prec.highest(bareTheme) : [],
-          syntaxHighlighting(highlight),
+          start.cell ? Prec.highest(cellTheme) : [],
+          start.bare || start.cell ? Prec.highest(bareTheme) : [],
+          syntaxHighlighting(highlightStyle),
           (start.language && LANGUAGES[start.language]?.()) || [],
-          EditorView.contentAttributes.of({ 'aria-label': start.label }),
+          // The tab index says that the focus can enter, which scrolls long lines into view.
+          EditorView.contentAttributes.of({ 'aria-label': start.label, tabindex: '0' }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
               changed.current(update.state.doc.toString())

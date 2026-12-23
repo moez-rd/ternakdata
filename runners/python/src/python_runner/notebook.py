@@ -21,6 +21,7 @@ from urllib.request import Request, urlopen
 from python_runner.context import Run
 from python_runner.spark_errors import with_access
 from python_runner.spec import Parameter
+from python_runner.tables import spark_bundle
 
 if TYPE_CHECKING:
     from nbformat import NotebookNode
@@ -35,15 +36,15 @@ MEDIA_TYPE = "application/x-ipynb+json"
 # The most the control plane keeps of a run's output (runs/outputs.py).
 MAX_OUTPUT = 20 * 1024 * 1024
 TRIES = 3
-# The most rows a SQL cell shows.
-SQL_ROWS = 1000
 TIMEOUT_SECONDS = 60
 # Terminal colours, as IPython puts them in tracebacks.
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
-# Each kernel renews its run token from its start, as the code may need it at any time.
+# Each kernel renews its run token from its start, as the code may need it at any time, and
+# shows DataFrames as tables.
 KERNEL_CONFIG = """\
 c.IPKernelApp.exec_lines = [
-    "__import__('python_runner.context').context.current().keep_token()"
+    "__import__('python_runner.context').context.current().keep_token()",
+    "__import__('python_runner.tables').tables.register(get_ipython())",
 ]
 c.HistoryManager.enabled = False
 # What processes write to the kernel's own stdout and stderr, such as the Spark server it
@@ -174,7 +175,9 @@ def show_sql(statement: str) -> None:
     frame = spark.sql(statement)
     # A statement such as CREATE TABLE or INSERT returns no columns, and nothing to show.
     if frame.columns:
-        display(frame.limit(SQL_ROWS).toPandas())
+        # Not display(frame): IPython only prints what fails while it shows something, and a
+        # query that fails must fail its cell.
+        display(spark_bundle(frame), raw=True)
 
 
 def _client(notebook: NotebookNode, main: Path, failed: dict[str, int]) -> Any:

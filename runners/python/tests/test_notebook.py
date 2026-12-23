@@ -241,3 +241,87 @@ def test_parameters_become_python_literals() -> None:
     names: dict[str, Any] = {}
     exec(source, names)
     assert names["label"] == 'it\'s "x"'
+
+
+# A Spark for the kernel: it answers SQL with rows, with nothing, or with an error, as the
+# statement says.
+FAKE_SPARK = """\
+import pyarrow as pa
+from pyspark.sql.dataframe import DataFrame
+from pyspark.sql.types import LongType, StructType
+from python_runner.context import Run
+
+class Frame(DataFrame):
+    isStreaming = False
+    def __new__(cls, *given, **named):
+        return object.__new__(cls)
+    def __init__(self, columns, fail=False):
+        self.names, self.fail = columns, fail
+    columns = property(lambda self: self.names)
+    schema = property(lambda self: StructType().add("n", LongType()))
+    def __repr__(self):
+        return "DataFrame[n: bigint]"
+    def limit(self, count):
+        return self
+    def toArrow(self):
+        if self.fail:
+            raise ValueError("division by zero")
+        return pa.table({"n": [1, 2]})
+
+class Session:
+    def sql(self, statement):
+        return Frame([] if "insert" in statement else ["n"], fail="1/0" in statement)
+
+Run.spark = lambda self: Session()
+"""
+
+
+def sql(statement: str) -> nbformat.NotebookNode:
+    return nbformat.v4.new_code_cell(statement, metadata={"language": "sql"})
+
+
+def test_tables_are_kept_as_data_beside_their_html(spec: dict[str, Any], outputs: Outputs) -> None:
+    notebook_spec(
+        spec,
+        outputs,
+        code(FAKE_SPARK),
+        sql("select n from orders"),
+        code("Frame(['n'])"),
+        code("import pandas as pd\ndisplay(pd.DataFrame({'n': [1, 2]}))\nprint('after')"),
+        sql("insert into orders values (1)"),
+    )
+    spec["parameters"] = []
+
+    done = run_cli(spec)
+
+    assert done.returncode == 0, done.stderr
+    kept = outputs.notebook()
+    assert kept.cells[1].source == "select n from orders"
+    for cell in kept.cells[1:4]:
+        data = cell.outputs[0].data
+        assert data["application/vnd.ternakdata.table+json"] == {
+            "columns": [{"name": "n", "type": "bigint"}],
+            "rows": [[1], [2]],
+            "truncated": False,
+        }
+        assert "<table" in data["text/html"]
+        assert "text/plain" in data
+    assert texts(kept.cells[3]) == "after\n"
+    # A statement that returns no columns shows nothing; the console says how long it took.
+    assert kept.cells[4].outputs == []
+    assert {"iopub.execute_input", "shell.execute_reply"} <= set(kept.cells[4].metadata.execution)
+
+
+def test_a_sql_cell_whose_query_fails_as_it_is_read_fails_the_run(
+    spec: dict[str, Any], outputs: Outputs
+) -> None:
+    notebook_spec(spec, outputs, code(FAKE_SPARK), sql("select 1/0 as n"), code("print('never')"))
+    spec["parameters"] = []
+
+    done = run_cli(spec)
+
+    assert done.returncode == 1
+    assert json.loads(done.stdout)["error"] == (
+        "Cell [2] of daily.ipynb failed: ValueError: division by zero"
+    )
+    assert outputs.notebook().cells[2].execution_count is None

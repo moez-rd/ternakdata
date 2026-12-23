@@ -37,7 +37,8 @@ uv --directory runners/python run python-runner < spec.json
 |---|---|
 | Parameters | A cell tagged `injected-parameters` after the cell tagged `parameters` (or first), setting each parameter as a variable |
 | Cells | nbclient runs them in order on the runner's `python3` kernel (ipykernel), in the notebook's folder, over sockets in the run's folder. IPython's and Jupyter's folders are in the run's folder too |
-| SQL cells | A code cell with `metadata.language` `sql` is sent as `show_sql(<statement>)`, which runs it on `ternakdata.spark` and shows up to 1,000 rows; the kept notebook has the SQL |
+| SQL cells | A code cell with `metadata.language` `sql` is sent as `show_sql(<statement>)`, which runs it on `ternakdata.spark` and shows its rows as a table; the kept notebook has the SQL |
+| Tables | `src/python_runner/tables.py` adds the output `application/vnd.ternakdata.table+json` (`columns`, `rows`, `truncated`) to each pandas and Spark DataFrame a cell shows, beside the HTML and text other tools read: at most 1,000 rows and 2 MB. The console shows it as a grid |
 | Token | Each kernel renews the run token from its start (`exec_lines` in its IPython profile) |
 | Log | What cells print to stdout and stderr, and `cell n of m` |
 | Output | The executed notebook, PUT to the spec's `output_uri` with the run token, also after a failing cell. Over 20 MB, or refused, it fails the run |

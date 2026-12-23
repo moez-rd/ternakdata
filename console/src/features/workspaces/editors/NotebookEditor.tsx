@@ -1,11 +1,13 @@
-import { useRef, useState } from 'react'
-import { Icon } from '@/components/Icon'
+import { Fragment, useEffect, useRef, useState, type ButtonHTMLAttributes } from 'react'
+import { CellFrame } from '@/components/CellFrame'
+import { Icon, type IconName } from '@/components/Icon'
 import { Markdown } from '@/components/Markdown'
 import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Select'
 import { CodeMirror } from '@/features/workspaces/editors/CodeMirror'
 import type { EditorProps } from '@/features/workspaces/editors/types'
+import { cn } from '@/lib/cn'
 
 // nbformat 4, as far as this editor touches it; every other field is kept as it is.
 type CellType = 'code' | 'markdown' | 'raw'
@@ -42,8 +44,8 @@ function kindOf(cell: Cell): CellKind {
   return cell.cell_type
 }
 
-const CELL_ACTION_CLASS =
-  'border-transparent text-muted hover:not-disabled:bg-hover hover:not-disabled:text-text'
+/** The kinds the buttons between the cells add. */
+const ADDED_KINDS = CELL_KINDS.filter(({ value }) => value !== 'raw')
 
 function parse(content: string): Notebook | null {
   try {
@@ -77,24 +79,41 @@ function newCell(kind: CellKind, source = '', metadata: Record<string, unknown> 
   return cellType === 'code' ? { ...cell, outputs: [], execution_count: null } : cell
 }
 
-function MarkdownCell({ content }: { content: string }) {
-  if (!content.trim()) {
-    return <p className="m-0 text-sm italic text-muted">Empty markdown — double-click to edit</p>
-  }
+/** What takes the focus once the cells have changed: a cell's content, or one of its buttons. */
+type FocusTarget = { id: string; action?: 'up' | 'down' }
 
-  return (
-    <Markdown>{content}</Markdown>
-  )
+function focusCell(root: HTMLElement | null, { id, action }: FocusTarget) {
+  const cell = root?.querySelector(`[data-cell="${CSS.escape(id)}"]`)
+  const button =
+    action &&
+    (cell?.querySelector<HTMLElement>(`[data-action="${action}"]:not(:disabled)`) ??
+      // At the top or the bottom: the other way is still open.
+      cell?.querySelector<HTMLElement>('[data-action]:not(:disabled)'))
+  ;(button || cell?.querySelector<HTMLElement>('.cm-content, [data-markdown]'))?.focus()
 }
 
 /**
- * A Jupyter notebook as cells to edit, in order. Cells are not run here, and the control
- * plane keeps no outputs.
+ * A Jupyter notebook as cells to edit, in order. At rest it shows only the cells: their
+ * buttons, and those that add a cell, come with the pointer or the focus. Cells are not run
+ * here, and the control plane keeps no outputs.
  */
 export function NotebookEditor({ initial, fileType, label, onChange, onCursorChange }: EditorProps) {
   const [notebook, setNotebook] = useState(() => parse(initial))
   const [editingId, setEditingId] = useState<string | null>(null)
+  /** The cell that has, or last had, the focus. */
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  /** The code cell just added, whose editor takes the focus as it opens. */
+  const [addedId, setAddedId] = useState<string | null>(null)
   const current = useRef(notebook)
+  const root = useRef<HTMLDivElement>(null)
+  const nextFocus = useRef<FocusTarget | null>(null)
+
+  useEffect(() => {
+    if (nextFocus.current) {
+      focusCell(root.current, nextFocus.current)
+      nextFocus.current = null
+    }
+  }, [notebook, editingId])
 
   if (!notebook) {
     return (
@@ -104,6 +123,7 @@ export function NotebookEditor({ initial, fileType, label, onChange, onCursorCha
       </Banner>
     )
   }
+  const cells = notebook.cells
   const language =
     notebook.metadata.kernelspec?.language ?? notebook.metadata.language_info?.name ?? fileType.language
 
@@ -118,26 +138,38 @@ export function NotebookEditor({ initial, fileType, label, onChange, onCursorCha
     onChange(serialize(next))
   }
 
-  function addCell(kind: CellKind) {
+  function addCell(kind: CellKind, at: number) {
     const cell = newCell(kind)
-    update((cells) => [...cells, cell])
+    update((cells) => [...cells.slice(0, at), cell, ...cells.slice(at)])
     if (kind === 'markdown') {
       setEditingId(cell.id)
+    } else {
+      setAddedId(cell.id)
     }
   }
 
   function deleteCell(index: number, id: string) {
+    const next = cells[index + 1] ?? cells[index - 1]
+    nextFocus.current = next ? { id: next.id } : null
     update((cells) => cells.filter((_, at) => at !== index))
     setEditingId((currentId) => (currentId === id ? null : currentId))
   }
 
-  function move(index: number, by: number) {
+  function move(index: number, by: -1 | 1) {
+    // Moving a cell in the page takes the focus from its buttons.
+    nextFocus.current = { id: cells[index]!.id, action: by < 0 ? 'up' : 'down' }
     update((cells) => {
       const next = [...cells]
       const [cell] = next.splice(index, 1)
       next.splice(index + by, 0, cell)
       return next
     })
+  }
+
+  /** Shows the markdown again, with the focus on it: its editor goes away. */
+  function endEditing(id: string) {
+    nextFocus.current = { id }
+    setEditingId(null)
   }
 
   function setKind(cell: Cell, kind: CellKind) {
@@ -153,128 +185,194 @@ export function NotebookEditor({ initial, fileType, label, onChange, onCursorCha
   }
 
   return (
-    <div className="flex min-h-full flex-col gap-3 bg-code-bg px-6 pt-6 pb-48 max-md:px-4 max-md:pt-4 max-md:pb-32" aria-label={label} role="group">
-      {notebook.cells.length === 0 && <p className="text-center text-muted">No cells yet.</p>}
-      {notebook.cells.map((cell, index) => {
+    <div
+      ref={root}
+      role="group"
+      aria-label={label}
+      className="min-h-full bg-code-bg pt-9 pr-7 pb-48 pl-3 max-md:pr-3 max-md:pb-32 max-md:pl-0 [@media(hover:none)]:pt-12"
+    >
+      {cells.length === 0 && <p className="text-center text-muted">No cells yet.</p>}
+      {cells.map((cell, index) => {
         const name = `Cell ${index + 1}`
         const kind = kindOf(cell)
         const isMarkdown = kind === 'markdown'
         const isEditingMarkdown = isMarkdown && editingId === cell.id
         const content = sourceText(cell.source)
+        const isSelected = selectedId === cell.id
 
         return (
-          <section
-            key={cell.id}
-            aria-label={name}
-            className="overflow-hidden rounded-md border border-border bg-code-bg focus-within:border-accent focus-within:outline-2 focus-within:-outline-offset-1 focus-within:outline-accent"
-          >
-            <div className="flex flex-wrap items-center gap-1 border-b border-border bg-bg px-2.5 py-1.5 text-sm">
-              <span className="font-mono text-xs text-muted">[{index + 1}]</span>
-              <span className="ml-auto flex items-center gap-1">
-                {isMarkdown && (
-                  <Button
-                    type="button"
-                    variant="quiet"
+          <Fragment key={cell.id}>
+            <CellFrame
+              data-cell={cell.id}
+              data-selected={isSelected || undefined}
+              aria-label={name}
+              number={String(index + 1)}
+              sql={kind === 'sql'}
+              quiet={isMarkdown}
+              onFocus={() => setSelectedId(cell.id)}
+              controls={
+                <>
+                  {isMarkdown && (
+                    <CellButton
+                      icon={isEditingMarkdown ? 'check' : 'rename'}
+                      label={isEditingMarkdown ? `Preview ${name.toLowerCase()}` : `Edit ${name.toLowerCase()}`}
+                      title={isEditingMarkdown ? 'Done editing' : 'Edit markdown'}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => (isEditingMarkdown ? endEditing(cell.id) : setEditingId(cell.id))}
+                    />
+                  )}
+                  <Select
+                    aria-label={`${name} type`}
                     size="sm"
-                    iconOnly
-                    aria-label={isEditingMarkdown ? `Preview ${name.toLowerCase()}` : `Edit ${name.toLowerCase()}`}
-                    title={isEditingMarkdown ? 'Done editing' : 'Edit markdown'}
-                    className={CELL_ACTION_CLASS}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => setEditingId(isEditingMarkdown ? null : cell.id)}
-                  >
-                    <Icon name={isEditingMarkdown ? 'check' : 'rename'} />
-                  </Button>
-                )}
-                <Select
-                  aria-label={`${name} type`}
-                  size="sm"
-                  value={kind}
-                  onValueChange={(nextKind) => setKind(cell, nextKind)}
-                  options={CELL_KINDS}
+                    value={kind}
+                    onValueChange={(nextKind) => setKind(cell, nextKind)}
+                    options={CELL_KINDS}
+                    className="border-transparent bg-transparent text-muted hover:bg-hover hover:text-text pointer-coarse:h-10"
+                  />
+                  <CellButton
+                    icon="move-up"
+                    label={`Move ${name.toLowerCase()} up`}
+                    title="Move up"
+                    data-action="up"
+                    disabled={index === 0}
+                    onClick={() => move(index, -1)}
+                  />
+                  <CellButton
+                    icon="move-down"
+                    label={`Move ${name.toLowerCase()} down`}
+                    title="Move down"
+                    data-action="down"
+                    disabled={index === cells.length - 1}
+                    onClick={() => move(index, 1)}
+                  />
+                  <CellButton
+                    icon="delete"
+                    label={`Delete ${name.toLowerCase()}`}
+                    title="Delete cell"
+                    className="hover:not-disabled:text-danger"
+                    onClick={() => deleteCell(index, cell.id)}
+                  />
+                </>
+              }
+            >
+              {isMarkdown && !isEditingMarkdown ? (
+                <div
+                  data-markdown
+                  role="group"
+                  aria-label={`${name}, markdown. Press Enter to edit`}
+                  tabIndex={0}
+                  onDoubleClick={() => setEditingId(cell.id)}
+                  onKeyDown={(event) => {
+                    // Not Enter on a link in the text.
+                    if (event.key === 'Enter' && event.target === event.currentTarget) {
+                      event.preventDefault()
+                      setEditingId(cell.id)
+                    }
+                  }}
+                  className="min-h-9 cursor-text px-3.5 py-2 outline-none"
+                >
+                  {content.trim() ? (
+                    <Markdown>{content}</Markdown>
+                  ) : (
+                    <p className="m-0 text-sm text-muted italic">Empty markdown: double-click to edit</p>
+                  )}
+                </div>
+              ) : (
+                <CodeMirror
+                  // A new kind is a new editor: the highlighting is set when it is made.
+                  key={kind}
+                  initial={content}
+                  language={kind === 'sql' ? 'sql' : kind === 'python' ? language : null}
+                  label={`${name}, ${kind}`}
+                  cell
+                  autoFocus={isEditingMarkdown || addedId === cell.id}
+                  onRun={isMarkdown ? () => endEditing(cell.id) : undefined}
+                  onEscape={isMarkdown ? () => endEditing(cell.id) : undefined}
+                  onBlur={isMarkdown ? () => setEditingId((currentId) => (currentId === cell.id ? null : currentId)) : undefined}
+                  onChange={(source) =>
+                    update((cells) => cells.map((other) => (other.id === cell.id ? { ...other, source } : other)))
+                  }
+                  onCursorChange={(cursor) => onCursorChange?.({ ...cursor, cell: index + 1 })}
                 />
-                <Button
-                  type="button"
-                  variant="quiet"
-                  size="sm"
-                  iconOnly
-                  aria-label={`Move ${name.toLowerCase()} up`}
-                  title="Move up"
-                  className={CELL_ACTION_CLASS}
-                  disabled={index === 0}
-                  onClick={() => move(index, -1)}
-                >
-                  <Icon name="move-up" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="quiet"
-                  size="sm"
-                  iconOnly
-                  aria-label={`Move ${name.toLowerCase()} down`}
-                  title="Move down"
-                  className={CELL_ACTION_CLASS}
-                  disabled={index === notebook.cells.length - 1}
-                  onClick={() => move(index, 1)}
-                >
-                  <Icon name="move-down" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="quiet"
-                  size="sm"
-                  iconOnly
-                  aria-label={`Delete ${name.toLowerCase()}`}
-                  title="Delete cell"
-                  className={`${CELL_ACTION_CLASS} hover:not-disabled:text-danger`}
-                  onClick={() => deleteCell(index, cell.id)}
-                >
-                  <Icon name="delete" />
-                </Button>
-              </span>
-            </div>
-            {isMarkdown && !isEditingMarkdown ? (
+              )}
+            </CellFrame>
+            {index < cells.length - 1 && (
               <div
-                onDoubleClick={() => setEditingId(cell.id)}
-                className="cursor-text bg-code-bg px-4 py-3"
+                className={cn(
+                  'group/gap relative ml-12 flex h-6 items-center justify-center max-md:ml-[2.375rem] pointer-coarse:h-9',
+                  // A line through the middle, behind the buttons.
+                  'before:absolute before:inset-x-0 before:top-1/2 before:border-t before:border-border before:opacity-0 hover:before:opacity-100 focus-within:before:opacity-100',
+                )}
               >
-                <MarkdownCell content={content} />
+                <AddButtons
+                  where={` after ${name.toLowerCase()}`}
+                  onAdd={(kind) => addCell(kind, index + 1)}
+                  className={cn(
+                    'pointer-events-none opacity-0 transition-opacity group-focus-within/gap:pointer-events-auto group-focus-within/gap:opacity-100 group-hover/gap:pointer-events-auto group-hover/gap:opacity-100',
+                    isSelected && '[@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100',
+                  )}
+                />
               </div>
-            ) : (
-              <CodeMirror
-                // A new kind is a new editor: the highlighting is set when it is made.
-                key={kind}
-                initial={content}
-                language={kind === 'sql' ? 'sql' : kind === 'python' ? language : null}
-                label={`${name}, ${kind}`}
-                bare
-                autoFocus={isEditingMarkdown}
-                onRun={isMarkdown ? () => setEditingId(null) : undefined}
-                onEscape={isMarkdown ? () => setEditingId(null) : undefined}
-                onBlur={isMarkdown ? () => setEditingId((currentId) => (currentId === cell.id ? null : currentId)) : undefined}
-                onChange={(source) =>
-                  update((cells) => cells.map((other) => (other.id === cell.id ? { ...other, source } : other)))
-                }
-                onCursorChange={(cursor) => onCursorChange?.({ ...cursor, cell: index + 1 })}
-              />
             )}
-          </section>
+          </Fragment>
         )
       })}
-      <div className="flex justify-center gap-2 pt-1">
-        <Button type="button" variant="quiet" size="sm" onClick={() => addCell('python')}>
+      <AddButtons where="" onAdd={(kind) => addCell(kind, cells.length)} className="mt-4 ml-12 max-md:ml-[2.375rem]" />
+    </div>
+  )
+}
+
+/** One of the buttons on a cell's edge. */
+function CellButton({
+  icon,
+  label,
+  className,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { icon: IconName; label: string; 'data-action'?: 'up' | 'down' }) {
+  return (
+    <Button
+      type="button"
+      variant="quiet"
+      size="sm"
+      iconOnly
+      aria-label={label}
+      className={cn(
+        'border-transparent text-muted hover:not-disabled:bg-hover hover:not-disabled:text-text pointer-coarse:size-10',
+        className,
+      )}
+      {...props}
+    >
+      <Icon name={icon} />
+    </Button>
+  )
+}
+
+/** Adds a cell of each kind; `where` tells assistive technology the place. */
+function AddButtons({
+  where,
+  onAdd,
+  className,
+}: {
+  where: string
+  onAdd: (kind: CellKind) => void
+  className?: string
+}) {
+  return (
+    <div className={cn('relative flex flex-wrap justify-center gap-2', className)}>
+      {ADDED_KINDS.map(({ value, label }) => (
+        <Button
+          key={value}
+          type="button"
+          variant="quiet"
+          size="sm"
+          aria-label={`Add ${label} cell${where}`}
+          className="bg-code-bg text-muted hover:not-disabled:border-accent hover:not-disabled:bg-code-bg hover:not-disabled:text-accent pointer-coarse:h-9"
+          onClick={() => onAdd(value)}
+        >
           <Icon name="plus" />
-          Python
+          {label}
         </Button>
-        <Button type="button" variant="quiet" size="sm" onClick={() => addCell('sql')}>
-          <Icon name="plus" />
-          SQL
-        </Button>
-        <Button type="button" variant="quiet" size="sm" onClick={() => addCell('markdown')}>
-          <Icon name="plus" />
-          Markdown
-        </Button>
-      </div>
+      ))}
     </div>
   )
 }
