@@ -2,12 +2,14 @@ import { describe, expect, test } from 'bun:test'
 import type { Job, JobUpdate, Transformation } from '@/api/client'
 import {
   changesOf,
+  codeOfSearch,
   draftOf,
   hasProblems,
   isCodeMoved,
   isRepositoryMoved,
   newCode,
   newEachRun,
+  newJobSearch,
   problemsOf,
   requestOf,
   runRequestOf,
@@ -45,6 +47,50 @@ const SHARED = {
 }
 
 const withCode = (code: Partial<CodeValues>) => ({ ...VALUES, code: { ...CODE, ...code } })
+
+describe('the file in the address of the form for a new job', () => {
+  const workspaces = [
+    { id: 'mine', private: true, builtin: true },
+    { id: 'shared', private: false, builtin: true },
+    { id: 'team', private: false, builtin: false },
+  ]
+  const files = ['sales/daily.py', 'sales/orders.sql']
+
+  test('is read from text only', () => {
+    expect(newJobSearch({ workspace: 'team', file: 'a.py', other: 1 })).toEqual({
+      workspace: 'team',
+      file: 'a.py',
+    })
+    expect(newJobSearch({ workspace: 7, file: ['a.py'] })).toStrictEqual({
+      workspace: undefined,
+      file: undefined,
+    })
+  })
+
+  test('is filled in, with its own folder to publish', () => {
+    const code = codeOfSearch({ workspace: 'team', file: 'sales/daily.py' }, workspaces, files)
+
+    expect(code).toEqual({ ...newCode('team'), file: 'sales/daily.py' })
+    expect(requestOf({ ...VALUES, code }).script?.code).toMatchObject({
+      folder: 'sales',
+      main: 'daily.py',
+    })
+  })
+
+  test('is left out when it is not there, or cannot be run', () => {
+    for (const file of [undefined, '', 'sales/gone.py', 'sales/orders.sql']) {
+      expect(codeOfSearch({ workspace: 'team', file }, workspaces, files)).toEqual(newCode('team'))
+    }
+  })
+
+  test('is left out with a workspace that is private or not there', () => {
+    for (const workspace of [undefined, 'mine', 'gone']) {
+      expect(codeOfSearch({ workspace, file: 'sales/daily.py' }, workspaces, files)).toEqual(
+        newCode('shared'),
+      )
+    }
+  })
+})
 
 describe('the request for a Python file or notebook', () => {
   test('of a workspace publishes the folder of the file', () => {

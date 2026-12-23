@@ -37,12 +37,14 @@ function WorkspaceFilePage() {
       project={project}
       workspace={workspace}
       path={parsed.path}
-      // Runs and versions come from shared workspaces only.
-      actions={
-        !workspace.private && (
-          <TargetEditorActions project={project} workspace={workspace.id} path={parsed.path} />
-        )
-      }
+      actions={(file) => (
+        <TargetEditorActions
+          project={project}
+          workspace={workspace}
+          path={parsed.path}
+          file={file}
+        />
+      )}
     />
   )
 }

@@ -14,11 +14,12 @@ import type {
   ScriptUpdate,
   Transformation,
   TransformationRunRequest,
+  Workspace,
 } from '@/api/client'
 import { isIdentifier } from '../../lib/names'
 import { initialValues, parametersOf, type ParameterValues } from '../transformations/parameters'
 import { mainFilePath } from '../versions/publishedTarget'
-import { parentOf } from '../workspaces/workspacePaths'
+import { parentOf, sharedWorkspaceId } from '../workspaces/workspacePaths'
 import {
   BROWSER_TIMEZONE,
   isRunnable,
@@ -192,6 +193,37 @@ export function newCode(workspace: string): CodeValues {
     token: '',
     removeToken: false,
   }
+}
+
+/** The search params of the page that creates a job: the file to start with. */
+export interface NewJobSearch {
+  /** The shared workspace's id. */
+  workspace?: string
+  /** The file's path in it. The folder to publish follows from it. */
+  file?: string
+}
+
+export function newJobSearch(search: Record<string, unknown>): NewJobSearch {
+  const { workspace, file } = search
+  // Set also when undefined: the router keeps the value of the address for a key left out.
+  return {
+    workspace: typeof workspace === 'string' ? workspace : undefined,
+    file: typeof file === 'string' ? file : undefined,
+  }
+}
+
+/** The code that the search params name, without what is not there or cannot be picked in the
+ * form. `files` are the paths in the file's folder. */
+export function codeOfSearch(
+  { workspace, file }: NewJobSearch,
+  workspaces: readonly Pick<Workspace, 'id' | 'private' | 'builtin'>[],
+  files: readonly string[],
+): CodeValues {
+  if (!workspaces.some(({ id, private: isPrivate }) => id === workspace && !isPrivate)) {
+    return newCode(sharedWorkspaceId(workspaces))
+  }
+  const isThere = file !== undefined && isRunnable(file) && files.includes(file)
+  return { ...newCode(workspace ?? ''), file: isThere ? file : '' }
 }
 
 /** The folder of the workspace that is published with the file, as the API takes it: '' for

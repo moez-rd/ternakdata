@@ -96,9 +96,16 @@ but not run).
 
 The toolbar shows the file's breadcrumb path, its save state (`Saved`, `Unsaved changes`,
 `Saving…`), **Save** and `⋯`; the status bar shows the file type, who last saved it and
-when, and the cursor's line and column. The main file of a
-[transformation](./transformations.md#publishing-workspace-code) or a Python ingestion also
-gets **Run**, which runs its published version, and **Publish** for those who may.
+when, and the cursor's line and column. In a shared workspace, the toolbar also has:
+
+| Button | On | Who |
+|---|---|---|
+| **Create job** | A Python file or notebook that no job, ingestion or transformation runs | Owners. Opens the [job's form](./jobs-and-runs.md#scripts) with the file filled in |
+| **Run** | The main file of a job, a [transformation](./transformations.md#publishing-workspace-code) or a Python ingestion | Members. Runs the published version. For a job it says **as published** when the file has changed since |
+| **Publish** | The same files | Those who may [publish](./jobs-and-runs.md#use-permission) it |
+
+**Create job** and **Publish** save the file first, and stop when it cannot be saved. When
+several run the file, a menu lists them by name.
 
 The tree takes arrow keys: up and down move, right opens a folder, left closes it or goes
 to its parent. Tab indents in the editor; Esc, then Tab, leaves it. Leaving a file or the

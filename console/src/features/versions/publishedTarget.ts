@@ -1,6 +1,7 @@
 import type {
   Environment,
   Ingestion,
+  Job,
   PythonParameter,
   Transformation,
   Version,
@@ -31,7 +32,8 @@ export function installing(environment: Pick<Environment, 'status'> | null | und
 export interface PublishedTarget {
   readonly owner: VersionOwner
   readonly displayName: string
-  readonly mainFile: string
+  /** The path of its main file in the folder it publishes. */
+  readonly main: string
   readonly publishedVersion: number | null
   readonly parameters: readonly PythonParameter[]
   readonly access: TargetAccess
@@ -43,7 +45,7 @@ function accessOf({ run_as, use_permission }: TargetAccess): TargetAccess {
 
 /**
  * Every published target whose main file is `path` of the workspace with this id:
- * transformations first, then Python ingestions.
+ * transformations first, then Python ingestions, then jobs with that Python file or notebook.
  */
 export function targetsForWorkspaceFile(
   project: string,
@@ -51,6 +53,7 @@ export function targetsForWorkspaceFile(
   path: string,
   transformations: readonly Transformation[],
   ingestions: readonly Ingestion[],
+  jobs: readonly Job[],
 ): PublishedTarget[] {
   const matchedTransformations: PublishedTarget[] = []
   for (const transformation of transformations) {
@@ -60,14 +63,14 @@ export function targetsForWorkspaceFile(
     ) {
       continue
     }
-    const mainFile = mainFilePath(transformation.code.folder, transformation.code.main)
-    if (mainFile !== path) {
+    const { folder, main } = transformation.code
+    if (mainFilePath(folder, main) !== path) {
       continue
     }
     matchedTransformations.push({
       owner: { project, family: 'transformations', id: transformation.id },
       displayName: transformation.display_name,
-      mainFile,
+      main,
       publishedVersion: transformation.published_version,
       parameters: transformation.kind === 'dbt' ? [] : transformation.settings.parameters,
       access: accessOf(transformation),
@@ -79,21 +82,41 @@ export function targetsForWorkspaceFile(
     if (ingestion.source.kind !== 'python' || ingestion.source.workspace_id !== workspace) {
       continue
     }
-    const mainFile = mainFilePath(ingestion.source.folder, ingestion.source.main)
-    if (mainFile !== path) {
+    const { folder, main } = ingestion.source
+    if (mainFilePath(folder, main) !== path) {
       continue
     }
     matchedIngestions.push({
       owner: { project, family: 'ingestions', id: ingestion.id },
       displayName: ingestion.display_name,
-      mainFile,
+      main,
       publishedVersion: ingestion.published_version,
       parameters: [],
       access: accessOf(ingestion),
     })
   }
 
-  return [...matchedTransformations, ...matchedIngestions]
+  const matchedJobs: PublishedTarget[] = []
+  for (const { id, display_name, script } of jobs) {
+    if (script?.code.kind !== 'workspace' || script.code.workspace_id !== workspace) {
+      continue
+    }
+    const { folder, main } = script.code
+    if (mainFilePath(folder, main) !== path) {
+      continue
+    }
+    matchedJobs.push({
+      owner: { project, family: 'jobs', id },
+      displayName: display_name,
+      main,
+      publishedVersion: script.published_version,
+      // Each has a value in the job.
+      parameters: [],
+      access: accessOf(script),
+    })
+  }
+
+  return [...matchedTransformations, ...matchedIngestions, ...matchedJobs]
 }
 
 export type PublishedCodeStatus =
@@ -184,11 +207,23 @@ export function evaluatePublishedCode({
   }
 }
 
-/** Tooltip title for the workspace editor's Run control. */
+/** Whether the target's main file is not in the workspace as it is in the version it runs. */
+export function isMainFileChanged(
+  { main }: Pick<PublishedTarget, 'main'>,
+  changes: Pick<VersionChanges, 'added' | 'changed' | 'location_changed'>,
+): boolean {
+  return (
+    changes.location_changed || changes.added.includes(main) || changes.changed.includes(main)
+  )
+}
+
+/** Tooltip title for the workspace editor's Run control. `changed`: the open file is not as
+ * published. */
 export function editorRunTitle(
   target: PublishedTarget,
   code: PublishedCodeState,
   refusal?: string,
+  changed = false,
 ): string {
   if (refusal) {
     return refusal
@@ -196,7 +231,8 @@ export function editorRunTitle(
   if (code.unrunnable && code.why) {
     return code.why
   }
-  return `Run version ${target.publishedVersion} of ${target.displayName}`
+  const run = `Run version ${target.publishedVersion} of ${target.displayName}`
+  return changed ? `${run}, without what changed since` : run
 }
 
 /** Whether publishing now would create a meaningful new version. */

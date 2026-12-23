@@ -6,6 +6,7 @@ import { ingestionsQuery } from '@/features/ingestions/api'
 import { jobsQuery } from '@/features/jobs/api'
 import {
   changesOf,
+  codeOfSearch,
   hasProblems,
   isCodeMoved,
   isRepositoryMoved,
@@ -19,12 +20,13 @@ import {
   type EachRun,
   type JobFormValues,
   type JobProblems,
+  type NewJobSearch,
 } from '@/features/jobs/jobForm'
 import { useJobTargets } from '@/features/jobs/useJobTargets'
 import { serviceAccountsQuery } from '@/features/service-accounts/api'
 import { transformationsQuery } from '@/features/transformations/api'
-import { workspacesQuery } from '@/features/workspaces/api'
-import { sharedWorkspaceId } from '@/features/workspaces/workspacePaths'
+import { folderQuery, workspacesQuery } from '@/features/workspaces/api'
+import { parentOf, sharedWorkspaceId } from '@/features/workspaces/workspacePaths'
 
 /** What a route loads before it shows the form. */
 export function loadJobForm(queryClient: QueryClient, project: string) {
@@ -38,14 +40,36 @@ export function loadJobForm(queryClient: QueryClient, project: string) {
   ])
 }
 
+/** The code that the form for a new job starts with, from the page's address. */
+export async function loadStartCode(
+  queryClient: QueryClient,
+  project: string,
+  search: NewJobSearch,
+): Promise<CodeValues> {
+  const { workspace, file } = search
+  const workspaces = await queryClient.ensureQueryData(workspacesQuery(project))
+  // Nothing is filled in when the folder cannot be read, as when it is not there.
+  const folder =
+    workspace && file
+      ? await queryClient
+          .fetchQuery({ ...folderQuery({ project, id: workspace }, parentOf(file)), staleTime: 0 })
+          .catch(() => null)
+      : null
+  return codeOfSearch(
+    search,
+    workspaces,
+    (folder?.entries ?? []).map(({ path }) => path),
+  )
+}
+
 const NO_PROBLEMS: JobProblems = { parameters: [] }
 
 /**
  * The state of the form that creates a job, or changes `job`: its values, what they may be, what
  * is wrong with them once `check` was asked, and the request they make. The cards in
- * JobSections.tsx show it.
+ * JobSections.tsx show it. `startCode` is the code a new job starts with.
  */
-export function useJobForm(project: string, job: Job | null) {
+export function useJobForm(project: string, job: Job | null, startCode?: CodeValues) {
   // As the form opened with it: what differs is told from that.
   const [saved] = useState(job)
   const { ingestions, transformations, upstreams } = useJobTargets(project, saved?.id)
@@ -62,7 +86,7 @@ export function useJobForm(project: string, job: Job | null) {
       : {
           displayName: '',
           runs: 'script',
-          code: newCode(sharedWorkspaceId(workspaces)),
+          code: startCode ?? newCode(sharedWorkspaceId(workspaces)),
           parameters: [],
           runAs: '',
           catalog: '',

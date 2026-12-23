@@ -156,7 +156,8 @@ export { useRefreshFolders }
 
 /** Saves the content over the revision it was edited from; a newer one is a 409. */
 export function useSaveFile(ref: WorkspaceRef) {
-  const refresh = useRefreshFolders(ref)
+  const queryClient = useQueryClient()
+  const refreshFolders = useRefreshFolders(ref)
   return useMutation({
     mutationFn: ({ path, content, revision }: { path: string; content: string; revision: number }) =>
       unwrap(
@@ -165,7 +166,15 @@ export function useSaveFile(ref: WorkspaceRef) {
           body: { content, revision },
         }),
       ),
-    onSuccess: refresh,
+    onSuccess: () =>
+      Promise.all([
+        refreshFolders(),
+        // What a target would publish may differ now: see changesQuery.
+        queryClient.invalidateQueries({
+          predicate: ({ queryKey }) =>
+            queryKey[0] === 'projects' && queryKey[1] === ref.project && queryKey[4] === 'changes',
+        }),
+      ]),
   })
 }
 

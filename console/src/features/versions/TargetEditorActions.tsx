@@ -1,93 +1,133 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
-import type { Run } from '@/api/client'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { useState, type ReactNode } from 'react'
+import type { Run, Workspace } from '@/api/client'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/Button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/Menu'
 import { ingestionsQuery } from '@/features/ingestions/api'
+import { jobsQuery } from '@/features/jobs/api'
 import { useCanManageProject } from '@/features/projects/api'
 import { useStartTargetRun } from '@/features/runs/api'
 import { runName } from '@/features/runs/runs'
 import { transformationsQuery } from '@/features/transformations/api'
 import { needsValues } from '@/features/transformations/parameters'
 import { RunParametersDialog } from '@/features/transformations/RunParametersDialog'
-import { versionsQuery } from '@/features/versions/api'
-import { canPublish, runRefusal } from '@/features/versions/permissions'
+import { changesQuery, versionsQuery } from '@/features/versions/api'
+import { fileActions } from '@/features/versions/fileActions'
+import { runRefusal } from '@/features/versions/permissions'
 import { PublishDialog } from '@/features/versions/PublishDialog'
 import {
   editorRunTitle,
   evaluatePublishedCode,
-  targetsForWorkspaceFile,
+  isMainFileChanged,
   type PublishedTarget,
 } from '@/features/versions/publishedTarget'
+import type { OpenFileState } from '@/features/workspaces/WorkspaceFileEditor'
 import { toast } from '@/lib/toast'
 
 /**
- * Run and Publish controls in the workspace editor for any shared file that is the main file
- * of published targets (transformations or Python ingestions). Run checks both the published
+ * What the workspace editor offers for the open file: Run and Publish for the targets it is the
+ * main file of (transformations, Python ingestions, jobs), or Create job when there are none.
+ * Edits are saved before the file is published or a job made of it. Run checks both the published
  * version and its environment status, and asks for parameter values when required.
  */
 export function TargetEditorActions({
   project,
   workspace,
   path,
+  file: { unsaved, saveEdits },
 }: {
   project: string
-  /** The id of the shared workspace the file is in. */
-  workspace: string
+  workspace: Workspace
   path: string
+  file: OpenFileState
 }) {
   const { data: transformations } = useQuery(transformationsQuery(project))
   const { data: ingestions } = useQuery(ingestionsQuery(project))
-  const canManage = useCanManageProject(project)
+  const { data: jobs } = useQuery(jobsQuery(project))
+  const isOwner = useCanManageProject(project)
+  const navigate = useNavigate()
   const [publishing, setPublishing] = useState<PublishedTarget | null>(null)
   const [asking, setAsking] = useState<PublishedTarget | null>(null)
-  const matches = targetsForWorkspaceFile(
+  const { targets, publishable, createJob } = fileActions({
     project,
     workspace,
     path,
-    transformations ?? [],
-    ingestions ?? [],
-  )
+    transformations,
+    ingestions,
+    jobs,
+    isOwner,
+  })
 
-  const publishable = matches.filter((target) =>
-    canPublish(target.owner.family, target.access, canManage),
-  )
+  async function publish(target: PublishedTarget) {
+    if (await saveEdits()) {
+      setPublishing(target)
+    }
+  }
 
-  if (matches.length === 0) {
+  async function openJobForm() {
+    if (await saveEdits()) {
+      void navigate({
+        to: '/p/$project/jobs/new',
+        params: { project },
+        search: { workspace: workspace.id, file: path },
+        // Nothing is left to save.
+        ignoreBlocker: true,
+      })
+    }
+  }
+
+  if (createJob) {
+    return (
+      <Button type="button" size="sm" variant="quiet" onClick={() => void openJobForm()}>
+        <Icon name="jobs" />
+        Create job
+      </Button>
+    )
+  }
+  if (targets.length === 0) {
     return null
   }
+  const areJobs = targets.every(isJob)
   return (
     <>
-      {matches.length === 1 ? (
+      {targets.length === 1 ? (
         <>
-          {publishable.length > 0 && (
-            <Button type="button" size="sm" variant="quiet" onClick={() => setPublishing(matches[0])}>
+          {publishable.map((target) => (
+            <Button
+              key={target.owner.id}
+              type="button"
+              size="sm"
+              variant="quiet"
+              title={isJob(target) ? `Publish ${target.displayName}` : undefined}
+              onClick={() => void publish(target)}
+            >
               <Icon name="upload" />
-              Publish
+              <span>Publish{isJob(target) && <JobName target={target} />}</span>
             </Button>
-          )}
-          <TargetRunButton target={matches[0]} onAsk={setAsking} />
+          ))}
+          <TargetRunButton target={targets[0]} unsaved={unsaved} onAsk={setAsking} />
         </>
       ) : (
         <Menu>
           <MenuTrigger render={<Button type="button" size="sm" variant="quiet" />}>
-            <Icon name="transformations" />
-            {matches.length} targets
+            <Icon name={areJobs ? 'jobs' : 'transformations'} />
+            {targets.length} {areJobs ? 'jobs' : 'targets'}
           </MenuTrigger>
-          <MenuContent align="end" className="min-w-56">
-            {matches.map((target) => (
+          <MenuContent align="end" className="max-w-[var(--available-width)] min-w-56">
+            {targets.map((target) => (
               <TargetRunItem
                 key={`${target.owner.family}:${target.owner.id}`}
                 target={target}
+                unsaved={unsaved}
                 onAsk={setAsking}
               />
             ))}
             {publishable.map((target) => (
               <MenuItem
                 key={`publish-${target.owner.family}:${target.owner.id}`}
-                onClick={() => setPublishing(target)}
+                onClick={() => void publish(target)}
               >
                 <Icon name="upload" />
                 Publish {target.displayName}
@@ -101,6 +141,7 @@ export function TargetEditorActions({
         <PublishDialog
           owner={publishing.owner}
           label={publishing.displayName}
+          hasOpenEdits={false}
           open
           onOpenChange={(open) => !open && setPublishing(null)}
         />
@@ -109,9 +150,26 @@ export function TargetEditorActions({
   )
 }
 
-type Ask = (target: PublishedTarget) => void
+const isJob = ({ owner }: PublishedTarget) => owner.family === 'jobs'
 
-function useEditorTargetRun(target: PublishedTarget, onAsk: Ask) {
+/** The job's name in a button, cut off when long. */
+function JobName({ target }: { target: PublishedTarget }): ReactNode {
+  return (
+    <>
+      {' '}
+      <span className="inline-block max-w-40 truncate align-bottom">{target.displayName}</span>
+    </>
+  )
+}
+
+interface RunProps {
+  target: PublishedTarget
+  /** Whether the open file has edits not saved. */
+  unsaved: boolean
+  onAsk: (target: PublishedTarget) => void
+}
+
+function useEditorTargetRun({ target, unsaved, onAsk }: RunProps) {
   const start = useStartTargetRun(target.owner)
   const versions = useQuery({
     ...versionsQuery(target.owner),
@@ -124,15 +182,24 @@ function useEditorTargetRun(target: PublishedTarget, onAsk: Ask) {
     label: target.displayName,
   })
   const refusal = runRefusal(target.access, target.parameters)
+  const changes = useQuery({
+    ...changesQuery(target.owner),
+    enabled: isJob(target) && target.publishedVersion !== null,
+  })
+  const changed =
+    isJob(target) &&
+    target.publishedVersion !== null &&
+    (unsaved || (changes.data !== undefined && isMainFileChanged(target, changes.data)))
 
   return {
+    changed,
     disabled: start.isPending || code.unrunnable || refusal !== undefined,
-    title: editorRunTitle(target, code, refusal),
+    title: editorRunTitle(target, code, refusal, changed),
     run: () =>
       needsValues([...target.parameters])
         ? onAsk(target)
         : start.mutate(undefined, {
-            onSuccess: (run) => toastStarted(target, run),
+            onSuccess: (run) => toastStarted(target, run, changed),
             onError: (error) =>
               toast.add({
                 type: 'error',
@@ -143,8 +210,12 @@ function useEditorTargetRun(target: PublishedTarget, onAsk: Ask) {
   }
 }
 
-function toastStarted(target: PublishedTarget, run: Run) {
-  toast.add({ type: 'info', title: <Started target={target} run={run} /> })
+function toastStarted(target: PublishedTarget, run: Run, changed = false) {
+  toast.add({
+    type: 'info',
+    title: <Started target={target} run={run} />,
+    description: changed ? 'It runs without what changed since.' : undefined,
+  })
 }
 
 /** Asks for a transformation's parameter values, then runs it. */
@@ -173,22 +244,31 @@ function RunWithValues({ target, onClose }: { target: PublishedTarget; onClose: 
   )
 }
 
-function TargetRunButton({ target, onAsk }: { target: PublishedTarget; onAsk: Ask }) {
-  const { disabled, title, run } = useEditorTargetRun(target, onAsk)
+/** Said by Run when the file is not as published: its edits do not run. */
+const AS_PUBLISHED = ' as published'
+
+function TargetRunButton(props: RunProps) {
+  const { target } = props
+  const { changed, disabled, title, run } = useEditorTargetRun(props)
   return (
     <Button type="button" size="sm" variant="quiet" disabled={disabled} title={title} onClick={run}>
       <Icon name="play" />
-      Run
+      <span>
+        Run{isJob(target) && <JobName target={target} />}
+        {changed && AS_PUBLISHED}
+      </span>
     </Button>
   )
 }
 
-function TargetRunItem({ target, onAsk }: { target: PublishedTarget; onAsk: Ask }) {
-  const { disabled, title, run } = useEditorTargetRun(target, onAsk)
+function TargetRunItem(props: RunProps) {
+  const { target } = props
+  const { changed, disabled, title, run } = useEditorTargetRun(props)
   return (
     <MenuItem disabled={disabled} title={title} onClick={run}>
       <Icon name="play" />
       Run {target.displayName}
+      {changed && AS_PUBLISHED}
     </MenuItem>
   )
 }

@@ -4,14 +4,23 @@ import { FormNotice, FormPage } from '@/components/templates/FormPage'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { useCreateJob } from '@/features/jobs/api'
 import { JobSections } from '@/features/jobs/JobSections'
-import { loadJobForm, useJobForm } from '@/features/jobs/useJobForm'
+import { newJobSearch, type CodeValues } from '@/features/jobs/jobForm'
+import { loadJobForm, loadStartCode, useJobForm } from '@/features/jobs/useJobForm'
 import { useCanManageProject } from '@/features/projects/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { useDirty } from '@/lib/useDirty'
 
 export const Route = createFileRoute('/p/$project/jobs/new')({
   staticData: { template: true },
-  loader: ({ context, params }) => loadJobForm(context.queryClient, params.project),
+  validateSearch: newJobSearch,
+  loaderDeps: ({ search }) => search,
+  loader: async ({ context: { queryClient }, params: { project }, deps }) => {
+    const [startCode] = await Promise.all([
+      loadStartCode(queryClient, project, deps),
+      loadJobForm(queryClient, project),
+    ])
+    return { startCode }
+  },
   component: NewJobPage,
 })
 
@@ -21,6 +30,7 @@ function NewJobPage() {
   const { project } = Route.useParams()
   const projectCrumb = useProjectCrumb(project)
   const canManage = useCanManageProject(project)
+  const { startCode } = Route.useLoaderData()
   const breadcrumb: BreadcrumbItem[] = [
     projectCrumb,
     { label: 'Jobs', to: '/p/$project/jobs', params: { project } },
@@ -33,12 +43,20 @@ function NewJobPage() {
       </FormNotice>
     )
   }
-  return <CreateJob project={project} breadcrumb={breadcrumb} />
+  return <CreateJob project={project} breadcrumb={breadcrumb} startCode={startCode} />
 }
 
-function CreateJob({ project, breadcrumb }: { project: string; breadcrumb: BreadcrumbItem[] }) {
+function CreateJob({
+  project,
+  breadcrumb,
+  startCode,
+}: {
+  project: string
+  breadcrumb: BreadcrumbItem[]
+  startCode: CodeValues
+}) {
   const navigate = useNavigate()
-  const form = useJobForm(project, null)
+  const form = useJobForm(project, null, startCode)
   const create = useCreateJob(project)
   const dirty = useDirty(form.values)
   // Until its page opens.

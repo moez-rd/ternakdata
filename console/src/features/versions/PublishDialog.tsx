@@ -14,12 +14,15 @@ import { toast } from '@/lib/toast'
 export function PublishDialog({
   owner,
   label,
+  hasOpenEdits = true,
   open,
   onOpenChange,
 }: {
   owner: VersionOwner
   /** The target's display name. */
   label: string
+  /** Whether a file of it may be open somewhere with edits not saved. */
+  hasOpenEdits?: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
@@ -39,7 +42,7 @@ export function PublishDialog({
     >
       <DialogContent
         title={`Publish ${label}`}
-        description="Runs run the new version from now on, once the packages of its requirements.txt are installed. It takes the saved files: save open edits first."
+        description={`Runs run the new version from now on, once the packages of its requirements.txt are installed. It takes the saved files${hasOpenEdits ? ': save open edits first' : ''}.`}
       >
         <DialogForm
           submit="Publish"

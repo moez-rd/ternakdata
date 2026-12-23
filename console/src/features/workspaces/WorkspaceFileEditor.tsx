@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ApiError, type FileType, type Workspace, type WorkspaceFile } from '@/api/client'
 import { meQuery } from '@/api/me'
 import { ErrorMessage } from '@/components/ErrorMessage'
@@ -39,6 +39,14 @@ import { toast } from '@/lib/toast'
 
 const SAVE_KEYS = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘S' : 'Ctrl+S'
 
+/** The open file, for toolbar actions that need it saved. */
+export interface OpenFileState {
+  unsaved: boolean
+  /** Saves the edits, also those made while it saves. False when they could not be saved, which
+   * the editor then shows, or when the file was closed meanwhile. */
+  saveEdits: () => Promise<boolean>
+}
+
 /**
  * Opens a workspace file in `EditorPage` using the editor named by its file type, with
  * conflict detection (`409` reload/copy flow), cursor tracking, and file actions (`⋯`).
@@ -53,7 +61,7 @@ export function WorkspaceFileEditor({
   workspace: Workspace
   path: string
   /** Extra toolbar actions before Save, such as a transformation's Run and Publish. */
-  actions?: ReactNode
+  actions?: (file: OpenFileState) => ReactNode
 }) {
   const file = useQuery(fileQuery({ project, id: workspace.id }, path))
   const { data: me } = useQuery(meQuery())
@@ -86,8 +94,27 @@ export function WorkspaceFileEditor({
   )
 }
 
+/** A component of its own, as `saveEdits` may not be passed to a function while rendering. */
+function ExtraActions({
+  render,
+  ...file
+}: OpenFileState & { render: (file: OpenFileState) => ReactNode }) {
+  return render(file)
+}
+
 function editorName(editor: WorkspaceFile['updated_by']): string | null {
   return editor ? (editor.display_name ?? editor.name ?? editor.email) : null
+}
+
+interface Edits {
+  /** The revision edited from: the one opened, then each one saved. */
+  base: WorkspaceFile
+  /** The editor's content once edited; null while it is what `base` holds. */
+  draft: string | null
+}
+
+function isUnsaved({ base, draft }: Edits): boolean {
+  return draft !== null && draft !== base.content
 }
 
 function OpenFile({
@@ -99,15 +126,17 @@ function OpenFile({
   project: string
   workspace: Workspace
   opened: WorkspaceFile
-  extraActions?: ReactNode
+  extraActions?: (file: OpenFileState) => ReactNode
 }) {
   const { data: types } = useSuspenseQuery(fileTypesQuery())
   const { data: me } = useQuery(meQuery())
   const explorer = useWorkspaceExplorer()
-  // The revision edited from: the one opened, then each one saved.
-  const [base, setBase] = useState(opened)
-  // The editor's content once edited; null while it is what `base` holds.
-  const [draft, setDraft] = useState<string | null>(null)
+  const [edits, setEdits] = useState<Edits>({ base: opened, draft: null })
+  const { base, draft } = edits
+  // The same, for a save that goes on while the person types.
+  const latest = useRef(edits)
+  const saving = useRef<Promise<boolean> | null>(null)
+  const closed = useRef(false)
   // Starts the editor over on a reload.
   const [generation, setGeneration] = useState(0)
   const [conflict, setConflict] = useState(false)
@@ -117,15 +146,14 @@ function OpenFile({
   const reloadFile = useReloadFile(ref)
   const reload = useMutation({
     mutationFn: () => reloadFile(base.path),
-    onSuccess: (latest) => {
-      setBase(latest)
-      setDraft(null)
+    onSuccess: (file) => {
+      change({ base: file, draft: null })
       setConflict(false)
       setGeneration((count) => count + 1)
       save.reset()
     },
   })
-  const unsaved = draft !== null && draft !== base.content
+  const unsaved = isUnsaved(edits)
   const fileId = treeId(workspace.id, base.path)
 
   useEffect(() => {
@@ -139,28 +167,60 @@ function OpenFile({
     withResolver: true,
   })
 
-  function onSave() {
-    if (draft === null || !unsaved || save.isPending) {
-      return
+  useEffect(() => {
+    closed.current = false
+    return () => {
+      closed.current = true
     }
-    const content = draft
-    save.mutate(
-      { path: base.path, content, revision: base.revision },
-      {
-        onSuccess: (saved) => {
-          setBase(saved)
-          setDraft((now) => (now === content ? null : now))
+  }, [])
+
+  function change(changed: Partial<Edits>) {
+    latest.current = { ...latest.current, ...changed }
+    setEdits(latest.current)
+  }
+
+  /** Saves the edits made so far, unless a save goes on already. Says whether it went well. */
+  function onSave(): Promise<boolean> {
+    if (saving.current) {
+      return saving.current
+    }
+    const { base, draft: content } = latest.current
+    if (content === null || !isUnsaved(latest.current)) {
+      return Promise.resolve(true)
+    }
+    saving.current = save
+      .mutateAsync({ path: base.path, content, revision: base.revision })
+      .then(
+        (saved) => {
+          const { draft: now } = latest.current
+          change({ base: saved, draft: now === content ? null : now })
           setConflict(false)
+          return true
         },
-        onError: (error) => setConflict(error instanceof ApiError && error.status === 409),
-      },
-    )
+        (error: unknown) => {
+          setConflict(error instanceof ApiError && error.status === 409)
+          return false
+        },
+      )
+      .finally(() => {
+        saving.current = null
+      })
+    return saving.current
+  }
+
+  async function saveEdits(): Promise<boolean> {
+    do {
+      if (!(await onSave())) {
+        return false
+      }
+    } while (isUnsaved(latest.current) && !closed.current)
+    return !closed.current
   }
 
   function onKeyDown(event: KeyboardEvent) {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
       event.preventDefault()
-      onSave()
+      void onSave()
     }
   }
 
@@ -206,57 +266,61 @@ function OpenFile({
         saveState={saveState}
         actions={
           <>
-            {extraActions}
-            <Button
-              type="button"
-              size="sm"
-              disabled={!unsaved || save.isPending}
-              onClick={onSave}
-              title={`Save (${SAVE_KEYS})`}
-              aria-keyshortcuts="Control+S Meta+S"
-            >
-              <Icon name="save" />
-              Save
-            </Button>
-            <kbd className="text-xs text-muted">{SAVE_KEYS}</kbd>
-            <Menu>
-              <MenuTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="quiet"
-                    size="sm"
-                    iconOnly
-                    aria-label="File actions"
-                    className="size-7 border-transparent text-muted hover:text-text"
-                  />
-                }
+            {extraActions && (
+              <ExtraActions render={extraActions} unsaved={unsaved} saveEdits={saveEdits} />
+            )}
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                disabled={!unsaved || save.isPending}
+                onClick={() => void onSave()}
+                title={`Save (${SAVE_KEYS})`}
+                aria-keyshortcuts="Control+S Meta+S"
               >
-                <Icon name="more" />
-              </MenuTrigger>
-              <MenuContent
-                align="end"
-                className="min-w-44"
-                finalFocus={() => !explorer.isEditingInline()}
-              >
-                <MenuItem onClick={() => explorer.startRename(item)}>
-                  <Icon name="rename" />
-                  Rename
-                </MenuItem>
-                <MenuItem onClick={() => explorer.openMove(item)}>
-                  <Icon name="folder" />
-                  Move
-                </MenuItem>
-                <MenuSeparator />
-                <MenuItem
-                  className="text-danger data-[highlighted]:text-danger"
-                  onClick={() => explorer.openDelete(item)}
+                <Icon name="save" />
+                Save
+              </Button>
+              <kbd className="text-xs text-muted">{SAVE_KEYS}</kbd>
+              <Menu>
+                <MenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="quiet"
+                      size="sm"
+                      iconOnly
+                      aria-label="File actions"
+                      className="size-7 border-transparent text-muted hover:text-text"
+                    />
+                  }
                 >
-                  <Icon name="delete" />
-                  Delete
-                </MenuItem>
-              </MenuContent>
-            </Menu>
+                  <Icon name="more" />
+                </MenuTrigger>
+                <MenuContent
+                  align="end"
+                  className="min-w-44"
+                  finalFocus={() => !explorer.isEditingInline()}
+                >
+                  <MenuItem onClick={() => explorer.startRename(item)}>
+                    <Icon name="rename" />
+                    Rename
+                  </MenuItem>
+                  <MenuItem onClick={() => explorer.openMove(item)}>
+                    <Icon name="folder" />
+                    Move
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem
+                    className="text-danger data-[highlighted]:text-danger"
+                    onClick={() => explorer.openDelete(item)}
+                  >
+                    <Icon name="delete" />
+                    Delete
+                  </MenuItem>
+                </MenuContent>
+              </Menu>
+            </div>
           </>
         }
         status={statusText}
@@ -295,7 +359,7 @@ function OpenFile({
               initial={base.content}
               fileType={fileType}
               label={base.path}
-              onChange={setDraft}
+              onChange={(content) => change({ draft: content })}
               onCursorChange={setCursor}
             />
           </div>

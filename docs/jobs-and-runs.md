@@ -169,7 +169,8 @@ gets **storage keys** too:
 ## Jobs
 
 **Pipelines › Jobs** lists the project's jobs: what each runs, when, and its next time. Owners make
-one with **Create job**.
+one with **Create job**, there or on a file in the [workspace editor](./workspaces.md#in-the-console),
+which also runs and publishes the file of a job.
 
 A job's page has the tabs **Overview**, **Runs** and, for a [script](#scripts) from a workspace,
 **Versions**. Its buttons show only to those who may use them:

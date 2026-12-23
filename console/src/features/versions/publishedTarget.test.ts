@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test'
-import type { Environment, Ingestion, PythonParameter, Transformation } from '@/api/client'
+import type { Environment, Ingestion, Job, PythonParameter, Transformation } from '@/api/client'
 import {
   describeChanges,
   editorRunTitle,
   evaluatePublishedCode,
   hasVersionChanges,
   installing,
+  isMainFileChanged,
   mainFilePath,
   targetsForWorkspaceFile,
 } from './publishedTarget'
@@ -103,7 +104,7 @@ describe('installing', () => {
 })
 
 describe('targetsForWorkspaceFile', () => {
-  test('matches workspace transformations and Python ingestions, ordered transformations first', () => {
+  test('matches workspace transformations, Python ingestions and jobs, ordered transformations first', () => {
     const param: PythonParameter = { name: 'day', type: 'string', default: null }
     const transformations = [
       makeTransformation({
@@ -149,11 +150,24 @@ describe('targetsForWorkspaceFile', () => {
       }),
     ]
 
-    expect(targetsForWorkspaceFile('demo', 'shared', 'etl/load.py', transformations, ingestions)).toEqual([
+    const jobs = [
+      {
+        id: 'job-load',
+        display_name: 'Load by hand',
+        script: {
+          code: { kind: 'workspace', workspace_id: 'shared', folder: '', main: 'etl/load.py' },
+          published_version: 4,
+          ...access,
+        },
+      },
+      { id: 'job-ingest', display_name: 'Nightly', script: null },
+    ] as unknown as Job[]
+
+    expect(targetsForWorkspaceFile('demo', 'shared', 'etl/load.py', transformations, ingestions, jobs)).toEqual([
       {
         owner: { project: 'demo', family: 'transformations', id: 'py-etl' },
         displayName: 'Python ETL',
-        mainFile: 'etl/load.py',
+        main: 'load.py',
         publishedVersion: 3,
         parameters: [param],
         access,
@@ -161,20 +175,28 @@ describe('targetsForWorkspaceFile', () => {
       {
         owner: { project: 'demo', family: 'ingestions', id: 'py-ingest' },
         displayName: 'Python Ingest',
-        mainFile: 'etl/load.py',
+        main: 'load.py',
         publishedVersion: 1,
+        parameters: [],
+        access,
+      },
+      {
+        owner: { project: 'demo', family: 'jobs', id: 'job-load' },
+        displayName: 'Load by hand',
+        main: 'etl/load.py',
+        publishedVersion: 4,
         parameters: [],
         access,
       },
     ])
 
     expect(
-      targetsForWorkspaceFile('demo', 'shared', 'sales/dbt_project.yml', transformations, ingestions),
+      targetsForWorkspaceFile('demo', 'shared', 'sales/dbt_project.yml', transformations, ingestions, jobs),
     ).toEqual([
       {
         owner: { project: 'demo', family: 'transformations', id: 'dbt-sales' },
         displayName: 'DBT Sales',
-        mainFile: 'sales/dbt_project.yml',
+        main: 'dbt_project.yml',
         publishedVersion: 2,
         parameters: [],
         access,
@@ -182,11 +204,11 @@ describe('targetsForWorkspaceFile', () => {
     ])
 
     expect(
-      targetsForWorkspaceFile('demo', 'shared', 'missing.py', transformations, ingestions),
+      targetsForWorkspaceFile('demo', 'shared', 'missing.py', transformations, ingestions, jobs),
     ).toEqual([])
     // The same path in another workspace is another file.
     expect(
-      targetsForWorkspaceFile('demo', 'reports', 'etl/load.py', transformations, ingestions),
+      targetsForWorkspaceFile('demo', 'reports', 'etl/load.py', transformations, ingestions, jobs),
     ).toEqual([])
   })
 })
@@ -281,7 +303,7 @@ describe('editorRunTitle', () => {
   const target = {
     owner: { project: 'demo', family: 'ingestions' as const, id: 'py-ingest' },
     displayName: 'Python Ingest',
-    mainFile: 'load.py',
+    main: 'load.py',
     publishedVersion: 3,
     parameters: [],
     access,
@@ -306,7 +328,23 @@ describe('editorRunTitle', () => {
     })
     expect(editorRunTitle(target, ready)).toBe('Run version 3 of Python Ingest')
     expect(editorRunTitle(target, ready, 'Not yours')).toBe('Not yours')
+    expect(editorRunTitle(target, ready, undefined, true)).toBe(
+      'Run version 3 of Python Ingest, without what changed since',
+    )
   })
+})
+
+test('isMainFileChanged looks at the main file, not at the others of its folder', () => {
+  const main = 'daily/report.py'
+  const none = { added: [], changed: [], location_changed: false }
+
+  expect(isMainFileChanged({ main }, none)).toBe(false)
+  expect(isMainFileChanged({ main }, { ...none, changed: ['report.py', 'daily/dates.py'] })).toBe(
+    false,
+  )
+  expect(isMainFileChanged({ main }, { ...none, changed: [main] })).toBe(true)
+  expect(isMainFileChanged({ main }, { ...none, added: [main] })).toBe(true)
+  expect(isMainFileChanged({ main }, { ...none, location_changed: true })).toBe(true)
 })
 
 describe('hasVersionChanges', () => {
