@@ -31,6 +31,7 @@ it on the target's page.
 |---|---|
 | A run starts | It records the target's account of that moment, and keeps it. A queued run or a retry takes the one the target has when it starts |
 | The account is disabled | **Run** is refused with `409`, on the target and on its jobs. A run that a trigger or a retry starts, or that was already queued, fails with the reason. A run that is going loses its access ([Run tokens](#run-tokens)) |
+| The account may not write the target's namespace | The run fails before its container starts, whatever started it, and names the missing [grant](./projects-and-catalogs.md#grants) |
 | The account is to be deleted | Refused with `409` while targets or [query endpoints](./data-sharing.md#run-as-account) run as it, naming them |
 
 The API takes it as `run_as_id` and shows it as `run_as`, on a run unset until it starts and
@@ -38,6 +39,12 @@ once the account is deleted. A run signs in to the catalog server as the account
 ([Run tokens](#run-tokens)), and reaches what the account's
 [grants](./projects-and-catalogs.md#grants) give: `write` on each catalog or namespace it writes
 to, `read` on what it only reads. A new account has none.
+
+Before a run starts, only `write` on one namespace is checked: the one an ingestion loads into
+(or that of its volume), or a transformation's default one. It takes a grant on that namespace
+or its catalog. What else the code reads or writes is known only as it runs: there the run
+fails, and says of a table it does not find `not found, or the run's service account has no
+access`.
 
 ### Use permission
 
@@ -51,7 +58,7 @@ its targets depends on **use permission** on that account:
 | Start a target with a [required parameter](./transformations.md#parameters) | `403` | Yes |
 | **Run** a job, with the parameters its owner set; cancel a run | Yes | Yes |
 | [Publish a transformation](./transformations.md#publishing-workspace-code) | `403` | Yes |
-| See a run's status, times, cause, who started it, attempt and code version | Yes | Yes |
+| See a run's status, times, cause, who started it, attempt, code version and missing grant | Yes | Yes |
 | See its [details](#run-details) | Hidden | Yes |
 
 Owners and platform admins have it on every account of the project, and an account on itself.
@@ -78,7 +85,8 @@ recorded see them, whatever its target runs as now. Whoever started the run gets
 
 To everyone else the console says who can see them. The API sets `details_visible` to `false` and
 leaves `parameters`, `error` and `result` empty, so an empty `error` does not mean that nothing
-failed: `status` tells. `/logs` and `/output` answer `403` and name the account.
+failed: `status` tells. Only an `error` that names a [missing grant](#run-as-account) is shown to
+every member: it holds no data. `/logs` and `/output` answer `403` and name the account.
 
 ## Concurrency and queueing rules
 
@@ -97,7 +105,7 @@ failed: `status` tells. `/logs` and `/output` answer `403` and name the account.
 | `queued` | Waiting for an orchestrator slot and for its target to be free (and past `not_before` on a retry) |
 | `running` | Claimed by an orchestrator with a 60-second lease, renewed every 20 seconds. Live `stderr` streams into the run log (up to 5 MB) |
 | `succeeded` | Completed with exit code `0`. Records the runner's `result`: row counts per table (ingestions) or commit and node results (transformations). The API leaves out fields it does not know, and shows a result of no known shape as unset |
-| `failed` | Exited non-zero, could not start (for example an undecryptable secret or a disabled [run-as account](#run-as-account)), went over `RUN_MEMORY`, hit `RUN_TIMEOUT_SECONDS`, or lost its orchestrator lease |
+| `failed` | Exited non-zero, could not start (for example an undecryptable secret or a [run-as account](#run-as-account) that is disabled or misses a grant), went over `RUN_MEMORY`, hit `RUN_TIMEOUT_SECONDS`, or lost its orchestrator lease |
 | `cancelled` | Stopped by a user before or during execution |
 
 ### Cancelling and timeouts
@@ -141,9 +149,11 @@ gets **storage keys** too:
 - Temporary RustFS keys (STS `AssumeRole`), made by the control plane when the run starts.
 - They reach only `<catalog bucket>/<namespace>/`: the ingestion's tables and dlt's files,
   nothing else in the catalog or in other catalogs.
-- They need a `write` grant on the namespace or its catalog: without one, the run fails before it starts.
-- They last `RUN_TIMEOUT_SECONDS`, within the 15 minutes to 12 hours RustFS allows, and
-  are not renewed. They cannot be revoked, also not by taking the grant away: they expire.
+- They are made only once the run's account proves to have a `write` grant on the namespace or
+  its catalog.
+- **They cannot be taken back**: not by taking the grant away, disabling the account or
+  cancelling the run. They work until they expire, after `RUN_TIMEOUT_SECONDS` (default one
+  hour; at least 15 minutes and at most 12 hours, which RustFS allows). They are not renewed.
 - Transformations get none: Spark reaches files through Lakekeeper only. Nor does an
   ingestion into a volume: the [volume signer](/volumes#from-runs) signs its requests.
 

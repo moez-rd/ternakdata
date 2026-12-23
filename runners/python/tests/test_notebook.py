@@ -114,6 +114,20 @@ def test_parameters_reach_the_notebook_after_its_parameters_cell(
     assert sent["headers"]["Authorization"] == f"Bearer {spec['auth']['token']}"
 
 
+def test_a_catalog_that_is_not_found_may_be_one_without_access(
+    spec: dict[str, Any], outputs: Outputs
+) -> None:
+    message = "(org.apache.iceberg.exceptions.NoSuchWarehouseException) A warehouse 'p/lab' does"
+    notebook_spec(spec, outputs, code(f'raise ValueError("{message} not exist")'))
+    spec["parameters"] = []
+
+    error = json.loads(run_cli(spec).stdout)["error"]
+
+    assert error.endswith(
+        "A warehouse 'p/lab' not found, or the run's service account has no access"
+    )
+
+
 def test_a_failing_cell_fails_the_run_and_keeps_the_notebook_up_to_it(
     spec: dict[str, Any], outputs: Outputs
 ) -> None:

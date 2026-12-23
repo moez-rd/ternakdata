@@ -343,6 +343,32 @@ async def test_a_run_that_cannot_start_tells_the_users_of_its_account(
     assert (await world.get("max", f"{RUNS}/{run_id}"))["error"] == refused.json()["detail"]
 
 
+@KIND
+async def test_every_member_sees_which_grant_a_run_misses(
+    world: World, orchestrator: FakeOrchestrator, kind: str
+) -> None:
+    """Whatever started it, and nothing else of its details."""
+    path = TARGETS[kind][0]
+    job = f"{PROJECT}/jobs/@{path.rsplit('@', 1)[1]} job"
+    await give(world.client, "etl", "read", "lab")
+    for start in (path, job):
+        run_id = (await world.post("admin", f"{start}/runs"))["id"]
+        await orchestrator.claim(run_id)
+        refused = await orchestrator.spec(run_id)
+        assert refused.status_code == 422
+        await orchestrator.finish(run_id, RunStatus.FAILED, error=refused.json()["detail"])
+
+        run = await world.get("mia", f"{RUNS}/{run_id}")
+        assert "'etl' has no write access to namespace 'lab." in run["error"]
+        assert run["error"] == (await world.get("max", f"{RUNS}/{run_id}"))["error"]
+        assert (run["details_visible"], run["parameters"], run["result"]) == (False, {}, None)
+        assert await world.refusal("mia", f"{RUNS}/{run_id}/logs") is not None
+
+    # Once it may write, the error of a run is hidden again: it can hold data.
+    await give(world.client, "etl", "write", "lab")
+    assert await seen_by(world, await failed_run(world, orchestrator, kind)) == ETL_USERS
+
+
 async def test_the_details_go_with_use_permission(
     world: World, orchestrator: FakeOrchestrator
 ) -> None:

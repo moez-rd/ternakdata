@@ -19,6 +19,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from python_runner.context import Run
+from python_runner.spark_errors import with_access
 from python_runner.spec import Parameter
 
 if TYPE_CHECKING:
@@ -81,7 +82,8 @@ def run_notebook(main: Path, run: Run, error_file: Path) -> int:
     except CellExecutionError as failure:
         print(ANSI.sub("", str(failure)), file=sys.stderr)
         cell = f"Cell [{failed['count']}]" if "count" in failed else "A cell"
-        error = f"{cell} of {main.name} failed: {failure.ename}: {_first_line(failure.evalue)}"
+        reason = with_access(_first_line(failure.evalue))
+        error = f"{cell} of {main.name} failed: {failure.ename}: {reason}"
     except DeadKernelError:
         error = f"The kernel of {main.name} stopped: it may have run out of memory"
     not_kept = keep_output(notebook, run)

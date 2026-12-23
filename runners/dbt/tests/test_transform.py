@@ -102,6 +102,20 @@ def test_statuses(raw: str, status: str) -> None:
     assert node_result(node(status=raw), "lab").status == status
 
 
+def test_a_table_that_is_not_found_may_be_one_without_access() -> None:
+    message = (
+        "Runtime Error in model sales\n  [TABLE_OR_VIEW_NOT_FOUND] The table or view "
+        "`lab`.`ops`.`pay` cannot be found."
+    )
+
+    result = node_result(node(status="error", message=message), "lab")
+
+    assert result.message == (
+        "Runtime Error in model sales [TABLE_OR_VIEW_NOT_FOUND] The table or view "
+        "`lab`.`ops`.`pay` not found, or the run's service account has no access."
+    )
+
+
 def test_messages_are_one_short_line() -> None:
     message = "Database Error\n  in model fct_sales\n" + "x" * 1000
 

@@ -1,8 +1,8 @@
 """Who sees a run's details: its parameters, error, result, log and output, which can hold data.
 
 Only people who may use the account the run runs as. Every other member of the project sees
-the rest: its status, times, cause, who started it, its attempt and its code version. Whoever
-started the run gets no exception.
+the rest: its status, times, cause, who started it, its attempt and its code version, and the
+grant it misses when it could not start for that. Whoever started the run gets no exception.
 """
 
 from sqlalchemy.ext.asyncio import AsyncSession

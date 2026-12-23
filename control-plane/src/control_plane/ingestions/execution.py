@@ -65,6 +65,7 @@ class IngestionExecutor:
             context.require_active(target.source_volume.catalog)
             source_volume = _volume_source(target.source_volume, context.environment)
         if target.volume is not None:
+            await context.require_write(target.catalog, target.namespace)
             destination = _volume_target(target, context.environment)
         else:
             # dlt keeps everything of the ingestion, its tables too, under <bucket>/<namespace>/.

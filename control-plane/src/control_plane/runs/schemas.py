@@ -139,7 +139,8 @@ class RunRead(BaseModel):
     details_visible: bool = Field(
         description="Whether you see its details, which can hold data: `parameters`, `result`, "
         "`error`, its log and its output. False without use permission on the account it runs "
-        "as: they are empty then, whatever happened. Once that account is deleted, only owners "
+        "as: they are empty then, whatever happened, but for an `error` that only names a missing "
+        "grant. Once that account is deleted, only owners "
         "see them"
     )
     parameters: dict[str, Any] = Field(
@@ -182,7 +183,7 @@ class RunRead(BaseModel):
             parameters=run.parameters if visible else {},
             code_version=run.code_version,
             result=result_of(run.result) if visible else None,
-            error=run.error if visible else None,
+            error=run.error if visible else run.missing_grant,
             created_at=run.created_at,
             started_at=run.started_at,
             finished_at=run.finished_at,

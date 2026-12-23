@@ -191,13 +191,16 @@ async def test_what_a_run_may_do_follows_the_grant_while_it_runs(
 
 
 @pytest.mark.parametrize("access", ["read", None])
-async def test_no_storage_keys_without_write_access(
+@pytest.mark.parametrize("kind", TARGETS)
+async def test_no_run_starts_without_write_access_to_its_namespace(
     client: httpx.AsyncClient,
     orchestrator: FakeOrchestrator,
     object_storage: FakeObjectStorage,
+    kind: str,
     access: str | None,
 ) -> None:
-    """They would reach the files of the namespace past the catalog server."""
+    """Nor gets storage keys, which reach the namespace's files past the catalog server."""
+    namespace = TARGETS[kind]["namespace"]
     if access:
         await give(client, "etl", access, "lab")
     else:
@@ -205,12 +208,12 @@ async def test_no_storage_keys_without_write_access(
         (grant,) = (g for g in grants if g["receiver"]["kind"] == "service_account")
         await client.delete(f"{PROJECT}/grants/{grant['id']}")
 
-    refused = await orchestrator.spec(await claimed(client, orchestrator, "tables"))
+    refused = await orchestrator.spec(await claimed(client, orchestrator, kind))
 
     assert (refused.status_code, refused.json()["detail"]) == (
         422,
-        "Service account 'etl' has no write access to namespace 'lab.landing'. An owner of the "
-        "project can give it on the Access page",
+        f"Service account 'etl' has no write access to namespace 'lab.{namespace}'. An owner of "
+        "the project can give it on the Access page",
     )
     assert object_storage.keys == []
 
@@ -245,6 +248,7 @@ async def test_a_run_signs_in_as_the_account_it_started_as(
     await client.post(f"{PROJECT}/service-accounts", json={"name": "loader"})
     moved = await client.patch(f"{PROJECT}/transformations/@nightly", json={"run_as_id": "@loader"})
     assert moved.status_code == 200, moved.text
+    await give(client, "loader", "write", "lab")
 
     spec = (await orchestrator.claimed_spec(queued.json()["id"]))["spec"]
 

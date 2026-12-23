@@ -25,6 +25,7 @@ as `run_as_id` and shows it as `run_as`.
 | When the account | What happens |
 |---|---|
 | Is disabled | Every call answers `409`. Members are told why; a consumer only that the endpoint is unavailable |
+| May not read what the query names, or it is gone | The same: `409`, and only members are told what is missing |
 | Is to be deleted | Refused with `409` while endpoints run as it, naming them |
 
 A query reads what its account has a [grant](./projects-and-catalogs.md#grants) on, `read` or

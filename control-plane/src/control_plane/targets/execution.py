@@ -32,6 +32,17 @@ class RunCannotStart(Exception):
     """The run's target cannot be run as it is. The message is safe to show."""
 
 
+class MissingGrant(RunCannotStart):
+    """The run's account may not write where its target writes. The message holds no data: every
+    member of the project may see it."""
+
+    def __init__(self, account: str, access: Access, where: str) -> None:
+        super().__init__(
+            f"Service account '{account}' has no {access} access to namespace '{where}'. An owner "
+            "of the project can give it on the Access page"
+        )
+
+
 class Internet(StrEnum):
     """How long a run's container may reach the internet. Besides, it reaches only the
     control plane, the catalog server and the object storage."""
@@ -93,19 +104,23 @@ class RunContext:
         if catalog.status != CatalogStatus.ACTIVE:
             raise RunCannotStart(f"Catalog '{catalog.sql_name}' is not active")
 
-    async def storage_keys(self, catalog: Catalog, namespace: str) -> StorageKeys:
-        """Temporary object storage keys to `namespace`'s folder in `catalog`'s bucket, only for
-        an account that may write the namespace: no grant limits what they do."""
+    async def require_write(self, catalog: Catalog, namespace: str) -> None:
+        """Raises MissingGrant unless the run's account may write all of `namespace`."""
         writes = select(Catalog.id).where(
             Catalog.id == catalog.id, reachable_by(self.subject, Access.WRITE, namespace)
         )
         if await self.session.scalar(writes) is None:
-            account = self.run.run_as.name if self.run.run_as else self.subject.user_id
-            raise RunCannotStart(
-                f"Service account '{account}' has no write access to namespace "
-                f"'{catalog.sql_name}.{namespace}'. An owner of the project can give it on the "
-                "Access page"
+            account = self.run.run_as.name if self.run.run_as else None
+            raise MissingGrant(
+                account or str(self.subject.user_id),
+                Access.WRITE,
+                f"{catalog.sql_name}.{namespace}",
             )
+
+    async def storage_keys(self, catalog: Catalog, namespace: str) -> StorageKeys:
+        """Temporary object storage keys to `namespace`'s folder in `catalog`'s bucket, only for
+        an account that may write the namespace: no grant limits what they do."""
+        await self.require_write(catalog, namespace)
         return await self.object_storage.keys_for(
             catalog.bucket, namespace, self.environment.storage_key_lifetime
         )

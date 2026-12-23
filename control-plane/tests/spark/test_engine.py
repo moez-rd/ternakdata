@@ -310,6 +310,20 @@ class _TableNotFound(PySparkException):
         return {"relationName": self.name}
 
 
+class _PathNotFound(PySparkException):
+    """What Spark Connect raises for a file or folder that is missing."""
+
+    def __init__(self, path: str) -> None:
+        super().__init__(f"[PATH_NOT_FOUND] Path does not exist: {path}. SQLSTATE: 42K03")
+        self.path = path
+
+    def getCondition(self) -> str:
+        return "PATH_NOT_FOUND"
+
+    def getMessageParameters(self) -> dict[str, str]:
+        return {"path": self.path}
+
+
 @pytest.mark.parametrize(
     ("error", "message"),
     [
@@ -323,6 +337,19 @@ class _TableNotFound(PySparkException):
                 "not exist\n\nJVM stacktrace:\n..."
             ),
             "Catalog prod not found, or you have no access",
+        ),
+        (
+            PySparkException(
+                "[FAILED_TO_CREATE_PLAN_FOR_DIRECT_QUERY] Failed to create plan for direct query "
+                "on files: text SQLSTATE: 58030\n\nJVM stacktrace:\n...\nCaused by: "
+                "java.nio.file.AccessDeniedException: volume://prod/raw/files/a: The token "
+                "reaches no volumes in 'prod.raw'\n..."
+            ),
+            "File or folder volume://prod/raw/files/a not found, or you have no access",
+        ),
+        (
+            _PathNotFound("volume://prod/raw/files/a"),
+            "File or folder volume://prod/raw/files/a not found, or you have no access",
         ),
     ],
 )

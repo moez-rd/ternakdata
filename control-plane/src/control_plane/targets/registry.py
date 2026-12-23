@@ -17,6 +17,7 @@ from control_plane.runs.models import Run
 from control_plane.sealing import SecretBox
 from control_plane.service_accounts.run_as import account_disabled
 from control_plane.targets.execution import (
+    MissingGrant,
     RunCannotStart,
     RunContext,
     RunnerSpec,
@@ -82,7 +83,7 @@ async def build_spec(
 ) -> RunnerSpec:
     """The runner for the run, and its spec. Records on the run the account it runs as, the
     target's when it starts, also when the run then cannot start: the account says who sees
-    why. Records the version of its code too: commit after.
+    why, and the grant it misses. Records the version of its code too: commit after.
 
     Raises RunCannotStart when the target cannot be run, saying why.
     """
@@ -91,6 +92,7 @@ async def build_spec(
     if target is None or executor is None:
         raise RunCannotStart("The run belongs to no runnable target")
     account = run.run_as = run.run_as or target.run_as
+    run.missing_grant = None
     await session.commit()
     if not account.enabled:
         raise RunCannotStart(account_disabled(target.label, account))
@@ -107,5 +109,9 @@ async def build_spec(
     )
     try:
         return await executor.build_spec(target, context)
+    except MissingGrant as exc:
+        run.missing_grant = str(exc)
+        await session.commit()
+        raise
     except UnreadableSecretError as exc:
         raise RunCannotStart(str(exc)) from None

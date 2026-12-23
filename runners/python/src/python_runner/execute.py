@@ -15,6 +15,8 @@ import sys
 import traceback
 from pathlib import Path
 
+from python_runner.spark_errors import with_access
+
 
 def main() -> int:
     main_file, error_file = Path(sys.argv[1]), Path(sys.argv[2])
@@ -38,7 +40,8 @@ def main() -> int:
         return _stopped(stop, main_file.name, error_file)
     except BaseException as error:
         traceback.print_exc()
-        _say(error_file, f"{main_file.name} failed: {type(error).__name__}: {_first_line(error)}")
+        reason = with_access(_first_line(error))
+        _say(error_file, f"{main_file.name} failed: {type(error).__name__}: {reason}")
         return 1
     return 0
 

@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from control_plane.runs.models import RunStatus
-from tests.conftest import RUN_ENVIRONMENT, FakeObjectStorage, FakeOrchestrator
+from tests.conftest import RUN_ENVIRONMENT, FakeObjectStorage, FakeOrchestrator, give
 from tests.ingestions.test_router import INGESTIONS, RUNS, SHOP
 from tests.runs.test_internal import _load_runner_spec
 
@@ -36,6 +36,7 @@ async def files(client: httpx.AsyncClient) -> None:
     await client.post(
         "/api/v1/projects/@sales/catalogs", json={"display_name": "lab", "sql_name": "lab"}
     )
+    await give(client, "etl", "write", "lab")
     await client.post(
         "/api/v1/projects/@sales/connections",
         json={

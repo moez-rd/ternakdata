@@ -4215,7 +4215,7 @@ export interface components {
             not_before: string | null;
             /**
              * Details Visible
-             * @description Whether you see its details, which can hold data: `parameters`, `result`, `error`, its log and its output. False without use permission on the account it runs as: they are empty then, whatever happened. Once that account is deleted, only owners see them
+             * @description Whether you see its details, which can hold data: `parameters`, `result`, `error`, its log and its output. False without use permission on the account it runs as: they are empty then, whatever happened, but for an `error` that only names a missing grant. Once that account is deleted, only owners see them
              */
             details_visible: boolean;
             /**

@@ -12,7 +12,7 @@ from control_plane.errors import ConflictError, InvalidRequestError, NotFoundErr
 from control_plane.ids import NamedRef, new_id, short_id
 from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.names import Names, commit_named
-from control_plane.ports import QueryEngine, QueryResult
+from control_plane.ports import QueryEngine, QueryResult, UnreadableError
 from control_plane.projects.models import Project
 from control_plane.queries.service import (
     QueryNotAllowedError,
@@ -54,6 +54,13 @@ def _collection_names(project_id: uuid.UUID) -> Names:
 
 def _endpoint_names(project_id: uuid.UUID) -> Names:
     return Names("endpoint", QueryEndpoint, (QueryEndpoint.project_id == project_id,))
+
+
+def _cannot_run(endpoint: QueryEndpoint, member: bool, reason: str) -> ConflictError:
+    """The endpoint cannot be called now. A consumer (not `member`) is not told the reason."""
+    if member:
+        return ConflictError(reason)
+    return ConflictError(f"{endpoint.label} is unavailable now: ask the owners of its project")
 
 
 class SharingService:
@@ -364,8 +371,11 @@ class SharingService:
         parameters, as text (a query string), and returns at most `limit` rows, and never more
         than the endpoint's max_rows. For the project's members, and the consumers of a
         collection that holds it and enables the protocol. Refused while the account is
-        disabled."""
-        endpoint = await self._callable(project_id, endpoint_id, protocol)
+        disabled or may not read what the query names. Only the project's members are told why:
+        what the query reads, and as whom, is not for consumers."""
+        endpoint, member = await self._callable(project_id, endpoint_id, protocol)
+        if not endpoint.run_as.enabled:
+            raise _cannot_run(endpoint, member, account_disabled(endpoint.label, endpoint.run_as))
         try:
             args = call_args(parameters_of(endpoint.parameters), values)
         except ValueError as error:
@@ -380,16 +390,26 @@ class SharingService:
             )
         except QueryNotAllowedError as error:
             # A catalog it reads was deleted or is not active.
-            raise ConflictError(f"The endpoint's query cannot run now: {error}") from None
+            reason = f"The endpoint's query cannot run now: {error}"
+            raise _cannot_run(endpoint, member, reason) from None
+        except UnreadableError as error:
+            reason = (
+                f"{endpoint.label} runs as service account '{endpoint.run_as.name}': "
+                f"{error.what} not found, or the account has no read access. An owner of the "
+                "project can give it on the Access page"
+            )
+            raise _cannot_run(endpoint, member, reason) from None
 
     # --- Helpers --------------------------------------------------------------------------
 
     async def _project(self, project_id: str, *, owner: bool = False) -> Project:
         return await find_project(self.session, self.principal, project_id, owner=owner)
 
-    async def _callable(self, project_id: str, endpoint_id: str, protocol: str) -> QueryEndpoint:
-        """The endpoint, if the caller may call it over the protocol and the account it runs as
-        is enabled. Only the project's members are told about the account."""
+    async def _callable(
+        self, project_id: str, endpoint_id: str, protocol: str
+    ) -> tuple[QueryEndpoint, bool]:
+        """The endpoint, if the caller may call it over the protocol, and whether they are a
+        member of its project (not only a consumer)."""
         try:
             project = await self._project(project_id)
         except NotFoundError:
@@ -398,15 +418,8 @@ class SharingService:
             # them.
             if endpoint is None:
                 raise
-            if not endpoint.run_as.enabled:
-                raise ConflictError(
-                    f"{endpoint.label} is unavailable now: ask the owners of its project"
-                ) from None
-            return endpoint
-        endpoint = await self._endpoint(project, endpoint_id)
-        if not endpoint.run_as.enabled:
-            raise ConflictError(account_disabled(endpoint.label, endpoint.run_as))
-        return endpoint
+            return endpoint, False
+        return await self._endpoint(project, endpoint_id), True
 
     async def _given(
         self, project_id: str, endpoint_id: str, protocol: str

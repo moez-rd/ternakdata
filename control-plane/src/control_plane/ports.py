@@ -382,19 +382,34 @@ class QueryFailedError(InvalidRequestError):
     """
 
 
-class TableNotFoundError(QueryFailedError):
-    """The query reads a table or view that is not there, or that its subject may not read: the
-    catalog server does not tell which."""
+class UnreadableError(QueryFailedError):
+    """The query reads something (`what`) that is not there, or that its subject may not read:
+    the catalog server does not tell which."""
+
+    def __init__(self, what: str) -> None:
+        super().__init__(f"{what} not found, or you have no access")
+        self.what = what
+
+
+class TableNotFoundError(UnreadableError):
+    """A table or view."""
 
     def __init__(self, table: str) -> None:
-        super().__init__(f"Table {table} not found, or you have no access")
+        super().__init__(f"Table {table}")
 
 
-class UnknownCatalogError(QueryFailedError):
-    """The query reads a catalog where its subject has access to nothing."""
+class PathNotFoundError(UnreadableError):
+    """A file or folder of a volume."""
+
+    def __init__(self, path: str) -> None:
+        super().__init__(f"File or folder {path}")
+
+
+class UnknownCatalogError(UnreadableError):
+    """A catalog where the subject has access to nothing."""
 
     def __init__(self, catalog: str) -> None:
-        super().__init__(f"Catalog {catalog} not found, or you have no access")
+        super().__init__(f"Catalog {catalog}")
         self.catalog = catalog
 
 
@@ -446,7 +461,7 @@ class QueryEngine(Protocol):
         text.
 
         Raises QueryFailedError when the engine rejects the query or it takes too long:
-        TableNotFoundError or UnknownCatalogError for what the subject does not find. Raises
+        an UnreadableError for what the subject does not find. Raises
         QueryEngineError when the engine cannot be reached.
         """
         ...

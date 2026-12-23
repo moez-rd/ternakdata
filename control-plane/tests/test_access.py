@@ -5,11 +5,12 @@ from typing import Any
 
 import pytest
 from pydantic import TypeAdapter
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import UsableAccounts
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Identity, Principal
+from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.catalogs.schemas import CatalogCreate, CatalogUpdate
 from control_plane.catalogs.service import CatalogService
 from control_plane.connections.models import Connection
@@ -34,7 +35,12 @@ from control_plane.jobs.service import JobService
 from control_plane.members.models import ProjectRole
 from control_plane.members.schemas import MemberAdd, MemberUpdate
 from control_plane.members.service import MemberService
-from control_plane.ports import CatalogObjectNotFoundError, CatalogServerError, QueryFailedError
+from control_plane.ports import (
+    CatalogObjectNotFoundError,
+    CatalogServerError,
+    QueryFailedError,
+    TableNotFoundError,
+)
 from control_plane.projects.models import Project
 from control_plane.projects.schemas import ProjectCreate, ProjectUpdate
 from control_plane.projects.service import ProjectService
@@ -1271,6 +1277,30 @@ async def test_a_consumer_needs_one_collection_that_allows_the_call(
     assert await may_call()
     await olivia.update_collection(actors.sales, finance, CollectionUpdate(protocols=[]))
     assert not await may_call()
+
+
+async def test_a_consumer_does_not_learn_what_an_endpoint_may_not_read(
+    actors: Actors, reader: str, session: AsyncSession
+) -> None:
+    """The same answer as for a disabled account, also once a catalog it reads is gone."""
+    olivia, nina = (actors.sharing(actors.users[name]) for name in ("olivia", "nina"))
+    orders = (await olivia.create_endpoint(actors.sales, endpoint(reader))).id
+    partners = (await olivia.create_collection(actors.sales, PARTNERS)).short_id
+    await olivia.add_to_collection(actors.sales, partners, orders)
+    await olivia.add_consumer(actors.sales, partners, ConsumerAdd(email="nina@example.com"))
+    unavailable = "Endpoint 'Orders' is unavailable now: ask the owners of its project"
+
+    actors.query_engine.error = TableNotFoundError("prod.bronze.orders")
+    with pytest.raises(ConflictError) as told:
+        await nina.call(actors.sales, orders, [], protocol="http")
+    assert str(told.value) == unavailable
+    with pytest.raises(ConflictError, match="'loader': Table prod.bronze.orders not found, or"):
+        await olivia.call(actors.sales, orders, [], protocol="http")
+
+    await session.execute(update(Catalog).values(status=CatalogStatus.FAILED))
+    with pytest.raises(ConflictError) as told:
+        await nina.call(actors.sales, orders, [], protocol="http")
+    assert str(told.value) == unavailable
 
 
 async def test_only_members_learn_why_an_endpoint_is_unavailable(

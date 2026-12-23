@@ -57,6 +57,8 @@ class TransformationExecutor:
     async def build_spec(self, target: Transformation, context: RunContext) -> RunnerSpec:
         """Records on the run the version it runs, for published code: commit after."""
         context.require_active(target.catalog)
+        # Its code may name other namespaces: those are only known while it runs.
+        await context.require_write(target.catalog, target.namespace)
         secret = _code_secret_of(target, context.secret_box)
         code = target.code_source()
         published = None

@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.runs.models import RunStatus
 from control_plane.sealing import SecretBox
 from control_plane.transformations.models import Transformation
-from tests.conftest import FakeCatalogServer, FakeOrchestrator
+from tests.conftest import FakeCatalogServer, FakeOrchestrator, give
 
 pytestmark = pytest.mark.anyio
 
@@ -39,6 +39,7 @@ async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) ->
         await client.post(
             "/api/v1/projects/@sales/catalogs", json={"display_name": name, "sql_name": name}
         )
+    await give(client, "etl", "write", "raw", "lab")
     catalog_server.fail = True
     await client.post(
         "/api/v1/projects/@sales/catalogs", json={"display_name": "broken", "sql_name": "broken"}

@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from control_plane.runs.models import RunStatus
-from tests.conftest import FakeCatalogServer, FakeOrchestrator
+from tests.conftest import FakeCatalogServer, FakeOrchestrator, give
 
 pytestmark = pytest.mark.anyio
 
@@ -38,6 +38,7 @@ async def sales(client: httpx.AsyncClient, catalog_server: FakeCatalogServer) ->
         await client.post(
             "/api/v1/projects/@sales/catalogs", json={"display_name": name, "sql_name": name}
         )
+    await give(client, "etl", "write", "raw", "lab", "mart")
     catalog_server.fail = True
     await client.post(
         "/api/v1/projects/@sales/catalogs", json={"display_name": "broken", "sql_name": "broken"}

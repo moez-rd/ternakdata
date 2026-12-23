@@ -84,6 +84,21 @@ def test_the_main_file_runs_as_python_runs_it(spec: dict[str, Any]) -> None:
     assert "42" in done.stderr
 
 
+def test_a_table_that_is_not_found_may_be_one_without_access(spec: dict[str, Any]) -> None:
+    code = (
+        "raise ValueError('[TABLE_OR_VIEW_NOT_FOUND] The table or view `lab`.`ops`.`pay` cannot "
+        "be found. Verify the spelling.')\n"
+    )
+
+    done = run_cli(with_main(spec, code))
+
+    assert json.loads(done.stdout)["error"] == (
+        "daily.py failed: ValueError: [TABLE_OR_VIEW_NOT_FOUND] The table or view "
+        "`lab`.`ops`.`pay` not found, or the run's service account has no access. Verify the "
+        "spelling."
+    )
+
+
 def test_a_failing_main_file_fails_the_run_with_its_error(spec: dict[str, Any]) -> None:
     code = "def check():\n    raise ValueError('no orders on 2026-12-19\\nmore')\ncheck()\n"
 

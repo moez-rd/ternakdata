@@ -21,7 +21,7 @@ from control_plane.runs.models import RunStatus
 from control_plane.versions.models import TargetVersion, TargetVersionFile
 from control_plane.workspaces.blobs import delete_unused_blobs, git_hash
 from control_plane.workspaces.models import Workspace, WorkspaceBlob
-from tests.conftest import FakeOrchestrator
+from tests.conftest import FakeOrchestrator, give
 
 pytestmark = pytest.mark.anyio
 
@@ -42,6 +42,7 @@ async def sales(client: httpx.AsyncClient) -> None:
     await client.post("/api/v1/projects", json={"display_name": "sales"})
     await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "etl"})
     await client.post(f"{PROJECT}/catalogs", json={"display_name": "lab", "sql_name": "lab"})
+    await give(client, "etl", "write", "lab")
 
 
 @pytest.fixture

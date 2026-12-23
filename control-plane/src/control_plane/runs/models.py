@@ -142,6 +142,9 @@ class Run(Base):
     result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # Why the run failed, safe to show.
     error: Mapped[str | None] = mapped_column(Text)
+    # Why the run could not start, when its account misses a grant. The control plane records it
+    # beside `error`, which only people who see the run's details get: this holds no data.
+    missing_grant: Mapped[str | None] = mapped_column(Text)
     # The orchestrator worker running it, and until when it holds the run unless it
     # renews the lease. A run whose lease ran out is lost.
     worker_id: Mapped[str | None] = mapped_column(String(100))

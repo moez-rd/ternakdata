@@ -119,8 +119,11 @@ async def test_a_call_reads_what_its_account_is_given(
     await give(client, "reader", "read", "lab")
     answered = await client.get(f"{endpoint}/data")
 
-    assert refused.status_code == 400
-    assert "lab.shop.orders" in refused.json()["detail"]
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == (
+        "Endpoint 'orders' runs as service account 'reader': Table lab.shop.orders not found, or "
+        "the account has no read access. An owner of the project can give it on the Access page"
+    )
     assert answered.status_code == 200, answered.text
 
 

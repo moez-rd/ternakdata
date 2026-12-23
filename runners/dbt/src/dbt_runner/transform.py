@@ -12,6 +12,7 @@ import warnings
 from pathlib import Path
 from typing import Any
 
+from dbt_runner.spark_errors import with_access
 from dbt_runner.spec import NodeResult, RunAuth, RunSpec, Spark
 from dbt_runner.tokens import renewing
 
@@ -186,5 +187,5 @@ def _message(value: object) -> str | None:
     """dbt's message on one line, short enough to show."""
     if value is None:
         return None
-    text = " ".join(str(value).split())
+    text = with_access(" ".join(str(value).split()))
     return text[:500] if text else None

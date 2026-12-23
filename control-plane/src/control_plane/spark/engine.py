@@ -27,6 +27,7 @@ from pyspark.errors.exceptions.connect import SparkConnectGrpcException
 from control_plane.issuer.subjects import ProjectSubject
 from control_plane.ports import (
     JsonValue,
+    PathNotFoundError,
     QueryArg,
     QueryCatalog,
     QueryEngineError,
@@ -46,6 +47,8 @@ CLEAN_UP_TIMEOUT = 5.0
 
 # How Iceberg reports a catalog that is gone, or that the token has no access to.
 UNKNOWN_CATALOG = re.compile(r"NoSuchWarehouseException\) A warehouse '(.+)' does not exist")
+# How the volume file system reports, below Spark's own error, what the volume signer refused.
+REFUSED_PATH = re.compile(r"AccessDeniedException: (volume://.+?): ")
 
 # Returns a token of the subject for the catalog server, valid for at least the given
 # seconds.
@@ -208,6 +211,11 @@ def _failure(error: PySparkException) -> QueryFailedError:
         # As `catalog`.`namespace`.`table`.
         if name := (error.getMessageParameters() or {}).get("relationName"):
             return TableNotFoundError(name.replace("`", ""))
+    elif error.getCondition() == "PATH_NOT_FOUND":
+        if path := (error.getMessageParameters() or {}).get("path"):
+            return PathNotFoundError(path)
+    elif refused := REFUSED_PATH.search(str(error)):
+        return PathNotFoundError(refused[1])
     elif unknown := UNKNOWN_CATALOG.search(message):
         return UnknownCatalogError(unknown[1])
     return QueryFailedError(message)

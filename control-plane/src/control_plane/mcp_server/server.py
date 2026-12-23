@@ -172,7 +172,7 @@ class RunSummary(BaseModel):
     status: str = Field(description="queued, running, succeeded or failed")
     details_visible: bool = Field(
         description="False: you may not use the service account it runs as, so tables and error "
-        "are left out, whatever happened"
+        "are left out, whatever happened, but for an error that only names a missing grant"
     )
     tables: list[TableRowsRead] | None = Field(description="Rows written, once succeeded")
     error: str | None
