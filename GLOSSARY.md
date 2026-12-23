@@ -22,6 +22,9 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Service account | A non-human identity of one project, with its own tokens, for apps and jobs. Always a member, never an owner |
 | Run-as account | The service account a target or a query endpoint runs as, whoever starts it |
 | Use permission | Lets a member publish to, run with any parameters, and see the run details of what runs as a service account. Owners have it for every service account of the project |
+| Grant | Access to a catalog, namespace, table or volume, and all it holds, given to a person, a service account or a group: `read`, or `write`, which reads too. Only owners give and take grants; they need none themselves |
+| Group | A named set of a project's members, made by an owner, that grants are given to; never a group in a group. Says which data they reach, where a role (owner, member) says what they may do |
+| All people | The built-in group of every person in a project, without its service accounts. Gets `read` on each new catalog unless an owner decides otherwise |
 | Connected app | An AI agent a person let act as them on the MCP server, until they disconnect it |
 | MCP client | An AI agent's app as the MCP server knows it: by its client metadata document, or registered by a platform admin |
 
