@@ -146,6 +146,11 @@ class CatalogServer(Protocol):
         there. Works at once, also for tokens issued before. Idempotent."""
         ...
 
+    async def delete_role(self, role: SubjectRole) -> None:
+        """Delete the role, with all it is given. Works at once, also for tokens issued before.
+        Idempotent."""
+        ...
+
     async def set_roles(
         self, project_id: UUID, members: Mapping[SubjectRole, Set[ProjectSubject]]
     ) -> list[AccessFix]:

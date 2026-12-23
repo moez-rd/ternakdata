@@ -4,11 +4,12 @@ not have yet (AccessChange). A token issued now would still reach what was taken
 from typing import Self
 
 import anyio
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import and_, any_, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.errors import UpstreamError
 from control_plane.grants.models import AccessChange
+from control_plane.groups.models import GroupMember
 from control_plane.issuer.subjects import ProjectSubject
 from control_plane.members.models import ProjectMember
 
@@ -36,7 +37,12 @@ async def loss_waits(session: AsyncSession, subject: ProjectSubject) -> bool:
     Waits for one whose first try goes on, which normally takes a moment."""
     if subject.user_id is None:
         return False  # the local user: nothing is taken from it
-    losing = AccessChange.losing.contains([subject.user_id])
+    in_group = exists().where(
+        GroupMember.project_id == subject.project_id,
+        GroupMember.user_id == subject.user_id,
+        GroupMember.group_id == any_(AccessChange.groups_lose),
+    )
+    losing = or_(AccessChange.losing.contains([subject.user_id]), in_group)
     if not subject.is_service_account:
         # Not a platform admin outside the project.
         member = exists().where(

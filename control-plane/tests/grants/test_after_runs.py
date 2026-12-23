@@ -218,18 +218,20 @@ async def test_the_catalogs_its_account_may_write_are_checked(
     lab: Lab, runs: Runs, session: AsyncSession
 ) -> None:
     ids = {}
-    for name in ("shop", "raw", "closed"):
+    for name in ("shop", "team", "raw", "closed"):
         body = {"display_name": name, "sql_name": name, "all_people_read": False}
         created = await lab.client.post(f"{PROJECT}/catalogs", json=body)
         ids[name] = uuid.UUID(created.json()["id"])
         lab.server.add_table(ids[name], make_table(OPS))
     await lab.give("shop.ops", "write")
+    await lab.group("loaders", "service_account")
+    await lab.give("team.ops", "write", "loaders")
     await lab.give("raw", "read")
 
     await runs.end(await runs.start())
 
     checked = await session.scalars(select(CheckedObject.catalog_id).distinct())
-    assert set(checked) == {lab.id, ids["shop"]}
+    assert set(checked) == {lab.id, ids["shop"], ids["team"]}
 
 
 async def test_a_run_that_lost_write_meanwhile_still_leaves_readers_their_access(

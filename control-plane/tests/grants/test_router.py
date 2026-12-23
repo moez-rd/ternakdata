@@ -216,6 +216,7 @@ async def test_a_receiver_is_in_the_project(client: httpx.AsyncClient) -> None:
         {"kind": "person", "user_id": etl},
         theirs,
         {"kind": "service_account", "id": "0123456789ab"},
+        {"kind": "group", "id": "0123456789ab"},
     ):
         refused = await client.put(GRANTS, json=read_for_all() | {"receiver": receiver})
         assert refused.status_code == 404, refused.text
@@ -321,8 +322,7 @@ async def test_grants_go_with_who_leaves(
 @pytest.mark.parametrize(
     "change",
     [
-        # Not yet: groups.
-        {"receiver": {"kind": "group", "id": "0123456789ab"}},
+        {"receiver": {"kind": "group"}},
         {"receiver": {"kind": "service_account"}},
         {"receiver": {"kind": "person", "id": "0123456789ab"}},
         {"receiver": {"kind": "all_people", "id": "0123456789ab"}},

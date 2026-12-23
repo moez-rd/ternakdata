@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.connections.models import Connection
+from control_plane.groups.models import Group
 from control_plane.ingestions.models import Ingestion
 from control_plane.jobs.models import Job
 from control_plane.projects.models import Project
@@ -31,6 +32,7 @@ IN_PATHS: dict[str, Any] = {
     "transformations": Transformation,
     "jobs": Job,
     "collections": Collection,
+    "groups": Group,
     "endpoints": QueryEndpoint,
     "workspaces": Workspace,
 }
@@ -90,6 +92,11 @@ async def _resolved(session: AsyncSession, request: httpx.Request) -> httpx.Requ
         elif key == "id" and owner.get("kind") == "service_account":
             query = select(User.short_id).where(User.name == value[1:])
             query = query.where(User.project_id == (project.id if project else None))
+        elif key == "id" and owner.get("kind") == "group":
+            query = select(Group.short_id).where(
+                Group.display_name == value[1:],
+                Group.project_id == (project.id if project else None),
+            )
         elif key in ("id", "target_id"):
             query = select(Target.short_id).where(Target.display_name == value[1:])
             if "kind" in owner:

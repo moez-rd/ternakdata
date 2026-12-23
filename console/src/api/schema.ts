@@ -229,7 +229,7 @@ export interface paths {
         get: operations["list_grants_api_v1_projects__project_id__grants_get"];
         /**
          * Give Grant
-         * @description Gives a person or service account of the project, or all its people, access. Owners
+         * @description Gives a person, service account or group of the project, or all its people, access. Owners
          *     only. It replaces what the receiver has on the object, and works at once.
          */
         put: operations["give_grant_api_v1_projects__project_id__grants_put"];
@@ -249,8 +249,8 @@ export interface paths {
         };
         /**
          * List Waiting Changes
-         * @description The project's changes of people and grants that the catalog server does not have yet,
-         *     oldest first. Owners only.
+         * @description The project's changes of people, groups and grants that the catalog server does not have
+         *     yet, oldest first. Owners only.
          */
         get: operations["list_waiting_changes_api_v1_projects__project_id__grants_waiting_get"];
         put?: never;
@@ -277,6 +277,82 @@ export interface paths {
          *     a query that already reads its tables finishes.
          */
         delete: operations["take_grant_api_v1_projects__project_id__grants__grant_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Groups
+         * @description The project's groups with their members, by name. Owners only. The built-in group, all
+         *     people, is not among them.
+         */
+        get: operations["list_groups_api_v1_projects__project_id__groups_get"];
+        put?: never;
+        /**
+         * Create Group
+         * @description Makes a group without members or grants. Owners only.
+         */
+        post: operations["create_group_api_v1_projects__project_id__groups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/groups/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Group
+         * @description Deletes the group and its grants. Owners only. Its members keep what their own grants
+         *     and other groups give them.
+         */
+        delete: operations["delete_group_api_v1_projects__project_id__groups__group_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename Group
+         * @description Owners only. Its members and grants stay.
+         */
+        patch: operations["rename_group_api_v1_projects__project_id__groups__group_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/groups/{group_id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add Group Member
+         * @description Puts a member of the project, a person or a service account, in the group. Owners only.
+         *     They have what its grants give at once.
+         */
+        put: operations["add_group_member_api_v1_projects__project_id__groups__group_id__members__user_id__put"];
+        post?: never;
+        /**
+         * Remove Group Member
+         * @description Takes someone out of the group. Owners only. What only its grants gave them goes at
+         *     once.
+         */
+        delete: operations["remove_group_member_api_v1_projects__project_id__groups__group_id__members__user_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1864,15 +1940,15 @@ export interface components {
         Access: "read" | "write";
         /**
          * AccessChangeRead
-         * @description A change of people or grants that the catalog server does not have yet. It is tried
+         * @description A change of people, groups or grants that the catalog server does not have yet. It is tried
          *     again until it does.
          */
         AccessChangeRead: {
             /**
              * Losing
-             * @description Who loses access by it: until it is applied they run no queries, and nothing runs as them. Empty if it only gives access
+             * @description Who loses access by it: until it is applied they run no queries, and nothing runs as them. A group stands for everyone in it. Empty if it only gives access
              */
-            losing: (components["schemas"]["AllPeopleReceiver"] | components["schemas"]["PersonReceiverRead"] | components["schemas"]["ServiceAccountReceiverRead"])[];
+            losing: (components["schemas"]["AllPeopleReceiver"] | components["schemas"]["PersonReceiverRead"] | components["schemas"]["ServiceAccountReceiverRead"] | components["schemas"]["GroupReceiverRead"])[];
         };
         /**
          * AfterTrigger
@@ -2846,7 +2922,7 @@ export interface components {
         /** GrantGive */
         GrantGive: {
             /** Receiver */
-            receiver: components["schemas"]["AllPeopleReceiver"] | components["schemas"]["PersonReceiver"] | components["schemas"]["ServiceAccountReceiver"];
+            receiver: components["schemas"]["AllPeopleReceiver"] | components["schemas"]["PersonReceiver"] | components["schemas"]["ServiceAccountReceiver"] | components["schemas"]["GroupReceiver"];
             object: components["schemas"]["GrantObject"];
             /** @description read: read the object and all it holds. write: also create, change and drop what it holds; a table itself can be changed and dropped, and a volume's files written and deleted. Write on a namespace that does not exist creates it. All people can only be given read */
             access: components["schemas"]["Access"];
@@ -2883,7 +2959,7 @@ export interface components {
             /** Id */
             id: string;
             /** Receiver */
-            receiver: components["schemas"]["AllPeopleReceiver"] | components["schemas"]["PersonReceiverRead"] | components["schemas"]["ServiceAccountReceiverRead"];
+            receiver: components["schemas"]["AllPeopleReceiver"] | components["schemas"]["PersonReceiverRead"] | components["schemas"]["ServiceAccountReceiverRead"] | components["schemas"]["GroupReceiverRead"];
             object: components["schemas"]["GrantObject"];
             access: components["schemas"]["Access"];
             /** @description applied: the receiver has the access. not_applied: the catalog server does not have the grant as it is now; it is tried again until it does. waiting_for_object: nothing has the name yet */
@@ -2901,6 +2977,69 @@ export interface components {
          * @enum {string}
          */
         GrantState: "applied" | "not_applied" | "waiting_for_object";
+        /** GroupCreate */
+        GroupCreate: {
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
+            display_name: string;
+        };
+        /** GroupRead */
+        GroupRead: {
+            /** Id */
+            id: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Members
+             * @description Its people and service accounts, in the order in which they joined the project
+             */
+            members: components["schemas"]["MemberRead"][];
+            /**
+             * Grants
+             * @description How many grants it has. They go when it is deleted
+             */
+            grants: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * GroupReceiver
+         * @description A group of the project that its owners made: everyone in it.
+         */
+        GroupReceiver: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "group";
+            /** Id */
+            id: string;
+        };
+        /** GroupReceiverRead */
+        GroupReceiverRead: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "group";
+            /** Id */
+            id: string;
+            /** Display Name */
+            display_name: string;
+        };
+        /** GroupUpdate */
+        GroupUpdate: {
+            /**
+             * Display Name
+             * @description Unique among its kind in the same place, whatever the case
+             */
+            display_name: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -6293,6 +6432,221 @@ export interface operations {
             path: {
                 project_id: string;
                 grant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved, but the catalog server does not have the change of access yet. It is tried again until it does */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_groups_api_v1_projects__project_id__groups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_group_api_v1_projects__project_id__groups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_group_api_v1_projects__project_id__groups__group_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved, but the catalog server does not have the change of access yet. It is tried again until it does */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_group_api_v1_projects__project_id__groups__group_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_group_member_api_v1_projects__project_id__groups__group_id__members__user_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                group_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved, but the catalog server does not have the change of access yet. It is tried again until it does */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_group_member_api_v1_projects__project_id__groups__group_id__members__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                group_id: string;
+                user_id: string;
             };
             cookie?: never;
         };

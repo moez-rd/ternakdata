@@ -17,6 +17,7 @@ from control_plane.connections.service import ConnectionService
 from control_plane.db import SessionDep
 from control_plane.grants.applier import AccessApplier
 from control_plane.grants.service import GrantService
+from control_plane.groups.service import GroupService
 from control_plane.ingestions.service import IngestionService
 from control_plane.issuer.service import Issuer
 from control_plane.jobs.service import JobService
@@ -70,6 +71,7 @@ OAuthServiceDep = Annotated[OAuthService, _service(Runtime.oauth)]
 ProjectServiceDep = Annotated[ProjectService, _service(Runtime.projects)]
 CatalogServiceDep = Annotated[CatalogService, _service(Runtime.catalogs)]
 GrantServiceDep = Annotated[GrantService, _service(Runtime.grants)]
+GroupServiceDep = Annotated[GroupService, _service(Runtime.groups)]
 VolumeServiceDep = Annotated[VolumeService, _service(Runtime.volumes)]
 WorkspaceServiceDep = Annotated[WorkspaceService, _service(Runtime.workspaces)]
 QueryServiceDep = Annotated[QueryService, _service(Runtime.queries)]
@@ -84,7 +86,7 @@ ServiceAccountServiceDep = Annotated[ServiceAccountService, _service(Runtime.ser
 SharingServiceDep = Annotated[SharingService, _service(Runtime.sharing)]
 
 
-# What a route that changes people or grants may answer besides (`say_if_waiting`).
+# What a route that changes people, groups or grants may answer besides (`say_if_waiting`).
 MAY_WAIT: dict[int | str, dict[str, Any]] = {
     status.HTTP_202_ACCEPTED: {
         "description": "Saved, but the catalog server does not have the change of access yet. It "

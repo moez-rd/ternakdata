@@ -1,5 +1,6 @@
 import logging
 from collections.abc import Sequence
+from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +10,7 @@ from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
 from control_plane.grants.applier import (
+    NO_LOSS,
     AccessApplier,
     can_be_created,
     grant_name,
@@ -20,11 +22,13 @@ from control_plane.grants.schemas import (
     AllPeopleReceiver,
     GrantGive,
     GrantObject,
+    GroupReceiver,
     PersonReceiver,
     ServiceAccountReceiver,
 )
+from control_plane.groups.models import Group, GroupMember
 from control_plane.ids import new_id
-from control_plane.issuer.subjects import Access, ProjectSubject, subjects_of
+from control_plane.issuer.subjects import Access
 from control_plane.members.models import ProjectMember
 from control_plane.ports import CatalogServer, CatalogServerError
 from control_plane.projects.models import Project
@@ -39,19 +43,20 @@ async def new_grant(
     principal: Principal,
     catalog: Catalog,
     access: Access,
-    receiver: User | None = None,
+    receiver: User | Group | None = None,
     *,
     namespace: str | None = None,
     table: str | None = None,
     volume: Volume | None = None,
 ) -> Grant:
-    """`access` on `catalog`, or a namespace, table or volume of it, for a person or service account
-    of its project, or for all its people (None), given by the caller. Not committed."""
+    """`access` on `catalog`, or a namespace, table or volume of it, for a person, service account
+    or group of its project, or for all its people (None), given by the caller. Not committed."""
     grant = Grant(
         id=await new_id(session, Grant),
         project_id=catalog.project_id,
         all_people=receiver is None,
-        user_id=receiver.id if receiver else None,
+        user_id=receiver.id if isinstance(receiver, User) else None,
+        group_id=receiver.id if isinstance(receiver, Group) else None,
         catalog_id=catalog.id,
         namespace=namespace,
         table_name=table,
@@ -69,7 +74,7 @@ def log_given(
     principal: Principal,
     catalog: Catalog,
     access: Access,
-    receiver: User | None = None,
+    receiver: User | Group | None = None,
     *,
     namespace: str | None = None,
     table: str | None = None,
@@ -78,7 +83,7 @@ def log_given(
     logger.info(
         "%s gave %s %s on %s",
         principal.username,
-        _name(receiver),
+        name_in_log(receiver),
         access,
         _object_name(catalog, namespace, table, volume),
     )
@@ -95,19 +100,12 @@ def _object_name(
     return f"{kind} {name} (catalog {catalog.id})"
 
 
-def _name(receiver: User | None) -> str:
+def name_in_log(receiver: User | Group | None) -> str:
     if receiver is None:
         return "all people"
+    if isinstance(receiver, Group):
+        return f"group {receiver.display_name}"
     return receiver.email or f"service account {receiver.name}"
-
-
-def _writing(grant: Grant) -> ProjectSubject | None:
-    """The writing subject of who has this grant, if the grant gives write."""
-    if grant.access is not Access.WRITE or grant.user is None:
-        return None
-    is_account = grant.user.email is None
-    subjects = subjects_of(grant.project_id, grant.user.id, is_service_account=is_account)
-    return subjects[Access.WRITE]
 
 
 class GrantService:
@@ -149,7 +147,8 @@ class GrantService:
         ).all()
 
     async def list_waiting(self, project_id: str) -> Sequence[AccessChangeRead]:
-        """The project's changes of people and grants that are not applied yet, oldest first."""
+        """The project's changes of people, groups and grants that are not applied yet, oldest
+        first."""
         project = await find_project(self.session, self.principal, project_id, owner=True)
         changes = (
             await self.session.scalars(
@@ -161,7 +160,16 @@ class GrantService:
         losing = {user_id for change in changes for user_id in change.losing}
         users = await self.session.scalars(select(User).where(User.id.in_(losing)))
         by_id = {user.id: user for user in users}
-        return [AccessChangeRead.of(change, by_id) for change in changes]
+        in_groups = await self.session.execute(
+            select(Group, GroupMember.user_id)
+            .outerjoin(GroupMember, GroupMember.group_id == Group.id)
+            .where(Group.id.in_({group_id for c in changes for group_id in c.groups_lose}))
+            .order_by(func.lower(Group.display_name))
+        )
+        groups: dict[Group, set[UUID]] = {}
+        for group, user_id in in_groups:
+            groups.setdefault(group, set()).add(user_id)
+        return [AccessChangeRead.of(change, by_id, groups) for change in changes]
 
     async def give(self, project_id: str, data: GrantGive) -> Grant:
         """Gives the receiver the access, in place of what it has on the object. The same
@@ -187,10 +195,11 @@ class GrantService:
                 Grant.namespace == namespace,
                 Grant.table_name == table,
                 Grant.volume_id == (volume.id if volume else None),
-                Grant.user_id == (receiver.id if receiver else None),
+                Grant.user_id == (receiver.id if isinstance(receiver, User) else None),
+                Grant.group_id == (receiver.id if isinstance(receiver, Group) else None),
             )
         )
-        changed, losing_write = True, None
+        changed, loss = True, NO_LOSS
         if grant is None:
             grant = await new_grant(
                 self.session,
@@ -209,15 +218,14 @@ class GrantService:
         else:
             # Read is all that is less than write.
             if data.access is Access.READ:
-                losing_write = _writing(grant)
+                loss = await self.applier.loss_of([grant])
             grant.access = data.access
             grant.given_by_id = self.principal.user_id
             grant.given_at = func.now()
         grant.applied = volume is not None
         await self.applier.commit_grants(
             objects_of([grant]),
-            losing=[] if losing_write is None else [grant.user_id],
-            losing_write=losing_write,
+            loss=loss,
             make_namespace=make_namespace,
         )
         if changed:
@@ -242,15 +250,12 @@ class GrantService:
         )
         if grant is None:
             raise NotFoundError(f"Grant '{grant_id}' not found")
-        access, receiver = grant.access, grant.user
+        access, receiver = grant.access, name_in_log(grant.receiver)
         name = _object_name(grant.catalog, grant.namespace, grant.table_name, grant.volume)
-        objects, losing_write = objects_of([grant]), _writing(grant)
-        losing = [grant.user_id]
+        objects, loss = objects_of([grant]), await self.applier.loss_of([grant])
         await self.session.delete(grant)
-        await self.applier.commit_grants(objects, losing=losing, losing_write=losing_write)
-        logger.info(
-            "%s took %s on %s from %s", self.principal.username, access, name, _name(receiver)
-        )
+        await self.applier.commit_grants(objects, loss=loss)
+        logger.info("%s took %s on %s from %s", self.principal.username, access, name, receiver)
 
     async def _catalog(self, project: Project, on: GrantObject) -> Catalog:
         catalog = await self.session.scalar(
@@ -297,9 +302,9 @@ class GrantService:
     async def _receiver(
         self,
         project: Project,
-        receiver: AllPeopleReceiver | PersonReceiver | ServiceAccountReceiver,
-    ) -> User | None:
-        """The person or service account of the project; None for all people."""
+        receiver: AllPeopleReceiver | PersonReceiver | ServiceAccountReceiver | GroupReceiver,
+    ) -> User | Group | None:
+        """The person, service account or group of the project; None for all people."""
         match receiver:
             case PersonReceiver(user_id=user_id):
                 user = await self.session.scalar(
@@ -321,5 +326,12 @@ class GrantService:
                 if account is None:
                     raise NotFoundError(f"Service account '{account_id}' not found")
                 return account
+            case GroupReceiver(id=group_id):
+                group = await self.session.scalar(
+                    select(Group).where(Group.project_id == project.id, Group.short_id == group_id)
+                )
+                if group is None:
+                    raise NotFoundError(f"Group '{group_id}' not found")
+                return group
             case _:
                 return None

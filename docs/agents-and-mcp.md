@@ -111,7 +111,7 @@ It also calls `/api/v1` and `/mcp`, with tokens (`tdk_…`) the owners create on
 
 Every tool runs with the caller's exact permissions. Only `run_ingestion` triggers work;
 no MCP tool can alter schemas, connections, ingestions, endpoints,
-collections or access grants. The tools that list and describe catalogs, namespaces and tables
+collections, groups or grants. The tools that list and describe catalogs, namespaces and tables
 show only what the caller [may read](./projects-and-catalogs.md#grants).
 
 | Tool | Access needed | What it does |

@@ -998,7 +998,7 @@
           "grants"
         ],
         "summary": "Give Grant",
-        "description": "Gives a person or service account of the project, or all its people, access. Owners\nonly. It replaces what the receiver has on the object, and works at once.",
+        "description": "Gives a person, service account or group of the project, or all its people, access. Owners\nonly. It replaces what the receiver has on the object, and works at once.",
         "operationId": "give_grant_api_v1_projects__project_id__grants_put",
         "parameters": [
           {
@@ -1054,7 +1054,7 @@
           "grants"
         ],
         "summary": "List Waiting Changes",
-        "description": "The project's changes of people and grants that the catalog server does not have yet,\noldest first. Owners only.",
+        "description": "The project's changes of people, groups and grants that the catalog server does not have\nyet, oldest first. Owners only.",
         "operationId": "list_waiting_changes_api_v1_projects__project_id__grants_waiting_get",
         "parameters": [
           {
@@ -1120,6 +1120,326 @@
             "schema": {
               "type": "string",
               "title": "Grant Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "202": {
+            "description": "Saved, but the catalog server does not have the change of access yet. It is tried again until it does"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/groups": {
+      "get": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "List Groups",
+        "description": "The project's groups with their members, by name. Owners only. The built-in group, all\npeople, is not among them.",
+        "operationId": "list_groups_api_v1_projects__project_id__groups_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GroupRead"
+                  },
+                  "title": "Response List Groups Api V1 Projects  Project Id  Groups Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Create Group",
+        "description": "Makes a group without members or grants. Owners only.",
+        "operationId": "create_group_api_v1_projects__project_id__groups_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/groups/{group_id}": {
+      "patch": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Rename Group",
+        "description": "Owners only. Its members and grants stay.",
+        "operationId": "rename_group_api_v1_projects__project_id__groups__group_id__patch",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Delete Group",
+        "description": "Deletes the group and its grants. Owners only. Its members keep what their own grants\nand other groups give them.",
+        "operationId": "delete_group_api_v1_projects__project_id__groups__group_id__delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "202": {
+            "description": "Saved, but the catalog server does not have the change of access yet. It is tried again until it does"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/groups/{group_id}/members/{user_id}": {
+      "put": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Add Group Member",
+        "description": "Puts a member of the project, a person or a service account, in the group. Owners only.\nThey have what its grants give at once.",
+        "operationId": "add_group_member_api_v1_projects__project_id__groups__group_id__members__user_id__put",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "202": {
+            "description": "Saved, but the catalog server does not have the change of access yet. It is tried again until it does"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Remove Group Member",
+        "description": "Takes someone out of the group. Owners only. What only its grants gave them goes at\nonce.",
+        "operationId": "remove_group_member_api_v1_projects__project_id__groups__group_id__members__user_id__delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
             }
           }
         ],
@@ -8131,12 +8451,16 @@
                 },
                 {
                   "$ref": "#/components/schemas/ServiceAccountReceiverRead"
+                },
+                {
+                  "$ref": "#/components/schemas/GroupReceiverRead"
                 }
               ],
               "discriminator": {
                 "propertyName": "kind",
                 "mapping": {
                   "all_people": "#/components/schemas/AllPeopleReceiver",
+                  "group": "#/components/schemas/GroupReceiverRead",
                   "person": "#/components/schemas/PersonReceiverRead",
                   "service_account": "#/components/schemas/ServiceAccountReceiverRead"
                 }
@@ -8144,7 +8468,7 @@
             },
             "type": "array",
             "title": "Losing",
-            "description": "Who loses access by it: until it is applied they run no queries, and nothing runs as them. Empty if it only gives access"
+            "description": "Who loses access by it: until it is applied they run no queries, and nothing runs as them. A group stands for everyone in it. Empty if it only gives access"
           }
         },
         "type": "object",
@@ -8152,7 +8476,7 @@
           "losing"
         ],
         "title": "AccessChangeRead",
-        "description": "A change of people or grants that the catalog server does not have yet. It is tried\nagain until it does."
+        "description": "A change of people, groups or grants that the catalog server does not have yet. It is tried\nagain until it does."
       },
       "AfterTrigger": {
         "properties": {
@@ -10120,6 +10444,9 @@
               },
               {
                 "$ref": "#/components/schemas/ServiceAccountReceiver"
+              },
+              {
+                "$ref": "#/components/schemas/GroupReceiver"
               }
             ],
             "title": "Receiver",
@@ -10127,6 +10454,7 @@
               "propertyName": "kind",
               "mapping": {
                 "all_people": "#/components/schemas/AllPeopleReceiver",
+                "group": "#/components/schemas/GroupReceiver",
                 "person": "#/components/schemas/PersonReceiver",
                 "service_account": "#/components/schemas/ServiceAccountReceiver"
               }
@@ -10229,6 +10557,9 @@
               },
               {
                 "$ref": "#/components/schemas/ServiceAccountReceiverRead"
+              },
+              {
+                "$ref": "#/components/schemas/GroupReceiverRead"
               }
             ],
             "title": "Receiver",
@@ -10236,6 +10567,7 @@
               "propertyName": "kind",
               "mapping": {
                 "all_people": "#/components/schemas/AllPeopleReceiver",
+                "group": "#/components/schemas/GroupReceiverRead",
                 "person": "#/components/schemas/PersonReceiverRead",
                 "service_account": "#/components/schemas/ServiceAccountReceiverRead"
               }
@@ -10288,6 +10620,127 @@
           "waiting_for_object"
         ],
         "title": "GrantState"
+      },
+      "GroupCreate": {
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "display_name"
+        ],
+        "title": "GroupCreate"
+      },
+      "GroupRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{12}$",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/MemberRead"
+            },
+            "type": "array",
+            "title": "Members",
+            "description": "Its people and service accounts, in the order in which they joined the project"
+          },
+          "grants": {
+            "type": "integer",
+            "title": "Grants",
+            "description": "How many grants it has. They go when it is deleted"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "members",
+          "grants",
+          "created_at"
+        ],
+        "title": "GroupRead"
+      },
+      "GroupReceiver": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "group",
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "GroupReceiver",
+        "description": "A group of the project that its owners made: everyone in it."
+      },
+      "GroupReceiverRead": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "group",
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{12}$",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "display_name"
+        ],
+        "title": "GroupReceiverRead"
+      },
+      "GroupUpdate": {
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Display Name",
+            "description": "Unique among its kind in the same place, whatever the case"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "display_name"
+        ],
+        "title": "GroupUpdate"
       },
       "HTTPValidationError": {
         "properties": {

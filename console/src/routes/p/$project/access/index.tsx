@@ -1,16 +1,13 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import type { AccessChange, Catalog, Grant, Member } from '@/api/client'
+import type { Catalog, Grant, Group, Member } from '@/api/client'
 import { DialogForm } from '@/components/DialogForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
 import { ListPage, type ListColumn } from '@/components/templates/ListPage'
-import { TemplateHeader } from '@/components/templates/TemplateHeader'
 import { Autocomplete } from '@/components/ui/Autocomplete'
 import { Badge } from '@/components/ui/Badge'
-import { Banner } from '@/components/ui/Banner'
-import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { Button } from '@/components/ui/Button'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -19,17 +16,12 @@ import { RadioGroup, RadioItem } from '@/components/ui/RadioGroup'
 import { Select, type SelectOption } from '@/components/ui/Select'
 import { catalogsQuery, namespacesQuery, tablesQuery, volumesQuery } from '@/features/catalogs/api'
 import { catalogLink, namespaceLink, toNamespaceParam, volumeLink } from '@/features/catalogs/paths'
-import {
-  grantsQuery,
-  useGiveGrant,
-  useTakeGrant,
-  waitingChangesQuery,
-} from '@/features/grants/api'
+import { OwnersOnly, WaitingChanges } from '@/features/grants/AccessPage'
+import { grantsQuery, useGiveGrant, useTakeGrant } from '@/features/grants/api'
 import {
   ACCESS_LABELS,
   accessOf,
   ALL_PEOPLE,
-  losersOf,
   objectIcon,
   objectName,
   objectOf,
@@ -42,12 +34,13 @@ import {
   type Access,
   type GrantObject,
 } from '@/features/grants/grants'
-import { membersQuery, useCanManageProject } from '@/features/projects/api'
-import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
+import { groupsQuery } from '@/features/grants/groupsApi'
+import { useAccessHeader } from '@/features/grants/useAccessHeader'
+import { membersQuery } from '@/features/projects/api'
 import { formatDateTime } from '@/lib/format'
 import { toast } from '@/lib/toast'
 
-export const Route = createFileRoute('/p/$project/access')({
+export const Route = createFileRoute('/p/$project/access/')({
   staticData: { template: true },
   component: AccessPage,
 })
@@ -65,24 +58,17 @@ const STATE_LABELS: Record<Grant['state'], string> = {
 
 function AccessPage() {
   const { project } = Route.useParams()
-  const breadcrumb = [useProjectCrumb(project), { label: 'Access' }]
-
-  if (!useCanManageProject(project)) {
-    return (
-      <div className="flex max-w-[640px] flex-col gap-5 px-8 pt-6 pb-12 max-md:px-4">
-        <TemplateHeader breadcrumb={breadcrumb} title="Access" />
-        <p className="m-0 text-muted">
-          Only the project&apos;s owners see and change who has access.
-        </p>
-      </div>
-    )
-  }
-  return <Grants project={project} breadcrumb={breadcrumb} />
+  return (
+    <OwnersOnly project={project}>
+      <Grants project={project} />
+    </OwnersOnly>
+  )
 }
 
-function Grants({ project, breadcrumb }: { project: string; breadcrumb: BreadcrumbItem[] }) {
+function Grants({ project }: { project: string }) {
+  const header = useAccessHeader(project)
   const { data: grants } = useSuspenseQuery(grantsQuery(project))
-  const { data: waiting } = useSuspenseQuery(waitingChangesQuery(project))
+  const { data: groups } = useSuspenseQuery(groupsQuery(project))
   const { data: catalogs } = useSuspenseQuery(catalogsQuery(project))
   const { data: members } = useSuspenseQuery(membersQuery(project))
   const change = useGiveGrant(project)
@@ -220,8 +206,7 @@ function Grants({ project, breadcrumb }: { project: string; breadcrumb: Breadcru
   return (
     <>
       <ListPage
-        breadcrumb={breadcrumb}
-        title="Access"
+        {...header}
         action={give()}
         banner={
           <div className="flex flex-col gap-3">
@@ -230,7 +215,7 @@ function Grants({ project, breadcrumb }: { project: string; breadcrumb: Breadcru
               only what is given here.
             </p>
             <ErrorMessage error={change.error ?? take.error} />
-            <WaitingChanges changes={waiting} />
+            <WaitingChanges project={project} />
           </div>
         }
         noun={['grant', 'grants']}
@@ -251,7 +236,7 @@ function Grants({ project, breadcrumb }: { project: string; breadcrumb: Breadcru
         initialSort={{ column: 1, direction: 'ascending' }}
         empty={
           <EmptyState title="No grants" action={catalogs.length > 0 && give('quiet')}>
-            A grant gives a person, a service account or all people access to a catalog, a
+            A grant gives a person, a service account, a group or all people access to a catalog, a
             namespace, a table or a volume.
           </EmptyState>
         }
@@ -260,6 +245,7 @@ function Grants({ project, breadcrumb }: { project: string; breadcrumb: Breadcru
         project={project}
         catalogs={catalogs}
         members={members}
+        groups={groups}
         grants={grants}
         open={giving}
         onOpenChange={setGiving}
@@ -285,30 +271,6 @@ function givenText(name: string, grant: Grant): string {
     waiting_for_object: ' once it is there',
   }[grant.state]
   return `${name} may ${may} ${objectName(grant.object)}${when}.`
-}
-
-/** Says that some changes, of grants or of people, are saved but do not work yet. */
-function WaitingChanges({ changes }: { changes: AccessChange[] }) {
-  if (changes.length === 0) {
-    return null
-  }
-  const losing = losersOf(changes)
-  return (
-    <Banner
-      tone="warn"
-      role="status"
-      className="mb-0"
-      title={
-        changes.length === 1
-          ? '1 change of access is not applied yet'
-          : `${changes.length} changes of access are not applied yet`
-      }
-    >
-      The catalog server did not take {changes.length === 1 ? 'it' : 'them'}. This is tried again
-      until it works.
-      {losing && ` Until then, nothing new runs as ${losing}: no queries, no runs.`}
-    </Banner>
-  )
 }
 
 /** The object's name, with a link to its catalog, namespace or volume where that is there. A
@@ -342,6 +304,7 @@ interface GiveAccessProps {
   project: string
   catalogs: Catalog[]
   members: Member[]
+  groups: Group[]
   grants: Grant[]
 }
 
@@ -367,6 +330,7 @@ function GiveAccessForm({
   project,
   catalogs,
   members,
+  groups,
   grants,
   onGiven,
 }: GiveAccessProps & { onGiven: () => void }) {
@@ -380,7 +344,7 @@ function GiveAccessForm({
   const [volume, setVolume] = useState('')
   const [chosen, setChosen] = useState<Access>('read')
 
-  const options = receiverOptions(members)
+  const options = receiverOptions(members, groups)
   const receiver = receiverOf(picked, members)
   const name = options.find((option) => option.value === picked)?.label ?? ''
   // All people read at most.

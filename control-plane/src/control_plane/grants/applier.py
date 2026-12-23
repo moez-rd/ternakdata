@@ -1,7 +1,8 @@
 """Brings the catalog server in line with PostgreSQL: who is in a project, and its grants.
 
 Each project has two roles there. "All people" has what the grants give the built-in group;
-the owners' role reads every catalog, for the project's owners and all platform admins. A
+the owners' role reads every catalog, for the project's owners and all platform admins. Each
+group that owners made has two more, one that reads and one that writes, which carry its id. A
 grant to one person or service account goes to their subjects. So a change of people touches
 only the roles' members, and a change of grants only its object. The subjects of who leaves are
 deleted there, with all they were given or own.
@@ -23,7 +24,7 @@ import logging
 from collections.abc import Collection, Iterable, Sequence
 from contextlib import suppress
 from itertools import batched
-from typing import NamedTuple
+from typing import Any, NamedTuple
 from uuid import UUID
 
 import anyio
@@ -35,6 +36,7 @@ from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.db import OpenDb
 from control_plane.errors import AppError
 from control_plane.grants.models import AccessChange, CheckedObject, Grant
+from control_plane.groups.models import Group, GroupMember
 from control_plane.issuer.subjects import (
     ADMIN_PREFIX,
     Access,
@@ -42,6 +44,7 @@ from control_plane.issuer.subjects import (
     SubjectRole,
     admin_subject,
     all_people,
+    group_roles,
     owners,
     parse_subject,
     subjects_of,
@@ -84,6 +87,23 @@ class GrantedObject(NamedTuple):
     applied_to: str | None = None
 
 
+class Loss(NamedTuple):
+    """Who loses access by a change of grants or of a group's members."""
+
+    users: frozenset[UUID] = frozenset()
+    # Whoever is in one of these until the change is applied loses too.
+    groups: frozenset[UUID] = frozenset()
+    all_people: bool = False
+    # The writing subjects of who may write less than before. What their runs created is theirs
+    # on the catalog server, and stays open to them without a grant. So they lose everything
+    # there, and get back what their grants give, on other objects too: a run that uses one at
+    # that moment may be refused.
+    writing: frozenset[str] = frozenset()
+
+
+NO_LOSS = Loss()
+
+
 class CheckedCatalog(NamedTuple):
     """What `check_catalog` found."""
 
@@ -102,6 +122,26 @@ def objects_of(grants: Iterable[Grant]) -> list[GrantedObject]:
         for g in grants
         if g.volume_id is None
     ]
+
+
+def loss_by_leaving(group: Group, members: Iterable[User], grants: Iterable[Grant]) -> Loss:
+    """What it means for these members to leave their group, which has these grants."""
+    members = list(members)
+    return Loss(
+        users=frozenset(user.id for user in members),
+        writing=_writing(group.project_id, members) if _any_writes(grants) else frozenset(),
+    )
+
+
+def _any_writes(grants: Iterable[Grant]) -> bool:
+    return any(g.access is Access.WRITE and g.volume_id is None for g in grants)
+
+
+def _writing(project_id: UUID, users: Iterable[User]) -> frozenset[str]:
+    return frozenset(
+        str(subjects_of(project_id, u.id, is_service_account=u.is_service_account)[Access.WRITE])
+        for u in users
+    )
 
 
 def grant_name(namespace: Namespace) -> str:
@@ -183,19 +223,11 @@ class AccessApplier:
         self,
         objects: Sequence[GrantedObject],
         *,
-        losing: Collection[UUID | None] = (),
-        losing_write: ProjectSubject | None = None,
+        loss: Loss = NO_LOSS,
         make_namespace: bool = False,
     ) -> None:
-        """Commits a change of the grants on `objects`, all of one project. `losing`: who loses
-        access by it; None for all people. `make_namespace`: write was given on a namespace
-        that may not be there.
-
-        `losing_write` is the writing subject of who may write less than before. What its runs
-        created is theirs on the catalog server, and stays open to them without a grant. So it
-        loses everything there, and gets back what its grants give, on other objects too: a run
-        that uses one at that moment may be refused.
-        """
+        """Commits a change of the grants on `objects`, all of one project. `make_namespace`:
+        write was given on a namespace that may not be there."""
         if not objects:
             await self.session.commit()
             return
@@ -204,11 +236,55 @@ class AccessApplier:
                 project_id=objects[0].project_id,
                 objects=_saved(objects),
                 make_namespace=make_namespace,
-                forget=[] if losing_write is None else [str(losing_write)],
-                losing=[user_id for user_id in losing if user_id is not None],
-                all_people_lose=None in losing,
+                **_lost(loss),
             )
         )
+
+    async def commit_group(
+        self,
+        project_id: UUID,
+        group_id: UUID,
+        *,
+        objects: Iterable[GrantedObject] = (),
+        loss: Loss = NO_LOSS,
+    ) -> None:
+        """Commits a change of who is in the group, or that it is deleted: `objects` is then
+        what it had grants on."""
+        await self._commit(
+            AccessChange(
+                project_id=project_id, groups=[group_id], objects=_saved(objects), **_lost(loss)
+            )
+        )
+
+    async def loss_of(self, grants: Iterable[Grant]) -> Loss:
+        """What it means for their receivers to lose these grants, or to write by them no more.
+        Nothing for those on volumes: they need no catalog server."""
+        loss = NO_LOSS
+        for grant in grants:
+            if grant.volume_id is not None:
+                continue
+            users: list[User] = []
+            if grant.user is not None:
+                users = [grant.user]
+            elif grant.group_id is not None:
+                users = await self.group_members(grant.group_id)
+            writing = _writing(grant.project_id, users) if _any_writes([grant]) else frozenset()
+            loss = Loss(
+                loss.users | {user.id for user in users},
+                loss.groups | ({grant.group_id} if grant.group_id else set()),
+                loss.all_people or grant.all_people,
+                loss.writing | writing,
+            )
+        return loss
+
+    async def group_members(self, group_id: UUID) -> list[User]:
+        members = await self.session.scalars(
+            select(User)
+            .join(GroupMember, GroupMember.user_id == User.id)
+            .where(GroupMember.group_id == group_id)
+            .order_by(User.id)
+        )
+        return list(members)
 
     async def commit_namespace(self, catalog: Catalog, namespace: Namespace) -> None:
         """Applies the grants that waited for this namespace, which was just made."""
@@ -235,9 +311,10 @@ class AccessApplier:
         )
         # A table may have moved to another namespace before: its access goes as well.
         grants = (await self.session.scalars(select(Grant).where(inside))).all()
-        objects, losing = objects_of(grants), {grant.user_id for grant in grants}
+        objects, loss = objects_of(grants), await self.loss_of(grants)
         await self.session.execute(delete(Grant).where(inside))
-        await self.commit_grants(objects, losing=losing)
+        # Nothing is left in it that anyone could own.
+        await self.commit_grants(objects, loss=loss._replace(writing=frozenset()))
 
     async def check_catalog(self, project_id: UUID, catalog_id: UUID) -> CheckedCatalog:
         """Puts right what changed in the catalog without us, as runs do. Whoever created a
@@ -295,7 +372,36 @@ class AccessApplier:
             await self.catalog_server.set_role_members(role, members)
 
     async def role_members(self, project_id: UUID) -> dict[SubjectRole, set[ProjectSubject]]:
-        """The project's roles, and who belongs in them now."""
+        """The project's roles, those of its groups too, and who belongs in them now."""
+        groups = await self.session.scalars(select(Group.id).where(Group.project_id == project_id))
+        roles = await self._people_roles(project_id)
+        for group_id in groups.all():
+            roles |= await self._group_roles(project_id, group_id)
+        return roles
+
+    async def _group_roles(
+        self, project_id: UUID, group_id: UUID
+    ) -> dict[SubjectRole, set[ProjectSubject]]:
+        roles = group_roles(project_id, group_id)
+        members: dict[SubjectRole, set[ProjectSubject]] = {role: set() for role in roles.values()}
+        for user in await self.group_members(group_id):
+            subjects = subjects_of(project_id, user.id, is_service_account=user.is_service_account)
+            members[roles[Access.READ]] |= set(subjects.values())
+            members[roles[Access.WRITE]].add(subjects[Access.WRITE])
+        return members
+
+    async def _apply_group(self, project_id: UUID, group_id: UUID) -> None:
+        """Puts in the group's roles who is in it now, and nobody else. If it was deleted, they
+        go too."""
+        if await self.session.scalar(select(Group.id).where(Group.id == group_id)) is None:
+            for role in group_roles(project_id, group_id).values():
+                await self.catalog_server.delete_role(role)
+            return
+        for role, members in (await self._group_roles(project_id, group_id)).items():
+            await self.catalog_server.set_role_members(role, members)
+
+    async def _people_roles(self, project_id: UUID) -> dict[SubjectRole, set[ProjectSubject]]:
+        """The roles of all people and of the owners."""
         rows = await self.session.execute(
             select(ProjectMember.user_id, ProjectMember.role)
             .join(User, User.id == ProjectMember.user_id)
@@ -365,7 +471,14 @@ class AccessApplier:
         projects = await self.active_projects(change.project_id)
         if change.members or change.project_id is None:
             for project_id in projects:
-                await self.apply_members(project_id)
+                for role, members in (await self._people_roles(project_id)).items():
+                    await self.catalog_server.set_role_members(role, members)
+        groups = await self._groups_of(change.forget)
+        if change.project_id is not None:
+            groups |= {(change.project_id, group_id) for group_id in change.groups}
+        for project_id, group_id in sorted(groups):
+            if project_id in projects:
+                await self._apply_group(project_id, group_id)
         objects = [*_objects_in(change), *await self._granted_to(change.forget)]
         # Another one gets its grants when it is made (catalogs/service.py), or is gone.
         catalogs = {
@@ -380,18 +493,29 @@ class AccessApplier:
         await self._apply_objects(objects, places)
 
     async def _granted_to(self, subjects: Iterable[str]) -> list[GrantedObject]:
-        """What the people and service accounts of these subjects have a grant on, each in the
-        subject's project."""
-        of_projects = [parse_subject(s) for s in subjects if not s.startswith(ADMIN_PREFIX)]
-        if not of_projects:
+        """What the people and service accounts of these subjects have a grant of their own on,
+        each in the subject's project."""
+        receivers = _users_of(subjects)
+        if not receivers:
             return []
-        receivers = {(subject.project_id, subject.user_id) for subject in of_projects}
         grants = await self.session.scalars(
             select(Grant)
             .where(tuple_(Grant.project_id, Grant.user_id).in_(receivers))
             .order_by(Grant.id)
         )
         return objects_of(grants)
+
+    async def _groups_of(self, subjects: Iterable[str]) -> set[tuple[UUID, UUID]]:
+        """The groups they are in, each as its project's id and its own."""
+        members = _users_of(subjects)
+        if not members:
+            return set()
+        rows = await self.session.execute(
+            select(GroupMember.project_id, GroupMember.group_id).where(
+                tuple_(GroupMember.project_id, GroupMember.user_id).in_(members)
+            )
+        )
+        return {(project_id, group_id) for project_id, group_id in rows}
 
     async def _make_namespace(self, on: GrantedObject) -> None:
         """Makes the namespace, unless it is there or nobody may write it any more. Without its
@@ -462,11 +586,17 @@ class AccessApplier:
         if name.namespace is None:
             access[owners(project_id)] = Access.READ
         rows = await self.session.execute(
-            select(Grant.access, Grant.user_id, User.email)
+            select(Grant.access, Grant.user_id, Grant.group_id, User.email)
             .outerjoin(User, User.id == Grant.user_id)
             .where(Grant.applied_to == place)
         )
-        for given, user_id, email in rows:
+        for given, user_id, group_id, email in rows:
+            if group_id is not None:
+                roles = group_roles(project_id, group_id)
+                access[roles[Access.READ]] = Access.READ
+                if given is Access.WRITE:
+                    access[roles[Access.WRITE]] = given
+                continue
             if user_id is None:
                 access[all_people(project_id)] = given
                 continue
@@ -542,6 +672,23 @@ def _member_changes(
         )
         for project_id in project_ids
     ]
+
+
+def _lost(loss: Loss) -> dict[str, Any]:
+    """The loss as an AccessChange holds it."""
+    return {
+        "forget": sorted(loss.writing),
+        "losing": sorted(loss.users),
+        "groups_lose": sorted(loss.groups),
+        "all_people_lose": loss.all_people,
+    }
+
+
+def _users_of(subjects: Iterable[str]) -> set[tuple[UUID, UUID | None]]:
+    """Whose these subjects are, each as the project's id and the user's. Not those that platform
+    admins have outside of projects."""
+    of_projects = [parse_subject(s) for s in subjects if not s.startswith(ADMIN_PREFIX)]
+    return {(subject.project_id, subject.user_id) for subject in of_projects}
 
 
 def _subjects_in(project_id: UUID, user: User) -> list[str]:

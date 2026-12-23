@@ -256,6 +256,10 @@ class LakekeeperClient:
             for user in users
         ]
 
+    async def delete_role(self, role: SubjectRole) -> None:
+        if (role_id := await self._find_role(role)) is not None:
+            await self._delete_role(role.project_id, role_id)
+
     async def set_roles(
         self, project_id: UUID, members: Mapping[SubjectRole, Set[ProjectSubject]]
     ) -> list[AccessFix]:

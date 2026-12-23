@@ -15,6 +15,7 @@ from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.db import OpenDb
 from control_plane.grants.applier import AccessApplier
 from control_plane.grants.models import Grant
+from control_plane.groups.models import GroupMember
 from control_plane.issuer.subjects import Access
 from control_plane.ports import CatalogServer, CatalogServerError
 from control_plane.runs.models import ACCESS_TO_CHECK, Run
@@ -45,8 +46,12 @@ async def check_project(applier: AccessApplier, project_id: UUID) -> int:
     if not ended:
         await session.commit()
         return 0
+    accounts = {run.run_as_id for run in ended}
+    groups = select(GroupMember.group_id).where(
+        GroupMember.project_id == project_id, GroupMember.user_id.in_(accounts)
+    )
     writable = select(Grant.catalog_id).where(
-        Grant.user_id.in_({run.run_as_id for run in ended}),
+        or_(Grant.user_id.in_(accounts), Grant.group_id.in_(groups)),
         Grant.access == Access.WRITE,
         Grant.volume_id.is_(None),
     )

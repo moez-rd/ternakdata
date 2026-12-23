@@ -4,8 +4,8 @@ Three roles:
 
 - platform admin (a flag on the user): registers users, creates and deletes projects, and
   may do everything in every project;
-- project owner: manages the project's members, service accounts, their tokens and who may
-  use them, settings, catalogs and the grants on them, connections, ingestions,
+- project owner: manages the project's members and groups, service accounts, their tokens and
+  who may use them, settings, catalogs and the grants on them, connections, ingestions,
   transformations, jobs, query endpoints and collections (their endpoints and consumers).
   Reads and writes every catalog;
 - project member: explores and queries with SQL the catalogs, namespaces and tables that

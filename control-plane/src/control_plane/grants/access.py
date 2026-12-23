@@ -1,8 +1,8 @@
 """What a subject may do with the data of a project, answered from PostgreSQL: the project's
 members and the grants. Everything that shows or opens data asks here.
 
-A person has access as an owner or platform admin, or by a grant to them or to all people; a
-service account only by a grant to it.
+A person has access as an owner or platform admin, or by a grant to them, to one of their groups
+or to all people; a service account only by a grant to it or to one of its groups.
 """
 
 import uuid
@@ -16,6 +16,7 @@ from sqlalchemy.orm import InstrumentedAttribute
 from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog
 from control_plane.grants.models import Grant
+from control_plane.groups.models import GroupMember
 from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.members.models import ProjectMember, ProjectRole
 from control_plane.ports import Namespace
@@ -178,10 +179,13 @@ def _has_everything(subject: ProjectSubject) -> ColumnElement[bool]:
 
 def _given_to(subject: ProjectSubject) -> ColumnElement[bool]:
     """The condition on Grant, for those that the subject's user has."""
-    to_user = Grant.user_id == subject.user_id
+    groups = select(GroupMember.group_id).where(
+        GroupMember.project_id == subject.project_id, GroupMember.user_id == subject.user_id
+    )
+    to_them = or_(Grant.user_id == subject.user_id, Grant.group_id.in_(groups))
     if subject.is_service_account:
-        return to_user
-    return or_(to_user, and_(Grant.all_people, _member(subject)))
+        return to_them
+    return or_(to_them, and_(Grant.all_people, _member(subject)))
 
 
 def _member(subject: ProjectSubject) -> Exists:

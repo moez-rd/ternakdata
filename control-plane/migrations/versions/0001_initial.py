@@ -486,6 +486,59 @@ def upgrade() -> None:
         op.f("ix_project_members_user_id"), "project_members", ["user_id"], unique=False
     )
     op.create_table(
+        "groups",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column(
+            "short_id",
+            sa.String(length=12),
+            sa.Computed("right(id::text, 12)", persisted=True),
+            nullable=False,
+        ),
+        sa.Column("project_id", sa.Uuid(), nullable=False),
+        sa.Column("display_name", sa.String(length=100), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.ForeignKeyConstraint(
+            ["project_id"],
+            ["projects.id"],
+            name=op.f("fk_groups_project_id_projects"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_groups")),
+        sa.UniqueConstraint("project_id", "id", name=op.f("uq_groups_project_id_id")),
+        sa.UniqueConstraint("short_id", name=op.f("uq_groups_short_id")),
+    )
+    op.create_index(
+        "uq_groups_project_id_name",
+        "groups",
+        ["project_id", sa.text("lower(display_name)")],
+        unique=True,
+    )
+    op.create_table(
+        "group_members",
+        sa.Column("group_id", sa.Uuid(), nullable=False),
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.Column("project_id", sa.Uuid(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["project_id", "group_id"],
+            ["groups.project_id", "groups.id"],
+            name=op.f("fk_group_members_project_id_groups"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["project_id", "user_id"],
+            ["project_members.project_id", "project_members.user_id"],
+            name=op.f("fk_group_members_project_id_project_members"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("group_id", "user_id", name=op.f("pk_group_members")),
+    )
+    op.create_index(op.f("ix_group_members_user_id"), "group_members", ["user_id"], unique=False)
+    op.create_table(
         "grants",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column(
@@ -497,6 +550,7 @@ def upgrade() -> None:
         sa.Column("project_id", sa.Uuid(), nullable=False),
         sa.Column("all_people", sa.Boolean(), nullable=False),
         sa.Column("user_id", sa.Uuid(), nullable=True),
+        sa.Column("group_id", sa.Uuid(), nullable=True),
         sa.Column("catalog_id", sa.Uuid(), nullable=False),
         sa.Column("namespace", sa.Text(), nullable=True),
         sa.Column("table_name", sa.Text(), nullable=True),
@@ -522,7 +576,10 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.CheckConstraint("all_people = (user_id IS NULL)", name=op.f("ck_grants_one_receiver")),
+        sa.CheckConstraint(
+            "num_nonnulls(user_id, group_id) = CASE WHEN all_people THEN 0 ELSE 1 END",
+            name=op.f("ck_grants_one_receiver"),
+        ),
         sa.CheckConstraint(
             "table_name IS NULL OR namespace IS NOT NULL",
             name=op.f("ck_grants_table_in_namespace"),
@@ -550,6 +607,12 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.ForeignKeyConstraint(
+            ["project_id", "group_id"],
+            ["groups.project_id", "groups.id"],
+            name=op.f("fk_grants_project_id_groups"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
             ["project_id", "user_id"],
             ["project_members.project_id", "project_members.user_id"],
             name=op.f("fk_grants_project_id_project_members"),
@@ -559,14 +622,16 @@ def upgrade() -> None:
         sa.UniqueConstraint(
             "catalog_id",
             "user_id",
+            "group_id",
             "namespace",
             "table_name",
             "volume_id",
-            name=op.f("uq_grants_catalog_id_user_id_namespace_table_name_volume_id"),
+            name="uq_grants_receiver_object",
             postgresql_nulls_not_distinct=True,
         ),
         sa.UniqueConstraint("short_id", name=op.f("uq_grants_short_id")),
     )
+    op.create_index(op.f("ix_grants_group_id"), "grants", ["group_id"], unique=False)
     op.create_index(op.f("ix_grants_project_id"), "grants", ["project_id"], unique=False)
     op.create_index(op.f("ix_grants_user_id"), "grants", ["user_id"], unique=False)
     op.create_table(
@@ -586,10 +651,12 @@ def upgrade() -> None:
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("project_id", sa.Uuid(), nullable=True),
         sa.Column("members", sa.Boolean(), nullable=False),
+        sa.Column("groups", postgresql.ARRAY(sa.Uuid()), nullable=False),
         sa.Column("objects", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("make_namespace", sa.Boolean(), nullable=False),
         sa.Column("forget", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("losing", postgresql.ARRAY(sa.Uuid()), nullable=False),
+        sa.Column("groups_lose", postgresql.ARRAY(sa.Uuid()), nullable=False),
         sa.Column("all_people_lose", sa.Boolean(), nullable=False),
         sa.Column("failed", sa.Boolean(), nullable=False),
         sa.ForeignKeyConstraint(
@@ -1548,7 +1615,12 @@ def downgrade() -> None:
     op.drop_table("checked_objects")
     op.drop_index(op.f("ix_grants_user_id"), table_name="grants")
     op.drop_index(op.f("ix_grants_project_id"), table_name="grants")
+    op.drop_index(op.f("ix_grants_group_id"), table_name="grants")
     op.drop_table("grants")
+    op.drop_index(op.f("ix_group_members_user_id"), table_name="group_members")
+    op.drop_table("group_members")
+    op.drop_index("uq_groups_project_id_name", table_name="groups")
+    op.drop_table("groups")
     op.drop_index(op.f("ix_project_members_user_id"), table_name="project_members")
     op.drop_table("project_members")
     op.drop_index(op.f("ix_volume_uploads_expires_at"), table_name="volume_uploads")

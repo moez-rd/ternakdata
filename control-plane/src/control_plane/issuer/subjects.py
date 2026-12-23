@@ -87,6 +87,12 @@ def all_people(project_id: UUID) -> SubjectRole:
     return SubjectRole(project_id, "all-people:read")
 
 
+def group_roles(project_id: UUID, group_id: UUID) -> dict[Access, SubjectRole]:
+    """The two roles of a group that owners made. The one that reads holds every subject of its
+    members, the one that writes only those that write: so nobody's queries write."""
+    return {access: SubjectRole(project_id, f"group:{group_id}:{access}") for access in Access}
+
+
 def owners(project_id: UUID) -> SubjectRole:
     """Who reads every catalog of the project without a grant. Shown nowhere."""
     return SubjectRole(project_id, "owners:read")

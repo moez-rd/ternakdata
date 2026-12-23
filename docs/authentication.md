@@ -110,12 +110,15 @@ The control plane is an OIDC **issuer** of its own, at `ISSUER_URL`
 
 Lakekeeper checks every request against grants kept in OpenFGA
 (`LAKEKEEPER__AUTHZ_BACKEND=openfga`). The control plane writes them, from the members and
-[grants](./projects-and-catalogs.md#grants) in PostgreSQL. People have theirs
-through two Lakekeeper roles of each project:
+[grants](./projects-and-catalogs.md#grants) in PostgreSQL. Groups have theirs
+through Lakekeeper roles, two in each project and two for each
+[group](./projects-and-catalogs.md#groups):
 
 | Role | Its members | Lakekeeper assignment |
 |---|---|---|
 | `all-people:read` | Every person in the project | `select` on each object All people have a grant on |
+| `group:<group id>:read` | The `:read` and `:write` subjects of the group's members | `select` on each object the group has a grant on, `read` or `write` |
+| `group:<group id>:write` | The `:write` subjects of its service accounts | With `write`: also `write` and `modify`, and but for a table `create` |
 | `owners:read` | The project's owners, all platform admins, and the local user while there is no login | `select` on the warehouse of every catalog |
 
 A person or service account given access itself has it directly. An object is a catalog's
@@ -132,7 +135,7 @@ warehouse, a namespace, a table or a view; an assignment also holds for all in i
 
 - A token reaches only the objects granted to its subject, and sees the names of the namespace
   and catalog they are in. Another object is a 404, a write with a query token a 403.
-- A change of people, owners, platform admins or grants reaches Lakekeeper in the same
+- A change of people, groups, owners, platform admins or grants reaches Lakekeeper in the same
   request, and works at once, also for tokens issued before. It is saved first, with a row in
   `access_changes` that goes once it is applied. If Lakekeeper refuses or is unreachable, the
   control plane tries again, at most 5 seconds apart, and brings Lakekeeper in line with
@@ -148,8 +151,8 @@ warehouse, a namespace, a table or a view; an assignment also holds for all in i
   (`grants/after_runs.py`). It lists their objects with ids, and reads the assignments only of
   those not checked before (`checked_objects`) or that have another name now.
 - What a run that still goes on created is still owned. So when `write` is taken away or lowered
-  to `read`, the control plane deletes the Lakekeeper user of the `:write` subject,
-  which removes all it owns, and makes it again with what its other grants give. A run of the
+  to `read`, or a service account leaves a group that has it, the control plane deletes the Lakekeeper user of the `:write` subject,
+  which removes all it owns, and makes it again with what its other grants and groups give. A run of the
   same service account that uses something else at that moment may be refused once.
 - When a person leaves a project or is removed from Ternakdata, a service account is deleted,
   or a platform admin loses that role, the control plane deletes their Lakekeeper users: all
@@ -161,7 +164,7 @@ warehouse, a namespace, a table or a view; an assignment also holds for all in i
 - `PLATFORM_ADMINS` promotes at login, also while Lakekeeper is not up yet.
 - At every start and every hour the control plane checks everything
   ([The full check](#the-full-check)).
-- Giving and taking a grant is logged with who did it.
+- Each change of a grant or a group is logged with who did it.
 
 ### The full check
 
@@ -171,7 +174,7 @@ Finds what was changed in Lakekeeper itself, and makes it match PostgreSQL again
 | Where | What stays |
 |---|---|
 | Server | `operator` for the control plane and platform admins |
-| Project | The control plane's rights, and the two roles with their members. Other roles are deleted, and nobody else owns a role |
+| Project | The control plane's rights, and the roles above with their members. Other roles are deleted, and nobody else owns a role |
 | Catalog | Managed access |
 | Catalog, namespace, table, view | The control plane's rights, and what the grants give. Nobody else owns anything |
 | Users | Who has or may have access. Others are deleted |

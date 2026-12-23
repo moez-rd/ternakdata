@@ -20,13 +20,14 @@ import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as ProjectsNewRouteImport } from './routes/projects/new'
 import { Route as SharedIndexRouteImport } from './routes/shared/index'
 import { Route as PProjectIndexRouteImport } from './routes/p/$project/index'
-import { Route as PProjectAccessRouteImport } from './routes/p/$project/access'
 import { Route as PProjectCatalogRouteRouteImport } from './routes/p/$project/catalog/route'
 import { Route as PProjectMembersRouteImport } from './routes/p/$project/members'
 import { Route as PProjectSettingsRouteImport } from './routes/p/$project/settings'
 import { Route as PProjectSqlRouteImport } from './routes/p/$project/sql'
 import { Route as PProjectWorkspaceRouteRouteImport } from './routes/p/$project/workspace/route'
 import { Route as SharedProjectEndpointRouteImport } from './routes/shared/$project/$endpoint'
+import { Route as PProjectAccessIndexRouteImport } from './routes/p/$project/access/index'
+import { Route as PProjectAccessGroupsRouteImport } from './routes/p/$project/access/groups'
 import { Route as PProjectCatalogIndexRouteImport } from './routes/p/$project/catalog/index'
 import { Route as PProjectCatalogCatalogRouteRouteImport } from './routes/p/$project/catalog/$catalog/route'
 import { Route as PProjectConnectionsIndexRouteImport } from './routes/p/$project/connections/index'
@@ -138,11 +139,6 @@ const PProjectIndexRoute = PProjectIndexRouteImport.update({
   path: '/',
   getParentRoute: () => PProjectRouteRoute,
 } as any)
-const PProjectAccessRoute = PProjectAccessRouteImport.update({
-  id: '/access',
-  path: '/access',
-  getParentRoute: () => PProjectRouteRoute,
-} as any)
 const PProjectCatalogRouteRoute = PProjectCatalogRouteRouteImport.update({
   id: '/catalog',
   path: '/catalog',
@@ -172,6 +168,16 @@ const SharedProjectEndpointRoute = SharedProjectEndpointRouteImport.update({
   id: '/shared/$project/$endpoint',
   path: '/shared/$project/$endpoint',
   getParentRoute: () => rootRouteImport,
+} as any)
+const PProjectAccessIndexRoute = PProjectAccessIndexRouteImport.update({
+  id: '/access/',
+  path: '/access/',
+  getParentRoute: () => PProjectRouteRoute,
+} as any)
+const PProjectAccessGroupsRoute = PProjectAccessGroupsRouteImport.update({
+  id: '/access/groups',
+  path: '/access/groups',
+  getParentRoute: () => PProjectRouteRoute,
 } as any)
 const PProjectCatalogIndexRoute = PProjectCatalogIndexRouteImport.update({
   id: '/',
@@ -504,7 +510,6 @@ export interface FileRoutesByFullPath {
   '/shared/': typeof SharedIndexRoute
   '/p/$project/catalog': typeof PProjectCatalogRouteRouteWithChildren
   '/p/$project/workspace': typeof PProjectWorkspaceRouteRouteWithChildren
-  '/p/$project/access': typeof PProjectAccessRoute
   '/p/$project/members': typeof PProjectMembersRoute
   '/p/$project/settings': typeof PProjectSettingsRoute
   '/p/$project/sql': typeof PProjectSqlRoute
@@ -516,12 +521,14 @@ export interface FileRoutesByFullPath {
   '/p/$project/jobs/$job': typeof PProjectJobsJobRouteRouteWithChildren
   '/p/$project/runs/$run': typeof PProjectRunsRunRouteRouteWithChildren
   '/p/$project/transformations/$transformation': typeof PProjectTransformationsTransformationRouteRouteWithChildren
+  '/p/$project/access/groups': typeof PProjectAccessGroupsRoute
   '/p/$project/connections/new': typeof PProjectConnectionsNewRoute
   '/p/$project/ingestions/new': typeof PProjectIngestionsNewRoute
   '/p/$project/jobs/new': typeof PProjectJobsNewRoute
   '/p/$project/service-accounts/$account': typeof PProjectServiceAccountsAccountRoute
   '/p/$project/transformations/new': typeof PProjectTransformationsNewRoute
   '/p/$project/workspace/$': typeof PProjectWorkspaceSplatRoute
+  '/p/$project/access/': typeof PProjectAccessIndexRoute
   '/p/$project/catalog/': typeof PProjectCatalogIndexRoute
   '/p/$project/connections/': typeof PProjectConnectionsIndexRoute
   '/p/$project/ingestions/': typeof PProjectIngestionsIndexRoute
@@ -575,19 +582,20 @@ export interface FileRoutesByTo {
   '/projects/new': typeof ProjectsNewRoute
   '/projects': typeof ProjectsIndexRoute
   '/shared': typeof SharedIndexRoute
-  '/p/$project/access': typeof PProjectAccessRoute
   '/p/$project/members': typeof PProjectMembersRoute
   '/p/$project/settings': typeof PProjectSettingsRoute
   '/p/$project/sql': typeof PProjectSqlRoute
   '/shared/$project/$endpoint': typeof SharedProjectEndpointRoute
   '/p/$project': typeof PProjectIndexRoute
   '/p/$project/catalog/$catalog': typeof PProjectCatalogCatalogTabsIndexRoute
+  '/p/$project/access/groups': typeof PProjectAccessGroupsRoute
   '/p/$project/connections/new': typeof PProjectConnectionsNewRoute
   '/p/$project/ingestions/new': typeof PProjectIngestionsNewRoute
   '/p/$project/jobs/new': typeof PProjectJobsNewRoute
   '/p/$project/service-accounts/$account': typeof PProjectServiceAccountsAccountRoute
   '/p/$project/transformations/new': typeof PProjectTransformationsNewRoute
   '/p/$project/workspace/$': typeof PProjectWorkspaceSplatRoute
+  '/p/$project/access': typeof PProjectAccessIndexRoute
   '/p/$project/catalog': typeof PProjectCatalogIndexRoute
   '/p/$project/connections': typeof PProjectConnectionsIndexRoute
   '/p/$project/ingestions': typeof PProjectIngestionsIndexRoute
@@ -641,7 +649,6 @@ export interface FileRoutesById {
   '/shared/': typeof SharedIndexRoute
   '/p/$project/catalog': typeof PProjectCatalogRouteRouteWithChildren
   '/p/$project/workspace': typeof PProjectWorkspaceRouteRouteWithChildren
-  '/p/$project/access': typeof PProjectAccessRoute
   '/p/$project/members': typeof PProjectMembersRoute
   '/p/$project/settings': typeof PProjectSettingsRoute
   '/p/$project/sql': typeof PProjectSqlRoute
@@ -653,12 +660,14 @@ export interface FileRoutesById {
   '/p/$project/jobs/$job': typeof PProjectJobsJobRouteRouteWithChildren
   '/p/$project/runs/$run': typeof PProjectRunsRunRouteRouteWithChildren
   '/p/$project/transformations/$transformation': typeof PProjectTransformationsTransformationRouteRouteWithChildren
+  '/p/$project/access/groups': typeof PProjectAccessGroupsRoute
   '/p/$project/connections/new': typeof PProjectConnectionsNewRoute
   '/p/$project/ingestions/new': typeof PProjectIngestionsNewRoute
   '/p/$project/jobs/new': typeof PProjectJobsNewRoute
   '/p/$project/service-accounts/$account': typeof PProjectServiceAccountsAccountRoute
   '/p/$project/transformations/new': typeof PProjectTransformationsNewRoute
   '/p/$project/workspace/$': typeof PProjectWorkspaceSplatRoute
+  '/p/$project/access/': typeof PProjectAccessIndexRoute
   '/p/$project/catalog/': typeof PProjectCatalogIndexRoute
   '/p/$project/connections/': typeof PProjectConnectionsIndexRoute
   '/p/$project/ingestions/': typeof PProjectIngestionsIndexRoute
@@ -718,7 +727,6 @@ export interface FileRouteTypes {
     | '/shared/'
     | '/p/$project/catalog'
     | '/p/$project/workspace'
-    | '/p/$project/access'
     | '/p/$project/members'
     | '/p/$project/settings'
     | '/p/$project/sql'
@@ -730,12 +738,14 @@ export interface FileRouteTypes {
     | '/p/$project/jobs/$job'
     | '/p/$project/runs/$run'
     | '/p/$project/transformations/$transformation'
+    | '/p/$project/access/groups'
     | '/p/$project/connections/new'
     | '/p/$project/ingestions/new'
     | '/p/$project/jobs/new'
     | '/p/$project/service-accounts/$account'
     | '/p/$project/transformations/new'
     | '/p/$project/workspace/$'
+    | '/p/$project/access/'
     | '/p/$project/catalog/'
     | '/p/$project/connections/'
     | '/p/$project/ingestions/'
@@ -789,19 +799,20 @@ export interface FileRouteTypes {
     | '/projects/new'
     | '/projects'
     | '/shared'
-    | '/p/$project/access'
     | '/p/$project/members'
     | '/p/$project/settings'
     | '/p/$project/sql'
     | '/shared/$project/$endpoint'
     | '/p/$project'
     | '/p/$project/catalog/$catalog'
+    | '/p/$project/access/groups'
     | '/p/$project/connections/new'
     | '/p/$project/ingestions/new'
     | '/p/$project/jobs/new'
     | '/p/$project/service-accounts/$account'
     | '/p/$project/transformations/new'
     | '/p/$project/workspace/$'
+    | '/p/$project/access'
     | '/p/$project/catalog'
     | '/p/$project/connections'
     | '/p/$project/ingestions'
@@ -854,7 +865,6 @@ export interface FileRouteTypes {
     | '/shared/'
     | '/p/$project/catalog'
     | '/p/$project/workspace'
-    | '/p/$project/access'
     | '/p/$project/members'
     | '/p/$project/settings'
     | '/p/$project/sql'
@@ -866,12 +876,14 @@ export interface FileRouteTypes {
     | '/p/$project/jobs/$job'
     | '/p/$project/runs/$run'
     | '/p/$project/transformations/$transformation'
+    | '/p/$project/access/groups'
     | '/p/$project/connections/new'
     | '/p/$project/ingestions/new'
     | '/p/$project/jobs/new'
     | '/p/$project/service-accounts/$account'
     | '/p/$project/transformations/new'
     | '/p/$project/workspace/$'
+    | '/p/$project/access/'
     | '/p/$project/catalog/'
     | '/p/$project/connections/'
     | '/p/$project/ingestions/'
@@ -1010,13 +1022,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PProjectIndexRouteImport
       parentRoute: typeof PProjectRouteRoute
     }
-    '/p/$project/access': {
-      id: '/p/$project/access'
-      path: '/access'
-      fullPath: '/p/$project/access'
-      preLoaderRoute: typeof PProjectAccessRouteImport
-      parentRoute: typeof PProjectRouteRoute
-    }
     '/p/$project/catalog': {
       id: '/p/$project/catalog'
       path: '/catalog'
@@ -1058,6 +1063,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/shared/$project/$endpoint'
       preLoaderRoute: typeof SharedProjectEndpointRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/p/$project/access/': {
+      id: '/p/$project/access/'
+      path: '/access'
+      fullPath: '/p/$project/access/'
+      preLoaderRoute: typeof PProjectAccessIndexRouteImport
+      parentRoute: typeof PProjectRouteRoute
+    }
+    '/p/$project/access/groups': {
+      id: '/p/$project/access/groups'
+      path: '/access/groups'
+      fullPath: '/p/$project/access/groups'
+      preLoaderRoute: typeof PProjectAccessGroupsRouteImport
+      parentRoute: typeof PProjectRouteRoute
     }
     '/p/$project/catalog/': {
       id: '/p/$project/catalog/'
@@ -1668,7 +1687,6 @@ const PProjectSharingEndpointsEndpointRouteRouteWithChildren =
 interface PProjectRouteRouteChildren {
   PProjectCatalogRouteRoute: typeof PProjectCatalogRouteRouteWithChildren
   PProjectWorkspaceRouteRoute: typeof PProjectWorkspaceRouteRouteWithChildren
-  PProjectAccessRoute: typeof PProjectAccessRoute
   PProjectMembersRoute: typeof PProjectMembersRoute
   PProjectSettingsRoute: typeof PProjectSettingsRoute
   PProjectSqlRoute: typeof PProjectSqlRoute
@@ -1678,11 +1696,13 @@ interface PProjectRouteRouteChildren {
   PProjectJobsJobRouteRoute: typeof PProjectJobsJobRouteRouteWithChildren
   PProjectRunsRunRouteRoute: typeof PProjectRunsRunRouteRouteWithChildren
   PProjectTransformationsTransformationRouteRoute: typeof PProjectTransformationsTransformationRouteRouteWithChildren
+  PProjectAccessGroupsRoute: typeof PProjectAccessGroupsRoute
   PProjectConnectionsNewRoute: typeof PProjectConnectionsNewRoute
   PProjectIngestionsNewRoute: typeof PProjectIngestionsNewRoute
   PProjectJobsNewRoute: typeof PProjectJobsNewRoute
   PProjectServiceAccountsAccountRoute: typeof PProjectServiceAccountsAccountRoute
   PProjectTransformationsNewRoute: typeof PProjectTransformationsNewRoute
+  PProjectAccessIndexRoute: typeof PProjectAccessIndexRoute
   PProjectConnectionsIndexRoute: typeof PProjectConnectionsIndexRoute
   PProjectIngestionsIndexRoute: typeof PProjectIngestionsIndexRoute
   PProjectJobsIndexRoute: typeof PProjectJobsIndexRoute
@@ -1702,7 +1722,6 @@ interface PProjectRouteRouteChildren {
 const PProjectRouteRouteChildren: PProjectRouteRouteChildren = {
   PProjectCatalogRouteRoute: PProjectCatalogRouteRouteWithChildren,
   PProjectWorkspaceRouteRoute: PProjectWorkspaceRouteRouteWithChildren,
-  PProjectAccessRoute: PProjectAccessRoute,
   PProjectMembersRoute: PProjectMembersRoute,
   PProjectSettingsRoute: PProjectSettingsRoute,
   PProjectSqlRoute: PProjectSqlRoute,
@@ -1715,11 +1734,13 @@ const PProjectRouteRouteChildren: PProjectRouteRouteChildren = {
   PProjectRunsRunRouteRoute: PProjectRunsRunRouteRouteWithChildren,
   PProjectTransformationsTransformationRouteRoute:
     PProjectTransformationsTransformationRouteRouteWithChildren,
+  PProjectAccessGroupsRoute: PProjectAccessGroupsRoute,
   PProjectConnectionsNewRoute: PProjectConnectionsNewRoute,
   PProjectIngestionsNewRoute: PProjectIngestionsNewRoute,
   PProjectJobsNewRoute: PProjectJobsNewRoute,
   PProjectServiceAccountsAccountRoute: PProjectServiceAccountsAccountRoute,
   PProjectTransformationsNewRoute: PProjectTransformationsNewRoute,
+  PProjectAccessIndexRoute: PProjectAccessIndexRoute,
   PProjectConnectionsIndexRoute: PProjectConnectionsIndexRoute,
   PProjectIngestionsIndexRoute: PProjectIngestionsIndexRoute,
   PProjectJobsIndexRoute: PProjectJobsIndexRoute,

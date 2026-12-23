@@ -15,7 +15,7 @@ export const grantsQuery = (project: string) =>
       query.state.data?.some((grant) => grant.state === 'not_applied') ? 3000 : false,
   })
 
-/** The project's changes of people and grants that the catalog server does not have yet. */
+/** The project's changes of people, groups and grants that the catalog server does not have yet. */
 export const waitingChangesQuery = (project: string) =>
   queryOptions({
     queryKey: ['projects', project, 'grants', 'waiting'],
@@ -28,9 +28,9 @@ export const waitingChangesQuery = (project: string) =>
     refetchInterval: (query) => (query.state.data?.length ? 3000 : false),
   })
 
-function useRefreshGrants(project: string) {
+/** Fetches the grants again, with the waiting changes, whose key starts with theirs. */
+export function useRefreshGrants(project: string) {
   const queryClient = useQueryClient()
-  // The waiting changes too: their key starts with this one.
   return () => queryClient.invalidateQueries({ queryKey: grantsQuery(project).queryKey })
 }
 

@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal, Self
@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from control_plane.catalogs.models import SQL_NAME_PATTERN, CatalogStatus
 from control_plane.grants.models import AccessChange, Grant
+from control_plane.groups.models import Group
 from control_plane.ids import ShortId
 from control_plane.issuer.subjects import Access
 from control_plane.users.models import User
@@ -41,6 +42,15 @@ class ServiceAccountReceiver(BaseModel):
     id: ShortId
 
 
+class GroupReceiver(BaseModel):
+    """A group of the project that its owners made: everyone in it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["group"]
+    id: ShortId
+
+
 class PersonReceiverRead(PersonReceiver):
     email: str
     display_name: str | None = Field(description="Their name, from the IdP")
@@ -50,11 +60,17 @@ class ServiceAccountReceiverRead(ServiceAccountReceiver):
     name: str
 
 
+class GroupReceiverRead(GroupReceiver):
+    display_name: str
+
+
 Receiver = Annotated[
-    AllPeopleReceiver | PersonReceiver | ServiceAccountReceiver, Field(discriminator="kind")
+    AllPeopleReceiver | PersonReceiver | ServiceAccountReceiver | GroupReceiver,
+    Field(discriminator="kind"),
 ]
 ReceiverRead = Annotated[
-    AllPeopleReceiver | PersonReceiverRead | ServiceAccountReceiverRead, Field(discriminator="kind")
+    AllPeopleReceiver | PersonReceiverRead | ServiceAccountReceiverRead | GroupReceiverRead,
+    Field(discriminator="kind"),
 ]
 
 
@@ -145,7 +161,7 @@ class GrantRead(BaseModel):
     def of(cls, grant: Grant) -> Self:
         return cls(
             id=grant.short_id,
-            receiver=receiver_of(grant.user),
+            receiver=receiver_of(grant.receiver),
             object=GrantObject(
                 catalog=grant.catalog.sql_name,
                 namespace=_namespace_of(grant),
@@ -160,19 +176,25 @@ class GrantRead(BaseModel):
 
 
 class AccessChangeRead(BaseModel):
-    """A change of people or grants that the catalog server does not have yet. It is tried
+    """A change of people, groups or grants that the catalog server does not have yet. It is tried
     again until it does."""
 
     losing: list[ReceiverRead] = Field(
         description="Who loses access by it: until it is applied they run no queries, and "
-        "nothing runs as them. Empty if it only gives access"
+        "nothing runs as them. A group stands for everyone in it. Empty if it only gives access"
     )
 
     @classmethod
-    def of(cls, change: AccessChange, users: Mapping[UUID, User]) -> Self:
-        """`users`: those who are still registered, by id."""
-        losing = [receiver_of(users[user_id]) for user_id in change.losing if user_id in users]
-        return cls(losing=[receiver_of(None), *losing] if change.all_people_lose else losing)
+    def of(
+        cls, change: AccessChange, users: Mapping[UUID, User], groups: Mapping[Group, Set[UUID]]
+    ) -> Self:
+        """`users`: those who are still registered, by id. `groups`: those still there, each with
+        the ids of who is in it."""
+        losing = [group for group in groups if group.id in change.groups_lose]
+        named = {user_id for group in losing for user_id in groups[group]}
+        alone = [users[id_] for id_ in change.losing if id_ in users and id_ not in named]
+        everyone = [None] if change.all_people_lose else []
+        return cls(losing=[receiver_of(each) for each in (*everyone, *losing, *alone)])
 
 
 def _namespace_of(grant: Grant) -> list[str] | None:
@@ -191,14 +213,21 @@ def _state_of(grant: Grant) -> GrantState:
 
 
 def receiver_of(
-    user: User | None,
-) -> AllPeopleReceiver | PersonReceiverRead | ServiceAccountReceiverRead:
-    if user is None:
+    receiver: User | Group | None,
+) -> AllPeopleReceiver | PersonReceiverRead | ServiceAccountReceiverRead | GroupReceiverRead:
+    if receiver is None:
         return AllPeopleReceiver(kind="all_people")
-    if user.email is None:
+    if isinstance(receiver, Group):
+        return GroupReceiverRead(
+            kind="group", id=receiver.short_id, display_name=receiver.display_name
+        )
+    if receiver.email is None:
         return ServiceAccountReceiverRead(
-            kind="service_account", id=user.short_id, name=user.name or ""
+            kind="service_account", id=receiver.short_id, name=receiver.name or ""
         )
     return PersonReceiverRead(
-        kind="person", user_id=user.id, email=user.email, display_name=user.display_name
+        kind="person",
+        user_id=receiver.id,
+        email=receiver.email,
+        display_name=receiver.display_name,
     )

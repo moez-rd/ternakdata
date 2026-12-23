@@ -75,16 +75,14 @@ except for the endpoints of the collections given to them as a consumer.
 | Role | Scope | Permissions |
 |---|---|---|
 | **Platform admin** | Whole platform | Register and remove people, create and delete projects, full owner access to every project |
-| **Project owner** | One project | Add and remove project members, manage service accounts, their tokens and who may use them, update project settings, read and write every catalog, give and take [grants](#grants), create, update and delete catalogs, connections, ingestions, transformations, jobs, query endpoints and collections, test and browse connections, give collections to consumers, plus everything a member can do |
+| **Project owner** | One project | Add and remove project members, manage service accounts, their tokens and who may use them, update project settings, read and write every catalog, make [groups](#groups), give and take [grants](#grants), create, update and delete catalogs, connections, ingestions, transformations, jobs, query endpoints and collections, test and browse connections, give collections to consumers, plus everything a member can do |
 | **Project member** | One project | Browse, and query with SQL, the catalogs, namespaces and tables [they may read](#grants), work with the volumes, files and namespaces that their grants reach, view connections, ingestions, transformations, jobs, collections and service accounts (not their tokens), view and call the project's query endpoints, start runs with default parameters, run jobs, cancel runs. With [use permission](./jobs-and-runs.md#use-permission) on a service account, also publish the transformations that run as it, start its targets with any parameters and see its [runs' details](./jobs-and-runs.md#run-details) |
 | **Consumer** | Specific collections | List the collections given to them and call their query endpoints—cannot see an endpoint's SQL query or anything else in the project |
 
 ## Grants
 
-A **grant** gives a person or a service account of the project, or **All people**, access to a
-catalog, a namespace, a table or a volume. All people is the built-in group of every person in the
-project, without its service accounts: it follows the project's members by itself, and cannot
-be changed.
+A **grant** gives a person, a service account or a [group](#groups) of the project access to a
+catalog, a namespace, a table or a volume.
 
 | Grant on | `read` | `write` does that, and |
 |---|---|---|
@@ -103,8 +101,8 @@ they are given; **a new service account reaches nothing**.
 
 - Owners see, give, change and take grants on the page **Access**, or at
   `/api/v1/projects/{project}/grants`. No MCP tool changes them.
-- Each has one grant on an object: giving another access changes it. Grants add up: with
-  `write` on a namespace and `read` on its catalog, both work.
+- Each has one grant on an object: giving another access changes it. Grants add up, one's own
+  and those of one's groups: with `write` on a namespace and `read` on its catalog, both work.
 - A new catalog comes with `read` for All people. To keep it closed, clear **All people may
   read it** in the form, or send `all_people_read: false`.
 - A change works at once, also for people who are signed in and for running runs. Only a query
@@ -113,7 +111,8 @@ they are given; **a new service account reaches nothing**.
   down, a change [waits](#while-lakekeeper-is-down), except on a volume: the control plane itself
   checks those.
 - A grant goes when its catalog is deleted, when its namespace, or the one of its table, is
-  deleted in the console or the API, when its volume is deleted, or when its person or service account leaves the project.
+  deleted in the console or the API, when its volume or group is
+  deleted, or when its person or service account leaves the project.
   A disabled service account keeps its grants, for when it is enabled again.
 
 What someone has no grant on is closed to their queries and runs. A query that names such a
@@ -126,16 +125,33 @@ It is also hidden from them, in the console, the API and MCP:
 - The definitions of ingestions, transformations and query endpoints show to every member, with
   the names in them.
 
+### Groups
+
+A **group** gives its members the same access. Owners make groups on the page **Access**, tab
+**Groups**, or at `/api/v1/projects/{project}/groups`.
+
+- Its members are people and service accounts of the project, each in any number of groups. A
+  group cannot be in a group.
+- With `write`, the runs of its service accounts write. Its people work on volumes and
+  namespaces; nobody's queries write.
+- Joining and leaving work at once, as a grant does.
+- Its name is unique in the project. Renaming it changes no access.
+- Deleting it deletes its grants. The console first says how many.
+- Who leaves the project leaves its groups.
+
+**All people** is the built-in group of every person in the project, without its service
+accounts. It follows the project's members by itself, and cannot be changed.
+
 ### While Lakekeeper is down
 
-Grants and members can still be changed. The change is saved, and tried again until Lakekeeper
+Grants, groups and members can still be changed. The change is saved, and tried again until Lakekeeper
 has it, also after a restart.
 
 | | |
 |---|---|
 | The API | Answers `202` instead of `200`, `201` or `204`. `GET /api/v1/projects/{project}/grants/waiting` lists what waits, and who loses access by it |
 | The page **Access** | Counts the changes that wait, and marks a grant as **not applied yet** |
-| Who loses access by it | Runs no query, and no run starts or goes on as them past its [run token](./jobs-and-runs.md#run-tokens). For All people, that is every person in the project |
+| Who loses access by it | Runs no query, and no run starts or goes on as them past its [run token](./jobs-and-runs.md#run-tokens). For a group, that is each of its members, and for All people every person in the project |
 | Everyone else | Is not held back, nor is who only gets access |
 
 Creating or deleting a project or a catalog does not wait: it fails, and can be repeated.
@@ -173,8 +189,8 @@ service account reaches it by its grants only.
 
 Grants only add access; none takes away. To hide `lab.salaries` from someone who reads `lab`,
 take away the grant on `lab` and give `read` on each other namespace. They then read no
-namespace made later until it is given. Look at the grants of All people too: they hold for
-everyone.
+namespace made later until it is given. Look at the grants of their groups too, and of All
+people.
 
 Keep sensitive data in a **catalog of its own**, made without **All people may read it**. No
 grant on another catalog reaches it, and its files are in a bucket of their own.
@@ -195,7 +211,7 @@ member.
 ## Leaving
 
 Removing a member, or deleting a service account, takes away everything it had in the project
-at once: its grants, and its access to what it created. A query or run that still goes on as it
+at once: its grants, its place in groups, and its access to what it created. A query or run that still goes on as it
 fails at its next request. Its tables stay, for those who have a grant on them. Other
 projects are not touched.
 

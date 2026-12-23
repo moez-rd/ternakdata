@@ -27,6 +27,7 @@ export type DeleteNoun =
   | 'endpoint'
   | 'service account'
   | 'workspace'
+  | 'group'
 
 export interface DeleteProps {
   noun: DeleteNoun

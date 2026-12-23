@@ -17,6 +17,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from control_plane.catalogs.models import Catalog
 from control_plane.db import Base
+from control_plane.groups.models import Group
 from control_plane.ids import short_id_column
 from control_plane.issuer.subjects import Access
 from control_plane.users.models import User
@@ -25,8 +26,8 @@ from control_plane.volumes.models import Volume
 
 class Grant(Base):
     """Access to an object, with all it holds: a catalog, a namespace of it, or a table, view or
-    volume in one. Given to one receiver: a person or a service account of the project, or all
-    people. Owners and platform admins reach every catalog without one (access.py).
+    volume in one. Given to one receiver: a person, a service account or a group of the project,
+    or all people. Owners and platform admins reach every catalog without one (access.py).
 
     A namespace or table is known by its name, so it need not exist yet. The grant does not
     follow it when it is renamed: another object that takes the name gets the grant. A volume is
@@ -36,7 +37,7 @@ class Grant(Base):
     __tablename__ = "grants"
     __table_args__ = (
         # The receiver belongs to the project of the catalog. CASCADE: a grant goes with its
-        # catalog, and when its receiver leaves the project.
+        # catalog and its group, and when its receiver leaves the project.
         ForeignKeyConstraint(
             ["project_id", "catalog_id"],
             ["catalogs.project_id", "catalogs.id"],
@@ -48,7 +49,15 @@ class Grant(Base):
             ["project_members.project_id", "project_members.user_id"],
             ondelete="CASCADE",
         ),
-        CheckConstraint("all_people = (user_id IS NULL)", name="one_receiver"),
+        ForeignKeyConstraint(
+            ["project_id", "group_id"],
+            ["groups.project_id", "groups.id"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "num_nonnulls(user_id, group_id) = CASE WHEN all_people THEN 0 ELSE 1 END",
+            name="one_receiver",
+        ),
         CheckConstraint("table_name IS NULL OR namespace IS NOT NULL", name="table_in_namespace"),
         ForeignKeyConstraint(
             ["catalog_id", "volume_id"],
@@ -64,9 +73,11 @@ class Grant(Base):
         UniqueConstraint(
             "catalog_id",
             "user_id",
+            "group_id",
             "namespace",
             "table_name",
             "volume_id",
+            name="uq_grants_receiver_object",
             postgresql_nulls_not_distinct=True,
         ),
     )
@@ -78,8 +89,9 @@ class Grant(Base):
     # The built-in group: every person of the project, never a service account. Who is in it
     # follows from the project's members, so nothing keeps it.
     all_people: Mapped[bool] = mapped_column(default=False)
-    # The person or service account; None for all people.
+    # The person or service account, or the group that owners made; both None for all people.
     user_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    group_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
     catalog_id: Mapped[uuid.UUID]
     # The namespace's levels joined by dots, which no level holds, and the table's or view's
     # name. In lowercase: the catalog server compares names without case. None: all of the
@@ -122,9 +134,20 @@ class Grant(Base):
         viewonly=True,
         lazy="joined",
     )
+    group: Mapped[Group | None] = relationship(
+        primaryjoin=lambda: Group.id == Grant.group_id,
+        foreign_keys=lambda: Grant.group_id,
+        viewonly=True,
+        lazy="joined",
+    )
     given_by: Mapped[User | None] = relationship(
         foreign_keys=lambda: Grant.given_by_id, lazy="joined"
     )
+
+    @property
+    def receiver(self) -> User | Group | None:
+        """None: all people."""
+        return self.user or self.group
 
 
 class CheckedObject(Base):
@@ -141,9 +164,9 @@ class CheckedObject(Base):
 
 
 class AccessChange(Base):
-    """A change of people or grants that the catalog server does not have yet. It is saved with
-    the change, and goes once it is applied (applier.py). It says where to look, not what to
-    give: applying brings those places in line with the rows of that moment."""
+    """A change of people, groups or grants that the catalog server does not have yet. It is
+    saved with the change, and goes once it is applied (applier.py). It says where to look, not
+    what to give: applying brings those places in line with the rows of that moment."""
 
     __tablename__ = "access_changes"
 
@@ -154,6 +177,8 @@ class AccessChange(Base):
     )
     # Whether the people of the project, or its owners, changed.
     members: Mapped[bool] = mapped_column(default=False)
+    # The groups whose members changed, and those that were deleted.
+    groups: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid), default=list)
     # What the changed grants are on: [catalog id, namespace, table, place it was applied to].
     objects: Mapped[list[list[str | None]]] = mapped_column(JSONB, default=list)
     # Whether to make the namespace in `objects`, which write was given on.
@@ -163,6 +188,9 @@ class AccessChange(Base):
     forget: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     # Who loses access by it, and gets no new token until it is applied (losses.py).
     losing: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid), default=list)
+    # Groups that lose access by it. `losing` has their members of that moment; whoever joins one
+    # later would find there what it lost.
+    groups_lose: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid), default=list)
     all_people_lose: Mapped[bool] = mapped_column(default=False)
     # Whether the catalog server failed or refused it. Until then its first try goes on.
     failed: Mapped[bool] = mapped_column(default=False)

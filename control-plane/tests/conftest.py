@@ -200,6 +200,11 @@ class FakeCatalogServer:
             {(f"role {role}", who) for who in before}, {(f"role {role}", who) for who in members}
         )
 
+    async def delete_role(self, role: SubjectRole) -> None:
+        self._check_role(role)
+        self.role_members.pop(role, None)
+        self.role_access = {k: a for k, a in self.role_access.items() if k[1] != role}
+
     async def set_roles(
         self, project_id: UUID, members: Mapping[SubjectRole, Set[ProjectSubject]]
     ) -> list[AccessFix]:

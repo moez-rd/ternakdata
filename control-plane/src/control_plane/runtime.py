@@ -14,6 +14,7 @@ from control_plane.connections.service import ConnectionService
 from control_plane.db import OpenDb
 from control_plane.grants.applier import AccessApplier
 from control_plane.grants.service import GrantService
+from control_plane.groups.service import GroupService
 from control_plane.ingestions.service import IngestionService
 from control_plane.issuer.service import Issuer
 from control_plane.jobs.service import JobService
@@ -99,6 +100,9 @@ class Runtime:
 
     def grants(self, session: AsyncSession, principal: Principal) -> GrantService:
         return GrantService(session, self.catalog_server, self.applier(session), principal)
+
+    def groups(self, session: AsyncSession, principal: Principal) -> GroupService:
+        return GroupService(session, self.applier(session), principal)
 
     def volumes(self, session: AsyncSession, principal: Principal) -> VolumeService:
         return VolumeService(

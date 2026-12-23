@@ -1,4 +1,4 @@
-import type { AccessChange, Grant, GrantGive, Member } from '@/api/client'
+import type { AccessChange, Grant, GrantGive, Group, Member } from '@/api/client'
 import type { IconName } from '@/components/Icon'
 import type { SelectOption } from '@/components/ui/Select'
 import { memberLabel } from '../service-accounts/candidates'
@@ -15,10 +15,13 @@ export const RECEIVER_ICONS: Record<Grant['receiver']['kind'], IconName> = {
   all_people: 'members',
   person: 'person',
   service_account: 'service-accounts',
+  group: 'members',
 }
 
-/** The value of the built-in group in the receiver select; the others have their user id. */
+/** The value of the built-in group in the receiver select. Another group has its id after
+ * `GROUP`; people and service accounts have their user id. */
 export const ALL_PEOPLE = 'all_people'
+const GROUP = 'group:'
 
 export function receiverName(receiver: Grant['receiver']): string {
   switch (receiver.kind) {
@@ -28,6 +31,8 @@ export function receiverName(receiver: Grant['receiver']): string {
       return receiver.display_name ?? receiver.email
     case 'service_account':
       return receiver.name
+    case 'group':
+      return receiver.display_name
   }
 }
 
@@ -40,6 +45,8 @@ export function receiverDetail(receiver: Grant['receiver']): string {
       return receiver.display_name ? receiver.email : ''
     case 'service_account':
       return 'Service account'
+    case 'group':
+      return 'Group'
   }
 }
 
@@ -53,9 +60,12 @@ export function losersOf(changes: readonly AccessChange[]): string {
   return new Intl.ListFormat('en-GB').format(new Set(names))
 }
 
-/** Whom access can be given to: all people, then the project's people and its service accounts
- * by name. Not its owners, who need no grant. */
-export function receiverOptions(members: readonly Member[]): SelectOption[] {
+/** Whom access can be given to: all people, then the project's groups, its people and its
+ * service accounts by name. Not its owners, who need no grant. */
+export function receiverOptions(
+  members: readonly Member[],
+  groups: readonly Group[],
+): SelectOption[] {
   const others = members
     .filter((member) => member.role !== 'owner')
     .map((member) => ({
@@ -69,6 +79,10 @@ export function receiverOptions(members: readonly Member[]): SelectOption[] {
     )
   return [
     { value: ALL_PEOPLE, label: 'All people' },
+    ...groups.map((group) => ({
+      value: GROUP + group.id,
+      label: `${group.display_name} (group)`,
+    })),
     ...others.map(({ value, label }) => ({ value, label })),
   ]
 }
@@ -77,6 +91,9 @@ export function receiverOptions(members: readonly Member[]): SelectOption[] {
 export function receiverOf(value: string, members: readonly Member[]): GrantGive['receiver'] {
   if (value === ALL_PEOPLE) {
     return { kind: 'all_people' }
+  }
+  if (value.startsWith(GROUP)) {
+    return { kind: 'group', id: value.slice(GROUP.length) }
   }
   const account = members.find((member) => member.user_id === value)?.service_account
   return account
@@ -92,6 +109,7 @@ export function receiverToGive(receiver: Grant['receiver']): GrantGive['receiver
     case 'person':
       return { kind: receiver.kind, user_id: receiver.user_id }
     case 'service_account':
+    case 'group':
       return { kind: receiver.kind, id: receiver.id }
   }
 }
@@ -160,6 +178,9 @@ function isSame(a: Grant['receiver'], b: GrantGive['receiver']): boolean {
   }
   if (a.kind === 'service_account') {
     return b.kind === 'service_account' && a.id === b.id
+  }
+  if (a.kind === 'group') {
+    return b.kind === 'group' && a.id === b.id
   }
   return a.kind === b.kind
 }

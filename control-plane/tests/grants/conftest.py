@@ -29,6 +29,7 @@ from tests.conftest import (
 
 PROJECT = "/api/v1/projects/@sales"
 GRANTS = f"{PROJECT}/grants"
+GROUPS = f"{PROJECT}/groups"
 
 
 class Lab:
@@ -58,6 +59,24 @@ class Lab:
         for namespace, name in (("ops", "orders"), ("ops", "items"), ("raw", "events")):
             self.server.add_table(self.id, make_table((namespace,), name))
         self.server.views[self.id, ("ops",)] = {"recent"}
+
+    async def group(self, name: str, *members: str) -> str:
+        """Makes a group with these receivers in it: a receiver itself, by its name. Its URL."""
+        made = await self.client.post(GROUPS, json={"display_name": name})
+        assert made.status_code == 201, made.text
+        self.receivers[name] = {"kind": "group", "id": made.json()["id"]}
+        url = f"{GROUPS}/{made.json()['id']}"
+        for member in members:
+            joined = await self.client.put(f"{url}/members/{await self.user_id(member)}")
+            assert joined.status_code == 204, joined.text
+        return url
+
+    async def user_id(self, to: str) -> str:
+        if to == "person":
+            return self.receivers[to]["user_id"]
+        members = (await self.client.get(f"{PROJECT}/members")).json()
+        (account,) = (m for m in members if m["service_account"])
+        return account["user_id"]
 
     async def put(
         self, on: str | dict[str, Any], access: str = "read", to: str = "service_account"

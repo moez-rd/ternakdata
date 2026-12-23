@@ -18,6 +18,7 @@ from control_plane.issuer.subjects import (
     ProjectSubject,
     SubjectRole,
     all_people,
+    group_roles,
     owners,
 )
 from control_plane.lakekeeper.client import LakekeeperClient, S3Storage
@@ -822,6 +823,25 @@ async def test_a_role_made_meanwhile_is_used(lakekeeper: FakeManagementApi) -> N
     await LakekeeperClient(http, STORAGE).set_role_members(role, {who})
 
     assert lakekeeper.members == {role_of(lakekeeper, role): [f"oidc~{who}"]}
+
+
+async def test_a_deleted_role_takes_its_access_with_it(
+    client: LakekeeperClient, lakekeeper: FakeManagementApi
+) -> None:
+    roles = group_roles(PROJECT, uuid.uuid7())
+    reads, writes = roles[Access.READ], roles[Access.WRITE]
+    (who,) = readers(1)
+    await client.set_role_members(reads, {who})
+    await client.set_access(PROD, {reads: Access.READ, writes: Access.WRITE})
+    assert {(kind, holder) for kind, holder, _ in lakekeeper.tuples[ASSIGNMENTS]} == {
+        (kind, "role") for kind in ("select", "write", "create", "modify")
+    }
+
+    for _ in range(2):
+        await client.delete_role(writes)
+
+    assert lakekeeper.tuples[ASSIGNMENTS] == {("select", "role", role_of(lakekeeper, reads))}
+    assert lakekeeper.members == {role_of(lakekeeper, reads): [f"oidc~{who}"]}
 
 
 async def test_a_project_goes_with_its_roles_and_subjects(

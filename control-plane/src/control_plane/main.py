@@ -26,6 +26,7 @@ from control_plane.grants import router as grants
 from control_plane.grants.after_runs import keep_checking_ended_runs
 from control_plane.grants.applier import keep_applying_changes
 from control_plane.grants.full_check import keep_checking_everything
+from control_plane.groups import router as groups
 from control_plane.ingestions import router as ingestions
 from control_plane.issuer import router as issuer_endpoints
 from control_plane.issuer.keys import KeyRing
@@ -263,6 +264,7 @@ def create_app(
     app.include_router(projects.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(catalogs.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(grants.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(groups.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(volumes.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(workspaces.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(workspaces.file_types_router, prefix="/api/v1", dependencies=signed_in)

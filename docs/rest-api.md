@@ -50,7 +50,7 @@ The [API reference](/api) lists every endpoint; this is who may call it.
 | Reading catalogs, namespaces, tables, volumes and files | Member with a [`read` grant](./projects-and-catalogs.md#grants) |
 | Uploading and deleting files of a volume; creating, renaming and deleting volumes; creating and deleting namespaces | Member with a `write` grant on the volume; on its namespace; on what holds the namespace |
 | Queueing a target's runs with other parameters, publishing a transformation, a run's log, output and other [details](./jobs-and-runs.md#run-details) | Member with [use permission](./jobs-and-runs.md#use-permission) on the run-as account |
-| A project's own: creating, changing and deleting anything in it; publishing a Python ingestion; its service accounts' tokens and who may use them; testing a connection and reading its source's objects or a sample | Owner |
+| A project's own: creating, changing and deleting anything in it; publishing a Python ingestion; its service accounts' tokens and who may use them; reading and changing its grants and groups; testing a connection and reading its source's objects or a sample | Owner |
 | Projects (create, delete), users, MCP clients, Lakekeeper tokens | Platform admin |
 | Renaming and deleting an added shared workspace | Who added it, or an owner |
 | The caller's private workspaces and their files | Their member alone, not even a platform admin |
