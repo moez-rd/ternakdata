@@ -1,9 +1,19 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+} from 'react'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon, type IconName } from '@/components/Icon'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Menu, MenuContent, MenuTrigger } from '@/components/ui/Menu'
+import { Tooltip } from '@/components/ui/Tooltip'
 import { cn } from '@/lib/cn'
 
 /** A branch's children while they are read, or why they could not be. */
@@ -24,6 +34,15 @@ export interface TreeInlineEdit {
   onValueChange?: () => void
 }
 
+export interface TreeButton {
+  icon: IconName
+  /** Names the button, and shows as its tooltip. When `disabled`, says why. */
+  label: string
+  /** Dimmed. It stays in reach, so that its label can be read. */
+  disabled?: boolean
+  onClick: () => void
+}
+
 export interface TreeItem {
   /** Unique in the tree; `expanded` and `selected` name items by it. */
   id: string
@@ -35,6 +54,9 @@ export interface TreeItem {
   trailing?: ReactNode
   /** The ⋯ menu's `MenuItem`s. */
   actions?: ReactNode
+  /** What the row is mostly used for, as a button at its right edge: under the pointer or with
+   * the row's focus, and always on a touch screen. Without a ⋯ menu it covers `trailing`. */
+  button?: TreeButton
   /** A branch's children, once read. Leave out for a leaf. */
   children?: TreeItem[]
   /** A branch whose children are not read yet. */
@@ -117,6 +139,7 @@ export function Tree({
   selected,
   onActivate,
   onItemKeyDown,
+  menuFinalFocus,
   filter = '',
   status,
   empty,
@@ -132,6 +155,8 @@ export function Tree({
   selected?: string
   /** A click or Enter on an item. A branch also opens or closes. */
   onActivate?: (item: TreeItem) => void
+  /** Asked when a ⋯ menu closes: where the focus goes, if not back to the row. */
+  menuFinalFocus?: () => HTMLElement | null
   /** Keys of the owner's, such as F2 to rename; `preventDefault` stops the tree's own. */
   onItemKeyDown?: (event: KeyboardEvent<HTMLElement>, item: TreeItem) => void
   /** Text to filter the read labels by. */
@@ -165,6 +190,8 @@ export function Tree({
   const needle = filter.trim().toLowerCase()
   const nodes = buildNodes(items, expanded, needle)
   const rows = flatten(nodes)
+  // Room for a finger on every row, once rows have a button.
+  const hasButtons = rows.some((row) => row.item.button !== undefined)
   const hasInlineEdit = rows.some((row) => row.item.inlineEdit !== undefined)
   const hasInlineEditRef = useRef(hasInlineEdit)
   useEffect(() => {
@@ -293,6 +320,8 @@ export function Tree({
       const isSelected = item.id === selected
       const labelId = `${treeId}-${encodeURIComponent(item.id)}`
       const inlineEdit = item.inlineEdit
+      // Beside a button, a long trailing text gives way to the label.
+      const sharesRow = item.button !== undefined && item.trailing !== undefined
       return (
         // The row is the treeitem and its children's group sits beside it, so the row's name
         // is its own label and trailing text, not its children's too.
@@ -326,7 +355,8 @@ export function Tree({
             onClick={inlineEdit ? undefined : () => activate(node)}
             style={indent(node.level)}
             className={cn(
-              'group/row flex h-7 items-center gap-1.5 rounded-md pr-1 text-sm text-text outline-none',
+              'group/row relative flex h-7 items-center gap-1.5 rounded-md pr-1 text-sm text-text',
+              hasButtons && '[@media(hover:none)]:h-9',
               !inlineEdit && 'cursor-pointer select-none',
               'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
               isSelected && !inlineEdit ? 'bg-info-bg font-semibold text-info' : !inlineEdit && 'hover:bg-hover',
@@ -345,7 +375,7 @@ export function Tree({
               <InlineTreeInput key={item.id} edit={inlineEdit} />
             ) : (
               <>
-                <span id={labelId} className="min-w-0 flex-1 truncate">
+                <span id={labelId} className={cn('min-w-0 truncate', sharesRow ? 'flex-initial' : 'flex-1')}>
                   <Highlight text={item.label} needle={needle} />
                 </span>
                 {item.trailing !== undefined && (
@@ -353,8 +383,24 @@ export function Tree({
                   // row does not render it.
                   <>
                     {' '}
-                    <span id={`${labelId}-trailing`} className="shrink-0 text-xs font-normal text-muted">{item.trailing}</span>
+                    <span
+                      id={`${labelId}-trailing`}
+                      title={item.button && typeof item.trailing === 'string' ? item.trailing : undefined}
+                      className={cn(
+                        'text-xs font-normal text-muted',
+                        sharesRow ? 'min-w-8 flex-1 truncate pr-1 text-right' : 'shrink-0',
+                        // Only out of sight: it stays part of the row's name.
+                        item.button &&
+                          !item.actions &&
+                          '[@media(hover:hover)]:group-hover/row:opacity-0 [@media(hover:hover)]:group-focus-visible/row:opacity-0',
+                      )}
+                    >
+                      {item.trailing}
+                    </span>
                   </>
+                )}
+                {item.button && (
+                  <RowButton button={item.button} over={item.trailing !== undefined && !item.actions} />
                 )}
                 {item.actions && (
                   <Menu open={menuFor === item.id} onOpenChange={(open) => setMenuFor(open ? item.id : undefined)}>
@@ -373,6 +419,7 @@ export function Tree({
                             isSelected
                               ? 'opacity-100'
                               : 'opacity-0 group-hover/row:opacity-100 group-focus-visible/row:opacity-100',
+                            hasButtons && '[@media(hover:none)]:size-9 [@media(hover:none)]:opacity-100',
                           )}
                         />
                       }
@@ -382,9 +429,12 @@ export function Tree({
                     <MenuContent
                       align="start"
                       className="min-w-44"
-                      // Back to the row so arrow keys keep working, unless an inline input just opened.
+                      // Back to the row so arrow keys keep working, unless an inline input just opened
+                      // or the owner has a better place.
                       finalFocus={() =>
-                        hasInlineEditRef.current ? false : (elements.current.get(item.id) ?? true)
+                        hasInlineEditRef.current
+                          ? false
+                          : (menuFinalFocus?.() ?? elements.current.get(item.id) ?? true)
                       }
                       // A click in the menu reaches the row through the portal, and would open it
                       // after the item's own action.
@@ -427,6 +477,38 @@ export function Tree({
     <ul ref={ref} role="tree" aria-label={label} onKeyDown={onKeyDown} className={cn('m-0 list-none p-0', className)}>
       {renderNodes(nodes)}
     </ul>
+  )
+}
+
+/** A row's `button`; `over` puts it on top of the trailing text where there is a pointer. */
+function RowButton({ button, over }: { button: TreeButton; over: boolean }) {
+  return (
+    <Tooltip label={button.label}>
+      <Button
+        type="button"
+        variant="quiet"
+        size="sm"
+        iconOnly
+        tabIndex={-1}
+        aria-label={button.label}
+        aria-disabled={button.disabled || undefined}
+        // The focus stays where it is: what the button acts on may close without it.
+        onMouseDown={(event: MouseEvent) => event.preventDefault()}
+        onClick={(event: MouseEvent) => {
+          event.stopPropagation()
+          button.onClick()
+        }}
+        className={cn(
+          'size-6 shrink-0 border-transparent opacity-0 [@media(hover:none)]:size-9',
+          over && '[@media(hover:hover)]:absolute [@media(hover:hover)]:right-1',
+          button.disabled
+            ? 'cursor-not-allowed text-muted group-hover/row:opacity-55 group-focus-visible/row:opacity-55 [@media(hover:none)]:opacity-55'
+            : 'text-accent group-hover/row:opacity-100 group-focus-visible/row:opacity-100 [@media(hover:none)]:opacity-100',
+        )}
+      >
+        <Icon name={button.icon} />
+      </Button>
+    </Tooltip>
   )
 }
 

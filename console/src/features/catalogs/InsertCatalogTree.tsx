@@ -1,28 +1,69 @@
-import { useQueries, useSuspenseQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useQueries, useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { useRef, useState } from 'react'
 import type { Catalog } from '@/api/client'
 import { Icon } from '@/components/Icon'
 import { FilterInput } from '@/components/ui/FilterInput'
 import { MenuItem } from '@/components/ui/Menu'
-import { Tree, type TreeItem, type TreeStatus } from '@/components/ui/Tree'
+import { Tree, type TreeButton, type TreeItem, type TreeStatus } from '@/components/ui/Tree'
 import { catalogsQuery, namespacesQuery, tableQuery, tablesQuery } from '@/features/catalogs/api'
 import { NoCatalogs } from '@/features/catalogs/NoCatalogs'
 import { copyPath } from '@/features/catalogs/copyPath'
-import { sqlName } from '@/features/catalogs/paths'
+import { sqlName, tableLink } from '@/features/catalogs/paths'
+import { shortName, type CatalogName } from '@/features/workspaces/editors/insertName'
+import { missingPlace, useNameTarget, useNameTargetState } from '@/features/workspaces/editors/nameTarget'
 
 // Tree ids: the kind, then the object's path from its catalog.
 const catalogId = (catalog: string) => `c:${JSON.stringify([catalog])}`
 const namespaceId = (path: string[]) => `n:${JSON.stringify(path)}`
 const tableId = (path: string[]) => `t:${JSON.stringify(path)}`
+const columnId = (path: string[]) => `f:${JSON.stringify(path)}`
 const pathOf = (id: string) => JSON.parse(id.slice(2)) as string[]
 
+/** The name a row stands for; a catalog or a namespace has none to insert. */
+function nameOf(id: string): CatalogName | null {
+  const path = pathOf(id)
+  if (id.startsWith('t:')) {
+    return { kind: 'table', path }
+  }
+  return id.startsWith('f:') ? { kind: 'column', name: path.at(-1) ?? '' } : null
+}
+
+// On a phone the panel is most of the page, and the focus in the editor would bring up the keyboard.
+const isNarrow = () => matchMedia('(max-width: 767px)').matches
+
+const INSERT_KEYS = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘Enter' : 'Ctrl+Enter'
+
+interface Props {
+  project: string
+  /** Puts a query of a table in the editor, from its ⋯. Leave out where the editor holds more. */
+  onQuery?: (sql: string) => void
+}
+
 /**
- * The SQL editor's schema panel: the catalogs, namespaces and tables that the caller may read, and each
- * table's columns with their types. Each level is read when it first opens, as in the catalog
- * explorer. A table's ⋯ puts a query of it in the editor, through `onQuery`.
+ * The catalog beside an editor: the catalogs, namespaces and tables that the caller may read, and
+ * each table's columns with their types. Each level is read when it first opens, as in the catalog
+ * explorer. A table's or a column's >> puts its name in the page's `NameTarget`.
  */
-export function SchemaTree({ project, onQuery }: { project: string; onQuery: (sql: string) => void }) {
-  const { data: catalogs } = useSuspenseQuery(catalogsQuery(project))
+export function InsertCatalogTree(props: Props) {
+  const { data, error, isError, refetch } = useQuery(catalogsQuery(props.project))
+  if (!data) {
+    return (
+      <Tree
+        label="Catalog"
+        items={[]}
+        expanded={new Set()}
+        onExpandedChange={() => {}}
+        status={isError ? { error, retry: () => void refetch() } : 'loading'}
+      />
+    )
+  }
+  return <LoadedTree {...props} catalogs={data} />
+}
+
+function LoadedTree({ project, onQuery, catalogs }: Props & { catalogs: Catalog[] }) {
+  const target = useNameTarget()
+  const { place, notebook } = useNameTargetState()
   const [filter, setFilter] = useState('')
   // A project with a single catalog starts with it open.
   const [state, setState] = useState(() => {
@@ -60,6 +101,23 @@ export function SchemaTree({ project, onQuery }: { project: string; onQuery: (sq
       }
     }
     return parts.some((part) => part.isPending) ? 'loading' : undefined
+  }
+
+  // An insert from a menu moves the focus once the menu, which holds it, has closed.
+  const focusEditor = useRef(false)
+
+  function insertFromMenu(name: CatalogName) {
+    target.insert(name, { focus: false })
+    focusEditor.current = !isNarrow()
+  }
+
+  function insertButton(name: CatalogName): TreeButton {
+    return {
+      icon: 'insert',
+      label: place ? `Insert ${shortName(name)} (${INSERT_KEYS})` : missingPlace({ notebook }),
+      disabled: !place,
+      onClick: () => target.insert(name, { focus: !isNarrow() }),
+    }
   }
 
   function catalogItem(catalog: Catalog): TreeItem {
@@ -113,15 +171,26 @@ export function SchemaTree({ project, onQuery }: { project: string; onQuery: (sq
       icon: 'table',
       branch: true,
       emptyLabel: 'No columns',
+      button: insertButton({ kind: 'table', path }),
       actions: (
         <>
-          <MenuItem onClick={() => onQuery(`SELECT * FROM ${name} LIMIT 100`)}>
-            <Icon name="query" />
-            Query
+          <MenuItem onClick={() => insertFromMenu({ kind: 'table', path })}>
+            <Icon name="insert" />
+            Insert name
           </MenuItem>
+          {onQuery && (
+            <MenuItem onClick={() => onQuery(`SELECT * FROM ${name} LIMIT 100`)}>
+              <Icon name="query" />
+              Query
+            </MenuItem>
+          )}
           <MenuItem onClick={() => copyPath(path.join('.'), 'Name')}>
             <Icon name="copy" />
             Copy name
+          </MenuItem>
+          <MenuItem render={<Link {...tableLink(project, catalog, rest.slice(0, -1), rest.at(-1) ?? '')} />}>
+            <Icon name="catalog" />
+            Open in Catalog
           </MenuItem>
         </>
       ),
@@ -137,9 +206,10 @@ export function SchemaTree({ project, onQuery }: { project: string; onQuery: (sq
     return {
       ...item,
       children: (details[index].data?.columns ?? []).map((column) => ({
-        id: `col:${JSON.stringify([...path, column.name])}`,
+        id: columnId([...path, column.name]),
         label: column.name,
         trailing: column.type,
+        button: insertButton({ kind: 'column', name: column.name }),
       })),
     }
   }
@@ -148,15 +218,31 @@ export function SchemaTree({ project, onQuery }: { project: string; onQuery: (sq
     <div className="flex flex-col gap-2">
       {catalogs.length > 0 && <FilterInput label="Filter tables and columns" value={filter} onChange={setFilter} />}
       <Tree
-        label="Schema"
+        label="Catalog"
         items={catalogs.map(catalogItem)}
         expanded={state.expanded}
         onExpandedChange={(next) =>
           setState({
             expanded: next,
-            read: new Set([...state.read, ...[...next].filter((id) => !id.startsWith('col:'))]),
+            read: new Set([...state.read, ...[...next].filter((id) => !id.startsWith('f:'))]),
           })
         }
+        menuFinalFocus={() => {
+          const editor = focusEditor.current ? target.element() : null
+          focusEditor.current = false
+          return editor
+        }}
+        onItemKeyDown={(event, item) => {
+          if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) {
+            return
+          }
+          event.preventDefault()
+          const name = nameOf(item.id)
+          if (name) {
+            // The focus stays, for the next column.
+            target.insert(name, { focus: false })
+          }
+        }}
         filter={filter}
         empty={<NoCatalogs project={project} />}
       />

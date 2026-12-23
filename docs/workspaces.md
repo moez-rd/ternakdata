@@ -74,7 +74,7 @@ for the lockfile and the build log.
 ## In the console
 
 **Workspace** in a project's sidebar opens `/p/{project}/workspace` with the sidebar
-collapsed: a collapsible, resizable file panel on the left with every workspace the caller
+collapsed: a collapsible, resizable panel on the left with every workspace the caller
 sees, the shared ones first, beside one open file in the editor. The built-in private one is
 named after the caller, as `max@example.com (Me)`. A file's address,
 `/p/{project}/workspace/{workspace id}/{path}`, stays the same when its workspace is renamed.
@@ -103,6 +103,25 @@ gets **Run**, which runs its published version, and **Publish** for those who ma
 The tree takes arrow keys: up and down move, right opens a folder, left closes it or goes
 to its parent. Tab indents in the editor; Esc, then Tab, leaves it. Leaving a file or the
 page with unsaved changes asks first, and a file with unsaved changes is not renamed or moved.
+
+### Names from the catalog
+
+**Files** and **Catalog** at the top of the panel switch between the file tree and the tables
+you may read. `>>` on a table or a column, or Ctrl+Enter (⌘Enter) on its row, puts its name at
+the editor's cursor, in place of selected text. A click moves the focus to the editor; the keys
+leave it in the panel, for the next name. The [SQL editor](./sql-editor.md) has the same panel.
+
+| Where the cursor is | A table | A column |
+|---|---|---|
+| SQL, or any text but Python | `lab.shop.orders` | `amount` |
+| Python | `"lab.shop.orders"` | `"amount"` |
+| Python, inside quotes | `lab.shop.orders` | `amount` |
+
+- A name that is not a plain word gets backticks: ``lab.shop.`2026 orders` ``. A column in
+  Python outside quotes does not, as in `df["unit price"]`.
+- Names of one kind inserted one after another become a list: `order_id, status, amount`.
+- The line below the catalog says where a name goes. A file not clicked yet takes it at its
+  end; in a notebook, click in a cell first.
 
 ## API
 

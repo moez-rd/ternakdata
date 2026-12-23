@@ -1,11 +1,13 @@
-import { Fragment, useEffect, useRef, useState, type ButtonHTMLAttributes } from 'react'
+import { Fragment, useContext, useEffect, useRef, useState, type ButtonHTMLAttributes } from 'react'
 import { CellFrame } from '@/components/CellFrame'
 import { Icon, type IconName } from '@/components/Icon'
 import { Markdown } from '@/components/Markdown'
+import { EXPLORER_PANEL } from '@/components/templates/Explorer'
 import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Select'
 import { CodeMirror } from '@/features/workspaces/editors/CodeMirror'
+import { NameTargetContext } from '@/features/workspaces/editors/nameTarget'
 import type { EditorProps } from '@/features/workspaces/editors/types'
 import { cn } from '@/lib/cn'
 
@@ -107,6 +109,9 @@ export function NotebookEditor({ initial, fileType, label, onChange, onCursorCha
   const current = useRef(notebook)
   const root = useRef<HTMLDivElement>(null)
   const nextFocus = useRef<FocusTarget | null>(null)
+  const names = useContext(NameTargetContext)
+  const isReadable = notebook !== null
+  useEffect(() => (isReadable ? names?.addNotebook() : undefined), [names, isReadable])
 
   useEffect(() => {
     if (nextFocus.current) {
@@ -209,7 +214,10 @@ export function NotebookEditor({ initial, fileType, label, onChange, onCursorCha
               number={String(index + 1)}
               sql={kind === 'sql'}
               quiet={isMarkdown}
-              onFocus={() => setSelectedId(cell.id)}
+              onFocus={() => {
+                setSelectedId(cell.id)
+                setEditingId((currentId) => (currentId === cell.id ? currentId : null))
+              }}
               controls={
                 <>
                   {isMarkdown && (
@@ -284,11 +292,21 @@ export function NotebookEditor({ initial, fileType, label, onChange, onCursorCha
                   initial={content}
                   language={kind === 'sql' ? 'sql' : kind === 'python' ? language : null}
                   label={`${name}, ${kind}`}
+                  name={name}
                   cell
                   autoFocus={isEditingMarkdown || addedId === cell.id}
                   onRun={isMarkdown ? () => endEditing(cell.id) : undefined}
                   onEscape={isMarkdown ? () => endEditing(cell.id) : undefined}
-                  onBlur={isMarkdown ? () => setEditingId((currentId) => (currentId === cell.id ? null : currentId)) : undefined}
+                  onBlur={
+                    isMarkdown
+                      ? (to) => {
+                          // The catalog panel puts names in this cell, so it stays open meanwhile.
+                          if (!to?.closest(`[${EXPLORER_PANEL}]`)) {
+                            setEditingId((currentId) => (currentId === cell.id ? null : currentId))
+                          }
+                        }
+                      : undefined
+                  }
                   onChange={(source) =>
                     update((cells) => cells.map((other) => (other.id === cell.id ? { ...other, source } : other)))
                   }

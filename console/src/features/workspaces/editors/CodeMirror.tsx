@@ -1,9 +1,10 @@
 import { syntaxHighlighting } from '@codemirror/language'
-import { EditorState, Prec } from '@codemirror/state'
+import { Compartment, EditorState, Prec } from '@codemirror/state'
 import { keymap } from '@codemirror/view'
 import { indentWithTab } from '@codemirror/commands'
 import { basicSetup, EditorView } from 'codemirror'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { NameTargetContext } from '@/features/workspaces/editors/nameTarget'
 import { cn } from '@/lib/cn'
 import { highlightStyle, LANGUAGES } from '@/lib/highlight'
 
@@ -20,6 +21,11 @@ const theme = EditorView.theme({
   '.cm-scroller': { fontFamily: 'var(--font-mono)' },
   '.cm-content': { caretColor: 'var(--text)' },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--text)' },
+  // While the focus is in the catalog panel: where its names go (nameTarget.ts).
+  '&[data-name-target]:not(.cm-focused) > .cm-scroller > .cm-cursorLayer .cm-cursor': {
+    display: 'block',
+    borderLeft: '2px solid var(--accent)',
+  },
   '.cm-gutters': {
     color: 'var(--muted)',
     backgroundColor: 'var(--code-bg)',
@@ -67,15 +73,21 @@ const cellTheme = EditorView.theme({
   '.cm-activeLineGutter': { color: 'inherit' },
 })
 
+// The tab index says that the focus can enter, which scrolls long lines into view.
+const contentAttributes = (label: string) =>
+  EditorView.contentAttributes.of({ 'aria-label': label, tabindex: '0' })
+
 /**
  * A CodeMirror editor. It starts from `initial` and owns its text from then on, telling
  * `onChange` of each edit; give it a new `key` to start it over. Tab indents: Esc, then
- * Tab, leaves it. With `onRun`, Ctrl+Enter (Cmd+Enter on a Mac) calls it.
+ * Tab, leaves it. With `onRun`, Ctrl+Enter (Cmd+Enter on a Mac) calls it. It takes names from
+ * the catalog panel of its page, if there is one.
  */
 export function CodeMirror({
   initial,
   language,
   label,
+  name,
   onChange,
   onRun,
   onEscape,
@@ -91,10 +103,13 @@ export function CodeMirror({
   language: string | null | undefined
   /** The accessible name of the text area. */
   label: string
+  /** What the catalog panel calls it: "Cell 2". */
+  name: string
   onChange: (content: string) => void
   onRun?: () => void
   onEscape?: () => void
-  onBlur?: () => void
+  /** The focus left it, `to` another element or none. */
+  onBlur?: (to: Element | null) => void
   onCursorChange?: (cursor: { line: number; column: number }) => void
   /** Fill the height of its container and scroll inside, rather than grow with the text. */
   fill?: boolean
@@ -109,7 +124,8 @@ export function CodeMirror({
   className?: string
 }) {
   const host = useRef<HTMLDivElement>(null)
-  const active = useRef(false)
+  const editor = useRef<EditorView>(null)
+  const names = useContext(NameTargetContext)
   const changed = useRef(onChange)
   const run = useRef(onRun)
   const escape = useRef(onEscape)
@@ -120,8 +136,8 @@ export function CodeMirror({
     escape.current = onEscape
     cursorChanged.current = onCursorChange
   })
-  // What the editor was made with: later values of these are not applied.
-  const [start] = useState({ initial, language, label, fill, bare, cell, autoFocus })
+  // What the editor was made with: later values are not applied, but for `label` and `name`.
+  const [start] = useState({ attributes: new Compartment(), initial, language, label, name, fill, bare, cell, autoFocus })
 
   useEffect(() => {
     const view = new EditorView({
@@ -163,11 +179,15 @@ export function CodeMirror({
           start.bare || start.cell ? Prec.highest(bareTheme) : [],
           syntaxHighlighting(highlightStyle),
           (start.language && LANGUAGES[start.language]?.()) || [],
-          // The tab index says that the focus can enter, which scrolls long lines into view.
-          EditorView.contentAttributes.of({ 'aria-label': start.label, tabindex: '0' }),
+          start.attributes.of(contentAttributes(start.label)),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
               changed.current(update.state.doc.toString())
+            }
+            if (update.selectionSet) {
+              names?.use(update.view)
+            } else if (update.docChanged) {
+              names?.changed(update.view)
             }
             if (update.selectionSet || update.docChanged) {
               const head = update.state.selection.main.head
@@ -178,22 +198,33 @@ export function CodeMirror({
         ],
       }),
     })
-    active.current = true
+    editor.current = view
+    const removeName = names?.add(view, { name: start.name, language: start.language, whole: !start.cell })
     if (start.autoFocus) {
       view.focus()
     }
     return () => {
-      active.current = false
+      editor.current = null
+      removeName?.()
       view.destroy()
     }
-  }, [start])
+  }, [start, names])
+
+  // A cell that moves has another number.
+  useEffect(() => {
+    if (editor.current) {
+      names?.rename(editor.current, name)
+      editor.current.dispatch({ effects: start.attributes.reconfigure(contentAttributes(label)) })
+    }
+  }, [names, name, start, label])
 
   return (
     <div
       ref={host}
+      onFocus={() => editor.current && names?.use(editor.current)}
       onBlur={(event) => {
-        if (active.current && !event.currentTarget.contains(event.relatedTarget)) {
-          onBlur?.()
+        if (editor.current && !event.currentTarget.contains(event.relatedTarget)) {
+          onBlur?.(event.relatedTarget)
         }
       }}
       className={cn(fill && 'h-full min-h-0', className)}

@@ -8,7 +8,10 @@ import { AlertDialogContent } from '@/components/ui/AlertDialog'
 import { Button } from '@/components/ui/Button'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { Tooltip } from '@/components/ui/Tooltip'
+import { InsertCatalogTree } from '@/features/catalogs/InsertCatalogTree'
+import { NameTargetLine } from '@/features/catalogs/NameTargetLine'
 import { fileTypesQuery, workspacesQuery } from '@/features/workspaces/api'
+import { createNameTarget, NameTargetContext } from '@/features/workspaces/editors/nameTarget'
 import { WorkspaceDialogs } from '@/features/workspaces/WorkspaceDialogs'
 import type { ExplorerEffect } from '@/features/workspaces/workspaceExplorer'
 import {
@@ -104,9 +107,20 @@ function WorkspaceExplorerShell({
   const openSignal = useWorkspaceExplorerState((snap) => snap.explorerOpenSignal)
   const treeRef = useRef<HTMLUListElement>(null)
   const [action, setAction] = useState<WorkspaceAction | null>(null)
+  const [names] = useState(createNameTarget)
+  const [view, setView] = useState('Files')
+  // A new file or folder is named in the file tree, also when asked for from elsewhere.
+  const [seenSignal, setSeenSignal] = useState(openSignal)
+  if (openSignal !== seenSignal) {
+    setSeenSignal(openSignal)
+    setView('Files')
+  }
 
-  const finalFocus: FinalFocus = () =>
-    treeRef.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') ?? true
+  const finalFocus: FinalFocus = () => {
+    const row = treeRef.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')
+    // The file tree is there, but not to be seen, while the catalog shows.
+    return row?.checkVisibility() ? row : true
+  }
 
   async function leave({ id }: Workspace) {
     if (openFile?.startsWith(treeId(id))) {
@@ -163,21 +177,30 @@ function WorkspaceExplorerShell({
   )
 
   return (
-    <>
+    <NameTargetContext value={names}>
       <Explorer
         name="workspace"
-        label="Workspace files"
+        label="Workspace"
         title="Workspace"
-        actions={createMenu}
+        view={view}
+        onViewChange={setView}
+        onPanelFocusChange={names.setPanelFocused}
         openSignal={openSignal}
-        panel={
-          <WorkspaceTree
-            workspaces={workspaces}
-            onRename={(workspace) => setAction({ kind: 'rename', workspace })}
-            onDelete={(workspace) => setAction({ kind: 'delete', workspace })}
-            treeRef={treeRef}
-          />
-        }
+        views={[
+          {
+            label: 'Files',
+            actions: createMenu,
+            panel: (
+              <WorkspaceTree
+                workspaces={workspaces}
+                onRename={(workspace) => setAction({ kind: 'rename', workspace })}
+                onDelete={(workspace) => setAction({ kind: 'delete', workspace })}
+                treeRef={treeRef}
+              />
+            ),
+          },
+          { label: 'Catalog', panel: <InsertCatalogTree project={project} />, footer: <NameTargetLine /> },
+        ]}
       >
         <Outlet />
       </Explorer>
@@ -192,6 +215,6 @@ function WorkspaceExplorerShell({
         leave={leave}
         finalFocus={finalFocus}
       />
-    </>
+    </NameTargetContext>
   )
 }

@@ -37,27 +37,30 @@ function CatalogExplorer() {
       name="catalog"
       label="Catalog tree"
       title="Catalog"
-      actions={
-        canManage && (
-          <>
-            <Tooltip label="Create catalog">
-              <Button
-                type="button"
-                variant="quiet"
-                size="sm"
-                iconOnly
-                aria-label="Create catalog"
-                className="size-7 border-transparent text-muted hover:text-text"
-                onClick={() => setCreating(true)}
-              >
-                <Icon name="plus" />
-              </Button>
-            </Tooltip>
-            <CreateCatalogDialog project={project} open={creating} onOpenChange={setCreating} />
-          </>
-        )
-      }
-      panel={<CatalogTree project={project} selection={selection} />}
+      views={[
+        {
+          label: 'Catalog',
+          actions: canManage && (
+            <>
+              <Tooltip label="Create catalog">
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="sm"
+                  iconOnly
+                  aria-label="Create catalog"
+                  className="size-7 border-transparent text-muted hover:text-text"
+                  onClick={() => setCreating(true)}
+                >
+                  <Icon name="plus" />
+                </Button>
+              </Tooltip>
+              <CreateCatalogDialog project={project} open={creating} onOpenChange={setCreating} />
+            </>
+          ),
+          panel: <CatalogTree project={project} selection={selection} />,
+        },
+      ]}
     >
       <Outlet />
     </Explorer>

@@ -1,5 +1,6 @@
 import { CodeMirror } from '@/features/workspaces/editors/CodeMirror'
 import type { EditorProps } from '@/features/workspaces/editors/types'
+import { baseName } from '@/features/workspaces/workspacePaths'
 
 /** Code, highlighted by the file type's language. */
 export function CodeEditor({ initial, fileType, label, onChange, onCursorChange }: EditorProps) {
@@ -10,6 +11,7 @@ export function CodeEditor({ initial, fileType, label, onChange, onCursorChange 
       initial={initial}
       language={fileType.language}
       label={label}
+      name={baseName(label)}
       onChange={onChange}
       onCursorChange={onCursorChange}
     />
@@ -25,6 +27,7 @@ export function PlainEditor({ initial, label, onChange, onCursorChange }: Editor
       initial={initial}
       language={null}
       label={label}
+      name={baseName(label)}
       onChange={onChange}
       onCursorChange={onCursorChange}
     />

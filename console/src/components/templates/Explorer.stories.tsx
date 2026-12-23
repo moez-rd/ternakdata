@@ -62,7 +62,7 @@ const meta = preview.meta({
   decorators: [withRouter('/p/sales-analytics/workspace')],
   parameters: { layout: 'fullscreen' },
   render: () => (
-    <Explorer name="storybook" label="Workspace files" title="Workspace" actions={create} panel={<Panel />}>
+    <Explorer name="storybook" label="Workspace files" title="Workspace" views={[{ label: 'Files', actions: create, panel: <Panel /> }]}>
       <DailyOrders saveState="unsaved" />
     </Explorer>
   ),
