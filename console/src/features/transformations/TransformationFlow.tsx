@@ -106,14 +106,15 @@ function Destination({
   transformation: Transformation
 }) {
   const { catalog: name, namespace } = transformation
-  const { data: catalog } = useQuery(catalogQuery(project, name))
+  // Not found when the caller may read nothing in it: then its page would not open either.
+  const { data: catalog, isError: closed } = useQuery(catalogQuery(project, name))
   return (
     <Properties columns={3}>
       <Property label="Catalog">
-        <Link {...catalogLink(project, name)}>{catalog?.display_name ?? name}</Link>
+        {closed ? name : <Link {...catalogLink(project, name)}>{catalog?.display_name ?? name}</Link>}
       </Property>
       <Property label="Default namespace">
-        <Link {...namespaceLink(project, name, [namespace])}>{namespace}</Link>
+        {closed ? namespace : <Link {...namespaceLink(project, name, [namespace])}>{namespace}</Link>}
       </Property>
     </Properties>
   )

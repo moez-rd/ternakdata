@@ -6,6 +6,7 @@ import { FilterInput } from '@/components/ui/FilterInput'
 import { MenuItem } from '@/components/ui/Menu'
 import { Tree, type TreeItem, type TreeStatus } from '@/components/ui/Tree'
 import { catalogsQuery, namespacesQuery, tableQuery, tablesQuery } from '@/features/catalogs/api'
+import { NoCatalogs } from '@/features/catalogs/NoCatalogs'
 import { copyPath } from '@/features/catalogs/copyPath'
 import { sqlName } from '@/features/catalogs/paths'
 
@@ -16,7 +17,7 @@ const tableId = (path: string[]) => `t:${JSON.stringify(path)}`
 const pathOf = (id: string) => JSON.parse(id.slice(2)) as string[]
 
 /**
- * The SQL editor's schema panel: the project's catalogs, their namespaces and tables, and each
+ * The SQL editor's schema panel: the catalogs, namespaces and tables that the caller may read, and each
  * table's columns with their types. Each level is read when it first opens, as in the catalog
  * explorer. A table's ⋯ puts a query of it in the editor, through `onQuery`.
  */
@@ -157,7 +158,7 @@ export function SchemaTree({ project, onQuery }: { project: string; onQuery: (sq
           })
         }
         filter={filter}
-        empty={<p className="m-0 px-2 text-muted">No catalogs yet.</p>}
+        empty={<NoCatalogs project={project} />}
       />
     </div>
   )

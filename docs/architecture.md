@@ -152,7 +152,8 @@ deletes the environments no version uses every 15 minutes.
 - **Grants** say which catalogs, namespaces and tables the people and service accounts of a
   project read and write
   ([Grants](/projects-and-catalogs#grants)). PostgreSQL holds them
-  (`control_plane/grants/`): `access.py` answers from there what a subject reaches, and
+  (`control_plane/grants/`): `access.py` answers from there what a subject reaches, which also
+  decides what the console, the API and MCP list, and
   `applier.py` makes Lakekeeper match, in the request that changes a grant or a member. While
   Lakekeeper is down the change waits, and `losses.py` keeps new tokens from who loses by it.
   `after_runs.py` looks each second for runs that ended, and puts right the access to what
@@ -179,7 +180,7 @@ deletes the environments no version uses every 15 minutes.
 |---|---|
 | Platform admin | Register people, register MCP clients, create and delete projects, everything in every project |
 | Project owner | Read every catalog; manage members, service accounts, their tokens and who may use them, settings, catalogs, grants, volumes, connections, ingestions, transformations, jobs, query endpoints and collections (their endpoints and consumers) |
-| Project member | Explore catalogs and tables, work with the files of volumes and workspaces, run SQL queries on the tables they may read, call the project's query endpoints, view definitions and service accounts (not their tokens), start runs with default parameters, run jobs and cancel runs |
+| Project member | Explore, and query with SQL, the catalogs, namespaces and tables they may read, work with the files of volumes and workspaces, call the project's query endpoints, view definitions and service accounts (not their tokens), start runs with default parameters, run jobs and cancel runs |
 | Project member with [use permission](/jobs-and-runs#use-permission) on a service account | Also publish the transformations that run as it, start its targets with any parameters, and see its [runs' details](/jobs-and-runs#run-details) |
 | Consumer | Call the endpoints of the collections given to them, nothing else |
 

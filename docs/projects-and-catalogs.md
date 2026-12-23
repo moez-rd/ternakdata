@@ -75,7 +75,7 @@ except for the endpoints of the collections given to them as a consumer.
 |---|---|---|
 | **Platform admin** | Whole platform | Register and remove people, create and delete projects, full owner access to every project |
 | **Project owner** | One project | Add and remove project members, manage service accounts, their tokens and who may use them, update project settings, read every catalog, give and take [grants](#grants), create, update and delete catalogs, namespaces, volumes, connections, ingestions, transformations, jobs, query endpoints and collections, test and browse connections, give collections to consumers, plus everything a member can do |
-| **Project member** | One project | Browse catalogs and table schemas, list, read and delete the files of volumes, run SQL queries on the tables [they may read](#grants), view connections, ingestions, transformations, jobs, collections and service accounts (not their tokens), view and call the project's query endpoints, start runs with default parameters, run jobs, cancel runs. With [use permission](./jobs-and-runs.md#use-permission) on a service account, also publish the transformations that run as it, start its targets with any parameters and see its [runs' details](./jobs-and-runs.md#run-details) |
+| **Project member** | One project | Browse, and query with SQL, the catalogs, namespaces and tables [they may read](#grants), list, read and delete the files of volumes, view connections, ingestions, transformations, jobs, collections and service accounts (not their tokens), view and call the project's query endpoints, start runs with default parameters, run jobs, cancel runs. With [use permission](./jobs-and-runs.md#use-permission) on a service account, also publish the transformations that run as it, start its targets with any parameters and see its [runs' details](./jobs-and-runs.md#run-details) |
 | **Consumer** | Specific collections | List the collections given to them and call their query endpoints—cannot see an endpoint's SQL query or anything else in the project |
 
 ## Grants
@@ -116,9 +116,16 @@ they are given; **a new service account reaches nothing**.
   A disabled service account keeps its grants, for when it is enabled again.
 
 What someone has no grant on is closed to their queries and runs. A query that names such a
-table says `not found, or you have no access`, as for a table that does not exist. Members still
-see what a catalog holds (names, columns), and open its volumes' files in the console and the
-API.
+table says `not found, or you have no access`, as for a table that does not exist.
+
+It is also hidden from them, in the console, the API and MCP:
+
+- Lists leave it out, and asking for it by name is a `404`, as for a name that nothing has.
+- A catalog or namespace shows when they may read something in it, and shows only that.
+- The definitions of ingestions, transformations and query endpoints show to every member, with
+  the names in them.
+- The volumes of a catalog that shows are all listed, and their files open, in the console and
+  the API.
 
 ### While Lakekeeper is down
 

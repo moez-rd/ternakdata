@@ -341,12 +341,12 @@ async def test_run_ingestion_and_follow_it(
         (
             "list_tables",
             {"project": "sales", "catalog": "prod", "namespace": ["gold"]},
-            "Namespace gold does not exist",
+            "Namespace 'prod.gold' not found",
         ),
         (
             "describe_table",
             {"project": "sales", "catalog": "prod", "namespace": ["bronze"], "table": "nope"},
-            "Table nope does not exist",
+            "Table 'prod.bronze.nope' not found",
         ),
         (
             "run_query",

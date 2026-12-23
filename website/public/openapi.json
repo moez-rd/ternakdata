@@ -295,6 +295,7 @@
           "catalogs"
         ],
         "summary": "List Catalogs",
+        "description": "The catalogs that the caller may read, or may read something in. Any other is not found,\nhere and below, as are namespaces and tables.",
         "operationId": "list_catalogs_api_v1_projects__project_id__catalogs_get",
         "parameters": [
           {
@@ -605,6 +606,7 @@
           "catalogs"
         ],
         "summary": "List Namespaces",
+        "description": "The namespaces that the caller may read, or may read something in.",
         "operationId": "list_namespaces_api_v1_projects__project_id__catalogs__catalog_name__namespaces_get",
         "parameters": [
           {
@@ -805,7 +807,7 @@
           "catalogs"
         ],
         "summary": "List Tables",
-        "description": "The tables directly in the namespace, not in the namespaces inside it.",
+        "description": "The tables directly in the namespace, not in the namespaces inside it, that the caller\nmay read.",
         "operationId": "list_tables_api_v1_projects__project_id__catalogs__catalog_name__tables_get",
         "parameters": [
           {

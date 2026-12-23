@@ -8,9 +8,9 @@ Three roles:
   use them, settings, catalogs and the grants on them, volumes, connections, ingestions,
   transformations, jobs, query endpoints and collections (their endpoints and consumers).
   Reads every catalog;
-- project member: explores catalogs and tables, works with the files of volumes, runs SQL
-  queries on the catalogs that grants let them read (grants/), calls the project's query
-  endpoints, views definitions and service accounts, works with files of workspaces and adds
+- project member: explores and queries with SQL the catalogs, namespaces and tables that
+  grants let them read (grants/access.py), works with the files of volumes, calls the project's
+  query endpoints, views definitions and service accounts, works with files of workspaces and adds
   some of their own, starts runs with default parameters, runs jobs and cancels runs. A
   service account is always one, of its project.
 

@@ -23,6 +23,8 @@ NamespaceQuery = Annotated[
 
 @router.get("")
 async def list_catalogs(project_id: str, service: CatalogServiceDep) -> list[CatalogRead]:
+    """The catalogs that the caller may read, or may read something in. Any other is not found,
+    here and below, as are namespaces and tables."""
     return [CatalogRead.model_validate(c) for c in await service.list(project_id)]
 
 
@@ -77,6 +79,7 @@ async def list_namespaces(
         Query(description="List the namespaces inside this one, by its levels; omit for the top"),
     ] = None,
 ) -> list[list[str]]:
+    """The namespaces that the caller may read, or may read something in."""
     namespaces = await service.list_namespaces(project_id, catalog_name, tuple(parent or ()))
     return [list(namespace) for namespace in namespaces]
 
@@ -102,7 +105,8 @@ async def delete_namespace(
 async def list_tables(
     project_id: str, catalog_name: str, namespace: NamespaceQuery, service: CatalogServiceDep
 ) -> list[str]:
-    """The tables directly in the namespace, not in the namespaces inside it."""
+    """The tables directly in the namespace, not in the namespaces inside it, that the caller
+    may read."""
     return list(await service.list_tables(project_id, catalog_name, tuple(namespace)))
 
 

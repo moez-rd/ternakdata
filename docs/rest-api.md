@@ -35,7 +35,7 @@ Errors return standard HTTP status codes with a JSON `detail` message:
 | `400` | Invalid query argument, SQL statement or endpoint parameter value |
 | `401` | Missing, expired or invalid token / session |
 | `403` | Caller lacks permission for the operation (or user is not registered) |
-| `404` | Resource does not exist, or caller is not a member of the project |
+| `404` | Resource does not exist, the caller is not a member of the project, or [may not read](./projects-and-catalogs.md#grants) the catalog, namespace or table |
 | `409` | Name already taken (`field` says which one), non-empty catalog/project deletion, target state conflict, or a disabled run-as account |
 | `422` | Request body failed schema validation |
 | `502` / `504` | Upstream service (Lakekeeper, RustFS, Spark Connect or data source) failed or timed out |

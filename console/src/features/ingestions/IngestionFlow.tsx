@@ -127,23 +127,28 @@ function PythonSource({
 
 function Destination({ project, ingestion }: { project: string; ingestion: Ingestion }) {
   const { catalog: name, namespace, volume, folder } = ingestion
-  const { data: catalog } = useQuery(catalogQuery(project, name))
+  // Not found when the caller may read nothing in it: then its page would not open either.
+  const { data: catalog, isError: closed } = useQuery(catalogQuery(project, name))
   return (
     <Properties columns={3}>
       <Property label="Catalog">
-        <Link {...catalogLink(project, name)}>{catalog?.display_name ?? name}</Link>
+        {closed ? name : <Link {...catalogLink(project, name)}>{catalog?.display_name ?? name}</Link>}
       </Property>
       <Property label="Namespace">
-        <Link {...namespaceLink(project, name, [namespace])}>{namespace}</Link>
+        {closed ? namespace : <Link {...namespaceLink(project, name, [namespace])}>{namespace}</Link>}
       </Property>
       {volume && (
         <Property label="Volume" note={folder && `Folder ${folder}`}>
-          <Link
-            {...volumeLink(project, name, namespace, volume)}
-            search={folder ? { path: folder } : {}}
-          >
-            {volume}
-          </Link>
+          {closed ? (
+            volume
+          ) : (
+            <Link
+              {...volumeLink(project, name, namespace, volume)}
+              search={folder ? { path: folder } : {}}
+            >
+              {volume}
+            </Link>
+          )}
         </Property>
       )}
     </Properties>

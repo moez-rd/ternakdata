@@ -31,8 +31,8 @@ function NothingSelected() {
   return (
     <>
       <h1 className="sr-only">Catalog</h1>
-        <EmptyState
-        title="No catalogs"
+      <EmptyState
+        title={canManage ? 'No catalogs' : 'No catalogs you may read'}
         className="m-8"
         action={
           canManage && (
@@ -46,7 +46,8 @@ function NothingSelected() {
           )
         }
       >
-        A catalog holds namespaces, tables and volumes.{!canManage && ' The project owners create them.'}
+        A catalog holds namespaces, tables and volumes.
+        {!canManage && ' Ask a project owner to give you access to one, or to something in it.'}
       </EmptyState>
     </>
   )

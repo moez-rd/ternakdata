@@ -7,6 +7,7 @@ import { FilterInput } from '@/components/ui/FilterInput'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { Tree, type TreeItem, type TreeStatus } from '@/components/ui/Tree'
 import { catalogsQuery, namespacesQuery, tablesQuery, volumesQuery } from '@/features/catalogs/api'
+import { NoCatalogs } from '@/features/catalogs/NoCatalogs'
 import { copyPath } from '@/features/catalogs/copyPath'
 import {
   CreateNamespaceDialog,
@@ -347,7 +348,7 @@ export function CatalogTree({ project, selection }: { project: string; selection
         selected={selected}
         onActivate={onActivate}
         filter={filter}
-        empty={<p className="m-0 px-2 text-muted">No catalogs yet.</p>}
+        empty={<NoCatalogs project={project} />}
       />
       {dialog?.kind === 'create-namespace' && (
         <CreateNamespaceDialog project={project} catalog={dialog.catalog} {...dialogProps} />

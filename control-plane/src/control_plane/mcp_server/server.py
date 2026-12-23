@@ -204,7 +204,7 @@ def create_mcp_server(
 
     @server.tool(annotations=READ_ONLY)
     async def list_catalogs(project: ProjectId, ctx: Context) -> list[CatalogSummary]:
-        """List the catalogs of a project."""
+        """List the catalogs of a project that you may read, or may read something in."""
         with _app_errors():
             async with open_services(caller(ctx)) as services:
                 catalogs = await services.catalogs.list(project)
@@ -221,7 +221,8 @@ def create_mcp_server(
         *,
         ctx: Context,
     ) -> list[list[str]]:
-        """List the namespaces directly inside a catalog, or inside the parent namespace."""
+        """List the namespaces directly inside a catalog, or inside the parent namespace, that
+        you may read, or may read something in."""
         with _app_errors():
             async with open_services(caller(ctx)) as services:
                 namespaces = await services.catalogs.list_namespaces(
@@ -233,7 +234,7 @@ def create_mcp_server(
     async def list_tables(
         project: ProjectId, catalog: CatalogName, namespace: NamespacePath, ctx: Context
     ) -> list[str]:
-        """List the tables in a namespace (not in its child namespaces)."""
+        """List the tables in a namespace (not in its child namespaces) that you may read."""
         with _app_errors():
             async with open_services(caller(ctx)) as services:
                 tables = await services.catalogs.list_tables(project, catalog, tuple(namespace))

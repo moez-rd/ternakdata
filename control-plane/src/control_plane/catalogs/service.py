@@ -14,11 +14,13 @@ from control_plane.errors import (
     NameTakenError,
     NotFoundError,
 )
+from control_plane.grants.access import Readable, readable, reader, visible_to
 from control_plane.grants.applier import AccessApplier
 from control_plane.grants.service import log_given, new_grant
 from control_plane.issuer.subjects import Access
 from control_plane.names import Names, commit_named
 from control_plane.ports import (
+    CatalogObjectNotFoundError,
     CatalogServer,
     CatalogServerError,
     Namespace,
@@ -40,13 +42,22 @@ async def find_catalog(
     *,
     owner: bool = False,
 ) -> Catalog:
+    """The catalog, if the caller may read something in it (is an owner, with `owner=True`).
+    Else it does not exist for them."""
     project = await find_project(session, principal, project_id, owner=owner)
     catalog = await session.scalar(
-        select(Catalog).where(Catalog.project_id == project.id, Catalog.sql_name == catalog_name)
+        select(Catalog).where(
+            visible_to(reader(principal, project.id)), Catalog.sql_name == catalog_name
+        )
     )
     if catalog is None:
         raise NotFoundError(f"Catalog '{catalog_name}' not found in project '{project_id}'")
     return catalog
+
+
+def _not_found(kind: str, catalog: Catalog, path: Namespace) -> CatalogObjectNotFoundError:
+    """The same for what is not there and for what the caller may not read."""
+    return CatalogObjectNotFoundError(f"{kind} '{'.'.join((catalog.sql_name, *path))}' not found")
 
 
 def _names(project_id: uuid.UUID) -> Names:
@@ -56,8 +67,9 @@ def _names(project_id: uuid.UUID) -> Names:
 class CatalogService:
     """Catalogs, as the caller (`principal`) may see and change them.
 
-    Every member of a project sees its catalogs and what they hold; grants say whose data
-    they may read. Only owners manage them.
+    Members see the catalogs, namespaces and tables that they may read (grants/access.py), and
+    those that hold one; any other name is not found, as if nothing had it. Only owners manage
+    them.
     """
 
     def __init__(
@@ -80,7 +92,7 @@ class CatalogService:
         project = await self._project(project_id)
         result = await self.session.scalars(
             select(Catalog)
-            .where(Catalog.project_id == project.id)
+            .where(visible_to(reader(self.principal, project.id)))
             .order_by(Catalog.created_at, Catalog.id)
         )
         return result.all()
@@ -159,8 +171,15 @@ class CatalogService:
     async def list_namespaces(
         self, project_id: str, catalog_name: str, parent: Namespace = ()
     ) -> Sequence[Namespace]:
-        catalog = await self._active(project_id, catalog_name)
-        return sorted(await self.catalog_server.list_namespaces(catalog.id, parent))
+        catalog, may_read = await self._readable(project_id, catalog_name)
+        missing = _not_found("Namespace", catalog, parent)
+        if parent and not may_read.shows(parent):
+            raise missing
+        try:
+            found = await self.catalog_server.list_namespaces(catalog.id, parent)
+        except CatalogObjectNotFoundError:
+            raise missing from None
+        return sorted(namespace for namespace in found if may_read.shows(namespace))
 
     async def create_namespace(
         self, project_id: str, catalog_name: str, namespace: Namespace
@@ -196,14 +215,33 @@ class CatalogService:
     async def list_tables(
         self, project_id: str, catalog_name: str, namespace: Namespace
     ) -> Sequence[str]:
-        catalog = await self._active(project_id, catalog_name)
-        return sorted(await self.catalog_server.list_tables(catalog.id, namespace))
+        catalog, may_read = await self._readable(project_id, catalog_name)
+        missing = _not_found("Namespace", catalog, namespace)
+        if not may_read.shows(namespace):
+            raise missing
+        try:
+            found = await self.catalog_server.list_tables(catalog.id, namespace)
+        except CatalogObjectNotFoundError:
+            raise missing from None
+        return sorted(table for table in found if may_read.covers(namespace, table))
 
     async def describe_table(
         self, project_id: str, catalog_name: str, namespace: Namespace, name: str
     ) -> Table:
+        catalog, may_read = await self._readable(project_id, catalog_name)
+        missing = _not_found("Table", catalog, (*namespace, name))
+        if not may_read.covers(namespace, name):
+            raise missing
+        try:
+            return await self.catalog_server.load_table(catalog.id, namespace, name)
+        except CatalogObjectNotFoundError:
+            raise missing from None
+
+    async def _readable(self, project_id: str, catalog_name: str) -> tuple[Catalog, Readable]:
+        """The active catalog, and what the caller may read of it."""
         catalog = await self._active(project_id, catalog_name)
-        return await self.catalog_server.load_table(catalog.id, namespace, name)
+        subject = reader(self.principal, catalog.project_id)
+        return catalog, await readable(self.session, subject, catalog)
 
     async def _active(self, project_id: str, catalog_name: str, *, owner: bool = False) -> Catalog:
         """The catalog, if it exists on the catalog server; its contents live there."""

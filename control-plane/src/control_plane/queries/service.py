@@ -20,8 +20,9 @@ from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.errors import InvalidRequestError
+from control_plane.grants.access import reader
 from control_plane.grants.losses import LossWaitsError, loss_waits
-from control_plane.issuer.subjects import Access, ProjectSubject
+from control_plane.issuer.subjects import ProjectSubject
 from control_plane.paths import InvalidPathError
 from control_plane.ports import (
     QueryArg,
@@ -166,12 +167,7 @@ class QueryService:
 
     async def run(self, project_id: str, sql: str, max_rows: int) -> QueryResult:
         project = await find_project(self.session, self.principal, project_id)
-        subject = ProjectSubject(
-            project.id,
-            self.principal.user_id,
-            Access.READ,
-            is_service_account=self.principal.is_service_account,
-        )
+        subject = reader(self.principal, project.id)
         return await run_project_query(self.session, self.engine, subject, sql, max_rows)
 
 

@@ -99,7 +99,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Catalogs */
+        /**
+         * List Catalogs
+         * @description The catalogs that the caller may read, or may read something in. Any other is not found,
+         *     here and below, as are namespaces and tables.
+         */
         get: operations["list_catalogs_api_v1_projects__project_id__catalogs_get"];
         put?: never;
         /** Create Catalog */
@@ -153,7 +157,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Namespaces */
+        /**
+         * List Namespaces
+         * @description The namespaces that the caller may read, or may read something in.
+         */
         get: operations["list_namespaces_api_v1_projects__project_id__catalogs__catalog_name__namespaces_get"];
         put?: never;
         /** Create Namespace */
@@ -178,7 +185,8 @@ export interface paths {
         };
         /**
          * List Tables
-         * @description The tables directly in the namespace, not in the namespaces inside it.
+         * @description The tables directly in the namespace, not in the namespaces inside it, that the caller
+         *     may read.
          */
         get: operations["list_tables_api_v1_projects__project_id__catalogs__catalog_name__tables_get"];
         put?: never;
