@@ -67,6 +67,9 @@ class FakeManagementApi:
                 return _refused(404, "does not exist")
             return httpx.Response(200, json=self.objects[name])
         if path == "/management/v1/user":
+            if request.method == "GET":
+                found = [{"id": user_id, "name": user_id} for user_id in self.users]
+                return self._page(request, "users", found)
             user = json.loads(request.content)
             assert user["update-if-exists"] is True
             created = user["id"] not in self.users
@@ -432,6 +435,21 @@ async def test_what_is_gone_took_its_access_with_it(
         await client.set_access(PROJECT, TABLE, {})
 
 
+async def test_a_forgotten_subject_is_in_no_role_and_no_operator(
+    client: LakekeeperClient, lakekeeper: FakeManagementApi
+) -> None:
+    role, (leaving, staying) = all_people(PROJECT), readers(2)
+    await client.set_role_members(role, {leaving, staying})
+    await client.set_operator("user:ada", True)
+
+    for subject_ in (str(leaving), "user:ada", "user:never-there"):
+        await client.forget_subject(subject_)
+
+    assert lakekeeper.members == {role_of(lakekeeper, role): [f"oidc~{staying}"]}
+    assert await client.operators() == set()
+    assert lakekeeper.users.keys() == {f"oidc~{staying}"}
+
+
 async def test_a_forgotten_subject_keeps_nothing(
     client: LakekeeperClient, lakekeeper: FakeManagementApi
 ) -> None:
@@ -446,7 +464,7 @@ async def test_a_forgotten_subject_keeps_nothing(
 
     # Again is no error.
     for _ in range(2):
-        await client.forget_subject(writer)
+        await client.forget_subject(str(writer))
 
     assert lakekeeper.tuples[table] == set()
     assert {who for _, _, who in lakekeeper.tuples[ASSIGNMENTS]} == {f"oidc~{other}"}
@@ -708,19 +726,47 @@ async def test_a_role_made_meanwhile_is_used(lakekeeper: FakeManagementApi) -> N
     assert lakekeeper.members == {role_of(lakekeeper, role): [f"oidc~{who}"]}
 
 
-async def test_a_project_goes_with_its_roles(
-    client: LakekeeperClient, lakekeeper: FakeManagementApi
+async def test_a_project_goes_with_its_roles_and_subjects(
+    client: LakekeeperClient, lakekeeper: FakeManagementApi, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(lakekeeper, "PAGE", 2)
     other = uuid.uuid7()
     lakekeeper.projects.add(str(other))
     for project in (PROJECT, other):
-        await client.set_role_members(all_people(project), set(readers(1)))
+        members = {ProjectSubject(project, uuid.uuid7(), Access.READ) for _ in range(3)}
+        await client.set_role_members(all_people(project), members)
+    await client.set_operator("user:ada", True)
+    stay = {user for user in lakekeeper.users if str(PROJECT) not in user}
+    assert len(stay) == 4
 
     for _ in range(2):
         await client.delete_project(PROJECT)
 
     assert lakekeeper.projects == {str(other)}
     assert [role["project"] for role in lakekeeper.roles.values()] == [str(other)]
+    assert lakekeeper.users.keys() == stay
+
+
+async def test_a_deleted_project_whose_subjects_stayed_loses_them_on_the_next_try(
+    client: LakekeeperClient, lakekeeper: FakeManagementApi
+) -> None:
+    await client.set_role_members(all_people(PROJECT), set(readers(2)))
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.method == "DELETE" and "/user/" in request.url.path:
+            return _refused(503, "unavailable")
+        return lakekeeper.handle(request)
+
+    failing = httpx.AsyncClient(
+        base_url="http://lakekeeper:8181", transport=httpx.MockTransport(handle)
+    )
+    with pytest.raises(CatalogServerError, match="503"):
+        await LakekeeperClient(failing, STORAGE).delete_project(PROJECT)
+    assert (lakekeeper.projects, len(lakekeeper.users)) == (set(), 2)
+
+    await client.delete_project(PROJECT)
+
+    assert lakekeeper.users == {}
 
 
 async def test_a_role_of_a_missing_project_is_an_error(client: LakekeeperClient) -> None:

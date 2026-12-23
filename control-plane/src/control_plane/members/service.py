@@ -82,12 +82,12 @@ class MemberService:
         return member_read(project, member, user)
 
     async def remove(self, project_id: str, user_id: uuid.UUID) -> None:
-        project, member, _ = await self._get(project_id, user_id)
+        """Their grants, use permissions and private workspaces go with the membership
+        (CASCADE)."""
+        project, member, user = await self._get(project_id, user_id)
         await self._keep_an_owner(project, member)
-        # Those on other projects' catalogs stay: applying them again changes nothing.
-        objects = await self.applier.granted_to(user_id)
         await self.session.delete(member)
-        await self.applier.commit_members(project.id, objects=objects, losing=[user_id])
+        await self.applier.commit_members(project.id, losing=[user_id], leaving=user)
 
     async def _get(
         self, project_id: str, user_id: uuid.UUID

@@ -4,10 +4,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.auth.principal import Principal
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
 from control_plane.grants.applier import AccessApplier
+from control_plane.members.schemas import MemberAdd
 from control_plane.ports import CatalogServerError
 from control_plane.projects.models import ProjectStatus
 from control_plane.projects.schemas import ProjectCreate, ProjectUpdate
 from control_plane.projects.service import ProjectService
+from control_plane.runtime import Runtime
 from tests.conftest import FakeCatalogServer
 
 pytestmark = pytest.mark.anyio
@@ -101,6 +103,27 @@ async def test_delete_removes_project_and_catalog_server_project(
     assert catalog_server.projects == {}
     with pytest.raises(NotFoundError):
         await service.get(created.short_id)
+
+
+async def test_delete_leaves_no_subject_behind(
+    service: ProjectService,
+    runtime: Runtime,
+    session: AsyncSession,
+    catalog_server: FakeCatalogServer,
+    principal: Principal,
+) -> None:
+    created = await service.create(new_project())
+    members = runtime.members(session, principal)
+    member = await members.add(created.short_id, MemberAdd(email="max@example.com"))
+    # Leaving waits when the project goes, and goes with it.
+    catalog_server.fail = True
+    await members.remove(created.short_id, member.user_id)
+    catalog_server.fail = False
+    assert any(str(member.user_id) in subject for subject in catalog_server.subjects)
+
+    await service.delete(created.short_id, confirm_name="Sales")
+
+    assert catalog_server.subjects == set()
 
 
 async def test_delete_keeps_project_when_catalog_server_fails(

@@ -1,5 +1,6 @@
 """The access rules (control_plane.access), as every service applies them."""
 
+import uuid
 from collections.abc import AsyncIterator, Coroutine
 from typing import Any
 from uuid import UUID
@@ -1535,20 +1536,82 @@ async def test_who_is_given_access_reads_a_closed_catalog(actors: Actors, loader
         assert not await reads_prod(actors, principal)
 
 
-async def test_who_returns_starts_without_the_grants_they_had(actors: Actors) -> None:
+@pytest.mark.parametrize("while_down", [False, True])
+async def test_who_returns_starts_without_the_grants_they_had(
+    actors: Actors, while_down: bool
+) -> None:
     max_ = actors.users["max"]
     assert max_.user_id is not None
     members = actors.members(LOCAL_PRINCIPAL)
     await close_prod(actors)
     receiver = {"kind": "person", "user_id": max_.user_id}
-    await actors.grants(LOCAL_PRINCIPAL).give(actors.sales, prod_for(receiver))
+    await actors.grants(LOCAL_PRINCIPAL).give(actors.sales, prod_for(receiver, "write"))
     assert await reads_prod(actors, max_)
+    server = actors.catalog_server
+    (prod,) = server.catalogs
+    writer = server.signed_in(
+        ProjectSubject(await project_id(actors, "Sales"), max_.user_id, Access.WRITE)
+    )
+    writer.create_table(prod, make_table(name="mine"))
 
+    server.fail = while_down
     await members.remove(actors.sales, max_.user_id)
     await members.add(actors.sales, MemberAdd(email="max@example.com"))
+    if while_down:
+        server.fail = False
+        with pytest.raises(LossWaitsError):
+            await reads_prod(actors, max_)
+        assert await apply_waiting(actors.session, server)
 
     assert not await reads_prod(actors, max_)
+    with pytest.raises(CatalogObjectNotFoundError):
+        writer.read(prod, ("bronze",), "mine")
     assert await actors.grants(LOCAL_PRINCIPAL).list(actors.sales) == []
+    # All people's access is theirs again.
+    await actors.grants(LOCAL_PRINCIPAL).give(actors.sales, ALL_PEOPLE)
+    assert await reads_prod(actors, max_)
+
+
+async def test_a_grant_given_after_a_return_survives_the_leaving(actors: Actors) -> None:
+    """Both wait for the catalog server: it forgets who left, and then has what they got."""
+    max_ = actors.users["max"]
+    assert max_.user_id is not None
+    members = actors.members(LOCAL_PRINCIPAL)
+    await close_prod(actors)
+
+    actors.catalog_server.fail = True
+    await members.remove(actors.sales, max_.user_id)
+    await members.add(actors.sales, MemberAdd(email="max@example.com"))
+    receiver = {"kind": "person", "user_id": max_.user_id}
+    await actors.grants(LOCAL_PRINCIPAL).give(actors.sales, prod_for(receiver))
+    actors.catalog_server.fail = False
+
+    assert await apply_waiting(actors.session, actors.catalog_server)
+    assert await reads_prod(actors, max_)
+
+
+async def test_leaving_one_project_changes_nothing_in_another(actors: Actors) -> None:
+    max_ = actors.users["max"]
+    assert max_.user_id is not None
+    server, admin = actors.catalog_server, LOCAL_PRINCIPAL
+    finance = await project_id(actors, "Finance")
+    finance_ref = (await actors.session.get_one(Project, finance)).short_id
+    books = await actors.catalogs(admin).create(
+        finance_ref, CatalogCreate(sql_name="books", display_name="Books", all_people_read=False)
+    )
+    server.add_table(books.id, make_table(("ledger",)))
+    await actors.members(admin).add(finance_ref, MemberAdd(email="max@example.com"))
+    receiver = {"kind": "person", "user_id": max_.user_id}
+    given = {"receiver": receiver, "object": {"catalog": "books"}, "access": "write"}
+    await actors.grants(admin).give(finance_ref, GrantGive.model_validate(given))
+    before = {s for s in server.subjects if str(finance) in s}
+
+    await actors.members(admin).remove(actors.sales, max_.user_id)
+
+    assert {s for s in server.subjects if str(finance) in s} == before
+    token = server.signed_in(ProjectSubject(finance, max_.user_id, Access.WRITE))
+    token.write(books.id, ("ledger",), "orders")
+    assert subjects_with(actors, max_.user_id) == {s for s in before if str(max_.user_id) in s}
 
 
 async def test_who_stops_being_an_owner_keeps_what_grants_give(actors: Actors) -> None:
@@ -1564,6 +1627,61 @@ async def test_who_stops_being_an_owner_keeps_what_grants_give(actors: Actors) -
 
     await actors.grants(LOCAL_PRINCIPAL).give(actors.sales, ALL_PEOPLE)
     assert await reads_prod(actors, max_)
+
+
+async def project_id(actors: Actors, name: str) -> uuid.UUID:
+    found = await actors.session.scalar(select(Project.id).where(Project.display_name == name))
+    assert found is not None
+    return found
+
+
+def subjects_with(actors: Actors, user_id: uuid.UUID) -> set[str]:
+    """The subjects of the person that the catalog server has."""
+    return {s for s in actors.catalog_server.subjects if str(user_id) in s}
+
+
+@pytest.mark.parametrize("while_down", [False, True])
+@pytest.mark.parametrize("change", ["demoted", "removed"])
+async def test_a_former_platform_admin_is_only_where_they_are_a_member(
+    actors: Actors, change: str, while_down: bool
+) -> None:
+    max_ = actors.users["max"]
+    assert max_.user_id is not None
+    users, server = actors.users_of(LOCAL_PRINCIPAL), actors.catalog_server
+    sales = await project_id(actors, "Sales")
+    await users.update(max_.user_id, UserUpdate(is_platform_admin=True))
+    assert len(subjects_with(actors, max_.user_id)) == 3  # two projects, and the operator
+    # Made with a debugging token.
+    (prod,) = server.catalogs
+    debugging = server.signed_in(f"user:{max_.user_id}")
+    debugging.create_table(prod, make_table(name="mine"))
+
+    server.fail = while_down
+    if change == "demoted":
+        await users.update(max_.user_id, UserUpdate(is_platform_admin=False))
+    else:
+        await users.delete(max_.user_id)
+    server.fail = False
+    if while_down:
+        assert await apply_waiting(actors.session, server)
+
+    member = str(ProjectSubject(sales, max_.user_id, Access.READ))
+    assert subjects_with(actors, max_.user_id) == ({member} if change == "demoted" else set())
+    with pytest.raises(CatalogObjectNotFoundError):
+        debugging.read(prod, ("bronze",), "mine")
+
+
+async def test_a_platform_admin_who_leaves_a_project_still_reads_it(actors: Actors) -> None:
+    max_ = actors.users["max"]
+    assert max_.user_id is not None
+    users = actors.users_of(LOCAL_PRINCIPAL)
+    await users.update(max_.user_id, UserUpdate(is_platform_admin=True))
+    admin = await actors.log_in("max")
+    assert admin is not None
+
+    await actors.members(LOCAL_PRINCIPAL).remove(actors.sales, max_.user_id)
+
+    assert await reads_prod(actors, principal_of(admin, ()))
 
 
 async def test_who_stops_being_a_platform_admin_reads_no_other_project(actors: Actors) -> None:

@@ -7,7 +7,7 @@ from uuid import UUID
 
 import httpx
 
-from control_plane.issuer.subjects import Access, ProjectSubject, SubjectRole
+from control_plane.issuer.subjects import Access, ProjectSubject, SubjectRole, subject_prefix
 from control_plane.lakekeeper.iceberg import table_from_metadata
 from control_plane.ports import (
     CatalogNotEmptyError,
@@ -119,6 +119,12 @@ class LakekeeperClient:
             response = await self._send("DELETE", PROJECT_PATH, headers=_in_project(project_id))
         if response.status_code not in (httpx.codes.NO_CONTENT, httpx.codes.NOT_FOUND):
             raise _error(response)
+        # Users belong to no project in Lakekeeper: they would stay.
+        prefix = _user(subject_prefix(project_id))
+        users = [user["id"] async for user in self._pages(USER_PATH, {}, "users")]
+        for user_id in users:
+            if user_id.startswith(prefix):
+                await self._delete_user(user_id)
 
     async def _delete_role(self, project_id: UUID, role_id: str) -> None:
         response = await self._send(
@@ -379,9 +385,12 @@ class LakekeeperClient:
         roles = response.json()["roles"]
         return roles[0]["id"] if roles else None
 
-    async def forget_subject(self, subject: ProjectSubject) -> None:
+    async def forget_subject(self, subject: str) -> None:
         # Lakekeeper lists nobody's ownership, but deleting a user takes it all.
-        response = await self._send("DELETE", f"{USER_PATH}/{quote(_user(str(subject)), safe='')}")
+        await self._delete_user(_user(subject))
+
+    async def _delete_user(self, user_id: str) -> None:
+        response = await self._send("DELETE", f"{USER_PATH}/{quote(user_id, safe='')}")
         if not response.is_success and response.status_code != httpx.codes.NOT_FOUND:
             raise _error(response)
 
@@ -411,7 +420,7 @@ class LakekeeperClient:
         """Registers `subject` as a Lakekeeper user before its first request. Lakekeeper
         would otherwise create it on that request, and several first requests at once (a
         run opening the catalog in parallel) race to create it: all but one fail with 500.
-        Users stay after their grants go, unless they could write (`forget_subject`)."""
+        Users stay after their grants go, until `forget_subject`."""
         response = await self._send(
             "POST",
             USER_PATH,

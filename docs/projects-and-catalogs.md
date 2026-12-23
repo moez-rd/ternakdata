@@ -182,3 +182,14 @@ be changed, nor can it be removed.
 
 Every project keeps at least one owner: the last owner cannot be removed or demoted to
 member.
+
+## Leaving
+
+Removing a member, or deleting a service account, takes away everything it had in the project
+at once: its grants, and its access to what it created. A query or run that still goes on as it
+fails at its next request. Its tables stay, for those who have a grant on them. Other
+projects are not touched.
+
+- Who is added again starts with what All people may read.
+- Who is removed on **Users** leaves every project.
+- A platform admin who loses that role keeps the projects they are a member of.

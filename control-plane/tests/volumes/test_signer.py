@@ -28,7 +28,14 @@ from control_plane.projects.models import Project
 from control_plane.runs.models import RunStatus
 from control_plane.runs.tokens import issue_query_token, issue_run_token
 from control_plane.users.models import User
-from tests.conftest import RUN_ENVIRONMENT, S3_ACCESS_KEY, S3_SECRET_KEY, FakeOrchestrator, give
+from tests.conftest import (
+    RUN_ENVIRONMENT,
+    S3_ACCESS_KEY,
+    S3_SECRET_KEY,
+    FakeCatalogServer,
+    FakeOrchestrator,
+    give,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -816,6 +823,39 @@ async def test_nothing_is_signed_for_a_service_account_once_it_is_disabled(
 
     assert (await client.patch(setup.etl, json={"enabled": True})).status_code == 200
     assert_signed(await sign(client, bearer, "GET", uri), "GET", uri)
+
+
+@pytest.mark.parametrize("while_down", [False, True])
+async def test_nothing_is_signed_for_who_left(
+    client: httpx.AsyncClient,
+    issuer: Issuer,
+    setup: Setup,
+    session: AsyncSession,
+    catalog_server: FakeCatalogServer,
+    while_down: bool,
+) -> None:
+    bot = (await client.post(f"{PROJECT}/service-accounts", json={"name": "bot"})).json()["id"]
+    await give(client, "bot", "read", "prod")
+    account = (await session.scalars(select(User).where(User.name == "bot"))).one()
+    uri = url(setup.prod, "a.csv")
+    person = query_token(issuer, setup.person)
+    robot = query_token(issuer, replace(setup.account, user_id=account.id))
+    for token in (person, robot):
+        assert_signed(await sign(client, token, "GET", uri), "GET", uri)
+
+    catalog_server.fail = while_down
+    for path in (f"members/{setup.person.user_id}", f"service-accounts/{bot}"):
+        left = await client.delete(f"{PROJECT}/{path}")
+        assert left.status_code == (202 if while_down else 204)
+
+    refused(await sign(client, person, "GET", uri))
+    refused(await sign(client, robot, "GET", uri), 401)
+    # Max is still in project finance.
+    finance = await session.scalar(select(Project.id).where(Project.display_name == "finance"))
+    assert finance is not None
+    there = query_token(issuer, replace(setup.person, project_id=finance))
+    uri = url(setup.finance, "a.csv")
+    assert_signed(await sign(client, there, "GET", uri), "GET", uri)
 
 
 # Where a volume's files are.

@@ -37,7 +37,7 @@ class ProjectSubject:
 
     def __str__(self) -> str:
         kind = "sa" if self.is_service_account else "user"
-        return f"project:{self.project_id}:{kind}:{self.user_id or LOCAL_USER}:{self.access}"
+        return f"{subject_prefix(self.project_id)}{kind}:{self.user_id or LOCAL_USER}:{self.access}"
 
 
 def subjects_of(
@@ -49,6 +49,11 @@ def subjects_of(
         access: ProjectSubject(project_id, user_id, access, is_service_account=is_service_account)
         for access in Access
     }
+
+
+def subject_prefix(project_id: UUID) -> str:
+    """What every subject of the project starts with, and no other."""
+    return f"project:{project_id}:"
 
 
 def parse_subject(subject: str) -> ProjectSubject:

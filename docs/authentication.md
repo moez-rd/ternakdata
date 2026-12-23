@@ -151,6 +151,10 @@ warehouse, a namespace, a table or a view; an assignment also holds for all in i
   to `read`, the control plane deletes the Lakekeeper user of the `:write` subject,
   which removes all it owns, and makes it again with what its other grants give. A run of the
   same service account that uses something else at that moment may be refused once.
+- When a person leaves a project or is removed from Ternakdata, a service account is deleted,
+  or a platform admin loses that role, the control plane deletes their Lakekeeper users: all
+  they were given, their roles and what they own go with those. Other projects have users of
+  their own. Deleting a project deletes all of its users.
 - An assignment is on an object, a grant on a [name](./projects-and-catalogs.md#grants-go-by-name).
   The control plane looks up what has the name when it applies the grant.
 - Deleting a catalog deletes its warehouse, and all grants on it.

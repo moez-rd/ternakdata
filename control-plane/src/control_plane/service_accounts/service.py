@@ -114,11 +114,11 @@ class ServiceAccountService:
                 f"Service account '{user.name}' cannot be deleted while these run as it: "
                 f"{', '.join(uses)}. Pick another account for them first"
             )
+        project = await self.session.get_one(Project, user.project_id)
         await self.applier.lock()
-        objects = await self.applier.granted_to(user.id)
         await self.session.delete(user)
         try:
-            await self.applier.commit_grants(objects)
+            await self.applier.commit_members(project.id, leaving=user)
         except IntegrityError:
             await self.session.rollback()
             raise ConflictError(

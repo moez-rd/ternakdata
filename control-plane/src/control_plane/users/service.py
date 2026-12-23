@@ -73,9 +73,11 @@ class UserService:
         if user.id == self.principal.user_id and not data.is_platform_admin:
             # Someone has to stay able to manage users.
             raise ConflictError("You cannot take away your own platform admin role")
-        losing = [user.id] if user.is_platform_admin and not data.is_platform_admin else []
+        demoted = user.is_platform_admin and not data.is_platform_admin
         user.is_platform_admin = data.is_platform_admin
-        await self.applier.commit_platform_admins(losing=losing)
+        await self.applier.commit_platform_admins(
+            losing=[user.id] if demoted else [], leaving=user if demoted else None
+        )
         return user
 
     async def delete(self, user_id: uuid.UUID) -> None:
@@ -86,13 +88,12 @@ class UserService:
             select(ProjectMember.project_id).where(ProjectMember.user_id == user.id)
         )
         joined = projects.all()
-        objects = await self.applier.granted_to(user.id)
         # Their memberships, grants, console sessions and connected apps go with them (CASCADE).
         await self.session.delete(user)
         if user.is_platform_admin:
-            await self.applier.commit_platform_admins(*joined, objects=objects)
+            await self.applier.commit_platform_admins(*joined, leaving=user)
         else:
-            await self.applier.commit_members(*joined, objects=objects)
+            await self.applier.commit_members(*joined, leaving=user)
 
     async def _get(self, user_id: uuid.UUID) -> User:
         """A registered person, for a change of them."""

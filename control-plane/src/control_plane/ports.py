@@ -98,9 +98,9 @@ class CatalogServer(Protocol):
     async def delete_project(self, project_id: UUID) -> None:
         """Delete the catalog server project for `project_id`, if there is one.
 
-        Its roles go with it. Idempotent: a missing project is not an error. Keyed by our
-        project id, not the catalog server's id, so a project whose creation timed out can
-        still be cleaned up.
+        Its roles and its subjects go with it. Idempotent: a missing project is not an error.
+        Keyed by our project id, not the catalog server's id, so a project whose creation
+        timed out can still be cleaned up.
         """
         ...
 
@@ -156,10 +156,10 @@ class CatalogServer(Protocol):
         object that is gone took its access with it."""
         ...
 
-    async def forget_subject(self, subject: ProjectSubject) -> None:
-        """Take everything away from the subject, on every catalog: also its ownership of
-        what it created, which gives access without a grant. Works at once, also for tokens
-        issued before. Idempotent."""
+    async def forget_subject(self, subject: str) -> None:
+        """Delete the subject, with all it has: access, roles, being an operator, and its
+        ownership of what it created, which gives access without a grant. Works at once, also
+        for tokens issued before. Idempotent."""
         ...
 
     async def operators(self) -> set[str]:

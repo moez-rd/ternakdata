@@ -128,6 +128,8 @@ class FakeCatalogServer:
         self.role_access: dict[tuple[UUID | str, SubjectRole], Access] = {}
         self.subject_access: dict[tuple[UUID | str, ProjectSubject], Access] = {}
         self.operator_subjects: set[str] = set()
+        # Every subject that was given anything, until it is forgotten.
+        self.subjects: set[str] = set()
         # The place of each set_access, in order.
         self.access_changes: list[str] = []
         self.fail = False
@@ -147,6 +149,7 @@ class FakeCatalogServer:
             for role, members in self.role_members.items()
             if role.project_id != project_id
         }
+        self.subjects = {s for s in self.subjects if not s.startswith(f"project:{project_id}:")}
 
     async def create_catalog(
         self, project_id: UUID, catalog_id: UUID, name: str, bucket: str
@@ -177,6 +180,7 @@ class FakeCatalogServer:
     async def set_role_members(self, role: SubjectRole, members: Set[ProjectSubject]) -> None:
         self._check_role(role)
         self.role_members[role] = frozenset(members)
+        self.subjects |= {str(member) for member in members}
 
     async def find_object(
         self, catalog_id: UUID, namespace: Namespace = (), table: str | None = None
@@ -236,6 +240,7 @@ class FakeCatalogServer:
                 self.role_access[on, holder] = given
             else:
                 self.subject_access[on, holder] = given
+                self.subjects.add(str(holder))
         # Of the project's, its creator keeps only what it is given.
         self.owners = {
             key: owner
@@ -251,10 +256,16 @@ class FakeCatalogServer:
             self.fail_once_at = None
             raise CatalogServerUnreachableError("Catalog server is unreachable")
 
-    async def forget_subject(self, subject: ProjectSubject) -> None:
+    async def forget_subject(self, subject: str) -> None:
         self._check()
-        self.subject_access = {k: a for k, a in self.subject_access.items() if k[1] != subject}
-        self.owners = {key: who for key, who in self.owners.items() if who != str(subject)}
+        self.subject_access = {k: a for k, a in self.subject_access.items() if str(k[1]) != subject}
+        self.owners = {key: who for key, who in self.owners.items() if who != subject}
+        self.role_members = {
+            role: frozenset(m for m in members if str(m) != subject)
+            for role, members in self.role_members.items()
+        }
+        self.operator_subjects.discard(subject)
+        self.subjects.discard(subject)
 
     async def operators(self) -> set[str]:
         self._check()
@@ -264,6 +275,7 @@ class FakeCatalogServer:
         self._check()
         if operator:
             self.operator_subjects.add(subject)
+            self.subjects.add(subject)
         else:
             self.operator_subjects.discard(subject)
 

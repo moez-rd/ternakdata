@@ -3,8 +3,8 @@
 Each project has two roles there. "All people" has what the grants give the built-in group;
 the owners' role reads every catalog, for the project's owners and all platform admins. A
 grant to one person or service account goes to their subjects. So a change of people touches
-only the roles' members, and the objects that those who leave had grants on; a change of
-grants touches only its object.
+only the roles' members, and a change of grants only its object. The subjects of who leaves are
+deleted there, with all they were given or own.
 
 A grant names its object, and the catalog server knows objects by place. So each time a grant
 is applied its object is looked up by name, and the grant remembers the place: access is taken
@@ -27,7 +27,7 @@ from uuid import UUID
 
 import anyio
 from pydantic import TypeAdapter, ValidationError
-from sqlalchemy import and_, delete, func, insert, not_, or_, select, update
+from sqlalchemy import and_, delete, func, insert, not_, or_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
@@ -128,36 +128,42 @@ class AccessApplier:
         on after it."""
         await self.session.execute(select(func.pg_advisory_xact_lock(LOCK_ID)))
 
-    async def granted_to(self, user_id: UUID) -> list[GrantedObject]:
-        """What this person or service account has a grant on. Read it before their
-        memberships go, for the `commit_…` after it: their grants go too."""
-        grants = await self.session.scalars(
-            select(Grant).where(Grant.user_id == user_id).order_by(Grant.id)
-        )
-        return objects_of(grants)
-
     async def commit_members(
         self,
         *project_ids: UUID,
-        objects: Sequence[GrantedObject] = (),
         losing: Collection[UUID] = (),
+        leaving: User | None = None,
     ) -> None:
-        """Commits a change of who is in these projects, or owns them, and of the grants on
-        `objects` in them. `losing`: who loses access by it. Nobody who was removed from
-        Ternakdata: they get no token anyway."""
-        await self._commit(*_member_changes(project_ids, objects, losing))
+        """Commits a change of who is in these projects, or owns them. `losing`: who loses
+        access by it. Nobody who was removed from Ternakdata: they get no token anyway.
+        `leaving`: the person or service account that leaves all of them. Their grants went
+        with their membership, and nothing of theirs stays on the catalog server."""
+        await self._commit(*_member_changes(project_ids, losing, leaving))
 
     async def commit_platform_admins(
         self,
         *project_ids: UUID,
-        objects: Sequence[GrantedObject] = (),
         losing: Collection[UUID] = (),
+        leaving: User | None = None,
     ) -> None:
         """Commits a change of who is a platform admin: they read every project's catalogs, and
         may do everything on the catalog server, with a token of their own
-        (catalog_server/router.py). And `commit_members` for these projects."""
+        (catalog_server/router.py). `leaving`: who is one no longer. They keep only the projects
+        they are a member of. If they were removed, `project_ids` are those they were in."""
+        forget: list[str] = []
+        if leaving is not None:
+            await self.session.flush()
+            joined = select(ProjectMember.project_id).where(ProjectMember.user_id == leaving.id)
+            others = await self.session.scalars(
+                select(Project.id)
+                .where(Project.id.not_in(joined), Project.id.not_in(project_ids))
+                .order_by(Project.id)
+            )
+            forget = [admin_subject(leaving.id)]
+            forget += [subject for other in others for subject in _subjects_in(other, leaving)]
         await self._commit(
-            AccessChange(losing=list(losing)), *_member_changes(project_ids, objects)
+            AccessChange(losing=list(losing), forget=forget),
+            *_member_changes(project_ids, leaving=leaving),
         )
 
     async def commit_grants(
@@ -185,7 +191,7 @@ class AccessApplier:
                 project_id=objects[0].project_id,
                 objects=_saved(objects),
                 make_namespace=make_namespace,
-                forget=None if losing_write is None else str(losing_write),
+                forget=[] if losing_write is None else [str(losing_write)],
                 losing=[user_id for user_id in losing if user_id is not None],
                 all_people_lose=None in losing,
             )
@@ -343,30 +349,42 @@ class AccessApplier:
 
     async def _apply_change(self, change: AccessChange, places: dict[str, GrantedObject]) -> None:
         """Adds to `places` where it gives and takes access, before it does."""
+        # First: what follows gives back what they have now, as to who left and returned.
+        for subject in change.forget:
+            await self.catalog_server.forget_subject(subject)
         if change.project_id is None:
             await self._apply_operators()
-            for project_id in await self._active_projects():
-                await self.apply_members(project_id)
-            return
         # One that is not there yet gets its roles when it is made (projects/service.py).
-        if change.project_id not in await self._active_projects(change.project_id):
-            return
-        if change.members:
-            await self.apply_members(change.project_id)
-        objects = _objects_in(change)
-        if change.forget is not None:
-            subject = parse_subject(change.forget)
-            await self.catalog_server.forget_subject(subject)
-            if subject.user_id is not None:
-                granted = await self.granted_to(subject.user_id)
-                objects += [o for o in granted if o.project_id == change.project_id]
+        projects = await self._active_projects(change.project_id)
+        if change.members or change.project_id is None:
+            for project_id in projects:
+                await self.apply_members(project_id)
+        objects = [*_objects_in(change), *await self._granted_to(change.forget)]
         # Another one gets its grants when it is made (catalogs/service.py), or is gone.
-        catalogs = await self._active_catalogs(change.project_id)
+        catalogs = {
+            catalog_id
+            for project_id in {o.project_id for o in objects}.intersection(projects)
+            for catalog_id in await self._active_catalogs(project_id)
+        }
         objects = [o for o in objects if o.catalog_id in catalogs]
         if change.make_namespace:
             for on in objects:
                 await self._make_namespace(on)
         await self._apply_objects(objects, places)
+
+    async def _granted_to(self, subjects: Iterable[str]) -> list[GrantedObject]:
+        """What the people and service accounts of these subjects have a grant on, each in the
+        subject's project."""
+        of_projects = [parse_subject(s) for s in subjects if not s.startswith(ADMIN_PREFIX)]
+        if not of_projects:
+            return []
+        receivers = {(subject.project_id, subject.user_id) for subject in of_projects}
+        grants = await self.session.scalars(
+            select(Grant)
+            .where(tuple_(Grant.project_id, Grant.user_id).in_(receivers))
+            .order_by(Grant.id)
+        )
+        return objects_of(grants)
 
     async def _make_namespace(self, on: GrantedObject) -> None:
         """Makes the namespace, unless it is there or nobody may write it any more. Without its
@@ -491,18 +509,23 @@ class AccessApplier:
 
 def _member_changes(
     project_ids: Iterable[UUID],
-    objects: Sequence[GrantedObject],
     losing: Collection[UUID] = (),
+    leaving: User | None = None,
 ) -> list[AccessChange]:
     return [
         AccessChange(
             project_id=project_id,
             members=True,
-            objects=_saved(o for o in objects if o.project_id == project_id),
             losing=list(losing),
+            forget=[] if leaving is None else _subjects_in(project_id, leaving),
         )
         for project_id in project_ids
     ]
+
+
+def _subjects_in(project_id: UUID, user: User) -> list[str]:
+    subjects = subjects_of(project_id, user.id, is_service_account=user.is_service_account)
+    return [str(subject) for subject in subjects.values()]
 
 
 def _saved(objects: Iterable[GrantedObject]) -> list[list[str | None]]:

@@ -15,7 +15,7 @@ from control_plane.catalogs.models import Catalog
 from control_plane.grants.models import Grant
 from control_plane.issuer.subjects import Access
 from control_plane.users.models import User
-from tests.conftest import FakeCatalogServer, apply_waiting, grant_object
+from tests.conftest import FakeCatalogServer, apply_waiting, grant_object, make_table
 
 pytestmark = pytest.mark.anyio
 
@@ -285,6 +285,13 @@ async def test_grants_go_with_who_leaves(
         body = read_for_all() | {"receiver": receiver, "access": "write"}
         assert (await client.put(GRANTS, json=body)).status_code == 200
     assert len(catalog_server.subject_access) == 4
+    # Each made a table.
+    writers = {s for s in catalog_server.subjects if s.endswith(":write")}
+    for number, writer in enumerate(sorted(writers)):
+        table = make_table(("made",), f"t{number}")
+        catalog_id = next(iter(catalog_server.catalogs))
+        catalog_server.add_namespace(catalog_id, ("made",))
+        catalog_server.signed_in(writer).create_table(catalog_id, table)
     path, stays = {
         "project": (f"{PROJECT}/members/{person['user_id']}", "service_account"),
         "ternakdata": (f"/api/v1/users/{person['user_id']}", "service_account"),
@@ -304,6 +311,11 @@ async def test_grants_go_with_who_leaves(
     assert left == ["all_people", stays]
     kinds = {subject.is_service_account for _, subject in catalog_server.subject_access}
     assert kinds == {stays == "service_account"}
+    # Not even their subjects, or what they owned.
+    left_kind = "sa" if stays == "service_account" else "user"
+    in_project = {s for s in catalog_server.subjects if ":local:" not in s}
+    assert {s.split(":")[2] for s in in_project} == {left_kind}
+    assert {owner.split(":")[2] for owner in catalog_server.owners.values()} == {left_kind}
 
 
 @pytest.mark.parametrize(

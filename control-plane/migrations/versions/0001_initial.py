@@ -572,7 +572,7 @@ def upgrade() -> None:
         sa.Column("members", sa.Boolean(), nullable=False),
         sa.Column("objects", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("make_namespace", sa.Boolean(), nullable=False),
-        sa.Column("forget", sa.Text(), nullable=True),
+        sa.Column("forget", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("losing", postgresql.ARRAY(sa.Uuid()), nullable=False),
         sa.Column("all_people_lose", sa.Boolean(), nullable=False),
         sa.Column("failed", sa.Boolean(), nullable=False),

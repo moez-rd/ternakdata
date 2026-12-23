@@ -137,8 +137,9 @@ class AccessChange(Base):
     objects: Mapped[list[list[str | None]]] = mapped_column(JSONB, default=list)
     # Whether to make the namespace in `objects`, which write was given on.
     make_namespace: Mapped[bool] = mapped_column(default=False)
-    # The writing subject of who may write less: it also loses what it owns.
-    forget: Mapped[str | None] = mapped_column(Text)
+    # Subjects that lose everything, also what they own: those of who left, and the writing one
+    # of who may write less. They get back what they have by then.
+    forget: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     # Who loses access by it, and gets no new token until it is applied (losses.py).
     losing: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid), default=list)
     all_people_lose: Mapped[bool] = mapped_column(default=False)
