@@ -31,6 +31,12 @@ class VolumeRead(BaseModel):
     path: str = Field(description="Its logical path: volume://<catalog>/<namespace>/<volume>/")
     created_at: datetime
     updated_at: datetime
+    may_write: bool = Field(
+        description="Whether the caller may upload, change and delete its files"
+    )
+    may_manage: bool = Field(
+        description="Whether the caller may rename and delete it: they may write its namespace"
+    )
 
 
 class EntryRead(BaseModel):

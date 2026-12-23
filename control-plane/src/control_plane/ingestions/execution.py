@@ -9,6 +9,7 @@ from control_plane.connections.models import Connection
 from control_plane.connections.service import secret_of
 from control_plane.errors import InvalidRequestError
 from control_plane.ingestions.models import Ingestion
+from control_plane.issuer.subjects import Access
 from control_plane.ports import StorageKeys
 from control_plane.runs.environment import RunEnvironment
 from control_plane.runs.schemas import IngestionRunRequest
@@ -63,9 +64,10 @@ class IngestionExecutor:
         source_volume = None
         if target.source_volume is not None:
             context.require_active(target.source_volume.catalog)
+            await context.require_volume(target.source_volume, Access.READ)
             source_volume = _volume_source(target.source_volume, context.environment)
         if target.volume is not None:
-            await context.require_write(target.catalog, target.namespace)
+            await context.require_volume(target.volume, Access.WRITE)
             destination = _volume_target(target, context.environment)
         else:
             # dlt keeps everything of the ingestion, its tables too, under <bucket>/<namespace>/.

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { ErrorMessage } from '@/components/ErrorMessage'
@@ -15,7 +15,14 @@ import {
   TableRow,
   TableRowHeader,
 } from '@/components/ui/Table'
-import { namespacesQuery, tablesQuery, useDeleteNamespace, volumesQuery } from '@/features/catalogs/api'
+import { mayWriteNamespace } from '@/features/catalogs/access'
+import {
+  catalogQuery,
+  namespacesQuery,
+  tablesQuery,
+  useDeleteNamespace,
+  volumesQuery,
+} from '@/features/catalogs/api'
 import { CreateVolumeDialog } from '@/features/catalogs/dialogs'
 import {
   breadcrumb,
@@ -25,7 +32,6 @@ import {
   tableLink,
   volumeLink,
 } from '@/features/catalogs/paths'
-import { useCanManageProject } from '@/features/projects/api'
 
 export const Route = createFileRoute('/p/$project/catalog/$catalog/namespaces/$namespace/')({
   component: NamespacePage,
@@ -43,7 +49,7 @@ function NamespacePage() {
   const { project, catalog, namespace: param } = Route.useParams()
   const namespace = fromNamespaceParam(param)
   const navigate = useNavigate()
-  const canManage = useCanManageProject(project)
+  const { data: holder } = useSuspenseQuery(catalogQuery(project, catalog))
   const [creating, setCreating] = useState(false)
   const remove = useDeleteNamespace(project, catalog, namespace)
   // Volumes live in namespaces of one level.
@@ -79,7 +85,7 @@ function NamespacePage() {
       })),
   ]
 
-  const createVolume = canManage && holdsVolumes && (
+  const createVolume = holdsVolumes && mayWriteNamespace(holder, namespace) && (
     <Button type="button" onClick={() => setCreating(true)}>
       <Icon name="plus" />
       Create volume
@@ -93,7 +99,7 @@ function NamespacePage() {
       title={namespace.join('.')}
       action={entries.length > 0 && createVolume}
       remove={
-        canManage
+        mayWriteNamespace(holder, namespace.slice(0, -1))
           ? {
               noun: 'namespace',
               name: namespace.join('.'),

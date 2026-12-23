@@ -35,7 +35,7 @@ Errors return standard HTTP status codes with a JSON `detail` message:
 | `400` | Invalid query argument, SQL statement or endpoint parameter value |
 | `401` | Missing, expired or invalid token / session |
 | `403` | Caller lacks permission for the operation (or user is not registered) |
-| `404` | Resource does not exist, the caller is not a member of the project, or [may not read](./projects-and-catalogs.md#grants) the catalog, namespace or table |
+| `404` | Resource does not exist, the caller is not a member of the project, or [may not read](./projects-and-catalogs.md#grants) the catalog, namespace, table or volume |
 | `409` | Name already taken (`field` says which one), non-empty catalog/project deletion, target state conflict, or a disabled run-as account |
 | `422` | Request body failed schema validation |
 | `502` / `504` | Upstream service (Lakekeeper, RustFS, Spark Connect or data source) failed or timed out |
@@ -46,7 +46,9 @@ The [API reference](/api) lists every endpoint; this is who may call it.
 
 | Endpoints | Role |
 |---|---|
-| A project's own: reading it, queueing runs with default parameters, running jobs, cancelling runs, querying, uploading and deleting files of volumes, adding workspaces and writing files in the shared ones | Member |
+| A project's own: reading it, queueing runs with default parameters, running jobs, cancelling runs, querying, adding workspaces and writing files in the shared ones | Member |
+| Reading catalogs, namespaces, tables, volumes and files | Member with a [`read` grant](./projects-and-catalogs.md#grants) |
+| Uploading and deleting files of a volume; creating, renaming and deleting volumes; creating and deleting namespaces | Member with a `write` grant on the volume; on its namespace; on what holds the namespace |
 | Queueing a target's runs with other parameters, publishing a transformation, a run's log, output and other [details](./jobs-and-runs.md#run-details) | Member with [use permission](./jobs-and-runs.md#use-permission) on the run-as account |
 | A project's own: creating, changing and deleting anything in it; publishing a Python ingestion; its service accounts' tokens and who may use them; testing a connection and reading its source's objects or a sample | Owner |
 | Projects (create, delete), users, MCP clients, Lakekeeper tokens | Platform admin |

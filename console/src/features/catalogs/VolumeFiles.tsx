@@ -71,15 +71,17 @@ export function Breadcrumbs({
   )
 }
 
-/** One level of a folder: its folders, then its files, in pages. */
+/** One level of a folder: its folders, then its files, in pages. Deletes only with `mayWrite`. */
 export function FolderTable({
   volume,
   root,
   folder,
+  mayWrite,
 }: {
   volume: VolumeRef
   root: string
   folder: string
+  mayWrite: boolean
 }) {
   const listing = useInfiniteQuery(folderQuery(volume, folder))
   const deleteFile = useDeleteFile(volume)
@@ -95,7 +97,7 @@ export function FolderTable({
   if (entries.length === 0) {
     return (
       <EmptyState title={folder ? 'This folder is empty' : 'No files'}>
-        {!folder && 'Upload some, or write them from a tool.'}
+        {!folder && mayWrite && 'Upload some, or write them from a tool.'}
       </EmptyState>
     )
   }
@@ -119,6 +121,7 @@ export function FolderTable({
               volume={volume}
               relative={entry.path.slice(root.length)}
               entry={entry}
+              mayWrite={mayWrite}
               deleteFile={deleteFile}
               deleteFolder={deleteFolder}
             />
@@ -143,12 +146,14 @@ function EntryRow({
   volume,
   relative,
   entry,
+  mayWrite,
   deleteFile,
   deleteFolder,
 }: {
   volume: VolumeRef
   relative: string
   entry: VolumeEntry
+  mayWrite: boolean
   deleteFile: UseMutationResult<unknown, Error, string>
   deleteFolder: UseMutationResult<unknown, Error, string>
 }) {
@@ -203,12 +208,14 @@ function EntryRow({
             <Icon name="copy" />
             Copy path
           </Button>
-          <ConfirmDelete
-            what={entry.folder ? 'folder' : 'file'}
-            path={entry.path}
-            remove={entry.folder ? deleteFolder : deleteFile}
-            argument={relative}
-          />
+          {mayWrite && (
+            <ConfirmDelete
+              what={entry.folder ? 'folder' : 'file'}
+              path={entry.path}
+              remove={entry.folder ? deleteFolder : deleteFile}
+              argument={relative}
+            />
+          )}
         </div>
       </td>
     </tr>

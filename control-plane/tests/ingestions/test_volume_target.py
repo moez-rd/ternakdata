@@ -169,3 +169,21 @@ async def test_a_run_says_how_many_files_it_copied(
 
     assert finished["status"] == "failed"
     assert finished["result"] == {"files": files}
+
+
+async def test_a_run_needs_write_on_its_volume_only(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+) -> None:
+    for grant in (await client.get("/api/v1/projects/@sales/grants")).json():
+        await client.delete(f"/api/v1/projects/@sales/grants/{grant['id']}")
+    await create(client)
+    run = (await client.post(f"{INGESTIONS}/@invoices/runs")).json()
+    await orchestrator.claim(run["id"])
+
+    await give(client, "etl", "read", "volume://lab/landing/files")
+    refused = await orchestrator.spec(run["id"])
+    assert refused.status_code == 422
+    assert "has no write access to volume 'lab.landing.files'" in refused.json()["detail"]
+
+    await give(client, "etl", "write", "volume://lab/landing/files")
+    assert (await orchestrator.spec(run["id"])).status_code == 200

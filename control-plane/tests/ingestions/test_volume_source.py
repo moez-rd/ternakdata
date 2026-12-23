@@ -185,3 +185,25 @@ async def test_clients_get_the_volume_source_schema(client: httpx.AsyncClient) -
     assert (body["kind"], body["title"], body["source_items"]) == ("volume", "Volume", "tables")
     assert body["capabilities"] == ["merge"]
     assert "tables" in body["source_schema"]["properties"]
+
+
+async def test_a_run_needs_read_on_the_volume(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+) -> None:
+    assert (await client.post(INGESTIONS, json=SALES)).status_code == 201
+    for grant in (await client.get("/api/v1/projects/@sales/grants")).json():
+        await client.delete(f"/api/v1/projects/@sales/grants/{grant['id']}")
+    await give(client, "etl", "write", "lab.sales_raw")
+
+    run_id = (await client.post(f"{INGESTIONS}/@sales/runs", json={})).json()["id"]
+    await orchestrator.claim(run_id)
+
+    refused = await orchestrator.spec(run_id)
+    assert (refused.status_code, refused.json()["detail"]) == (
+        422,
+        "Service account 'etl' has no read access to volume 'raw.landing.uploads'. An owner of "
+        "the project can give it on the Access page",
+    )
+
+    await give(client, "etl", "read", "volume://raw/landing/uploads")
+    assert (await orchestrator.spec(run_id)).status_code == 200

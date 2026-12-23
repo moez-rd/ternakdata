@@ -17,8 +17,8 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Field, FieldRow, Fieldset } from '@/components/ui/Field'
 import { RadioGroup, RadioItem } from '@/components/ui/RadioGroup'
 import { Select, type SelectOption } from '@/components/ui/Select'
-import { catalogsQuery, namespacesQuery, tablesQuery } from '@/features/catalogs/api'
-import { catalogLink, namespaceLink, toNamespaceParam } from '@/features/catalogs/paths'
+import { catalogsQuery, namespacesQuery, tablesQuery, volumesQuery } from '@/features/catalogs/api'
+import { catalogLink, namespaceLink, toNamespaceParam, volumeLink } from '@/features/catalogs/paths'
 import {
   grantsQuery,
   useGiveGrant,
@@ -226,7 +226,7 @@ function Grants({ project, breadcrumb }: { project: string; breadcrumb: Breadcru
         banner={
           <div className="flex flex-col gap-3">
             <p className="m-0 text-muted">
-              Owners and platform admins read every catalog without a grant. Everyone else reaches
+              Owners and platform admins reach every catalog without a grant. Everyone else reaches
               only what is given here.
             </p>
             <ErrorMessage error={change.error ?? take.error} />
@@ -252,7 +252,7 @@ function Grants({ project, breadcrumb }: { project: string; breadcrumb: Breadcru
         empty={
           <EmptyState title="No grants" action={catalogs.length > 0 && give('quiet')}>
             A grant gives a person, a service account or all people access to a catalog, a
-            namespace or a table.
+            namespace, a table or a volume.
           </EmptyState>
         }
       />
@@ -311,15 +311,22 @@ function WaitingChanges({ changes }: { changes: AccessChange[] }) {
   )
 }
 
-/** The object's name, with a link to its catalog or namespace where that is there. A table has
- * none of its own: it may be a view, which has no page. */
+/** The object's name, with a link to its catalog, namespace or volume where that is there. A
+ * table has none of its own: it may be a view, which has no page. */
 function ObjectName({ project, grant }: { project: string; grant: Grant }) {
-  const { catalog, namespace, table } = grant.object
+  const { catalog, namespace, table, volume } = grant.object
   if (grant.state !== 'applied') {
     return objectName(grant.object)
   }
   if (!namespace) {
     return <Link {...catalogLink(project, catalog)}>{catalog}</Link>
+  }
+  if (volume) {
+    return (
+      <Link {...volumeLink(project, catalog, toNamespaceParam(namespace), volume)}>
+        {objectName(grant.object)}
+      </Link>
+    )
   }
   return (
     <>
@@ -370,6 +377,7 @@ function GiveAccessForm({
   const [catalog, setCatalog] = useState(catalogs.length === 1 ? catalogs[0].sql_name : '')
   const [namespace, setNamespace] = useState('')
   const [table, setTable] = useState('')
+  const [volume, setVolume] = useState('')
   const [chosen, setChosen] = useState<Access>('read')
 
   const options = receiverOptions(members)
@@ -377,7 +385,7 @@ function GiveAccessForm({
   const name = options.find((option) => option.value === picked)?.label ?? ''
   // All people read at most.
   const access = picked === ALL_PEOPLE ? 'read' : chosen
-  const object = objectOf(catalog, namespace, table)
+  const object = objectOf(catalog, namespace, table, volume)
   const has = picked && catalog ? accessOf(before, receiver, object) : null
   const there = useObjects(project, object)
 
@@ -388,6 +396,9 @@ function GiveAccessForm({
     if (there.namespaces === null || there.namespaces.includes(namespace.toLowerCase())) {
       return ''
     }
+    if (volume !== '') {
+      return 'Not there: a volume must exist.'
+    }
     return access === 'write' && table === ''
       ? 'Not there yet: it is created.'
       : 'Not there yet: the access waits for it.'
@@ -395,12 +406,18 @@ function GiveAccessForm({
 
   function tableHint(): string {
     if (table === '') {
-      return namespace === '' ? '' : 'Empty: the whole namespace.'
+      return namespace === '' || volume !== '' ? '' : 'Empty: the whole namespace.'
     }
     // Views are not among the tables, so this cannot say that nothing has the name.
     return there.tables?.includes(table.toLowerCase())
       ? ''
       : 'Not one of its tables: access starts once something has this name.'
+  }
+
+  function volumeHint(): string {
+    return volume === '' || there.volumes === null || there.volumes.includes(volume)
+      ? ''
+      : 'Not there: a volume must exist.'
   }
 
   return (
@@ -438,6 +455,7 @@ function GiveAccessForm({
             setCatalog(next)
             setNamespace('')
             setTable('')
+            setVolume('')
           }}
           options={catalogs.map((each) => ({
             value: each.sql_name,
@@ -446,27 +464,49 @@ function GiveAccessForm({
           }))}
         />
       </Field>
+      <Field label="Namespace" optional disabled={catalog === ''} hint={namespaceHint()}>
+        <Autocomplete
+          items={there.namespaces ?? []}
+          value={namespace}
+          onValueChange={(next) => {
+            setNamespace(next)
+            if (next === '') {
+              setTable('')
+              setVolume('')
+            }
+          }}
+          pattern="[^.]+(\.[^.]+)*"
+          title="Write a dot between levels only, as in raw.shop."
+        />
+      </Field>
+      {/* One of the two. */}
       <FieldRow>
-        <Field label="Namespace" optional disabled={catalog === ''} hint={namespaceHint()}>
-          <Autocomplete
-            items={there.namespaces ?? []}
-            value={namespace}
-            onValueChange={(next) => {
-              setNamespace(next)
-              if (next === '') {
-                setTable('')
-              }
-            }}
-            pattern="[^.]+(\.[^.]+)*"
-            title="Write a dot between levels only, as in raw.shop."
-          />
-        </Field>
-        <Field label="Table or view" optional disabled={namespace === ''} hint={tableHint()}>
+        <Field
+          label="Table or view"
+          optional
+          disabled={namespace === '' || volume !== ''}
+          hint={tableHint()}
+        >
           <Autocomplete
             items={there.tables ?? []}
             value={table}
             onValueChange={setTable}
             maxLength={128}
+          />
+        </Field>
+        <Field
+          label="Volume"
+          optional
+          disabled={namespace === '' || table !== ''}
+          hint={volumeHint()}
+        >
+          <Autocomplete
+            items={there.volumes ?? []}
+            value={volume}
+            onValueChange={setVolume}
+            pattern="[a-z_][a-z0-9_]*"
+            title="Lowercase letters, digits and _, not starting with a digit."
+            maxLength={63}
           />
         </Field>
       </FieldRow>
@@ -482,8 +522,9 @@ function GiveAccessForm({
           </RadioItem>
         </RadioGroup>
         <p className="m-0 text-sm text-muted">
-          Write also lets the runs of a service account change it, and create, change and drop
-          what it holds. The SQL editor only reads.
+          Write also lets them upload and delete files, manage the volumes of a namespace and the
+          namespaces of a catalog. Runs of a service account also change tables, and create and
+          drop them. The SQL editor only reads.
         </p>
       </Fieldset>
     </DialogForm>
@@ -491,7 +532,7 @@ function GiveAccessForm({
 }
 
 /** What is there to pick from, in lowercase as grants name it: the namespaces beside the one
- * typed, and its tables. Null while that is not known. */
+ * typed, and its tables and volumes. Null while that is not known. */
 function useObjects(project: string, { catalog, namespace }: GrantObject) {
   const levels = namespace ?? []
   const parent = levels.slice(0, -1)
@@ -507,5 +548,18 @@ function useObjects(project: string, { catalog, namespace }: GrantObject) {
     enabled: namespaces?.includes(toNamespaceParam(levels)) ?? false,
     retry: false,
   })
-  return { namespaces, tables: tables?.map((each) => each.toLowerCase()) ?? null }
+  const { data: volumes } = useQuery({
+    ...volumesQuery(project, catalog),
+    enabled: catalog !== '',
+    retry: false,
+  })
+  const name = toNamespaceParam(levels)
+  return {
+    namespaces,
+    tables: tables?.map((each) => each.toLowerCase()) ?? null,
+    volumes:
+      volumes
+        ?.filter((each) => each.namespace.toLowerCase() === name)
+        .map((each) => each.name) ?? null,
+  }
 }

@@ -29,6 +29,7 @@ from control_plane.members.models import ProjectMember
 from control_plane.ports import CatalogServer, CatalogServerError
 from control_plane.projects.models import Project
 from control_plane.users.models import User
+from control_plane.volumes.models import Volume
 
 logger = logging.getLogger(__name__)
 
@@ -42,8 +43,9 @@ async def new_grant(
     *,
     namespace: str | None = None,
     table: str | None = None,
+    volume: Volume | None = None,
 ) -> Grant:
-    """`access` on `catalog`, or a namespace or table of it, for a person or service account
+    """`access` on `catalog`, or a namespace, table or volume of it, for a person or service account
     of its project, or for all its people (None), given by the caller. Not committed."""
     grant = Grant(
         id=await new_id(session, Grant),
@@ -53,6 +55,9 @@ async def new_grant(
         catalog_id=catalog.id,
         namespace=namespace,
         table_name=table,
+        volume_id=volume.id if volume else None,
+        # The control plane itself keeps to it: nothing is left to apply.
+        applied=volume is not None,
         access=access,
         given_by_id=principal.user_id,
     )
@@ -68,17 +73,23 @@ def log_given(
     *,
     namespace: str | None = None,
     table: str | None = None,
+    volume: Volume | None = None,
 ) -> None:
     logger.info(
         "%s gave %s %s on %s",
         principal.username,
         _name(receiver),
         access,
-        _object_name(catalog, namespace, table),
+        _object_name(catalog, namespace, table, volume),
     )
 
 
-def _object_name(catalog: Catalog, namespace: str | None, table: str | None) -> str:
+def _object_name(
+    catalog: Catalog, namespace: str | None, table: str | None, volume: Volume | None
+) -> str:
+    if volume is not None:
+        name = f"{catalog.sql_name}.{volume.namespace}.{volume.name}"
+        return f"volume {name} (volume {volume.id})"
     kind = "catalog" if namespace is None else "namespace" if table is None else "table"
     name = ".".join(part for part in (catalog.sql_name, namespace, table) if part is not None)
     return f"{kind} {name} (catalog {catalog.id})"
@@ -124,11 +135,13 @@ class GrantService:
             await self.session.scalars(
                 select(Grant)
                 .join(Catalog, Catalog.id == Grant.catalog_id)
+                .outerjoin(Volume, Volume.id == Grant.volume_id)
                 .where(Grant.project_id == project.id)
                 # Oldest first, by id: a change of access moves given_at, but not the grant.
                 .order_by(
                     func.lower(Catalog.display_name),
-                    Grant.namespace.nulls_first(),
+                    func.coalesce(Grant.namespace, func.lower(Volume.namespace)).nulls_first(),
+                    Volume.name.nulls_first(),
                     Grant.table_name.nulls_first(),
                     Grant.id,
                 )
@@ -157,19 +170,23 @@ class GrantService:
         await self.applier.lock()
         catalog = await self._catalog(project, data.object)
         receiver = await self._receiver(project, data.receiver)
+        volume = await self._volume(catalog, data.object)
         make_namespace = False
-        if data.access is Access.WRITE:
+        if data.access is Access.WRITE and volume is None:
             try:
                 await self._make_namespace(catalog, data.object)
             except CatalogServerError:
                 make_namespace = True  # with the grant, once it is applied
-        namespace = grant_name(tuple(data.object.namespace)) if data.object.namespace else None
+        namespace = None
+        if data.object.namespace and volume is None:
+            namespace = grant_name(tuple(data.object.namespace))
         table = data.object.table
         grant = await self.session.scalar(
             select(Grant).where(
                 Grant.catalog_id == catalog.id,
                 Grant.namespace == namespace,
                 Grant.table_name == table,
+                Grant.volume_id == (volume.id if volume else None),
                 Grant.user_id == (receiver.id if receiver else None),
             )
         )
@@ -183,6 +200,7 @@ class GrantService:
                 receiver,
                 namespace=namespace,
                 table=table,
+                volume=volume,
             )
             await self.session.flush()
             await self.session.refresh(grant)
@@ -195,7 +213,7 @@ class GrantService:
             grant.access = data.access
             grant.given_by_id = self.principal.user_id
             grant.given_at = func.now()
-        grant.applied = False
+        grant.applied = volume is not None
         await self.applier.commit_grants(
             objects_of([grant]),
             losing=[] if losing_write is None else [grant.user_id],
@@ -204,7 +222,13 @@ class GrantService:
         )
         if changed:
             log_given(
-                self.principal, catalog, data.access, receiver, namespace=namespace, table=table
+                self.principal,
+                catalog,
+                data.access,
+                receiver,
+                namespace=namespace,
+                table=table,
+                volume=volume,
             )
         await self.session.refresh(grant)
         return grant
@@ -219,7 +243,7 @@ class GrantService:
         if grant is None:
             raise NotFoundError(f"Grant '{grant_id}' not found")
         access, receiver = grant.access, grant.user
-        name = _object_name(grant.catalog, grant.namespace, grant.table_name)
+        name = _object_name(grant.catalog, grant.namespace, grant.table_name, grant.volume)
         objects, losing_write = objects_of([grant]), _writing(grant)
         losing = [grant.user_id]
         await self.session.delete(grant)
@@ -237,6 +261,23 @@ class GrantService:
         if on.namespace is not None and catalog.status != CatalogStatus.ACTIVE:
             raise ConflictError(f"Catalog '{on.catalog}' is not active")
         return catalog
+
+    async def _volume(self, catalog: Catalog, on: GrantObject) -> Volume | None:
+        """The volume that the access is on, if it is on one. Volumes are in namespaces of one
+        level."""
+        if on.namespace is None or on.volume is None:
+            return None
+        namespace = ".".join(on.namespace)
+        volume = await self.session.scalar(
+            select(Volume).where(
+                Volume.catalog_id == catalog.id,
+                func.lower(Volume.namespace) == namespace,
+                Volume.name == on.volume,
+            )
+        )
+        if volume is None:
+            raise NotFoundError(f"Volume '{on.catalog}.{namespace}.{on.volume}' not found")
+        return volume
 
     async def _make_namespace(self, catalog: Catalog, on: GrantObject) -> None:
         """Creates the namespace that write is given on, if it is not there. Its parent must

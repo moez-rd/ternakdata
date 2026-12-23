@@ -1124,10 +1124,19 @@ async def client(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient]:
 
 
 def grant_object(name: str) -> dict[str, Any]:
-    """catalog, catalog.namespace or catalog.namespace.table, as the API takes and gives it."""
+    """catalog, catalog.namespace, catalog.namespace.table or volume://catalog/namespace/volume,
+    as the API takes and gives it."""
+    if name.startswith("volume://"):
+        catalog, namespace, volume = name.removeprefix("volume://").split("/")
+        return {"catalog": catalog, "namespace": [namespace], "table": None, "volume": volume}
     catalog, *rest = name.split(".")
     namespace, table = (*rest, None, None)[:2]
-    return {"catalog": catalog, "namespace": namespace and [namespace], "table": table}
+    return {
+        "catalog": catalog,
+        "namespace": namespace and [namespace],
+        "table": table,
+        "volume": None,
+    }
 
 
 async def apply_waiting(session: AsyncSession, catalog_server: FakeCatalogServer) -> bool:
@@ -1142,8 +1151,8 @@ async def give(
     *objects: str,
     project: str = "/api/v1/projects/@sales",
 ) -> None:
-    """Gives the service account, by name, the access to these objects of its project: each a
-    catalog, catalog.namespace or catalog.namespace.table."""
+    """Gives the service account, by name, the access to these objects of its project: each as
+    grant_object() takes it."""
     for name in objects:
         given = await client.put(
             f"{project}/grants",

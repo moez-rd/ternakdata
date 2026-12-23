@@ -283,22 +283,23 @@ async def test_members_work_with_catalogs(actors: Actors) -> None:
     assert await catalogs.list_namespaces(actors.sales, "prod") == [("bronze",)]
 
 
-async def test_owners_manage_volumes_and_members_work_with_their_files(actors: Actors) -> None:
+async def test_owners_manage_volumes_and_members_read_the_open_ones(actors: Actors) -> None:
     olivia, max_, nina = (actors.users[name] for name in ("olivia", "max", "nina"))
     landing = VolumeCreate(namespace="shop_raw", name="landing")
 
     with pytest.raises(ForbiddenError):
         await actors.volumes(max_).create(actors.sales, "prod", landing)
-    catalog, volume = await actors.volumes(olivia).create(actors.sales, "prod", landing)
-    await actors.volume_storage.write(catalog.bucket, volume.id, "raw/a.csv", b"a")
+    volume = (await actors.volumes(olivia).create(actors.sales, "prod", landing)).volume
+    await actors.volume_storage.write(volume.catalog.bucket, volume.id, "raw/a.csv", b"a")
 
     files = actors.volumes(max_)
-    assert [v.name for v in (await files.list(actors.sales, "prod"))[1]] == ["landing"]
+    assert [seen.volume.name for seen in await files.list(actors.sales, "prod")] == ["landing"]
     listing = (
         await files.list_folder(actors.sales, "prod", "shop_raw", "landing", "raw", None, 10)
     )[2]
     assert [e.path for e in listing.entries] == ["raw/a.csv"]
-    await files.delete_file(actors.sales, "prod", "shop_raw", "landing", "raw/a.csv")
+    with pytest.raises(ForbiddenError):
+        await files.delete_file(actors.sales, "prod", "shop_raw", "landing", "raw/a.csv")
     with pytest.raises(ForbiddenError):
         await files.rename(actors.sales, "prod", "shop_raw", "landing", VolumeUpdate(name="inbox"))
     with pytest.raises(ForbiddenError):
@@ -313,7 +314,7 @@ async def test_owners_manage_volumes_and_members_work_with_their_files(actors: A
 
 
 async def test_an_upload_is_its_starters_alone(actors: Actors) -> None:
-    olivia, max_ = actors.users["olivia"], actors.users["max"]
+    olivia = actors.users["olivia"]
     volume = (actors.sales, "prod", "shop_raw", "landing")
     await actors.volumes(olivia).create(
         actors.sales, "prod", VolumeCreate(namespace="shop_raw", name="landing")
@@ -325,7 +326,10 @@ async def test_an_upload_is_its_starters_alone(actors: Actors) -> None:
     async def part() -> AsyncIterator[bytes]:
         yield b"abc"
 
-    hijacker = actors.volumes(max_)
+    # Who may write the volume, as its owner does.
+    ada = await actors.log_in("ada", ADMINS)
+    assert ada is not None
+    hijacker = actors.volumes(principal_of(ada, ()))
     for call in [
         hijacker.get_upload(*volume, upload),
         hijacker.send_part(*volume, upload, 1, 3, part()),

@@ -289,7 +289,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Volumes */
+        /**
+         * List Volumes
+         * @description The volumes that the caller may read. Any other is not found, here and below.
+         */
         get: operations["list_volumes_api_v1_projects__project_id__catalogs__catalog_name__volumes_get"];
         put?: never;
         /** Create Volume */
@@ -2032,6 +2035,16 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /**
+             * May Write
+             * @description Whether the caller may write all of it: create and delete namespaces, and all that can be done in one
+             */
+            may_write: boolean;
+            /**
+             * Writable Namespaces
+             * @description The namespaces, by their levels in lowercase, that the caller may write with all they hold: create, rename and delete volumes in them, for one. Empty if they may write all of the catalog. One may not exist yet
+             */
+            writable_namespaces: string[][];
         };
         /** CatalogServerToken */
         CatalogServerToken: {
@@ -2835,13 +2848,13 @@ export interface components {
             /** Receiver */
             receiver: components["schemas"]["AllPeopleReceiver"] | components["schemas"]["PersonReceiver"] | components["schemas"]["ServiceAccountReceiver"];
             object: components["schemas"]["GrantObject"];
-            /** @description read: read the object and all it holds. write: also create, change and drop what it holds; a table itself can be changed and dropped. Write on a namespace that does not exist creates it. All people can only be given read */
+            /** @description read: read the object and all it holds. write: also create, change and drop what it holds; a table itself can be changed and dropped, and a volume's files written and deleted. Write on a namespace that does not exist creates it. All people can only be given read */
             access: components["schemas"]["Access"];
         };
         /**
          * GrantObject
          * @description What a grant gives access to, with all it holds: a catalog, a namespace of it, or a
-         *     table or view in one.
+         *     table, view or volume in one.
          */
         GrantObject: {
             /**
@@ -2856,9 +2869,14 @@ export interface components {
             namespace?: string[] | null;
             /**
              * Table
-             * @description A table or view in the namespace, in lowercase. Without it, all of them
+             * @description A table or view in the namespace, in lowercase
              */
             table?: string | null;
+            /**
+             * Volume
+             * @description A volume in the namespace, which must exist. Without it and a table, all that the namespace holds
+             */
+            volume?: string | null;
         };
         /** GrantRead */
         GrantRead: {
@@ -5245,6 +5263,16 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /**
+             * May Write
+             * @description Whether the caller may upload, change and delete its files
+             */
+            may_write: boolean;
+            /**
+             * May Manage
+             * @description Whether the caller may rename and delete it: they may write its namespace
+             */
+            may_manage: boolean;
         };
         /** VolumeSourceRead */
         VolumeSourceRead: {

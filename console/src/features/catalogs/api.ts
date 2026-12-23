@@ -131,7 +131,7 @@ export const namespacesQuery = (project: string, catalog: string, parent: string
       ),
   })
 
-/** Creates a namespace, by its levels; all but the last must exist. Owners only. */
+/** Creates a namespace, by its levels; all but the last must exist. */
 export function useCreateNamespace(project: string, catalog: string) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -152,7 +152,7 @@ export function useCreateNamespace(project: string, catalog: string) {
   })
 }
 
-/** Drops an empty namespace: one with no tables, namespaces or volumes left. Owners only. */
+/** Drops an empty namespace: one with no tables, namespaces or volumes left. */
 export function useDeleteNamespace(project: string, catalog: string, namespace: string[]) {
   const queryClient = useQueryClient()
   // Takes the name typed to confirm, as other deletes do; the API needs none, so it is not sent.
@@ -293,7 +293,11 @@ export function useCreateVolume(project: string, catalog: string) {
           body,
         }),
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: volumesQuery(project, catalog).queryKey }),
+    onSuccess: () => {
+      // Grants may have waited for its namespace.
+      void queryClient.invalidateQueries({ queryKey: grantsQuery(project).queryKey })
+      return queryClient.invalidateQueries({ queryKey: volumesQuery(project, catalog).queryKey })
+    },
   })
 }
 
@@ -302,11 +306,14 @@ export function useRenameVolume(ref: VolumeRef) {
   return useMutation({
     mutationFn: (name: string) =>
       unwrap(api.PATCH(VOLUME, { params: { path: pathParams(ref) }, body: { name } })),
-    onSuccess: () =>
-      queryClient.invalidateQueries({
+    onSuccess: () => {
+      // Its grants go by its new name.
+      void queryClient.invalidateQueries({ queryKey: grantsQuery(ref.project).queryKey })
+      return queryClient.invalidateQueries({
         queryKey: volumesQuery(ref.project, ref.catalog).queryKey,
         exact: true,
-      }),
+      })
+    },
   })
 }
 
@@ -320,6 +327,8 @@ export function useDeleteVolume(ref: VolumeRef) {
         }),
       ),
     onSuccess: () => {
+      // Its grants went with it.
+      void queryClient.invalidateQueries({ queryKey: grantsQuery(ref.project).queryKey })
       // As with catalogs: the volume's own entry is left alone, so the page still showing
       // it does not fetch it again and get a 404.
       return queryClient.invalidateQueries({

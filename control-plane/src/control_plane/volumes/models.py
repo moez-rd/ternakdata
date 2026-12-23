@@ -6,10 +6,12 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     String,
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -32,7 +34,10 @@ class Volume(Base):
     __table_args__ = (
         CheckConstraint(f"name ~ '{NAME_PATTERN}'", name="name_format"),
         CheckConstraint(f"namespace ~ '{NAMESPACE_PATTERN}'", name="namespace_format"),
-        UniqueConstraint("catalog_id", "namespace", "name"),
+        # For grants: a volume belongs to the catalog that its grants are on.
+        UniqueConstraint("catalog_id", "id"),
+        # The catalog server compares a namespace's name without case.
+        Index("uq_volumes_place", "catalog_id", text("lower(namespace)"), "name", unique=True),
     )
     __mapper_args__ = {"eager_defaults": True}
 

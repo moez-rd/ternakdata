@@ -268,7 +268,7 @@ async def test_a_person_reads_the_volumes_of_catalogs_they_may_read(
 
     refused(await sign(client, person, "GET", uri))
     located = await client.get(locate, headers=auth)
-    assert refused(located) == "The token reaches no volumes in 'prod.files'"
+    assert refused(located) == "The token reaches no volume 'prod.files.landing'"
     lab = url(setup.lab, "2026/orders.csv")
     assert_signed(await sign(client, person, "GET", lab), "GET", lab)
     # A service account with a grant, and the owners of the project, still do.
@@ -305,7 +305,7 @@ async def test_a_service_account_reaches_the_volumes_its_grants_give(
         located = await client.get(
             f"{LOCATE}/prod/files/landing", headers={"Authorization": f"Bearer {bearer}"}
         )
-        assert refused(located) == "The token reaches no volumes in 'prod.files'"
+        assert refused(located) == "The token reaches no volume 'prod.files.landing'"
 
 
 @pytest.mark.parametrize("access", ["read", "write"])
@@ -333,11 +333,51 @@ async def test_a_grant_on_a_namespace_reaches_its_volumes_only(
     auth = {"Authorization": f"Bearer {token}"}
     assert (await client.get(f"{LOCATE}/prod/files/landing", headers=auth)).status_code == 200
     located = await client.get(f"{LOCATE}/prod/Private/salaries", headers=auth)
-    assert refused(located) == "The token reaches no volumes in 'prod.Private'"
+    assert refused(located) == "The token reaches no volume 'prod.Private.salaries'"
 
     # Names are compared without case.
     await give(client, "etl", access, "prod.PRIVATE")
     assert_signed(await sign(client, token, "GET", beside), "GET", beside)
+
+
+@pytest.mark.parametrize("access", ["read", "write"])
+async def test_a_grant_on_a_volume_reaches_it_alone_until_it_is_taken_away(
+    client: httpx.AsyncClient, issuer: Issuer, setup: Setup, access: str
+) -> None:
+    for grant in (await client.get(f"{PROJECT}/grants")).json():
+        await client.delete(f"{PROJECT}/grants/{grant['id']}")
+    volumes = f"{PROJECT}/catalogs/prod/volumes"
+    other = await client.post(volumes, json={"namespace": "files", "name": "other"})
+    beside = url(setup.prod, "a.csv", volume=UUID(other.json()["id"]))
+    file = url(setup.prod, "a.csv")
+    run, query = run_token(issuer, setup), query_token(issuer, setup.account)
+    await give(client, "etl", access, "volume://prod/files/landing")
+
+    async def locate(token: str, name: str) -> httpx.Response:
+        auth = {"Authorization": f"Bearer {token}"}
+        return await client.get(f"{LOCATE}/prod/files/{name}", headers=auth)
+
+    for token in (run, query):
+        assert_signed(await sign(client, token, "GET", file), "GET", file)
+        assert "reaches no volume" in refused(await sign(client, token, "GET", beside))
+        assert (await locate(token, "landing")).status_code == 200
+        # Whether there is a volume of that name is not told.
+        for name in ("other", "nothing"):
+            told = refused(await locate(token, name))
+            assert told == f"The token reaches no volume 'prod.files.{name}'"
+    put = await sign(client, run, "PUT", file)
+    if access == "write":
+        assert_signed(put, "PUT", file)
+    else:
+        assert refused(put) == "The token may only read this volume"
+    assert refused(await sign(client, query, "PUT", file)) == "The token may only read"
+
+    (grant,) = (await client.get(f"{PROJECT}/grants")).json()
+    assert (await client.delete(f"{PROJECT}/grants/{grant['id']}")).status_code == 204
+    # The tokens are the ones from before.
+    for token in (run, query):
+        assert "reaches no volume" in refused(await sign(client, token, "GET", file))
+        assert "reaches no volume" in refused(await locate(token, "landing"))
 
 
 async def test_every_token_reaches_the_catalogs_it_has_a_grant_on(
@@ -890,7 +930,7 @@ async def test_a_volume_is_located_only_where_the_token_reaches_it(
     unknown = await client.get(f"{LOCATE}/lab/files/nothing", headers=auth)
     bad_name = await client.get(f"{LOCATE}/lab/files/no-dash", headers=auth)
 
-    assert refused(other_project) == "The token reaches no volumes in 'books.files'"
+    assert refused(other_project) == "The token reaches no volume 'books.files.landing'"
     assert refused(unknown, 404) == "Catalog 'lab' has no volume files.nothing"
     assert bad_name.status_code == 422
 

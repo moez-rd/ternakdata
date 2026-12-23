@@ -60,10 +60,11 @@ URL.
 | Catalog | **Overview** (status, counts, created) and **Settings** (display name, description) | Create namespace, Delete |
 | Namespace | What it holds | Create volume (one-level namespaces), Delete |
 | Table | **Columns**, **Sample data** (its first 100 rows, read with Spark), **Details**; the ingestion that loads it | Query, Copy name |
-| Volume | Its files ([Volumes](./volumes.md#in-the-console)) | Copy path, Delete |
+| Volume | Its files ([Volumes](./volumes.md#in-the-console)) | Copy path, Load into table, Rename, Delete |
 
-The **+** above the tree creates a catalog. Creating, changing and deleting are for owners:
-members do not see those items.
+The **+** above the tree creates a catalog. Everyone sees only the items for what they may do:
+creating, changing and deleting catalogs, and **Load into table**, are for owners; the rest follows
+[`write`](#grants).
 
 ## Roles and access
 
@@ -74,31 +75,30 @@ except for the endpoints of the collections given to them as a consumer.
 | Role | Scope | Permissions |
 |---|---|---|
 | **Platform admin** | Whole platform | Register and remove people, create and delete projects, full owner access to every project |
-| **Project owner** | One project | Add and remove project members, manage service accounts, their tokens and who may use them, update project settings, read every catalog, give and take [grants](#grants), create, update and delete catalogs, namespaces, volumes, connections, ingestions, transformations, jobs, query endpoints and collections, test and browse connections, give collections to consumers, plus everything a member can do |
-| **Project member** | One project | Browse, and query with SQL, the catalogs, namespaces and tables [they may read](#grants), list, read and delete the files of volumes, view connections, ingestions, transformations, jobs, collections and service accounts (not their tokens), view and call the project's query endpoints, start runs with default parameters, run jobs, cancel runs. With [use permission](./jobs-and-runs.md#use-permission) on a service account, also publish the transformations that run as it, start its targets with any parameters and see its [runs' details](./jobs-and-runs.md#run-details) |
+| **Project owner** | One project | Add and remove project members, manage service accounts, their tokens and who may use them, update project settings, read and write every catalog, give and take [grants](#grants), create, update and delete catalogs, connections, ingestions, transformations, jobs, query endpoints and collections, test and browse connections, give collections to consumers, plus everything a member can do |
+| **Project member** | One project | Browse, and query with SQL, the catalogs, namespaces and tables [they may read](#grants), work with the volumes, files and namespaces that their grants reach, view connections, ingestions, transformations, jobs, collections and service accounts (not their tokens), view and call the project's query endpoints, start runs with default parameters, run jobs, cancel runs. With [use permission](./jobs-and-runs.md#use-permission) on a service account, also publish the transformations that run as it, start its targets with any parameters and see its [runs' details](./jobs-and-runs.md#run-details) |
 | **Consumer** | Specific collections | List the collections given to them and call their query endpoints—cannot see an endpoint's SQL query or anything else in the project |
 
 ## Grants
 
 A **grant** gives a person or a service account of the project, or **All people**, access to a
-catalog, a namespace or a table. All people is the built-in group of every person in the
+catalog, a namespace, a table or a volume. All people is the built-in group of every person in the
 project, without its service accounts: it follows the project's members by itself, and cannot
 be changed.
 
 | Grant on | `read` | `write` does that, and |
 |---|---|---|
 | Catalog | Reads all it holds | Creates and drops namespaces, and does the below in each |
-| Namespace | Reads all it holds | Creates, changes, renames and drops the tables and namespaces in it. Can drop the namespace itself, but not create it or one beside it |
+| Namespace | Reads all it holds | Creates, changes, renames and drops the tables, volumes and namespaces in it. A run can drop the namespace itself, but not create it or one beside it |
 | Table | Reads it | Changes and drops it. To rename it, or create it again, takes `write` on its namespace |
+| Volume | Lists and downloads its files | Uploads, changes and deletes its files. To rename or delete it takes `write` on its namespace |
 
 - What a catalog or namespace holds includes what is made in it later.
 - A view counts as a table. Reading one also takes `read` on the tables it reads.
-- For queries and runs, the [files of a volume](./volumes.md#from-spark) follow the grants on its
-  namespace and catalog.
-- Queries only read, so only the runs of a service account use `write`. People can be given it,
-  All people cannot.
+- Queries only read. `write` is for runs, and for work on volumes and namespaces in the console
+  and the API. All people cannot be given it.
 
-Owners and platform admins read every catalog without a grant. Everyone else reaches only what
+Owners and platform admins read and write every catalog without a grant. Everyone else reaches only what
 they are given; **a new service account reaches nothing**.
 
 - Owners see, give, change and take grants on the page **Access**, or at
@@ -110,9 +110,10 @@ they are given; **a new service account reaches nothing**.
 - A change works at once, also for people who are signed in and for running runs. Only a query
   that already reads its tables finishes, and an ingestion's
   [storage keys](./jobs-and-runs.md#storage-keys) last until they expire. While Lakekeeper is
-  down, a change [waits](#while-lakekeeper-is-down).
+  down, a change [waits](#while-lakekeeper-is-down), except on a volume: the control plane itself
+  checks those.
 - A grant goes when its catalog is deleted, when its namespace, or the one of its table, is
-  deleted in the console or the API, or when its person or service account leaves the project.
+  deleted in the console or the API, when its volume is deleted, or when its person or service account leaves the project.
   A disabled service account keeps its grants, for when it is enabled again.
 
 What someone has no grant on is closed to their queries and runs. A query that names such a
@@ -124,8 +125,6 @@ It is also hidden from them, in the console, the API and MCP:
 - A catalog or namespace shows when they may read something in it, and shows only that.
 - The definitions of ingestions, transformations and query endpoints show to every member, with
   the names in them.
-- The volumes of a catalog that shows are all listed, and their files open, in the console and
-  the API.
 
 ### While Lakekeeper is down
 
@@ -145,6 +144,9 @@ Creating or deleting a project or a catalog does not wait: it fails, and can be 
 
 A grant names its object, so it can be given before the object exists. Names are kept in
 lowercase: the catalog server compares them without case.
+
+A grant on a volume is the exception: the volume must exist, and the grant stays with it when it is
+renamed.
 
 | Given on a name that nothing has | |
 |---|---|

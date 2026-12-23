@@ -20,15 +20,18 @@ from control_plane.db import Base
 from control_plane.ids import short_id_column
 from control_plane.issuer.subjects import Access
 from control_plane.users.models import User
+from control_plane.volumes.models import Volume
 
 
 class Grant(Base):
-    """Access to an object, with all it holds: a catalog, a namespace of it, or a table or view
-    in one. Given to one receiver: a person or a service account of the project, or all people.
-    Owners and platform admins reach every catalog without one (access.py).
+    """Access to an object, with all it holds: a catalog, a namespace of it, or a table, view or
+    volume in one. Given to one receiver: a person or a service account of the project, or all
+    people. Owners and platform admins reach every catalog without one (access.py).
 
     A namespace or table is known by its name, so it need not exist yet. The grant does not
-    follow it when it is renamed: another object that takes the name gets the grant."""
+    follow it when it is renamed: another object that takes the name gets the grant. A volume is
+    known by its id, and exists. The catalog server knows no volumes: the control plane itself
+    keeps to the grants on them."""
 
     __tablename__ = "grants"
     __table_args__ = (
@@ -47,12 +50,23 @@ class Grant(Base):
         ),
         CheckConstraint("all_people = (user_id IS NULL)", name="one_receiver"),
         CheckConstraint("table_name IS NULL OR namespace IS NOT NULL", name="table_in_namespace"),
+        ForeignKeyConstraint(
+            ["catalog_id", "volume_id"],
+            ["volumes.catalog_id", "volumes.id"],
+            ondelete="CASCADE",
+        ),
+        # So it is never taken for a grant on the whole catalog, on the catalog server.
+        CheckConstraint(
+            "volume_id IS NULL OR (namespace IS NULL AND applied_to IS NULL)",
+            name="volume_by_id",
+        ),
         # One receiver has at most one grant on an object.
         UniqueConstraint(
             "catalog_id",
             "user_id",
             "namespace",
             "table_name",
+            "volume_id",
             postgresql_nulls_not_distinct=True,
         ),
     )
@@ -69,9 +83,10 @@ class Grant(Base):
     catalog_id: Mapped[uuid.UUID]
     # The namespace's levels joined by dots, which no level holds, and the table's or view's
     # name. In lowercase: the catalog server compares names without case. None: all of the
-    # catalog, or of the namespace.
+    # catalog, or of the namespace; or it is on a volume.
     namespace: Mapped[str | None] = mapped_column(Text)
     table_name: Mapped[str | None] = mapped_column(Text)
+    volume_id: Mapped[uuid.UUID | None]
     # The object that has the access on the catalog server (CatalogServer.find_object). None
     # while nothing has the name.
     applied_to: Mapped[str | None] = mapped_column(Text)
@@ -95,6 +110,12 @@ class Grant(Base):
     given_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     catalog: Mapped[Catalog] = relationship(lazy="joined")
+    volume: Mapped[Volume | None] = relationship(
+        primaryjoin=lambda: Volume.id == Grant.volume_id,
+        foreign_keys=lambda: Grant.volume_id,
+        viewonly=True,
+        lazy="joined",
+    )
     user: Mapped[User | None] = relationship(
         primaryjoin=lambda: User.id == Grant.user_id,
         foreign_keys=lambda: Grant.user_id,

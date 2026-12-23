@@ -96,24 +96,39 @@ export function receiverToGive(receiver: Grant['receiver']): GrantGive['receiver
   }
 }
 
-/** The object the form's texts name: without a table a namespace, without that the catalog.
+/** The object the form's texts name: without a table or volume a namespace, without that the
+ * catalog. The form takes a table or a volume, not both.
  * Dots separate a namespace's levels. In lowercase, as grants keep names: the catalog server
  * compares them without case. */
-export function objectOf(catalog: string, namespace: string, table: string): GrantObject {
+export function objectOf(
+  catalog: string,
+  namespace: string,
+  table: string,
+  volume: string,
+): GrantObject {
   if (namespace === '') {
-    return { catalog, namespace: null, table: null }
+    return { catalog, namespace: null, table: null, volume: null }
   }
-  return { catalog, namespace: namespace.toLowerCase().split('.'), table: table.toLowerCase() || null }
+  return {
+    catalog,
+    namespace: namespace.toLowerCase().split('.'),
+    table: table.toLowerCase() || null,
+    volume: volume || null,
+  }
 }
 
 /** The object's name in SQL, such as lab.raw.orders. */
-export function objectName({ catalog, namespace, table }: GrantObject): string {
-  return [catalog, ...(namespace ?? []), ...(table ? [table] : [])].join('.')
+export function objectName({ catalog, namespace, table, volume }: GrantObject): string {
+  const inside = table ?? volume
+  return [catalog, ...(namespace ?? []), ...(inside ? [inside] : [])].join('.')
 }
 
-export function objectIcon({ namespace, table }: GrantObject): IconName {
+export function objectIcon({ namespace, table, volume }: GrantObject): IconName {
   if (table) {
     return 'table'
+  }
+  if (volume) {
+    return 'volume'
   }
   return namespace ? 'folder' : 'database'
 }
@@ -130,9 +145,13 @@ export function accessOf(
   return given?.access ?? null
 }
 
-/** Not by name: lab.a.b is a table in a, or a namespace in it. */
+/** Not by name alone: lab.a.b is a table or a volume in a, or a namespace in it. */
 function isSameObject(a: GrantObject, b: GrantObject): boolean {
-  return objectName(a) === objectName(b) && Boolean(a.table) === Boolean(b.table)
+  return (
+    objectName(a) === objectName(b) &&
+    Boolean(a.table) === Boolean(b.table) &&
+    Boolean(a.volume) === Boolean(b.volume)
+  )
 }
 
 function isSame(a: Grant['receiver'], b: GrantGive['receiver']): boolean {

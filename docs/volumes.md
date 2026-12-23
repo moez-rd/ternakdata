@@ -1,8 +1,8 @@
 # Volumes
 
 A **volume** is a folder of files in a namespace, beside its tables: a place for data
-that is not rows, such as CSV exports, PDFs or images. Volumes follow the catalog's
-access, and the files never leave the platform's storage.
+that is not rows, such as CSV exports, PDFs or images. [Grants](#access) say who reaches
+it, and the files never leave the platform's storage.
 
 ## Names and paths
 
@@ -27,18 +27,26 @@ every run.
 
 ## Access
 
-| Who | May |
-|---|---|
-| Project owner | Create, rename and delete volumes. Deleting a volume deletes every file in it; first change or delete the ingestions that copy into it or read it |
-| Project member | List volumes and their folders, upload, download and delete files, delete folders |
+[Grants](./projects-and-catalogs.md#grants) decide, on the volume, its namespace or its catalog.
+Owners need none.
 
-Deleting a catalog deletes its volumes and their files.
+| Grant | May |
+|---|---|
+| `read` | See the volume, list its folders, download files |
+| `write` | Also upload files, and delete files and folders |
+| `write` on the namespace or catalog | Also create, rename and delete volumes. In a namespace that does not exist yet, on the catalog |
+
+To anyone else the volume does not exist (`404`). An upload in progress stops when its owner loses
+`write`: its next part is refused, and so is completing it.
+
+Deleting a volume deletes every file in it, and the grants on it; first change or delete the
+ingestions that copy into it or read it. Deleting a catalog deletes its volumes and their files.
 
 ## In the console
 
-In the **Catalog** explorer a volume sits in its namespace, beside the tables. Owners create
+In the **Catalog** explorer a volume sits in its namespace, beside the tables. Create
 one from the namespace's ⋯ menu (**Create volume**), and rename or delete it from the
-volume's ⋯ menu.
+volume's ⋯ menu. What you [may not do](#access) does not show.
 
 With a volume selected:
 
@@ -112,13 +120,13 @@ remote signer: signer URI `<control plane>/volume-signer`
 (`POST /volume-signer/v1/aws/s3/sign`), with a run token or a query token as bearer
 ([Machine identities](./authentication.md#machine-identities)).
 `GET /volume-signer/v1/volumes/{catalog}/{namespace}/{volume}` tells where a volume's files
-are (`bucket`, `prefix`, `endpoint`, `region`), for a token that reaches that namespace.
+are (`bucket`, `prefix`, `endpoint`, `region`), for a token that reaches that volume.
 
 | A request is signed when | |
 |---|---|
 | Token | A run token, while its run runs and no cancel was asked for; or a query token. Neither once its service account is disabled |
 | Bucket | Of an active catalog of the token's project |
-| Grant | Who the token signs in as has a [grant](./projects-and-catalogs.md#grants) on the volume's namespace or catalog. To write, a `write` grant |
+| Grant | Who the token signs in as has a [grant](./projects-and-catalogs.md#grants) on the volume, its namespace or its catalog. To write, a `write` grant. Checked at every request, so taking a grant away works at once |
 | Keys | Under `volumes/<id>/` of a volume of that catalog, with a path the rules above accept. So are a list's `prefix`, a copy's source and every key of a DeleteObjects |
 | Query token | `GET`, `HEAD`, lists |
 | Run token | Also `PUT`, `DELETE`, copies, multipart uploads and DeleteObjects |
@@ -142,7 +150,7 @@ bucket: paths, listings, `input_file_name()` and errors are all `volume://…`.
 
 | Where | Token | Files of volumes in active catalogs of the project |
 |---|---|---|
-| SQL editor, endpoints, MCP | The query token | Read, where who runs the query has a [grant](./projects-and-catalogs.md#grants) on the volume's namespace or catalog |
+| SQL editor, endpoints, MCP | The query token | Read, where who runs the query has a [grant](./projects-and-catalogs.md#grants) on the volume, its namespace or its catalog |
 | dbt, Python or notebook run | The run token | Read, where the run-as account has such a grant; write, where that is `write`. In Python also from pandas or any fsspec library ([Python](./transformations.md#python)) |
 
 In SQL, name the files with Spark's ``<format>.`path` ``. The format is one of `binaryFile`,

@@ -14,7 +14,7 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Workspace | A tree of code files in a project, private to a member or shared with the project. The system makes one of each (built-in); members add more |
 | SQL editor | The project page that runs SQL on its catalogs, in a query session |
 | File type | What a workspace file is, from its extension: its editor, its language and how it is checked on save |
-| Volume | A folder of files in a namespace, beside its tables, under the catalog's access. Files have a logical path, `volume://<catalog>/<namespace>/<volume>/<path>` |
+| Volume | A folder of files in a namespace, beside its tables. Reached by a grant on it, its namespace or its catalog. Files have a logical path, `volume://<catalog>/<namespace>/<volume>/<path>` |
 | Platform admin | Creates projects and registers users |
 | Owner | A project member who manages the project and its resources |
 | Member | A person or service account that works in a project |
@@ -59,7 +59,7 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Run token | A run's short-lived token, its run-as account's: that account's grants decide what it reads and writes. Renewed while the run runs |
 | Query token | A query session's token, to read only, as the principal the query runs as: that principal's grants decide what it reads. Lasts one query |
 | Storage keys | An ingestion run's temporary object storage keys, limited to its namespace, for dlt's own files |
-| Volume signer | The control plane signing the S3 requests of runs and Spark sessions for the files of their catalogs' volumes, so neither holds a storage key for them |
+| Volume signer | The control plane signing the S3 requests of runs and Spark sessions for the files of the volumes their grants reach, checked at every request, so neither holds a storage key for them |
 | Volume file system | Spark's `volume://` paths: a Hadoop `FileSystem` whose every S3 request the volume signer signs |
 
 ## Sharing

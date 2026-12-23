@@ -1,7 +1,7 @@
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import find_project
@@ -10,11 +10,12 @@ from control_plane.catalogs.models import Catalog, CatalogStatus, bucket_name
 from control_plane.catalogs.schemas import CatalogCreate, CatalogUpdate
 from control_plane.errors import (
     ConflictError,
+    ForbiddenError,
     InvalidRequestError,
     NameTakenError,
     NotFoundError,
 )
-from control_plane.grants.access import Readable, readable, reader, visible_to
+from control_plane.grants.access import Reach, reach_of, reaches_of, reader, visible_to
 from control_plane.grants.applier import AccessApplier
 from control_plane.grants.service import log_given, new_grant
 from control_plane.issuer.subjects import Access
@@ -69,7 +70,7 @@ class CatalogService:
 
     Members see the catalogs, namespaces and tables that they may read (grants/access.py), and
     those that hold one; any other name is not found, as if nothing had it. Only owners manage
-    them.
+    catalogs. Who may write a catalog or namespace creates and deletes the namespaces in it.
     """
 
     def __init__(
@@ -96,6 +97,13 @@ class CatalogService:
             .order_by(Catalog.created_at, Catalog.id)
         )
         return result.all()
+
+    async def writable(self, catalogs: Sequence[Catalog]) -> dict[uuid.UUID, Reach]:
+        """What the caller may write of these catalogs of one project, by the catalog's id."""
+        if not catalogs:
+            return {}
+        subject = reader(self.principal, catalogs[0].project_id)
+        return await reaches_of(self.session, subject, Access.WRITE, catalogs)
 
     async def get(self, project_id: str, catalog_name: str, *, owner: bool = False) -> Catalog:
         return await find_catalog(
@@ -184,7 +192,8 @@ class CatalogService:
     async def create_namespace(
         self, project_id: str, catalog_name: str, namespace: Namespace
     ) -> None:
-        catalog = await self._active(project_id, catalog_name, owner=True)
+        parent = namespace[:-1]
+        catalog = await self._writable(project_id, catalog_name, parent, asked=parent)
         # Raises not found for a missing parent.
         siblings = await self.catalog_server.list_namespaces(catalog.id, namespace[:-1])
         if namespace in siblings:
@@ -195,12 +204,16 @@ class CatalogService:
     async def delete_namespace(
         self, project_id: str, catalog_name: str, namespace: Namespace
     ) -> None:
-        catalog = await self._active(project_id, catalog_name, owner=True)
+        parent = namespace[:-1]
+        catalog = await self._writable(project_id, catalog_name, parent, asked=namespace)
         # Volumes live here, not on the catalog server, so it would not see them.
         if len(namespace) == 1:
             volume = await self.session.scalar(
                 select(Volume.name)
-                .where(Volume.catalog_id == catalog.id, Volume.namespace == namespace[0])
+                .where(
+                    Volume.catalog_id == catalog.id,
+                    func.lower(Volume.namespace) == namespace[0].lower(),
+                )
                 .limit(1)
             )
             if volume is not None:
@@ -237,11 +250,28 @@ class CatalogService:
         except CatalogObjectNotFoundError:
             raise missing from None
 
-    async def _readable(self, project_id: str, catalog_name: str) -> tuple[Catalog, Readable]:
+    async def _readable(self, project_id: str, catalog_name: str) -> tuple[Catalog, Reach]:
         """The active catalog, and what the caller may read of it."""
         catalog = await self._active(project_id, catalog_name)
         subject = reader(self.principal, catalog.project_id)
-        return catalog, await readable(self.session, subject, catalog)
+        return catalog, await reach_of(self.session, subject, Access.READ, catalog)
+
+    async def _writable(
+        self, project_id: str, catalog_name: str, holder: Namespace, *, asked: Namespace
+    ) -> Catalog:
+        """The active catalog, if the caller may write all of `holder`: a namespace of it, or
+        with an empty one the catalog. If not, `asked` is not found unless they may read
+        something in it."""
+        catalog, may_read = await self._readable(project_id, catalog_name)
+        subject = reader(self.principal, catalog.project_id)
+        may_write = await reach_of(self.session, subject, Access.WRITE, catalog)
+        if may_write.covers(holder):
+            return catalog
+        if asked and not may_read.shows(asked):
+            raise _not_found("Namespace", catalog, asked)
+        kind = "namespace" if holder else "catalog"
+        name = ".".join((catalog.sql_name, *holder))
+        raise ForbiddenError(f"Only who may write {kind} '{name}' can do this")
 
     async def _active(self, project_id: str, catalog_name: str, *, owner: bool = False) -> Catalog:
         """The catalog, if it exists on the catalog server; its contents live there."""

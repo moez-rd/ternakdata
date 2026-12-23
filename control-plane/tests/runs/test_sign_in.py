@@ -123,6 +123,7 @@ async def test_every_kind_of_run_gets_one_token_of_its_service_account(
     etl: ProjectSubject,
     kind: str,
 ) -> None:
+    await give(client, "etl", "read", "volume://raw/landing/files")
     run_id = await claimed(client, orchestrator, kind)
     before = dict(catalog_server.subject_access)
 
@@ -208,12 +209,17 @@ async def test_no_run_starts_without_write_access_to_its_namespace(
         (grant,) = (g for g in grants if g["receiver"]["kind"] == "service_account")
         await client.delete(f"{PROJECT}/grants/{grant['id']}")
 
+    # What it reads is not the question here.
+    await give(client, "etl", "read", "volume://raw/landing/files")
     refused = await orchestrator.spec(await claimed(client, orchestrator, kind))
 
+    where = f"namespace 'lab.{namespace}'"
+    if volume := TARGETS[kind].get("volume"):
+        where = f"volume 'lab.{namespace}.{volume}'"
     assert (refused.status_code, refused.json()["detail"]) == (
         422,
-        f"Service account 'etl' has no write access to namespace 'lab.{namespace}'. An owner of "
-        "the project can give it on the Access page",
+        f"Service account 'etl' has no write access to {where}. An owner of the project can give "
+        "it on the Access page",
     )
     assert object_storage.keys == []
 

@@ -32,7 +32,7 @@ function CatalogPage() {
       badge={<StatusBadge status={catalog.status} />}
       summary={catalog.description || undefined}
       menu={
-        canManage &&
+        catalog.may_write &&
         catalog.status === 'active' && (
           <MenuItem onClick={() => setCreating(true)}>
             <Icon name="plus" />

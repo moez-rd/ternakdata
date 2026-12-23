@@ -61,29 +61,33 @@ function VolumePage() {
         </Button>
       }
       menu={
-        canManage && (
+        (canManage || volume.may_manage) && (
           <>
-            <MenuItem
-              onClick={() =>
-                void navigate({
-                  to: '/p/$project/ingestions/new',
-                  params: { project },
-                  search: { volume: `${catalog}.${namespace}.${name}`, path: folder },
-                })
-              }
-            >
-              <Icon name="ingestions" />
-              Load into table
-            </MenuItem>
-            <MenuItem onClick={() => setRenaming(true)}>
-              <Icon name="rename" />
-              Rename volume
-            </MenuItem>
+            {canManage && (
+              <MenuItem
+                onClick={() =>
+                  void navigate({
+                    to: '/p/$project/ingestions/new',
+                    params: { project },
+                    search: { volume: `${catalog}.${namespace}.${name}`, path: folder },
+                  })
+                }
+              >
+                <Icon name="ingestions" />
+                Load into table
+              </MenuItem>
+            )}
+            {volume.may_manage && (
+              <MenuItem onClick={() => setRenaming(true)}>
+                <Icon name="rename" />
+                Rename volume
+              </MenuItem>
+            )}
           </>
         )
       }
       remove={
-        canManage
+        volume.may_manage
           ? {
               noun: 'volume',
               name,
@@ -97,9 +101,11 @@ function VolumePage() {
       }
     >
       {/* Keyed by the volume: another volume starts with no uploads of this one. */}
-      <VolumeUploads key={volume.id} volume={ref} folder={folder} onUploaded={refresh} />
+      {volume.may_write && (
+        <VolumeUploads key={volume.id} volume={ref} folder={folder} onUploaded={refresh} />
+      )}
       <Breadcrumbs volume={ref} root={volume.path} folder={folder} />
-      <FolderTable volume={ref} root={volume.path} folder={folder} />
+      <FolderTable volume={ref} root={volume.path} folder={folder} mayWrite={volume.may_write} />
       {/* Keyed by the name: the form starts from the current one. */}
       <RenameVolumeDialog key={name} volume={ref} open={renaming} onOpenChange={setRenaming} />
     </DetailPage>

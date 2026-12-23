@@ -1,11 +1,12 @@
 import { useQueries, useSuspenseQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState } from 'react'
 import type { Catalog, Volume } from '@/api/client'
 import { Icon } from '@/components/Icon'
 import { FilterInput } from '@/components/ui/FilterInput'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { Tree, type TreeItem, type TreeStatus } from '@/components/ui/Tree'
+import { mayWriteNamespace } from '@/features/catalogs/access'
 import { catalogsQuery, namespacesQuery, tablesQuery, volumesQuery } from '@/features/catalogs/api'
 import { NoCatalogs } from '@/features/catalogs/NoCatalogs'
 import { copyPath } from '@/features/catalogs/copyPath'
@@ -141,11 +142,9 @@ export function CatalogTree({ project, selection }: { project: string; selection
     return parts.some((part) => part.isPending) ? 'loading' : undefined
   }
 
-  const ownerItems = (items: ReactNode) => (canManage ? items : null)
-
   function catalogItem(catalog: Catalog): TreeItem {
     const name = catalog.sql_name
-    const remove = (
+    const remove = canManage && (
       <MenuItem className="text-danger data-[highlighted]:text-danger" onClick={() => setDialog({ kind: 'delete-catalog', catalog: name })}>
         <Icon name="delete" />
         Delete catalog
@@ -153,7 +152,7 @@ export function CatalogTree({ project, selection }: { project: string; selection
     )
     if (catalog.status !== 'active') {
       // Its contents live on the catalog server, which has none of it yet.
-      return { id: catalogId(name), label: name, icon: 'database', trailing: catalog.status, actions: ownerItems(remove) }
+      return { id: catalogId(name), label: name, icon: 'database', trailing: catalog.status, actions: remove || undefined }
     }
     const item: TreeItem = {
       id: catalogId(name),
@@ -161,16 +160,17 @@ export function CatalogTree({ project, selection }: { project: string; selection
       icon: 'database',
       branch: true,
       emptyLabel: 'No namespaces',
-      actions: ownerItems(
+      // Who may delete it may write it.
+      actions: catalog.may_write ? (
         <>
           <MenuItem onClick={() => setDialog({ kind: 'create-namespace', catalog: name })}>
             <Icon name="plus" />
             Create namespace
           </MenuItem>
-          <MenuSeparator />
+          {remove && <MenuSeparator />}
           {remove}
-        </>,
-      ),
+        </>
+      ) : undefined,
     }
     const index = catalogAt.get(name)
     if (index === undefined) {
@@ -179,10 +179,14 @@ export function CatalogTree({ project, selection }: { project: string; selection
     const status = statusOf([tops[index]])
     return status
       ? { ...item, status }
-      : { ...item, children: (tops[index].data ?? []).map((namespace) => namespaceItem(name, namespace)) }
+      : { ...item, children: (tops[index].data ?? []).map((namespace) => namespaceItem(catalog, namespace)) }
   }
 
-  function namespaceItem(catalog: string, namespace: string[]): TreeItem {
+  function namespaceItem(holder: Catalog, namespace: string[]): TreeItem {
+    const catalog = holder.sql_name
+    // Volumes live in namespaces of one level.
+    const mayCreate = namespace.length === 1 && mayWriteNamespace(holder, namespace)
+    const mayDelete = mayWriteNamespace(holder, namespace.slice(0, -1))
     const item: TreeItem = {
       id: namespaceId(catalog, namespace),
       label: namespace.at(-1) ?? '',
@@ -190,27 +194,26 @@ export function CatalogTree({ project, selection }: { project: string; selection
       openIcon: 'folder-open',
       branch: true,
       emptyLabel: 'No tables or volumes',
-      actions: ownerItems(
+      actions: mayCreate || mayDelete ? (
         <>
-          {/* Volumes live in namespaces of one level. */}
-          {namespace.length === 1 && (
-            <>
-              <MenuItem onClick={() => setDialog({ kind: 'create-volume', catalog, namespace: namespace[0] })}>
-                <Icon name="plus" />
-                Create volume
-              </MenuItem>
-              <MenuSeparator />
-            </>
+          {mayCreate && (
+            <MenuItem onClick={() => setDialog({ kind: 'create-volume', catalog, namespace: namespace[0] })}>
+              <Icon name="plus" />
+              Create volume
+            </MenuItem>
           )}
-          <MenuItem
-            className="text-danger data-[highlighted]:text-danger"
-            onClick={() => setDialog({ kind: 'delete-namespace', catalog, namespace })}
-          >
-            <Icon name="delete" />
-            Delete namespace
-          </MenuItem>
-        </>,
-      ),
+          {mayCreate && mayDelete && <MenuSeparator />}
+          {mayDelete && (
+            <MenuItem
+              className="text-danger data-[highlighted]:text-danger"
+              onClick={() => setDialog({ kind: 'delete-namespace', catalog, namespace })}
+            >
+              <Icon name="delete" />
+              Delete namespace
+            </MenuItem>
+          )}
+        </>
+      ) : undefined,
     }
     const index = namespaceAt.get(JSON.stringify([catalog, ...namespace]))
     const catalogIndex = catalogAt.get(catalog)
@@ -225,7 +228,7 @@ export function CatalogTree({ project, selection }: { project: string; selection
     return {
       ...item,
       children: [
-        ...(children[index].data ?? []).map((child) => namespaceItem(catalog, child)),
+        ...(children[index].data ?? []).map((child) => namespaceItem(holder, child)),
         ...(tables[index].data ?? []).map((table) => tableItem(catalog, namespace, table)),
         ...own.map((volume) => volumeItem(catalog, volume)),
       ],
@@ -264,19 +267,21 @@ export function CatalogTree({ project, selection }: { project: string; selection
             Copy path
           </MenuItem>
           {canManage && (
+            <MenuItem
+              onClick={() =>
+                void navigate({
+                  to: '/p/$project/ingestions/new',
+                  params: { project },
+                  search: { volume: `${catalog}.${volume.namespace}.${volume.name}` },
+                })
+              }
+            >
+              <Icon name="ingestions" />
+              Load into table
+            </MenuItem>
+          )}
+          {volume.may_manage && (
             <>
-              <MenuItem
-                onClick={() =>
-                  void navigate({
-                    to: '/p/$project/ingestions/new',
-                    params: { project },
-                    search: { volume: `${catalog}.${volume.namespace}.${volume.name}` },
-                  })
-                }
-              >
-                <Icon name="ingestions" />
-                Load into table
-              </MenuItem>
               <MenuSeparator />
               <MenuItem
                 className="text-danger data-[highlighted]:text-danger"

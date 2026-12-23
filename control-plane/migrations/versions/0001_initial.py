@@ -149,9 +149,13 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_volumes")),
-        sa.UniqueConstraint(
-            "catalog_id", "namespace", "name", name=op.f("uq_volumes_catalog_id_namespace_name")
-        ),
+        sa.UniqueConstraint("catalog_id", "id", name=op.f("uq_volumes_catalog_id_id")),
+    )
+    op.create_index(
+        "uq_volumes_place",
+        "volumes",
+        ["catalog_id", sa.text("lower(namespace)"), "name"],
+        unique=True,
     )
     op.create_table(
         "connections",
@@ -496,6 +500,7 @@ def upgrade() -> None:
         sa.Column("catalog_id", sa.Uuid(), nullable=False),
         sa.Column("namespace", sa.Text(), nullable=True),
         sa.Column("table_name", sa.Text(), nullable=True),
+        sa.Column("volume_id", sa.Uuid(), nullable=True),
         sa.Column("applied_to", sa.Text(), nullable=True),
         sa.Column("applied", sa.Boolean(), nullable=False),
         sa.Column(
@@ -522,6 +527,16 @@ def upgrade() -> None:
             "table_name IS NULL OR namespace IS NOT NULL",
             name=op.f("ck_grants_table_in_namespace"),
         ),
+        sa.CheckConstraint(
+            "volume_id IS NULL OR (namespace IS NULL AND applied_to IS NULL)",
+            name=op.f("ck_grants_volume_by_id"),
+        ),
+        sa.ForeignKeyConstraint(
+            ["catalog_id", "volume_id"],
+            ["volumes.catalog_id", "volumes.id"],
+            name=op.f("fk_grants_catalog_id_volumes"),
+            ondelete="CASCADE",
+        ),
         sa.ForeignKeyConstraint(
             ["given_by_id"],
             ["users.id"],
@@ -546,7 +561,8 @@ def upgrade() -> None:
             "user_id",
             "namespace",
             "table_name",
-            name=op.f("uq_grants_catalog_id_user_id_namespace_table_name"),
+            "volume_id",
+            name=op.f("uq_grants_catalog_id_user_id_namespace_table_name_volume_id"),
             postgresql_nulls_not_distinct=True,
         ),
         sa.UniqueConstraint("short_id", name=op.f("uq_grants_short_id")),
@@ -1541,6 +1557,7 @@ def downgrade() -> None:
     op.drop_table("users")
     op.drop_index("uq_connections_project_id_name", table_name="connections")
     op.drop_table("connections")
+    op.drop_index("uq_volumes_place", table_name="volumes")
     op.drop_table("volumes")
     op.drop_index("uq_catalogs_project_id_name", table_name="catalogs")
     op.drop_table("catalogs")

@@ -4,7 +4,13 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
-from control_plane.catalogs.models import RESERVED_SQL_NAMES, SQL_NAME_PATTERN, CatalogStatus
+from control_plane.catalogs.models import (
+    RESERVED_SQL_NAMES,
+    SQL_NAME_PATTERN,
+    Catalog,
+    CatalogStatus,
+)
+from control_plane.grants.access import Reach
 from control_plane.ports import Snapshot, Table
 from control_plane.projects.schemas import DisplayName
 from ternakdata_connectors.types import Identifier
@@ -67,6 +73,33 @@ class CatalogRead(BaseModel):
     bucket: str
     created_at: datetime
     updated_at: datetime
+    may_write: bool = Field(
+        description="Whether the caller may write all of it: create and delete namespaces, and "
+        "all that can be done in one"
+    )
+    writable_namespaces: list[list[str]] = Field(
+        description="The namespaces, by their levels in lowercase, that the caller may write "
+        "with all they hold: create, rename and delete volumes in them, for one. Empty if they "
+        "may write all of the catalog. One may not exist yet"
+    )
+
+    @classmethod
+    def of(cls, catalog: Catalog, writable: Reach) -> Self:
+        return cls(
+            id=catalog.id,
+            display_name=catalog.display_name,
+            sql_name=catalog.sql_name,
+            description=catalog.description,
+            status=catalog.status,
+            status_message=catalog.status_message,
+            bucket=catalog.bucket,
+            created_at=catalog.created_at,
+            updated_at=catalog.updated_at,
+            may_write=writable.every,
+            writable_namespaces=[]
+            if writable.every
+            else sorted(list(namespace) for namespace in writable.namespaces),
+        )
 
 
 class ColumnInfo(BaseModel):

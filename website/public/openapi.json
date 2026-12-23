@@ -1149,6 +1149,7 @@
           "volumes"
         ],
         "summary": "List Volumes",
+        "description": "The volumes that the caller may read. Any other is not found, here and below.",
         "operationId": "list_volumes_api_v1_projects__project_id__catalogs__catalog_name__volumes_get",
         "parameters": [
           {
@@ -8395,6 +8396,22 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "may_write": {
+            "type": "boolean",
+            "title": "May Write",
+            "description": "Whether the caller may write all of it: create and delete namespaces, and all that can be done in one"
+          },
+          "writable_namespaces": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Writable Namespaces",
+            "description": "The namespaces, by their levels in lowercase, that the caller may write with all they hold: create, rename and delete volumes in them, for one. Empty if they may write all of the catalog. One may not exist yet"
           }
         },
         "type": "object",
@@ -8407,7 +8424,9 @@
           "status_message",
           "bucket",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "may_write",
+          "writable_namespaces"
         ],
         "title": "CatalogRead"
       },
@@ -10118,7 +10137,7 @@
           },
           "access": {
             "$ref": "#/components/schemas/Access",
-            "description": "read: read the object and all it holds. write: also create, change and drop what it holds; a table itself can be changed and dropped. Write on a namespace that does not exist creates it. All people can only be given read"
+            "description": "read: read the object and all it holds. write: also create, change and drop what it holds; a table itself can be changed and dropped, and a volume's files written and deleted. Write on a namespace that does not exist creates it. All people can only be given read"
           }
         },
         "additionalProperties": false,
@@ -10169,7 +10188,20 @@
               }
             ],
             "title": "Table",
-            "description": "A table or view in the namespace, in lowercase. Without it, all of them"
+            "description": "A table or view in the namespace, in lowercase"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z_][a-z0-9_]{0,62}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume",
+            "description": "A volume in the namespace, which must exist. Without it and a table, all that the namespace holds"
           }
         },
         "additionalProperties": false,
@@ -10178,7 +10210,7 @@
           "catalog"
         ],
         "title": "GrantObject",
-        "description": "What a grant gives access to, with all it holds: a catalog, a namespace of it, or a\ntable or view in one."
+        "description": "What a grant gives access to, with all it holds: a catalog, a namespace of it, or a\ntable, view or volume in one."
       },
       "GrantRead": {
         "properties": {
@@ -15404,6 +15436,16 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "may_write": {
+            "type": "boolean",
+            "title": "May Write",
+            "description": "Whether the caller may upload, change and delete its files"
+          },
+          "may_manage": {
+            "type": "boolean",
+            "title": "May Manage",
+            "description": "Whether the caller may rename and delete it: they may write its namespace"
           }
         },
         "type": "object",
@@ -15414,7 +15456,9 @@
           "name",
           "path",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "may_write",
+          "may_manage"
         ],
         "title": "VolumeRead"
       },

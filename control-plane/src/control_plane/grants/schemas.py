@@ -12,6 +12,7 @@ from control_plane.ids import ShortId
 from control_plane.issuer.subjects import Access
 from control_plane.users.models import User
 from control_plane.users.schemas import PersonRef
+from control_plane.volumes.schemas import VolumeName
 
 
 class AllPeopleReceiver(BaseModel):
@@ -69,7 +70,7 @@ TableName = Annotated[
 
 class GrantObject(BaseModel):
     """What a grant gives access to, with all it holds: a catalog, a namespace of it, or a
-    table or view in one."""
+    table, view or volume in one."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -82,13 +83,20 @@ class GrantObject(BaseModel):
     )
     table: TableName | None = Field(
         default=None,
-        description="A table or view in the namespace, in lowercase. Without it, all of them",
+        description="A table or view in the namespace, in lowercase",
+    )
+    volume: VolumeName | None = Field(
+        default=None,
+        description="A volume in the namespace, which must exist. Without it and a table, all "
+        "that the namespace holds",
     )
 
     @model_validator(mode="after")
-    def _table_in_namespace(self) -> Self:
-        if self.table is not None and self.namespace is None:
-            raise ValueError("A table is in a namespace: give that too")
+    def _in_namespace(self) -> Self:
+        if self.table is not None and self.volume is not None:
+            raise ValueError("Give a table or a volume, not both")
+        if self.namespace is None and (self.table is not None or self.volume is not None):
+            raise ValueError("A table or volume is in a namespace: give that too")
         return self
 
 
@@ -105,8 +113,9 @@ class GrantGive(BaseModel):
     object: GrantObject
     access: Access = Field(
         description="read: read the object and all it holds. write: also create, change and "
-        "drop what it holds; a table itself can be changed and dropped. Write on a namespace "
-        "that does not exist creates it. All people can only be given read"
+        "drop what it holds; a table itself can be changed and dropped, and a volume's files "
+        "written and deleted. Write on a namespace that does not exist creates it. All people "
+        "can only be given read"
     )
 
     @model_validator(mode="after")
@@ -139,8 +148,9 @@ class GrantRead(BaseModel):
             receiver=receiver_of(grant.user),
             object=GrantObject(
                 catalog=grant.catalog.sql_name,
-                namespace=grant.namespace.split(".") if grant.namespace else None,
+                namespace=_namespace_of(grant),
                 table=grant.table_name,
+                volume=grant.volume.name if grant.volume else None,
             ),
             access=grant.access,
             state=_state_of(grant),
@@ -165,7 +175,15 @@ class AccessChangeRead(BaseModel):
         return cls(losing=[receiver_of(None), *losing] if change.all_people_lose else losing)
 
 
+def _namespace_of(grant: Grant) -> list[str] | None:
+    if grant.volume is not None:
+        return [grant.volume.namespace]
+    return grant.namespace.split(".") if grant.namespace else None
+
+
 def _state_of(grant: Grant) -> GrantState:
+    if grant.volume_id is not None:
+        return GrantState.APPLIED
     # A catalog that is not active gets its grants when it is made.
     if not grant.applied and grant.catalog.status == CatalogStatus.ACTIVE:
         return GrantState.NOT_APPLIED

@@ -46,7 +46,9 @@ async def check_project(applier: AccessApplier, project_id: UUID) -> int:
         await session.commit()
         return 0
     writable = select(Grant.catalog_id).where(
-        Grant.user_id.in_({run.run_as_id for run in ended}), Grant.access == Access.WRITE
+        Grant.user_id.in_({run.run_as_id for run in ended}),
+        Grant.access == Access.WRITE,
+        Grant.volume_id.is_(None),
     )
     catalogs = await session.scalars(
         select(Catalog.id)

@@ -31,18 +31,18 @@ it on the target's page.
 |---|---|
 | A run starts | It records the target's account of that moment, and keeps it. A queued run or a retry takes the one the target has when it starts |
 | The account is disabled | **Run** is refused with `409`, on the target and on its jobs. A run that a trigger or a retry starts, or that was already queued, fails with the reason. A run that is going loses its access ([Run tokens](#run-tokens)) |
-| The account may not write the target's namespace | The run fails before its container starts, whatever started it, and names the missing [grant](./projects-and-catalogs.md#grants) |
+| The account may not write the target's namespace or volume, or read its source volume | The run fails before its container starts, whatever started it, and names the missing [grant](./projects-and-catalogs.md#grants) |
 | The account is to be deleted | Refused with `409` while targets or [query endpoints](./data-sharing.md#run-as-account) run as it, naming them |
 
 The API takes it as `run_as_id` and shows it as `run_as`, on a run unset until it starts and
 once the account is deleted. A run signs in to the catalog server as the account
 ([Run tokens](#run-tokens)), and reaches what the account's
-[grants](./projects-and-catalogs.md#grants) give: `write` on each catalog or namespace it writes
+[grants](./projects-and-catalogs.md#grants) give: `write` on each catalog, namespace or volume it writes
 to, `read` on what it only reads. A new account has none.
 
-Before a run starts, only `write` on one namespace is checked: the one an ingestion loads into
-(or that of its volume), or a transformation's default one. It takes a grant on that namespace
-or its catalog. What else the code reads or writes is known only as it runs: there the run
+Before a run starts, `write` is checked on one place: the namespace an ingestion loads into, the
+volume it copies into, or a transformation's default namespace. For an ingestion that loads files
+of a volume, so is `read` on that volume. A grant on what holds the place counts too. What else the code reads or writes is known only as it runs: there the run
 fails, and says of a table it does not find `not found, or the run's service account has no
 access`.
 

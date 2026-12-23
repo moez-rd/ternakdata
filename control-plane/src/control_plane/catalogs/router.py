@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, status
 
+from control_plane.catalogs.models import Catalog
 from control_plane.catalogs.schemas import (
     CatalogCreate,
     CatalogRead,
@@ -9,6 +10,7 @@ from control_plane.catalogs.schemas import (
     NamespaceCreate,
     TableDescription,
 )
+from control_plane.catalogs.service import CatalogService
 from control_plane.deps import CatalogServiceDep
 
 router = APIRouter(prefix="/projects/{project_id}/catalogs", tags=["catalogs"])
@@ -21,11 +23,17 @@ NamespaceQuery = Annotated[
 ]
 
 
+async def _read(service: CatalogService, catalog: Catalog) -> CatalogRead:
+    return CatalogRead.of(catalog, (await service.writable([catalog]))[catalog.id])
+
+
 @router.get("")
 async def list_catalogs(project_id: str, service: CatalogServiceDep) -> list[CatalogRead]:
     """The catalogs that the caller may read, or may read something in. Any other is not found,
     here and below, as are namespaces and tables."""
-    return [CatalogRead.model_validate(c) for c in await service.list(project_id)]
+    catalogs = await service.list(project_id)
+    writable = await service.writable(catalogs)
+    return [CatalogRead.of(catalog, writable[catalog.id]) for catalog in catalogs]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -33,21 +41,21 @@ async def create_catalog(
     project_id: str, data: CatalogCreate, service: CatalogServiceDep
 ) -> CatalogRead:
     # 201 even when provisioning failed: the catalog exists, with status "failed".
-    return CatalogRead.model_validate(await service.create(project_id, data))
+    return await _read(service, await service.create(project_id, data))
 
 
 @router.get("/{catalog_name}")
 async def get_catalog(
     project_id: str, catalog_name: str, service: CatalogServiceDep
 ) -> CatalogRead:
-    return CatalogRead.model_validate(await service.get(project_id, catalog_name))
+    return await _read(service, await service.get(project_id, catalog_name))
 
 
 @router.patch("/{catalog_name}")
 async def update_catalog(
     project_id: str, catalog_name: str, data: CatalogUpdate, service: CatalogServiceDep
 ) -> CatalogRead:
-    return CatalogRead.model_validate(await service.update(project_id, catalog_name, data))
+    return await _read(service, await service.update(project_id, catalog_name, data))
 
 
 @router.delete("/{catalog_name}", status_code=status.HTTP_204_NO_CONTENT)
@@ -66,7 +74,7 @@ async def delete_catalog(
 async def retry_catalog(
     project_id: str, catalog_name: str, service: CatalogServiceDep
 ) -> CatalogRead:
-    return CatalogRead.model_validate(await service.retry(project_id, catalog_name))
+    return await _read(service, await service.retry(project_id, catalog_name))
 
 
 @router.get("/{catalog_name}/namespaces")

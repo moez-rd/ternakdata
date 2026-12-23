@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.errors import ConflictError, InvalidRequestError
-from control_plane.grants.access import reachable_by
+from control_plane.grants.access import reachable_by, volume_reachable_by
 from control_plane.grants.losses import LossWaitsError, loss_waits
 from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import Access, ProjectSubject
@@ -27,6 +27,7 @@ from control_plane.runs.tokens import issue_run_token
 from control_plane.sealing import SecretBox
 from control_plane.service_accounts.run_as import account_disabled
 from control_plane.targets.models import Target, TargetKind
+from control_plane.volumes.models import Volume
 
 
 class RunCannotStart(Exception):
@@ -34,12 +35,14 @@ class RunCannotStart(Exception):
 
 
 class MissingGrant(RunCannotStart):
-    """The run's account may not write where its target writes. The message holds no data: every
+    """The run's account may not write where its target writes, or read the volume it reads. The
+    message holds no data: every
     member of the project may see it."""
 
     def __init__(self, account: str, access: Access, where: str) -> None:
+        """`where`: the kind of object and its name, as in namespace 'lab.raw'."""
         super().__init__(
-            f"Service account '{account}' has no {access} access to namespace '{where}'. An owner "
+            f"Service account '{account}' has no {access} access to {where}. An owner "
             "of the project can give it on the Access page"
         )
 
@@ -116,12 +119,23 @@ class RunContext:
             Catalog.id == catalog.id, reachable_by(self.subject, Access.WRITE, namespace)
         )
         if await self.session.scalar(writes) is None:
-            account = self.run.run_as.name if self.run.run_as else None
-            raise MissingGrant(
-                account or str(self.subject.user_id),
-                Access.WRITE,
-                f"{catalog.sql_name}.{namespace}",
-            )
+            where = f"namespace '{catalog.sql_name}.{namespace}'"
+            raise MissingGrant(self._account, Access.WRITE, where)
+
+    async def require_volume(self, volume: Volume, access: Access) -> None:
+        """Raises MissingGrant unless the run's account has `access` to the volume's files."""
+        reached = (
+            select(Volume.id)
+            .join(Catalog, Catalog.id == Volume.catalog_id)
+            .where(Volume.id == volume.id, volume_reachable_by(self.subject, access))
+        )
+        if await self.session.scalar(reached) is None:
+            raise MissingGrant(self._account, access, f"volume '{volume.full_name}'")
+
+    @property
+    def _account(self) -> str:
+        account = self.run.run_as.name if self.run.run_as else None
+        return account or str(self.subject.user_id)
 
     async def storage_keys(self, catalog: Catalog, namespace: str) -> StorageKeys:
         """Temporary object storage keys to `namespace`'s folder in `catalog`'s bucket, only for

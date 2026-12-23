@@ -5,13 +5,14 @@ Three roles:
 - platform admin (a flag on the user): registers users, creates and deletes projects, and
   may do everything in every project;
 - project owner: manages the project's members, service accounts, their tokens and who may
-  use them, settings, catalogs and the grants on them, volumes, connections, ingestions,
+  use them, settings, catalogs and the grants on them, connections, ingestions,
   transformations, jobs, query endpoints and collections (their endpoints and consumers).
-  Reads every catalog;
+  Reads and writes every catalog;
 - project member: explores and queries with SQL the catalogs, namespaces and tables that
-  grants let them read (grants/access.py), works with the files of volumes, calls the project's
-  query endpoints, views definitions and service accounts, works with files of workspaces and adds
-  some of their own, starts runs with default parameters, runs jobs and cancels runs. A
+  grants let them read (grants/access.py), works with the volumes, files and namespaces that
+  their grants reach, calls the project's query endpoints, views definitions and service
+  accounts, works with files of workspaces and adds some of their own, starts runs with
+  default parameters, runs jobs and cancels runs. A
   service account is always one, of its project.
 
 Use permission on a service account lets a member do more with the targets that run as it:

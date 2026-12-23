@@ -23,6 +23,7 @@ from control_plane.volumes.schemas import (
     VolumeRead,
     VolumeUpdate,
 )
+from control_plane.volumes.service import SeenVolume
 from control_plane.volumes.uploads import part_count
 
 router = APIRouter(
@@ -63,22 +64,22 @@ async def list_volumes(
     service: VolumeServiceDep,
     namespace: Annotated[str | None, Query(description="Only the volumes of this one")] = None,
 ) -> list[VolumeRead]:
-    catalog, volumes = await service.list(project_id, catalog_name, namespace)
-    return [_volume(catalog, volume) for volume in volumes]
+    """The volumes that the caller may read. Any other is not found, here and below."""
+    return [_volume(seen) for seen in await service.list(project_id, catalog_name, namespace)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_volume(
     project_id: str, catalog_name: str, data: VolumeCreate, service: VolumeServiceDep
 ) -> VolumeRead:
-    return _volume(*await service.create(project_id, catalog_name, data))
+    return _volume(await service.create(project_id, catalog_name, data))
 
 
 @router.get(VOLUME)
 async def get_volume(
     project_id: str, catalog_name: str, namespace: str, name: str, service: VolumeServiceDep
 ) -> VolumeRead:
-    return _volume(*await service.get(project_id, catalog_name, namespace, name))
+    return _volume(await service.get(project_id, catalog_name, namespace, name))
 
 
 @router.patch(VOLUME)
@@ -90,7 +91,7 @@ async def rename_volume(
     data: VolumeUpdate,
     service: VolumeServiceDep,
 ) -> VolumeRead:
-    return _volume(*await service.rename(project_id, catalog_name, namespace, name, data))
+    return _volume(await service.rename(project_id, catalog_name, namespace, name, data))
 
 
 @router.delete(VOLUME, status_code=status.HTTP_204_NO_CONTENT)
@@ -305,7 +306,8 @@ async def delete_file(
     await service.delete_file(project_id, catalog_name, namespace, name, path)
 
 
-def _volume(catalog: Catalog, volume: Volume) -> VolumeRead:
+def _volume(seen: SeenVolume) -> VolumeRead:
+    volume, catalog = seen.volume, seen.volume.catalog
     return VolumeRead(
         id=volume.id,
         catalog=catalog.sql_name,
@@ -314,6 +316,8 @@ def _volume(catalog: Catalog, volume: Volume) -> VolumeRead:
         path=logical_path(catalog.sql_name, volume.namespace, volume.name, ""),
         created_at=volume.created_at,
         updated_at=volume.updated_at,
+        may_write=seen.may_write,
+        may_manage=seen.may_manage,
     )
 
 

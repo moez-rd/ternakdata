@@ -12,10 +12,9 @@ checking the method, the URL and the headers here decides what the request can d
 
 A token names its project, whose it is and its access (issuer/subjects.py). A request is
 signed only when everything it reaches lies in volumes (`volumes/<id>/…`) of one active
-catalog's bucket, in namespaces that the grants let its holder read, and write if it writes, its
-path passes volumes/paths.py, and a token that may only read asks only to read. Bucket-level
-operations are refused, except a list whose prefix lies in a volume and a DeleteObjects whose
-every key does.
+catalog's bucket that the grants let its holder read, and write if it writes, its path passes
+volumes/paths.py, and a token that may only read asks only to read. Bucket-level operations are
+refused, except a list whose prefix lies in a volume and a DeleteObjects whose every key does.
 """
 
 import hashlib
@@ -34,7 +33,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
-from control_plane.grants.access import reachable_by
+from control_plane.grants.access import reachable_by, volume_reachable_by
 from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.paths import InvalidPathError
@@ -206,13 +205,13 @@ async def _check_reach(session: AsyncSession, reach: _Reach, subject: ProjectSub
     if reach.write and subject.access != Access.WRITE:
         raise SignRefused("The token may only read")
     rows = await session.execute(
-        select(Volume.id, reachable_by(subject, Access.WRITE, Volume.namespace))
+        select(Volume.id, volume_reachable_by(subject, Access.WRITE))
         .join(Catalog, Catalog.id == Volume.catalog_id)
         .where(
             Volume.id.in_(reach.volumes),
             Catalog.bucket == reach.bucket,
             Catalog.status == CatalogStatus.ACTIVE,
-            reachable_by(subject, Access.READ, Volume.namespace),
+            volume_reachable_by(subject, Access.READ),
         )
     )
     writable = {volume_id: may_write for volume_id, may_write in rows}
@@ -266,30 +265,33 @@ class VolumeSigner:
     async def locate(
         self, session: AsyncSession, token: str, catalog: str, namespace: str, volume: str
     ) -> VolumeLocation:
-        """Where the files of `catalog.namespace.volume` are, for a token that reaches that
-        namespace. Raises TokenRefused, SignRefused (it does not) or VolumeUnknown."""
+        """Where the files of `catalog.namespace.volume` are, for a token that reaches it.
+        Raises TokenRefused, SignRefused (it does not) or VolumeUnknown (it reaches all of the
+        namespace, which has no such volume)."""
         verified = await verify_catalog_token(session, self._issuer, token)
         row = (
             await session.execute(
-                select(Catalog.id, Catalog.bucket).where(
+                select(Volume.id, Catalog.bucket)
+                .join(Catalog, Catalog.id == Volume.catalog_id)
+                .where(
                     Catalog.sql_name == catalog,
                     Catalog.status == CatalogStatus.ACTIVE,
-                    reachable_by(verified.subject, Access.READ, namespace),
+                    Volume.namespace == namespace,
+                    Volume.name == volume,
+                    volume_reachable_by(verified.subject, Access.READ),
                 )
             )
         ).one_or_none()
         if row is None:
-            raise SignRefused(f"The token reaches no volumes in '{catalog}.{namespace}'")
-        volume_id = await session.scalar(
-            select(Volume.id).where(
-                Volume.catalog_id == row.id,
-                Volume.namespace == namespace,
-                Volume.name == volume,
+            reached = select(Catalog.id).where(
+                Catalog.sql_name == catalog,
+                Catalog.status == CatalogStatus.ACTIVE,
+                reachable_by(verified.subject, Access.READ, namespace),
             )
-        )
-        if volume_id is None:
+            if await session.scalar(reached) is None:
+                raise SignRefused(f"The token reaches no volume '{catalog}.{namespace}.{volume}'")
             raise VolumeUnknown(f"Catalog '{catalog}' has no volume {namespace}.{volume}")
-        return VolumeLocation(row.bucket, volume_prefix(volume_id), self._endpoint, self._region)
+        return VolumeLocation(row.bucket, volume_prefix(row.id), self._endpoint, self._region)
 
     def _sign(self, request: S3Request) -> dict[str, list[str]]:
         """The headers to send `request` with: the client's, with the signature's."""

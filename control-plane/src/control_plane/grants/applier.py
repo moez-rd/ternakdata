@@ -95,10 +95,12 @@ class CheckedCatalog(NamedTuple):
 
 
 def objects_of(grants: Iterable[Grant]) -> list[GrantedObject]:
-    """What these grants are on, for a `commit_…`."""
+    """What these grants are on, for a `commit_…`. Not volumes, which the catalog server does
+    not know."""
     return [
         GrantedObject(g.project_id, g.catalog_id, g.namespace, g.table_name, g.applied_to)
         for g in grants
+        if g.volume_id is None
     ]
 
 
@@ -434,6 +436,7 @@ class AccessApplier:
             Grant.catalog_id == name.catalog_id,
             Grant.namespace == name.namespace,
             Grant.table_name == name.table_name,
+            Grant.volume_id.is_(None),
         )
         before = await self.session.scalars(
             select(Grant.applied_to).where(of_name, Grant.applied_to.is_not(None))

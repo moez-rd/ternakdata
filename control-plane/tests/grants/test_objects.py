@@ -167,7 +167,8 @@ async def test_nested_namespaces(lab: Lab) -> None:
 
     grant = await lab.give({"catalog": "lab", "namespace": ["ops", "inner"]})
 
-    assert grant["object"] == {"catalog": "lab", "namespace": ["ops", "inner"], "table": None}
+    on = {"catalog": "lab", "namespace": ["ops", "inner"], "table": None, "volume": None}
+    assert grant["object"] == on
     who = await lab.signed_in()
     who.read(lab.id, ("ops", "inner"), "deep")
     assert not allows(lambda: who.read(lab.id, ("ops", "beside"), "deep"))
@@ -485,7 +486,9 @@ async def test_a_table_moved_out_of_a_deleted_namespace_is_closed(lab: Lab) -> N
         {"catalog": "lab", "namespace": ["ops"], "table": ""},
         {"catalog": "lab", "namespace": ["ops"], "table": "a\nb"},
         {"catalog": "lab", "namespace": ["ops"], "table": "a" * 129},
-        {"catalog": "lab", "namespace": ["ops"], "volume": "files"},
+        {"catalog": "lab", "volume": "files"},
+        {"catalog": "lab", "namespace": ["ops"], "volume": "No-Name"},
+        {"catalog": "lab", "namespace": ["ops"], "table": "orders", "volume": "files"},
     ],
 )
 async def test_an_invalid_object_is_rejected(lab: Lab, on: dict[str, Any]) -> None:
