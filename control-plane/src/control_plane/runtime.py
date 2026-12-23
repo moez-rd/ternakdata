@@ -132,7 +132,7 @@ class Runtime:
         return TransformationService(session, self.secret_box, self.run_outputs, principal)
 
     def jobs(self, session: AsyncSession, principal: Principal) -> JobService:
-        return JobService(session, principal)
+        return JobService(session, self.run_outputs, principal)
 
     def runs(self, session: AsyncSession, principal: Principal) -> RunService:
         return RunService(session, self.run_outputs, principal)

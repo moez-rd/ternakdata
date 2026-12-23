@@ -73,8 +73,8 @@ its [connector](#connectors).
   most one active run.
 - A **job** runs a target with set parameters, on a cron **schedule**, or **after** another
   target succeeds, and **retries** failed runs. The orchestrator queues these runs itself.
-- A **script** (`control_plane/scripts/`) is a job's own Python file or notebook. Its row in
-  `targets` has the job's id and name, and `jobs.parameters` holds its parameters.
+- A **script** (`control_plane/scripts/`) is a job's own Python file or notebook, deleted with it.
+  Its row in `targets` has the job's id and name, and `jobs.parameters` holds its parameters.
 - Each run runs in a **run container** of its own, made from the runner image and removed
   when the run ends, never reused. The orchestrator starts `<runner>-runner` in it, the
   runner the control plane names for the target ([Run containers](#run-containers)).
@@ -91,7 +91,7 @@ its [connector](#connectors).
 - A notebook's run keeps the executed notebook as its **output**: the runner sends it to
   the control plane (`runs/outputs_router.py`) with its run token, and the
   control plane keeps it in bucket `ternakdata-run-outputs` under
-  `<target id>/<run id>/`, apart from catalogs, deleted with the target or its catalog
+  `<target id>/<run id>/`, apart from catalogs, deleted with the target
   ([Run outputs](/transformations#run-outputs)).
 - Runs can be cancelled, and they fail after `RUN_TIMEOUT_SECONDS`. Runs of an
   orchestrator that dies fail once their lease runs out.
@@ -185,7 +185,7 @@ deletes the environments no version uses every 15 minutes.
 | Platform admin | Register people, register MCP clients, create and delete projects, everything in every project |
 | Project owner | Read and write every catalog; manage members, groups, service accounts, their tokens and who may use them, settings, catalogs, grants, connections, ingestions, transformations, jobs, query endpoints and collections (their endpoints and consumers) |
 | Project member | Explore, and query with SQL, the catalogs, namespaces and tables they may read, work with the volumes, files and namespaces that their grants reach, and with workspaces, call the project's query endpoints, view definitions and service accounts (not their tokens), start runs with default parameters, run jobs and cancel runs |
-| Project member with [use permission](/jobs-and-runs#use-permission) on a service account | Also publish the transformations that run as it, start its targets, and jobs whose script runs as it, with any parameters, and see its [runs' details](/jobs-and-runs#run-details) |
+| Project member with [use permission](/jobs-and-runs#use-permission) on a service account | Also publish the transformations and jobs' scripts that run as it, start them and its other targets with any parameters, and see its [runs' details](/jobs-and-runs#run-details) |
 | Consumer | Call the endpoints of the collections given to them, nothing else |
 
 To anyone who is not a member, a project does not exist (404).

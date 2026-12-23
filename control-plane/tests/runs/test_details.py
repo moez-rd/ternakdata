@@ -72,7 +72,7 @@ JOBS = {
     "script": f"{PROJECT}/jobs/@report",
 }
 KIND = pytest.mark.parametrize("kind", list(TARGETS))
-# A script starts without a grant, and its service account cannot be changed yet.
+# A script starts without a grant.
 NOT_SCRIPT = pytest.mark.parametrize("kind", ["ingestion", "transformation"])
 
 # Olivia owns sales, Max may use etl and Mia, another member, may not. nightly is an account of
@@ -308,22 +308,28 @@ NIGHTLY_USERS = {"olivia": True, "max": False, "mia": False, "nightly": True}
 OWNERS = {"olivia": True, "max": False, "mia": False, "nightly": False}
 
 
-@NOT_SCRIPT
+@KIND
 async def test_the_account_the_run_recorded_decides(
     world: World, orchestrator: FakeOrchestrator, kind: str
 ) -> None:
     ran = await failed_run(world, orchestrator, kind)
     path = TARGETS[kind][0]
+
+    async def run_as(account: str) -> None:
+        change: dict[str, Any] = {"run_as_id": account}
+        body = {"script": change} if kind == "script" else change
+        assert (await world.client.patch(path, json=body)).status_code == 200
+
     queued = (await world.post("admin", f"{path}/runs"))["id"]
     assert await seen_by(world, queued) == ETL_USERS
 
-    await world.client.patch(path, json={"run_as_id": "@nightly"})
+    await run_as("@nightly")
 
     assert await seen_by(world, ran) == ETL_USERS
     # It takes the account its target has when it starts.
     assert await seen_by(world, queued) == NIGHTLY_USERS
     await orchestrator.claimed_spec(queued)
-    await world.client.patch(path, json={"run_as_id": "@etl"})
+    await run_as("@etl")
     assert await seen_by(world, queued) == NIGHTLY_USERS
 
 

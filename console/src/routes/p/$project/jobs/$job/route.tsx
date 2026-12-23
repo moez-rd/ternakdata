@@ -126,7 +126,7 @@ function JobPage() {
         )
       }
       remove={
-        // The API does not delete a script yet.
+        // A script's runs go with its job: the dialog says that they stay.
         canManage && !job.script
           ? {
               noun: 'job',

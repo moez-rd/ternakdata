@@ -1,4 +1,4 @@
-"""What the API says of published versions, of transformations and Python ingestions."""
+"""What the API says of published versions, of transformations, Python ingestions and jobs."""
 
 from collections.abc import Sequence
 from datetime import datetime

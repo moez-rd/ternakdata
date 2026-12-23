@@ -1,7 +1,7 @@
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import find_project
@@ -31,7 +31,7 @@ from control_plane.ports import (
     Table,
 )
 from control_plane.projects.models import Project, ProjectStatus
-from control_plane.targets.models import Target
+from control_plane.targets.models import Target, TargetKind
 from control_plane.volumes.models import Volume
 
 
@@ -168,7 +168,16 @@ class CatalogService:
         # (CatalogNotEmptyError, a 409), so no data is removed in that case.
         await self.catalog_server.delete_catalog(catalog.id)
         await self.object_storage.delete_bucket(catalog.bucket)
-        # Its targets go with it, and the outputs of their runs. So do its grants.
+        # A script only loses its default. Locked, so that no target takes the catalog meanwhile.
+        await self.session.execute(
+            select(Catalog.id).where(Catalog.id == catalog.id).with_for_update()
+        )
+        await self.session.execute(
+            update(Target)
+            .where(Target.catalog_id == catalog.id, Target.kind == TargetKind.SCRIPT)
+            .values(catalog_id=None, namespace=None)
+        )
+        # The other targets go with it, and the outputs of their runs. So do its grants.
         for target_id in await self.session.scalars(
             select(Target.id).where(Target.catalog_id == catalog.id)
         ):

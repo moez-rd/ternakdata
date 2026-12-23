@@ -3,6 +3,8 @@ from typing import Annotated, Self
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from control_plane.access import UsableAccounts
+from control_plane.code_sources.base import CodeSourceSettings
+from control_plane.code_sources.registry import Code
 from control_plane.code_sources.workspace import WorkspaceSettings
 from control_plane.ids import ShortId
 from control_plane.ingestions.schemas import Identifier
@@ -11,8 +13,8 @@ from control_plane.targets.schemas import RUN_AS, RUN_AS_ID, CatalogName
 from control_plane.users.schemas import RunAsRead
 
 
-def _check_main(code: WorkspaceSettings) -> WorkspaceSettings:
-    if not code.main.endswith((".py", ".ipynb")):
+def _check_main[T: CodeSourceSettings](code: T) -> T:
+    if isinstance(code, WorkspaceSettings) and not code.main.endswith((".py", ".ipynb")):
         raise ValueError("The main file must be a Python file (.py) or a notebook (.ipynb)")
     return code
 
@@ -42,6 +44,25 @@ class ScriptCreate(BaseModel):
         return self
 
 
+class ScriptUpdate(BaseModel):
+    """Only what is given changes. Runs keep the published code until the next publish; the rest
+    counts for the runs that start from now on."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: Annotated[Code, AfterValidator(_check_main)] | None = Field(
+        default=None,
+        description="Another file, folder or workspace. Its `kind` stays as the job was made with",
+    )
+    run_as_id: ShortId | None = Field(default=None, description=RUN_AS_ID)
+    catalog: CatalogName | None = Field(
+        default=None,
+        description="Name in SQL of the default catalog. Null for it and for `namespace` takes "
+        "the default away",
+    )
+    namespace: Identifier | None = Field(default=None, description="The default namespace")
+
+
 class ScriptRead(BaseModel):
     """The Python file or notebook a job runs."""
 
@@ -51,8 +72,8 @@ class ScriptRead(BaseModel):
     namespace: str | None = Field(description="Where tables named without a namespace are, if set")
     run_as: RunAsRead = Field(description=RUN_AS)
     use_permission: bool = Field(
-        description="Whether you have use permission on its run-as account: to start runs with "
-        "other values, and to see the values, logs and outputs of its runs"
+        description="Whether you have use permission on its run-as account: to publish its code, "
+        "to start runs with other values, and to see the values, logs and outputs of its runs"
     )
     published_version: int | None = Field(description="The latest version, which runs run")
 

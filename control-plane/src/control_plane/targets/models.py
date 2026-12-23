@@ -66,7 +66,7 @@ class Target(Base):
             name="catalog_and_namespace",
         ),
         # CASCADE: a catalog can only be deleted once it is empty, and then nothing is left
-        # for its targets to keep.
+        # for its targets to keep. A script loses it as its default before (CatalogService).
         ForeignKeyConstraint(
             ["project_id", "catalog_id"],
             ["catalogs.project_id", "catalogs.id"],

@@ -24,7 +24,7 @@ from control_plane.ports import ObjectStorage, StorageKeys
 from control_plane.projects.models import Project
 from control_plane.runs import queue
 from control_plane.runs.environment import RunEnvironment
-from control_plane.runs.models import ACTIVE_STATUSES, Run, RunCause
+from control_plane.runs.models import ACTIVE_STATUSES, Run, RunCause, RunStatus
 from control_plane.runs.tokens import issue_run_token
 from control_plane.sealing import SecretBox
 from control_plane.service_accounts.run_as import account_disabled
@@ -213,6 +213,18 @@ async def ensure_no_active_run(session: AsyncSession, target: Target) -> None:
         select(Run.id).where(Run.target_id == target.id, Run.status.in_(ACTIVE_STATUSES))
     )
     if active is not None:
+        raise ConflictError(f"{target.label} has a run in progress: wait for it to end")
+
+
+async def ensure_no_running_run(session: AsyncSession, target: Target) -> None:
+    """Refuses while a run is going. One that waits may: it does not start before the commit."""
+    statuses = await session.scalars(
+        select(Run.status)
+        .where(Run.target_id == target.id, Run.status.in_(ACTIVE_STATUSES))
+        # The orchestrator skips a locked run.
+        .with_for_update()
+    )
+    if RunStatus.RUNNING in statuses.all():
         raise ConflictError(f"{target.label} has a run in progress: wait for it to end")
 
 

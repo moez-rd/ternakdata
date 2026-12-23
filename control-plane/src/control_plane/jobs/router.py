@@ -5,6 +5,12 @@ from fastapi import APIRouter, Query, status
 from control_plane.deps import JobServiceDep
 from control_plane.jobs.schemas import JobCreate, JobRead, JobRunRequest, JobUpdate
 from control_plane.runs.schemas import RunRead
+from control_plane.versions.schemas import (
+    VersionChangesRead,
+    VersionDetail,
+    VersionRead,
+    version_detail,
+)
 
 router = APIRouter(prefix="/projects/{project_id}/jobs", tags=["jobs"])
 
@@ -37,9 +43,46 @@ async def update_job(
 
 @router.delete("/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_job(project_id: str, job_id: str, service: JobServiceDep) -> None:
-    """Deletes the job. Its runs stay in its target's history; those still waiting are
-    cancelled. A job with a script cannot be deleted yet."""
+    """Deletes the job and cancels its runs that still wait. The others stay in its target's
+    history. A script goes with its job, and with it all its runs, their logs and outputs, and
+    its versions: 409 while a run is going, or while another job runs after it."""
     await service.delete(project_id, job_id)
+
+
+@router.post("/{job_id}/versions", status_code=status.HTTP_201_CREATED)
+async def publish_job(project_id: str, job_id: str, service: JobServiceDep) -> VersionRead:
+    """Publishes the folder of the job's script as the next version: runs run it from then on,
+    once its environment is built. Needs use permission on the run-as account. 400 for a job
+    without a script, and when its requirements.txt cannot be resolved with wheels; 409 when
+    nothing changed since the latest version."""
+    return VersionRead.model_validate(await service.publish(project_id, job_id))
+
+
+@router.get("/{job_id}/versions")
+async def list_job_versions(
+    project_id: str, job_id: str, service: JobServiceDep
+) -> list[VersionRead]:
+    """The versions of the job's script, the latest first."""
+    return [
+        VersionRead.model_validate(version)
+        for version in await service.list_versions(project_id, job_id)
+    ]
+
+
+@router.get("/{job_id}/versions/{number}")
+async def get_job_version(
+    project_id: str, job_id: str, number: int, service: JobServiceDep
+) -> VersionDetail:
+    return version_detail(*await service.get_version(project_id, job_id, number))
+
+
+@router.get("/{job_id}/changes")
+async def get_job_changes(
+    project_id: str, job_id: str, service: JobServiceDep
+) -> VersionChangesRead:
+    """What publishing the job's script now would change: the paths added, changed and removed
+    since the latest version."""
+    return VersionChangesRead.model_validate(await service.changes(project_id, job_id))
 
 
 @router.post("/{job_id}/runs", status_code=status.HTTP_202_ACCEPTED)

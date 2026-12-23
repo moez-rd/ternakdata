@@ -26,7 +26,7 @@ The API names who started a run in `started_by`, unset for a job's trigger or re
 Every target names a [service account](./agents-and-mcp.md#service-accounts) of its project,
 its **run-as account**. All its runs run as that account, whoever or whatever starts them.
 Owners pick it in the target's form, under **Destination**, or create one there; members see
-it on the target's page. A script's is set when its job is made.
+it on the target's page. A script's is set through the API ([Scripts](#scripts)).
 
 | When | What happens |
 |---|---|
@@ -60,7 +60,7 @@ its targets depends on **use permission** on that account:
 | Start a target with a [required parameter](./transformations.md#parameters) | `403` | Yes |
 | **Run** a job, with the parameters its owner set; cancel a run | Yes | Yes |
 | Run a job's script with other values | `403` | Yes |
-| [Publish a transformation](./transformations.md#publishing-workspace-code) | `403` | Yes |
+| Publish a [transformation](./transformations.md#publishing-workspace-code) or a job's [script](#scripts) | `403` | Yes |
 | See a run's status, times, cause, who started it, attempt, code version, main file and missing grant | Yes | Yes |
 | See its [details](#run-details) | Hidden | Yes |
 
@@ -187,8 +187,8 @@ a run that a trigger starts then fails with that reason.
 ### Scripts
 
 A **script** is a Python file or notebook for any work: maintenance, exports, checks, tables. It
-belongs to one job, with the same id and name. For now, jobs with a script are made only through
-the API:
+belongs to one job, with the same id and name. For now, jobs with a script are made, changed,
+published and deleted only through the API:
 
 ```json
 {
@@ -213,13 +213,30 @@ the API:
 
 - **Publishing**: making the job publishes the folder as version 1, which its runs run. If the
   file is missing or the packages cannot be resolved, no job is made and the answer says why.
+  Later edits run once they are published: `/versions` and `/changes` under the job work
+  [as for a transformation](./transformations.md#publishing-workspace-code).
 - **What the code gets**: the same as a [Python](./transformations.md#what-the-code-gets) or
   [notebook](./transformations.md#notebooks) transformation.
 - **Other values for one run**: `POST …/jobs/{job}/runs` with
   `{"parameters": {"day": "2026-12-01"}}`. A retry keeps them.
 - **Grants**: none is checked before a run. What the code may not read or write fails there.
-- **Not possible yet**: changing the script or its parameters, publishing it again, and deleting
-  its job, but with the project or its default catalog.
+
+Owners change it with `PATCH …/jobs/{job}`, giving only what changes, as in
+`{"script": {"run_as_id": "…"}}`:
+
+| Change | Counts from |
+|---|---|
+| `code`: another file, folder or shared workspace | The next publish. Until then runs keep the published code. Its `kind` is fixed |
+| `run_as_id`, `catalog`, `namespace` | The next run that starts. `null` for both `catalog` and `namespace` takes the default away |
+| `parameters` | The next run that is queued. A waiting run and a retry keep theirs |
+
+What it uses, and what goes with it:
+
+| Deleting | What happens |
+|---|---|
+| Its job | Deletes the script, all its runs with their logs and outputs, waiting ones too, and its versions. Refused with `409` while a run is going, and while another job runs after it, naming that job |
+| Its default catalog | The job stays, without a default |
+| Its run-as account, or the workspace its code is in | Refused with `409`, naming the job |
 
 ### Schedule triggers
 

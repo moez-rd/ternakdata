@@ -1210,14 +1210,80 @@ export interface paths {
         post?: never;
         /**
          * Delete Job
-         * @description Deletes the job. Its runs stay in its target's history; those still waiting are
-         *     cancelled. A job with a script cannot be deleted yet.
+         * @description Deletes the job and cancels its runs that still wait. The others stay in its target's
+         *     history. A script goes with its job, and with it all its runs, their logs and outputs, and
+         *     its versions: 409 while a run is going, or while another job runs after it.
          */
         delete: operations["delete_job_api_v1_projects__project_id__jobs__job_id__delete"];
         options?: never;
         head?: never;
         /** Update Job */
         patch: operations["update_job_api_v1_projects__project_id__jobs__job_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/jobs/{job_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Job Versions
+         * @description The versions of the job's script, the latest first.
+         */
+        get: operations["list_job_versions_api_v1_projects__project_id__jobs__job_id__versions_get"];
+        put?: never;
+        /**
+         * Publish Job
+         * @description Publishes the folder of the job's script as the next version: runs run it from then on,
+         *     once its environment is built. Needs use permission on the run-as account. 400 for a job
+         *     without a script, and when its requirements.txt cannot be resolved with wheels; 409 when
+         *     nothing changed since the latest version.
+         */
+        post: operations["publish_job_api_v1_projects__project_id__jobs__job_id__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/jobs/{job_id}/versions/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Job Version */
+        get: operations["get_job_version_api_v1_projects__project_id__jobs__job_id__versions__number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/jobs/{job_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Job Changes
+         * @description What publishing the job's script now would change: the paths added, changed and removed
+         *     since the latest version.
+         */
+        get: operations["get_job_changes_api_v1_projects__project_id__jobs__job_id__changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/projects/{project_id}/jobs/{job_id}/runs": {
@@ -3329,16 +3395,18 @@ export interface components {
          * JobUpdate
          * @description Only what is given changes. The target is fixed: make another job to run another
          *     one. `triggers` replaces the job's triggers; a schedule left as it was keeps its next
-         *     time.
+         *     time. `parameters` count for the runs queued from now on.
          */
         JobUpdate: {
             /** Display Name */
             display_name?: string | null;
+            /** @description What changes of the job's script; only for a job that has one */
+            script?: components["schemas"]["ScriptUpdate"] | null;
             /**
              * Parameters
-             * @description What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest, PythonRunRequest) for a transformation. Unset: what Run now does
+             * @description What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest, PythonRunRequest) for a transformation. Unset: what Run now does. For a script: its parameters, a list of name, type and value
              */
-            parameters?: {
+            parameters?: components["schemas"]["ScriptParameter"][] | {
                 [key: string]: unknown;
             } | null;
             /** Retries */
@@ -4779,7 +4847,7 @@ export interface components {
             run_as: components["schemas"]["RunAsRead"];
             /**
              * Use Permission
-             * @description Whether you have use permission on its run-as account: to start runs with other values, and to see the values, logs and outputs of its runs
+             * @description Whether you have use permission on its run-as account: to publish its code, to start runs with other values, and to see the values, logs and outputs of its runs
              */
             use_permission: boolean;
             /**
@@ -4787,6 +4855,33 @@ export interface components {
              * @description The latest version, which runs run
              */
             published_version: number | null;
+        };
+        /**
+         * ScriptUpdate
+         * @description Only what is given changes. Runs keep the published code until the next publish; the rest
+         *     counts for the runs that start from now on.
+         */
+        ScriptUpdate: {
+            /**
+             * Code
+             * @description Another file, folder or workspace. Its `kind` stays as the job was made with
+             */
+            code?: (components["schemas"]["GitSettings"] | components["schemas"]["WorkspaceSettings"]) | null;
+            /**
+             * Run As Id
+             * @description The service account of the project its runs run as, whoever starts them
+             */
+            run_as_id?: string | null;
+            /**
+             * Catalog
+             * @description Name in SQL of the default catalog. Null for it and for `namespace` takes the default away
+             */
+            catalog?: string | null;
+            /**
+             * Namespace
+             * @description The default namespace
+             */
+            namespace?: string | null;
         };
         /** SecretRead */
         SecretRead: {
@@ -9107,6 +9202,135 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_job_versions_api_v1_projects__project_id__jobs__job_id__versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_job_api_v1_projects__project_id__jobs__job_id__versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_job_version_api_v1_projects__project_id__jobs__job_id__versions__number__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                job_id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_job_changes_api_v1_projects__project_id__jobs__job_id__changes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionChangesRead"];
                 };
             };
             /** @description Validation Error */

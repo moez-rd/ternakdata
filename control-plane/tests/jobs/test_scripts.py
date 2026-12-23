@@ -1,7 +1,8 @@
 """Jobs that run a Python file or a notebook of their own. Who sees what of their runs is
-tested in runs/test_details, and the check after their runs in grants/test_after_runs."""
+also tested in runs/test_details, and the check after their runs in grants/test_after_runs."""
 
 import json
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -10,21 +11,23 @@ import httpx
 import jsonschema
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.auth.deps import get_principal
-from control_plane.auth.principal import LOCAL_PRINCIPAL
 from control_plane.environments import requirements
 from control_plane.environments.models import Environment, EnvironmentStatus
-from control_plane.jobs.models import Job
-from control_plane.runs.models import Run, RunCause, RunStatus
+from control_plane.environments.service import delete_unused as delete_unused_environments
+from control_plane.jobs.models import Job, JobTrigger
+from control_plane.ports import ObjectStorageError
+from control_plane.runs.models import Run, RunCause, RunLog, RunStatus
 from control_plane.targets.models import Target
 from control_plane.users.admission import principal_of
 from control_plane.users.models import User
 from control_plane.versions.models import TargetVersion, TargetVersionFile
-from control_plane.workspaces.models import Workspace
+from control_plane.workspaces.blobs import delete_unused_blobs
+from control_plane.workspaces.models import Workspace, WorkspaceBlob
 from tests.conftest import FakeOrchestrator, FakeRunOutputStorage, give
 
 pytestmark = pytest.mark.anyio
@@ -90,6 +93,41 @@ async def create(
     response = await ask(client, script, **job)
     assert response.status_code == 201, response.text
     return response.json()
+
+
+async def change(client: httpx.AsyncClient, **changes: Any) -> dict[str, Any]:
+    response = await client.patch(REPORT, json=changes)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def publish(client: httpx.AsyncClient) -> dict[str, Any]:
+    response = await client.post(f"{REPORT}/versions")
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+async def save(client: httpx.AsyncClient, path: str, content: str) -> None:
+    """Replaces a file of the shared workspace."""
+    file = f"{PROJECT}/workspaces/@Shared/files"
+    revision = (await client.get(file, params={"path": path})).json()["revision"]
+    body = {"content": content, "revision": revision}
+    saved = await client.put(file, params={"path": path}, json=body)
+    assert saved.status_code == 200, saved.text
+
+
+async def ran(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, run_id: str | None = None
+) -> dict[str, Any]:
+    """The spec of a run of job report, or of this waiting one, which then succeeds."""
+    run_id = run_id or (await start(client))["id"]
+    spec = (await orchestrator.claimed_spec(run_id))["spec"]
+    await orchestrator.finish(run_id, RunStatus.SUCCEEDED)
+    return spec
+
+
+def after(kind: str, name: str) -> list[dict[str, Any]]:
+    return [{"kind": "after", "target": {"kind": kind, "id": f"@{name}"}}]
 
 
 async def start(client: httpx.AsyncClient, **values: Any) -> dict[str, Any]:
@@ -353,28 +391,380 @@ async def test_the_database_keeps_catalog_and_namespace_together(
     await session.execute(change.where(Target.display_name == "report").values(**neither))
 
 
-# --- Changing it: the rest comes with TD-83 ----------------------------------------------
+# --- Changing it -------------------------------------------------------------------------
 
 
 async def test_a_script_keeps_the_name_of_its_job(client: httpx.AsyncClient) -> None:
-    await create(client, parameters=[DAY])
+    report = await create(client, parameters=[DAY])
+    await create(client, display_name="summary", triggers=after("script", "report"))
 
-    renamed = await client.patch(REPORT, json={"display_name": "weekly", "retries": 1})
+    job = await change(client, display_name="weekly", retries=1)
 
-    assert renamed.status_code == 200, renamed.text
-    job = renamed.json()
-    assert (job["display_name"], job["target"]["display_name"]) == ("weekly", "weekly")
+    assert (job["id"], job["display_name"]) == (report["id"], "weekly")
+    assert job["target"] == report["target"] | {"display_name": "weekly"}
     assert (job["retries"], job["parameters"]) == (1, [DAY])
+    summary = (await client.get(f"{JOBS}/@summary")).json()
+    assert summary["triggers"][0]["target"] == job["target"]
 
 
-async def test_its_parameters_and_the_job_itself_stay(client: httpx.AsyncClient) -> None:
+async def test_settings_count_from_the_next_run(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+) -> None:
+    await client.post(f"{PROJECT}/service-accounts", json={"name": "reporter"})
+    await create(client, parameters=[DAY])
+    waiting = (await start(client))["id"]
+
+    job = await change(
+        client, script=DEFAULT | {"run_as_id": "@reporter"}, parameters=[LIMIT], retries=1
+    )
+
+    assert (job["script"]["catalog"], job["script"]["namespace"]) == ("lab", "analytics")
+    assert (job["script"]["run_as"]["name"], job["parameters"]) == ("reporter", [LIMIT])
+    assert job["script"]["published_version"] == 1
+    # Asked for before: it has the parameters of then, and the rest of when it starts.
+    first = await ran(client, orchestrator, waiting)
+    second = await ran(client, orchestrator)
+    assert (first["parameters"], second["parameters"]) == ([DAY], [LIMIT])
+    assert [s["spark"]["default_catalog"] for s in (first, second)] == ["lab", "lab"]
+    runs = (await client.get(f"{REPORT}/runs")).json()
+    assert [run["run_as"]["name"] for run in runs] == ["reporter", "reporter"]
+
+
+async def test_the_default_changes_and_goes_as_a_whole(client: httpx.AsyncClient) -> None:
+    await create(client, DEFAULT)
+
+    moved = await change(client, script={"namespace": "mart"})
+    halves = [
+        await client.patch(REPORT, json={"script": half})
+        for half in ({"catalog": None}, {"namespace": None})
+    ]
+    unknown = await client.patch(REPORT, json={"script": {"catalog": "nope"}})
+    gone = await change(client, script={"catalog": None, "namespace": None})
+    half = await client.patch(REPORT, json={"script": {"catalog": "lab"}})
+
+    assert (moved["script"]["catalog"], moved["script"]["namespace"]) == ("lab", "mart")
+    for refused in (*halves, half):
+        assert (refused.status_code, refused.json()["detail"]) == (
+            400,
+            "A default catalog and a default namespace go together",
+        )
+    assert unknown.status_code == 400
+    assert (gone["script"]["catalog"], gone["script"]["namespace"]) == (None, None)
+
+
+async def reports(client: httpx.AsyncClient) -> str:
+    """Shared workspace Reports, with a file of the same name as that of job report."""
+    body = {"display_name": "Reports", "private": False}
+    added = await client.post(f"{PROJECT}/workspaces", json=body)
+    workspace = f"{PROJECT}/workspaces/{added.json()['id']}"
+    file = {"path": "reports/daily.py", "content": "import pandas\n"}
+    assert (await client.post(f"{workspace}/files", json=file)).status_code == 201
+    return workspace
+
+
+@pytest.mark.parametrize(
+    ("code", "main", "files"),
+    [
+        ({"main": "daily.ipynb"}, "daily.ipynb", {"daily.py", "daily.ipynb", "helpers.py"}),
+        ({"folder": "other", "main": "a.py"}, "a.py", {"a.py"}),
+        ({"folder": "", "main": "other/a.py"}, "other/a.py", set(FILES)),
+        ({"workspace_id": "@Reports"}, "daily.py", {"daily.py"}),
+    ],
+)
+async def test_another_file_runs_from_the_next_publish(
+    client: httpx.AsyncClient,
+    orchestrator: FakeOrchestrator,
+    code: dict[str, str],
+    main: str,
+    files: set[str],
+) -> None:
+    await reports(client)
+    await create(client)
+    before = await ran(client, orchestrator)
+
+    job = await change(client, script={"code": CODE | code})
+    changes = (await client.get(f"{REPORT}/changes")).json()
+    unpublished = await ran(client, orchestrator)
+    version = await publish(client)
+    published = await ran(client, orchestrator)
+
+    assert (job["script"]["code"]["main"], job["script"]["published_version"]) == (main, 1)
+    assert (changes["version"], changes["location_changed"]) == (1, True)
+    assert (unpublished["main"], unpublished["code"]) == (before["main"], before["code"])
+    assert (version["number"], version["main"]) == (2, main)
+    assert (published["main"], published["code"]["version"]) == (main, 2)
+    assert published["code"]["files"].keys() == files
+    runs = (await client.get(f"{REPORT}/runs")).json()
+    assert [run["main_file"] for run in runs] == [main, "daily.py", "daily.py"]
+
+
+async def test_edits_wait_for_the_next_publish(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+) -> None:
+    await create(client)
+    await save(client, "reports/daily.py", "import helpers as h\n")
+    await add_file(client, "reports/more.py", "")
+
+    changes = (await client.get(f"{REPORT}/changes")).json()
+    old = await ran(client, orchestrator)
+    published = await publish(client)
+    again = await client.post(f"{REPORT}/versions")
+    new = await ran(client, orchestrator)
+
+    assert (changes["changed"], changes["added"], changes["removed"]) == (
+        ["daily.py"],
+        ["more.py"],
+        [],
+    )
+    assert old["code"]["files"]["daily.py"] == FILES["reports/daily.py"]
+    assert new["code"]["files"]["daily.py"] == "import helpers as h\n"
+    assert (again.status_code, again.json()["detail"]) == (409, "Nothing changed since version 2")
+    versions = (await client.get(f"{REPORT}/versions")).json()
+    assert [version["number"] for version in versions] == [2, 1]
+    assert versions[0] == published
+    first = (await client.get(f"{REPORT}/versions/1")).json()
+    assert [file["path"] for file in first["files"]] == ["daily.ipynb", "daily.py", "helpers.py"]
+    missing = await client.get(f"{REPORT}/versions/3")
+    assert (missing.status_code, missing.json()["detail"]) == (404, "Job 'report' has no version 3")
+
+
+async def test_a_file_that_is_not_there_cannot_be_published(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+) -> None:
+    await create(client)
+    await change(client, script={"code": CODE | {"main": "weekly.py"}})
+
+    refused = await client.post(f"{REPORT}/versions")
+
+    assert (refused.status_code, refused.json()["detail"]) == (
+        400,
+        "The main file weekly.py is not in folder reports of workspace 'Shared'",
+    )
+    assert (await ran(client, orchestrator))["main"] == "daily.py"
+
+
+GIT = {"kind": "git", "url": "https://git.example.com/jobs.git"}
+
+
+@pytest.mark.parametrize(
+    ("changes", "status", "problem"),
+    [
+        (
+            {"script": {"code": GIT}},
+            400,
+            "Where the code of Job 'report' comes from is fixed: make another job to move from "
+            "workspace to git",
+        ),
+        ({"target": {"kind": "transformation", "id": "@mart"}}, 422, "Extra inputs are not"),
+        (
+            {"script": {"code": CODE | {"main": "daily.sql"}}},
+            422,
+            "The main file must be a Python file (.py) or a notebook (.ipynb)",
+        ),
+        (
+            {"script": {"code": CODE | {"workspace_id": "0" * 12}}},
+            400,
+            f"Project 'sales' has no shared workspace '{'0' * 12}'",
+        ),
+        (
+            {"parameters": {"day": "2026-12-19"}},
+            400,
+            "The parameters of Job 'report' are a list of name, type and value",
+        ),
+        ({"parameters": [DAY, DAY]}, 422, "Two parameters have the same name"),
+    ],
+)
+async def test_what_a_job_with_a_script_cannot_become(
+    client: httpx.AsyncClient, changes: dict[str, Any], status: int, problem: str
+) -> None:
     job = await create(client, parameters=[DAY])
 
-    changed = await client.patch(REPORT, json={"parameters": {}})
+    refused = await client.patch(REPORT, json=changes)
+
+    assert refused.status_code == status
+    assert problem in str(refused.json()["detail"])
+    assert (await client.get(REPORT)).json() == job
+
+
+async def test_only_a_script_is_changed_and_published_with_its_job(
+    client: httpx.AsyncClient,
+) -> None:
+    mart = {"kind": "transformation", "id": "@mart"}
+    await client.post(JOBS, json={"display_name": "nightly", "target": mart})
+    nightly = f"{JOBS}/@nightly"
+
+    refused = [
+        await client.patch(nightly, json={"script": {"run_as_id": "@etl"}}),
+        await client.post(f"{nightly}/versions"),
+        await client.get(f"{nightly}/versions"),
+        await client.get(f"{nightly}/versions/1"),
+        await client.get(f"{nightly}/changes"),
+    ]
+    listed = await client.patch(nightly, json={"parameters": [DAY]})
+
+    for response in refused:
+        assert (response.status_code, response.json()["detail"]) == (
+            400,
+            "Job 'nightly' runs Transformation 'mart': it has no script of its own",
+        )
+    assert (listed.status_code, listed.json()["detail"]) == (
+        400,
+        "Transformation 'mart' takes no list of parameters: only a script does",
+    )
+
+
+# --- Deleting it, and what it uses -------------------------------------------------------
+
+
+async def test_a_job_goes_with_everything_of_its_script(
+    client: httpx.AsyncClient,
+    session: AsyncSession,
+    orchestrator: FakeOrchestrator,
+    run_outputs: FakeRunOutputStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def resolve(_wanted: Any) -> str:
+        return "alpha==1.0\n"
+
+    monkeypatch.setattr(requirements, "resolve", resolve)
+    await create(client, {"code": CODE | {"main": "daily.ipynb"}})
+    await create(client, display_name="summary", triggers=[])
+    ended = (await start(client))["id"]
+    await orchestrator.claimed_spec(ended)
+    await orchestrator.log(ended, "42 rows\n")
+    run = await session.get_one(Run, UUID(ended))
+    await run_outputs.put(run.target_id, run.id, b"{}")
+    await orchestrator.finish(ended, RunStatus.SUCCEEDED)
+    waiting = (await start(client))["id"]
+    await add_file(client, "reports/requirements.txt", "alpha\n")
+    await publish(client)
+    await change(client, triggers=[{"kind": "schedule", "cron": "@daily"}])
+
     deleted = await client.delete(REPORT)
 
-    assert (changed.status_code, deleted.status_code) == (400, 400)
+    assert deleted.status_code == 204, deleted.text
+    assert (await client.get(REPORT)).status_code == 404
+    for run_id in (ended, waiting):
+        assert (await client.get(f"{PROJECT}/runs/{run_id}")).status_code == 404
+    left = {
+        model: await session.scalar(select(func.count()).select_from(model))
+        for model in (Run, RunLog, JobTrigger, TargetVersion, Job)
+    }
+    # Version 1 of the other job, which stays.
+    assert left == {Run: 0, RunLog: 0, JobTrigger: 0, TargetVersion: 1, Job: 1}
+    assert run_outputs.outputs == {}
+    # Its content and packages go once nothing else uses them.
+    await client.delete(f"{JOBS}/@summary")
+    await client.delete(f"{PROJECT}/workspaces/@Shared/folders", params={"path": "reports"})
+    await client.delete(f"{PROJECT}/workspaces/@Shared/folders", params={"path": "other"})
+    await session.execute(update(WorkspaceBlob).values(used_at=func.now() - text("interval '1 d'")))
+    await delete_unused_blobs(lambda: nullcontext(session), [TargetVersionFile.hash])
+    packages = await delete_unused_environments(
+        lambda: nullcontext(session), [TargetVersion.environment_hash]
+    )
+    assert packages == 1
+    assert await session.scalar(select(func.count()).select_from(WorkspaceBlob)) == 0
+
+
+async def test_a_job_stays_while_its_script_runs(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+) -> None:
+    await create(client)
+    going = (await start(client))["id"]
+    await orchestrator.claim(going)
+    waiting = (await start(client))["id"]
+
+    refused = await client.delete(REPORT)
+
+    assert (refused.status_code, refused.json()["detail"]) == (
+        409,
+        "Job 'report' has a run in progress: wait for it to end",
+    )
+    assert (await client.get(f"{PROJECT}/runs/{waiting}")).json()["status"] == "queued"
+    await orchestrator.finish(going, RunStatus.SUCCEEDED)
+    assert (await client.delete(REPORT)).status_code == 204
+
+
+async def test_a_job_stays_while_another_runs_after_it(client: httpx.AsyncClient) -> None:
+    await create(client)
+    await create(client, display_name="summary", triggers=after("script", "report"))
+
+    refused = await client.delete(REPORT)
+    await client.patch(f"{JOBS}/@summary", json={"triggers": []})
+    deleted = await client.delete(REPORT)
+
+    assert (refused.status_code, refused.json()["detail"]) == (
+        409,
+        "Job 'report' starts jobs summary: remove their after triggers on it first",
+    )
+    assert deleted.status_code == 204
+    assert [job["display_name"] for job in (await client.get(JOBS)).json()] == ["summary"]
+
+
+async def test_a_job_stays_when_its_outputs_cannot_be_deleted(
+    client: httpx.AsyncClient,
+    run_outputs: FakeRunOutputStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fail(_target_id: UUID) -> None:
+        raise ObjectStorageError("Object storage is unreachable")
+
+    job = await create(client)
+    with monkeypatch.context() as patch:
+        patch.setattr(run_outputs, "delete_target", fail)
+        failed = await client.delete(REPORT)
+
+    assert failed.status_code == 502
     assert (await client.get(REPORT)).json() == job
+    assert (await client.delete(REPORT)).status_code == 204
+
+
+async def test_a_job_outlives_its_default_catalog(
+    client: httpx.AsyncClient,
+    session: AsyncSession,
+    orchestrator: FakeOrchestrator,
+    run_outputs: FakeRunOutputStorage,
+) -> None:
+    mart = {"kind": "transformation", "id": "@mart"}
+    await client.post(JOBS, json={"display_name": "nightly", "target": mart})
+    job = await create(client, DEFAULT | {"code": CODE | {"main": "daily.ipynb"}})
+    run_id = (await start(client))["id"]
+    await orchestrator.claimed_spec(run_id)
+    await orchestrator.finish(run_id, RunStatus.SUCCEEDED)
+    run = await session.get_one(Run, UUID(run_id))
+    await run_outputs.put(run.target_id, run.id, b"{}")
+
+    deleted = await client.delete(f"{PROJECT}/catalogs/lab", params={"confirm_sql_name": "lab"})
+    # Each request has a session of its own, but in tests.
+    session.expunge_all()
+
+    assert deleted.status_code == 204, deleted.text
+    kept = job["script"] | {"catalog": None, "namespace": None}
+    assert (await client.get(JOBS)).json() == [job | {"script": kept}]
+    assert (await client.get(f"{PROJECT}/transformations")).json() == []
+    assert (await client.get(f"{PROJECT}/runs/{run_id}/output")).status_code == 200
+    spec = await ran(client, orchestrator)
+    assert (spec["spark"]["default_catalog"], spec["spark"]["default_namespace"]) == (None, None)
+
+
+async def test_a_workspace_with_the_code_of_a_job_stays(
+    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
+) -> None:
+    workspace = await reports(client)
+    await create(client, {"code": CODE | {"workspace_id": "@Reports"}})
+
+    refused = await client.delete(workspace)
+    await change(client, script={"code": CODE})
+    deleted = await client.delete(workspace)
+
+    assert (refused.status_code, refused.json()["detail"]) == (
+        409,
+        "Workspace 'Reports' holds the code of Job 'report': give them code from elsewhere, or "
+        "delete them, first",
+    )
+    # What it published stays, and runs on.
+    assert deleted.status_code == 204, deleted.text
+    assert (await ran(client, orchestrator))["code"]["files"] == {"daily.py": "import pandas\n"}
 
 
 async def test_a_project_is_deleted_with_a_script_without_a_catalog(
@@ -546,42 +936,6 @@ async def test_other_jobs_take_no_values_for_a_run(client: httpx.AsyncClient) ->
     assert as_set.status_code == 202
 
 
-async def test_a_member_runs_it_as_it_is_and_with_use_permission_with_other_values(
-    client: httpx.AsyncClient, app: FastAPI, session: AsyncSession
-) -> None:
-    job = await create(client, parameters=[DAY])
-    added = await client.post(f"{PROJECT}/members", json={"email": "mia@example.com"})
-    account = job["script"]["run_as"]["id"]
-    mia = (await session.scalars(select(User).filter_by(email="mia@example.com"))).one()
-    app.dependency_overrides[get_principal] = lambda: principal_of(mia, ())
-
-    seen = (await client.get(REPORT)).json()
-    as_set = await start(client)
-    cancelled = await client.post(f"{PROJECT}/runs/{as_set['id']}/cancel")
-    same = await client.post(f"{REPORT}/runs", json={"parameters": {"day": DAY["value"]}})
-    await client.post(f"{PROJECT}/runs/{same.json()['id']}/cancel")
-    other = await client.post(f"{REPORT}/runs", json={"parameters": {"day": "2026-12-01"}})
-    making = await ask(client, display_name="mine")
-
-    assert seen == job | {"script": job["script"] | {"use_permission": False}}
-    assert (as_set["details_visible"], as_set["parameters"]) == (False, [])
-    assert (cancelled.status_code, same.status_code) == (200, 202)
-    assert (other.status_code, other.json()["detail"]) == (
-        403,
-        "Only people who may use service account 'etl' can run Job 'report' with other values",
-    )
-    assert making.status_code == 403
-
-    app.dependency_overrides[get_principal] = lambda: LOCAL_PRINCIPAL
-    users = f"{PROJECT}/service-accounts/{account}/users"
-    given = await client.put(f"{users}/{added.json()['user_id']}")
-    assert given.status_code == 204
-    app.dependency_overrides[get_principal] = lambda: principal_of(mia, ())
-
-    assert (await client.get(REPORT)).json()["script"]["use_permission"] is True
-    assert (await start(client, day="2026-12-01"))["details_visible"] is True
-
-
 async def test_run_waits_for_the_packages_of_the_version(
     client: httpx.AsyncClient,
     session: AsyncSession,
@@ -655,13 +1009,83 @@ async def test_a_disabled_account_runs_nothing(client: httpx.AsyncClient) -> Non
     assert "transformation 'mart', job 'report'" in kept.json()["detail"]
 
 
+# --- Who may do what ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("who", ["member", "user", "owner"])
+async def test_who_may_do_what(
+    client: httpx.AsyncClient,
+    app: FastAPI,
+    session: AsyncSession,
+    orchestrator: FakeOrchestrator,
+    run_outputs: FakeRunOutputStorage,
+    who: str,
+) -> None:
+    """A member without use permission on the script's account, one with it, and an owner."""
+    job = await create(client, {"code": CODE | {"main": "daily.ipynb"}}, parameters=[DAY])
+    ended = (await start(client))["id"]
+    await orchestrator.claimed_spec(ended)
+    await orchestrator.finish(ended, RunStatus.SUCCEEDED)
+    run = await session.get_one(Run, UUID(ended))
+    await run_outputs.put(run.target_id, run.id, b"{}")
+    await save(client, "reports/daily.py", "import helpers as h\n")
+    body = {"email": "mia@example.com", "role": "owner" if who == "owner" else "member"}
+    mia_id = (await client.post(f"{PROJECT}/members", json=body)).json()["user_id"]
+    if who == "user":
+        users = f"{PROJECT}/service-accounts/{job['script']['run_as']['id']}/users"
+        assert (await client.put(f"{users}/{mia_id}")).status_code == 204
+    mia = (await session.scalars(select(User).filter_by(email="mia@example.com"))).one()
+    app.dependency_overrides[get_principal] = lambda: principal_of(mia, ())
+    uses, owns = who != "member", who == "owner"
+
+    async def cancelled(run: httpx.Response) -> int:
+        return (await client.post(f"{PROJECT}/runs/{run.json()['id']}/cancel")).status_code
+
+    # See the job and its settings, run it as it is, cancel a run.
+    seen = await client.get(REPORT)
+    assert seen.json() == job | {"script": job["script"] | {"use_permission": uses}}
+    assert (await client.get(JOBS)).json() == [seen.json()]
+    for path in ("versions", "versions/1", "changes", "runs"):
+        assert (await client.get(f"{REPORT}/{path}")).status_code == 200
+    for values in (None, {"day": DAY["value"]}):
+        as_set = await client.post(f"{REPORT}/runs", json={"parameters": values or {}})
+        assert (as_set.status_code, await cancelled(as_set)) == (202, 200)
+
+    # Run it with other values, publish, see logs, values and output.
+    other = await client.post(f"{REPORT}/runs", json={"parameters": {"day": "2026-12-01"}})
+    published = await client.post(f"{REPORT}/versions")
+    details = (await client.get(f"{PROJECT}/runs/{ended}")).json()
+    log = await client.get(f"{PROJECT}/runs/{ended}/logs")
+    output = await client.get(f"{PROJECT}/runs/{ended}/output")
+    assert (details["details_visible"], details["parameters"]) == (uses, [DAY] if uses else [])
+    if uses:
+        assert (other.status_code, await cancelled(other)) == (202, 200)
+        assert (published.status_code, published.json()["number"]) == (201, 2)
+        assert published.json()["published_by"]["email"] == "mia@example.com"
+        assert (log.status_code, output.status_code) == (200, 200)
+    else:
+        assert [r.status_code for r in (other, published, log, output)] == [403] * 4
+        only = "Only people who may use service account 'etl' can"
+        assert other.json()["detail"] == f"{only} run Job 'report' with other values"
+        assert published.json()["detail"] == f"{only} publish Job 'report'"
+
+    # Make, change, enable, disable and delete it.
+    asked = [
+        await ask(client, display_name="mine"),
+        await client.patch(REPORT, json={"script": {"code": CODE}}),
+        await client.patch(REPORT, json={"parameters": [LIMIT]}),
+        await client.patch(REPORT, json={"enabled": False}),
+        await client.patch(REPORT, json={"enabled": True}),
+        await client.delete(REPORT),
+    ]
+    statuses = [response.status_code for response in asked]
+    assert statuses == ([201, 200, 200, 200, 200, 204] if owns else [403] * 6)
+
+
 # --- Chains ------------------------------------------------------------------------------
 
 
 async def test_jobs_start_after_a_script_and_never_in_a_loop(client: httpx.AsyncClient) -> None:
-    def after(kind: str, name: str) -> list[dict[str, Any]]:
-        return [{"kind": "after", "target": {"kind": kind, "id": f"@{name}"}}]
-
     report = await create(client)
     mart = {
         "display_name": "nightly",

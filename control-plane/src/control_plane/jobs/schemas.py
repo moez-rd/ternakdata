@@ -10,7 +10,7 @@ from control_plane.jobs.models import Job, JobTrigger, TriggerKind
 from control_plane.projects.schemas import DisplayName
 from control_plane.scripts.models import Script
 from control_plane.scripts.parameters import ParameterName, ScriptParameter, ScriptParameters, Value
-from control_plane.scripts.schemas import ScriptCreate, ScriptRead
+from control_plane.scripts.schemas import ScriptCreate, ScriptRead, ScriptUpdate
 from control_plane.targets.schemas import TargetRead, TargetRef
 
 Cron = Annotated[str, Field(max_length=100), AfterValidator(check_cron)]
@@ -91,12 +91,17 @@ class JobCreate(BaseModel):
 class JobUpdate(BaseModel):
     """Only what is given changes. The target is fixed: make another job to run another
     one. `triggers` replaces the job's triggers; a schedule left as it was keeps its next
-    time."""
+    time. `parameters` count for the runs queued from now on."""
 
     model_config = ConfigDict(extra="forbid")
 
     display_name: DisplayName | None = None
-    parameters: dict[str, Any] | None = Field(default=None, description=PARAMETERS)
+    script: ScriptUpdate | None = Field(
+        default=None, description="What changes of the job's script; only for a job that has one"
+    )
+    parameters: ScriptParameters | dict[str, Any] | None = Field(
+        default=None, description=f"{PARAMETERS}. {SCRIPT_PARAMETERS}"
+    )
     retries: Retries | None = None
     retry_delay_seconds: RetryDelay | None = None
     enabled: bool | None = Field(

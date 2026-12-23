@@ -5695,7 +5695,7 @@
           "jobs"
         ],
         "summary": "Delete Job",
-        "description": "Deletes the job. Its runs stay in its target's history; those still waiting are\ncancelled. A job with a script cannot be deleted yet.",
+        "description": "Deletes the job and cancels its runs that still wait. The others stay in its target's\nhistory. A script goes with its job, and with it all its runs, their logs and outputs, and\nits versions: 409 while a run is going, or while another job runs after it.",
         "operationId": "delete_job_api_v1_projects__project_id__jobs__job_id__delete",
         "parameters": [
           {
@@ -5720,6 +5720,224 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/jobs/{job_id}/versions": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Publish Job",
+        "description": "Publishes the folder of the job's script as the next version: runs run it from then on,\nonce its environment is built. Needs use permission on the run-as account. 400 for a job\nwithout a script, and when its requirements.txt cannot be resolved with wheels; 409 when\nnothing changed since the latest version.",
+        "operationId": "publish_job_api_v1_projects__project_id__jobs__job_id__versions_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "List Job Versions",
+        "description": "The versions of the job's script, the latest first.",
+        "operationId": "list_job_versions_api_v1_projects__project_id__jobs__job_id__versions_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VersionRead"
+                  },
+                  "title": "Response List Job Versions Api V1 Projects  Project Id  Jobs  Job Id  Versions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/jobs/{job_id}/versions/{number}": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Get Job Version",
+        "operationId": "get_job_version_api_v1_projects__project_id__jobs__job_id__versions__number__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/jobs/{job_id}/changes": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Get Job Changes",
+        "description": "What publishing the job's script now would change: the paths added, changed and removed\nsince the latest version.",
+        "operationId": "get_job_changes_api_v1_projects__project_id__jobs__job_id__changes_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionChangesRead"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -11508,8 +11726,26 @@
             ],
             "title": "Display Name"
           },
+          "script": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScriptUpdate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What changes of the job's script; only for a job that has one"
+          },
           "parameters": {
             "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScriptParameter"
+                },
+                "type": "array",
+                "maxItems": 20
+              },
               {
                 "additionalProperties": true,
                 "type": "object"
@@ -11519,7 +11755,7 @@
               }
             ],
             "title": "Parameters",
-            "description": "What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest, PythonRunRequest) for a transformation. Unset: what Run now does"
+            "description": "What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest, PythonRunRequest) for a transformation. Unset: what Run now does. For a script: its parameters, a list of name, type and value"
           },
           "retries": {
             "anyOf": [
@@ -11592,7 +11828,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "JobUpdate",
-        "description": "Only what is given changes. The target is fixed: make another job to run another\none. `triggers` replaces the job's triggers; a schedule left as it was keeps its next\ntime."
+        "description": "Only what is given changes. The target is fixed: make another job to run another\none. `triggers` replaces the job's triggers; a schedule left as it was keeps its next\ntime. `parameters` count for the runs queued from now on."
       },
       "JsonLinkPaginator": {
         "properties": {
@@ -14553,7 +14789,7 @@
           "use_permission": {
             "type": "boolean",
             "title": "Use Permission",
-            "description": "Whether you have use permission on its run-as account: to start runs with other values, and to see the values, logs and outputs of its runs"
+            "description": "Whether you have use permission on its run-as account: to publish its code, to start runs with other values, and to see the values, logs and outputs of its runs"
           },
           "published_version": {
             "anyOf": [
@@ -14580,6 +14816,80 @@
         ],
         "title": "ScriptRead",
         "description": "The Python file or notebook a job runs."
+      },
+      "ScriptUpdate": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/GitSettings"
+                  },
+                  {
+                    "$ref": "#/components/schemas/WorkspaceSettings"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "git": "#/components/schemas/GitSettings",
+                    "workspace": "#/components/schemas/WorkspaceSettings"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code",
+            "description": "Another file, folder or workspace. Its `kind` stays as the job was made with"
+          },
+          "run_as_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run As Id",
+            "description": "The service account of the project its runs run as, whoever starts them"
+          },
+          "catalog": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog",
+            "description": "Name in SQL of the default catalog. Null for it and for `namespace` takes the default away"
+          },
+          "namespace": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 63,
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Namespace",
+            "description": "The default namespace"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ScriptUpdate",
+        "description": "Only what is given changes. Runs keep the published code until the next publish; the rest\ncounts for the runs that start from now on."
       },
       "SecretRead": {
         "properties": {
