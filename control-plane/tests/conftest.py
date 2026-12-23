@@ -27,6 +27,7 @@ from control_plane.issuer.subjects import CONTROL_PLANE, Access, ProjectSubject,
 from control_plane.main import create_app
 from control_plane.oauth.clients import ClientResolver
 from control_plane.ports import (
+    AccessFix,
     CatalogNotEmptyError,
     CatalogObjectNotFoundError,
     CatalogServerError,
@@ -128,6 +129,11 @@ class FakeCatalogServer:
         self.role_access: dict[tuple[UUID | str, SubjectRole], Access] = {}
         self.subject_access: dict[tuple[UUID | str, ProjectSubject], Access] = {}
         self.operator_subjects: set[str] = set()
+        # What only someone with access to the catalog server itself can give: rights on a whole
+        # project or over a role, by whom; other roles; and catalogs without managed access.
+        self.project_rights: dict[UUID, set[str]] = {}
+        self.role_rights: dict[SubjectRole, set[str]] = {}
+        self.unmanaged: set[UUID] = set()
         # Every subject that was given anything, until it is forgotten.
         self.subjects: set[str] = set()
         # The place of each set_access, in order.
@@ -177,10 +183,37 @@ class FakeCatalogServer:
         if place := self.places.pop((catalog_id, namespace, name), None):
             self._forget_access(place)
 
-    async def set_role_members(self, role: SubjectRole, members: Set[ProjectSubject]) -> None:
+    async def manage_access(self, catalog_id: UUID) -> bool:
+        self._check()
+        was_not = catalog_id in self.unmanaged
+        self.unmanaged.discard(catalog_id)
+        return was_not
+
+    async def set_role_members(
+        self, role: SubjectRole, members: Set[ProjectSubject]
+    ) -> list[AccessFix]:
         self._check_role(role)
+        before = self.role_members.get(role, frozenset())
         self.role_members[role] = frozenset(members)
         self.subjects |= {str(member) for member in members}
+        return _fixes(
+            {(f"role {role}", who) for who in before}, {(f"role {role}", who) for who in members}
+        )
+
+    async def set_roles(
+        self, project_id: UUID, members: Mapping[SubjectRole, Set[ProjectSubject]]
+    ) -> list[AccessFix]:
+        self._check()
+        fixes = _fixes({("project", who) for who in self.project_rights.pop(project_id, set())})
+        for role in [r for r in self.role_members if r.project_id == project_id]:
+            if role not in members:
+                del self.role_members[role]
+                self.role_access = {k: a for k, a in self.role_access.items() if k[1] != role}
+                fixes.append(AccessFix(False, "all access", str(role)))
+        for role, subjects in members.items():
+            fixes += await self.set_role_members(role, subjects)
+            fixes += _fixes({(f"role {role}", who) for who in self.role_rights.pop(role, set())})
+        return fixes
 
     async def find_object(
         self, catalog_id: UUID, namespace: Namespace = (), table: str | None = None
@@ -215,15 +248,11 @@ class FakeCatalogServer:
         ]
 
     async def set_access(
-        self,
-        project_id: UUID,
-        place: str,
-        access: Mapping[ProjectSubject | SubjectRole, Access],
-    ) -> None:
+        self, place: str, access: Mapping[ProjectSubject | SubjectRole, Access]
+    ) -> list[AccessFix]:
         self._check()
         self.access_changes.append(place)
         for holder in access:
-            assert holder.project_id == project_id
             if isinstance(holder, SubjectRole):
                 self._check_role(holder)
                 self.role_members.setdefault(holder, frozenset())
@@ -233,7 +262,8 @@ class FakeCatalogServer:
             if on not in self.catalogs:
                 raise CatalogServerError(f"Catalog {on} does not exist")
         elif place not in self.places.values():
-            return  # it is gone
+            return []  # it is gone
+        before = self._given_on(on)
         self._forget_access(on)
         for holder, given in access.items():
             if isinstance(holder, SubjectRole):
@@ -241,12 +271,16 @@ class FakeCatalogServer:
             else:
                 self.subject_access[on, holder] = given
                 self.subjects.add(str(holder))
-        # Of the project's, its creator keeps only what it is given.
-        self.owners = {
-            key: owner
-            for key, owner in self.owners.items()
-            if self.places.get(key) != place or not owner.startswith(f"project:{project_id}:")
-        }
+        # Its creator keeps only what it is given.
+        owned = {key for key in self.owners if self.places.get(key) == place}
+        for key in owned:
+            if self.owners[key] != CONTROL_PLANE:
+                before.add(("ownership", self.owners.pop(key)))
+        return _fixes(before, self._given_on(on))
+
+    def _given_on(self, on: UUID | str) -> set[tuple[str, object]]:
+        held = [*self.role_access.items(), *self.subject_access.items()]
+        return {(access.value, holder) for (place, holder), access in held if place == on}
 
     def _check_role(self, role: SubjectRole) -> None:
         self._check()
@@ -267,17 +301,23 @@ class FakeCatalogServer:
         self.operator_subjects.discard(subject)
         self.subjects.discard(subject)
 
-    async def operators(self) -> set[str]:
-        self._check()
-        return set(self.operator_subjects)
+    async def forget_others(self, subjects: Set[str]) -> list[str]:
+        others = sorted(self.subjects - subjects - {CONTROL_PLANE})
+        for subject in others:
+            await self.forget_subject(subject)
+        return others
 
-    async def set_operator(self, subject: str, operator: bool) -> None:
+    async def set_operators(self, subjects: Set[str]) -> list[AccessFix]:
         self._check()
-        if operator:
-            self.operator_subjects.add(subject)
-            self.subjects.add(subject)
-        else:
-            self.operator_subjects.discard(subject)
+        before = self.operator_subjects - {CONTROL_PLANE}
+        self.operator_subjects = {*subjects, *(self.operator_subjects & {CONTROL_PLANE})}
+        self.subjects |= subjects
+        return _fixes({("operator", s) for s in before}, {("operator", s) for s in subjects})
+
+    async def add_operator(self, subject: str) -> None:
+        self._check()
+        self.operator_subjects.add(subject)
+        self.subjects.add(subject)
 
     def add_namespace(self, catalog_id: UUID, namespace: Namespace) -> None:
         """Adds the namespace and each of its parents, as creating it in Spark would need."""
@@ -388,6 +428,16 @@ class FakeCatalogServer:
         for kept in (self.owners, self.places):
             if (found := kept.pop((catalog_id, namespace, name), None)) is not None:
                 kept[catalog_id, namespace, new_name] = found
+
+
+def _fixes(
+    before: Set[tuple[str, object]], after: Set[tuple[str, object]] = frozenset()
+) -> list[AccessFix]:
+    return [
+        AccessFix(given, right, str(holder))
+        for given, changed in ((False, before - after), (True, after - before))
+        for right, holder in sorted(changed, key=str)
+    ]
 
 
 class SignedIn:

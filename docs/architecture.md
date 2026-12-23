@@ -156,7 +156,8 @@ deletes the environments no version uses every 15 minutes.
   `applier.py` makes Lakekeeper match, in the request that changes a grant or a member. While
   Lakekeeper is down the change waits, and `losses.py` keeps new tokens from who loses by it.
   `after_runs.py` looks each second for runs that ended, and puts right the access to what
-  they created, renamed and dropped.
+  they created, renamed and dropped. `full_check.py` compares everything at every start and
+  every hour, and puts right what was changed in Lakekeeper itself.
 - Only **registered** users get in. A **person** is registered by email and logs in at
   the IdP. No IdP token is accepted anywhere else.
 - A person's **AI agent** signs in through the control plane, the authorization server of

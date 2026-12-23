@@ -24,7 +24,8 @@ from control_plane.environments import service as environments
 from control_plane.errors import register_error_handlers
 from control_plane.grants import router as grants
 from control_plane.grants.after_runs import keep_checking_ended_runs
-from control_plane.grants.applier import keep_applying_changes, keep_reapplying
+from control_plane.grants.applier import keep_applying_changes
+from control_plane.grants.full_check import keep_checking_everything
 from control_plane.ingestions import router as ingestions
 from control_plane.issuer import router as issuer_endpoints
 from control_plane.issuer.keys import KeyRing
@@ -145,18 +146,10 @@ def create_app(
         async def prepare_catalog_server(catalog_server: LakekeeperClient) -> None:
             await bootstrap(http)
             login_enabled = resolved_auth.enabled
-            background.start_soon(
-                partial(
-                    keep_applying_changes,
-                    session_factory,
-                    catalog_server,
-                    login_enabled=login_enabled,
+            for keep in (keep_applying_changes, keep_checking_ended_runs, keep_checking_everything):
+                background.start_soon(
+                    partial(keep, session_factory, catalog_server, login_enabled=login_enabled)
                 )
-            )
-            await keep_reapplying(session_factory, catalog_server, login_enabled=login_enabled)
-            await keep_checking_ended_runs(
-                session_factory, catalog_server, login_enabled=login_enabled
-            )
 
         try:
             await keys.refresh()

@@ -11,7 +11,7 @@ from collections.abc import AsyncIterator, Mapping, Sequence, Set
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Protocol
+from typing import NamedTuple, Protocol
 from uuid import UUID
 
 from control_plane.errors import (
@@ -85,6 +85,19 @@ class ObjectStorageError(UpstreamError):
     """The object storage could not complete a request. The message is safe to show to users."""
 
 
+class AccessFix(NamedTuple):
+    """Something on the catalog server that was not as asked, and is now."""
+
+    given: bool  # else taken away
+    right: str  # as the catalog server calls it
+    holder: str  # a subject or a role
+
+    def __str__(self) -> str:
+        if self.given:
+            return f"gave {self.right} to {self.holder}"
+        return f"took {self.right} from {self.holder}"
+
+
 class CatalogServer(Protocol):
     """The service that hosts our catalogs (Lakekeeper). Each project has its own project there."""
 
@@ -122,9 +135,22 @@ class CatalogServer(Protocol):
         """
         ...
 
-    async def set_role_members(self, role: SubjectRole, members: Set[ProjectSubject]) -> None:
-        """Make `members`, and nobody else, the members of `role`. It is made if it is not
+    async def manage_access(self, catalog_id: UUID) -> bool:
+        """Make the catalog's access managed (`create_catalog`). Returns whether it was not."""
+        ...
+
+    async def set_role_members(
+        self, role: SubjectRole, members: Set[ProjectSubject]
+    ) -> list[AccessFix]:
+        """Make `members`, and no other subject, the members of `role`. It is made if it is not
         there. Works at once, also for tokens issued before. Idempotent."""
+        ...
+
+    async def set_roles(
+        self, project_id: UUID, members: Mapping[SubjectRole, Set[ProjectSubject]]
+    ) -> list[AccessFix]:
+        """Make these the only roles of the project, with only these members, and leave nobody
+        a right on the project as a whole or over its roles. Idempotent."""
         ...
 
     async def find_object(
@@ -145,14 +171,11 @@ class CatalogServer(Protocol):
         ...
 
     async def set_access(
-        self,
-        project_id: UUID,
-        place: str,
-        access: Mapping[ProjectSubject | SubjectRole, Access],
-    ) -> None:
-        """Make `access` all that the project's subjects and roles are given on the object at
-        `place`, and so on what it holds: being its creator gives them nothing more. A role is
-        made if it is not there. Works at once, also for tokens issued before. Idempotent: an
+        self, place: str, access: Mapping[ProjectSubject | SubjectRole, Access]
+    ) -> list[AccessFix]:
+        """Make `access` all that anyone but the control plane is given on the object at
+        `place`, and so on what it holds: being its creator gives nothing more. A role is made
+        if it is not there. Works at once, also for tokens issued before. Idempotent: an
         object that is gone took its access with it."""
         ...
 
@@ -162,15 +185,18 @@ class CatalogServer(Protocol):
         for tokens issued before. Idempotent."""
         ...
 
-    async def operators(self) -> set[str]:
-        """The subjects that may do everything on the catalog server."""
+    async def forget_others(self, subjects: Set[str]) -> list[str]:
+        """Delete every subject but these and the control plane, as `forget_subject` does.
+        Returns whom."""
         ...
 
-    async def set_operator(self, subject: str, operator: bool) -> None:
-        """Make `subject` one who may do everything on the catalog server, or no longer.
+    async def set_operators(self, subjects: Set[str]) -> list[AccessFix]:
+        """Make `subjects`, and nobody else but the control plane, those who may do everything
+        on the catalog server. Idempotent."""
+        ...
 
-        Idempotent.
-        """
+    async def add_operator(self, subject: str) -> None:
+        """Make `subject` one of them too. Idempotent."""
         ...
 
     async def create_namespace(self, catalog_id: UUID, namespace: Namespace) -> None:

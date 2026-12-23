@@ -47,7 +47,7 @@ async def issue_token(
         )
     subject = admin_subject(principal.user_id)
     # Normally granted already; again here, in case that change is not applied yet.
-    await catalog_server.set_operator(subject, True)
+    await catalog_server.add_operator(subject)
     token = issuer.issue(subject, CATALOG_SERVER_AUDIENCE, TOKEN_LIFETIME)
     logger.warning(
         "Catalog server token issued to %s (subject %s), valid until %s",

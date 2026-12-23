@@ -1,19 +1,26 @@
 """A project to try grants on, against the in-memory catalog server."""
 
 import uuid
-from collections.abc import Callable
+from collections.abc import AsyncGenerator, Callable
 from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
-from control_plane.catalogs.models import Catalog
+from control_plane.catalogs.models import Catalog, CatalogStatus
+from control_plane.db import OpenDb
+from control_plane.grants.models import Grant
 from control_plane.issuer.subjects import Access, ProjectSubject, subjects_of
+from control_plane.members.models import ProjectMember, ProjectRole
 from control_plane.ports import CatalogObjectNotFoundError
+from control_plane.projects.models import Project, ProjectStatus
+from control_plane.transformations.models import Transformation
 from control_plane.users.models import User
 from tests.conftest import (
+    TEST_SCHEMA,
     AccessRefusedError,
     FakeCatalogServer,
     SignedIn,
@@ -100,3 +107,103 @@ def allows(call: Callable[[], None]) -> bool:
     except CatalogObjectNotFoundError, AccessRefusedError:
         return False
     return True
+
+
+class Sales:
+    """Project Sales as PostgreSQL has it: Olivia owns it, Max is a member who has not logged
+    in, etl and reader its service accounts, and Ada a platform admin outside of it. All people
+    read catalog prod, and not payroll, which Max and reader read and etl writes. The catalog
+    server has the project and the catalogs only."""
+
+    def __init__(self) -> None:
+        self.project = Project(display_name="Sales", status=ProjectStatus.ACTIVE)
+        self.olivia = User(email="olivia@example.com", issuer="idp", subject="1")
+        self.max = User(email="max@example.com")
+        self.ada = User(email="ada@example.com", is_platform_admin=True)
+        self.nina = User(email="nina@example.com")
+
+    async def save(self, session: AsyncSession, catalog_server: FakeCatalogServer) -> None:
+        session.add_all([self.project, self.olivia, self.max, self.ada, self.nina])
+        await session.flush()
+        project_id = self.project.id
+        self.etl = User(name="etl", project_id=project_id)
+        self.reader = User(name="reader", project_id=project_id)
+        self.prod, self.payroll, self.failed = (
+            Catalog(
+                project_id=project_id,
+                sql_name=name,
+                display_name=name,
+                bucket=f"bucket-{name}",
+                status=status,
+            )
+            for name, status in (
+                ("prod", CatalogStatus.ACTIVE),
+                ("payroll", CatalogStatus.ACTIVE),
+                ("failed", CatalogStatus.FAILED),
+            )
+        )
+        session.add_all([self.etl, self.reader, self.prod, self.payroll, self.failed])
+        await session.flush()
+        for user, role in (
+            (self.olivia, ProjectRole.OWNER),
+            (self.max, ProjectRole.MEMBER),
+            (self.etl, ProjectRole.MEMBER),
+            (self.reader, ProjectRole.MEMBER),
+        ):
+            session.add(ProjectMember(project_id=project_id, user_id=user.id, role=role))
+        await session.flush()
+        for catalog, user, access in (
+            (self.prod, None, Access.READ),
+            (self.failed, None, Access.READ),
+            (self.payroll, self.max, Access.READ),
+            (self.payroll, self.reader, Access.READ),
+            (self.payroll, self.etl, Access.WRITE),
+        ):
+            session.add(
+                Grant(
+                    project_id=project_id,
+                    all_people=user is None,
+                    user_id=user.id if user else None,
+                    catalog_id=catalog.id,
+                    access=access,
+                )
+            )
+        await session.commit()
+        catalog_server.projects = {project_id: "sales"}
+        catalog_server.catalogs = {self.prod.id: "b1", self.payroll.id: "b2"}
+
+    def readers(self, *users: User | None) -> frozenset[ProjectSubject]:
+        """The read subjects of these people. None: the local user."""
+        return frozenset(
+            ProjectSubject(self.project.id, user.id if user else None, Access.READ)
+            for user in users
+        )
+
+    def account(self, user: User, access: Access) -> ProjectSubject:
+        return ProjectSubject(self.project.id, user.id, access, is_service_account=True)
+
+
+@pytest.fixture
+async def sales(session: AsyncSession, catalog_server: FakeCatalogServer) -> Sales:
+    sales = Sales()
+    await sales.save(session, catalog_server)
+    return sales
+
+
+@pytest.fixture
+async def open_db(test_database: str) -> AsyncGenerator[OpenDb]:
+    """Sessions with a transaction each, which keep what they commit until the test ends."""
+    engine = create_async_engine(
+        test_database,
+        poolclass=NullPool,
+        connect_args={"server_settings": {"search_path": TEST_SCHEMA}},
+    )
+    open_db = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        yield open_db
+    finally:
+        async with open_db() as session:
+            for model in (Transformation, Catalog, ProjectMember, User, Project):
+                await session.execute(delete(model))
+            await session.commit()
+        await engine.dispose()

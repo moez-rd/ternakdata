@@ -8,7 +8,7 @@ import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_plane.grants.applier import reapply
+from control_plane.grants.full_check import check_everything
 from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.ports import (
     CatalogObjectNotFoundError,
@@ -135,7 +135,7 @@ async def test_queries_and_a_restart_change_no_access(
         for catalog in ("lab", "prod"):
             await query(client, headers, ORDERS.format(catalog))
     assert access() == before
-    await reapply(lambda: nullcontext(session), catalog_server, login_enabled=False)
+    await check_everything(lambda: nullcontext(session), catalog_server, login_enabled=False)
     assert access() == before
 
 

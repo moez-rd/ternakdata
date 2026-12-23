@@ -15,7 +15,8 @@ That goes once it is applied. While the catalog server is down or refuses it, it
 (`keep_applying_changes`), and who loses access by it gets no new token (losses.py).
 
 What runs create, rename and drop, nobody tells: `check_catalog` finds it, after each run
-(after_runs.py).
+(after_runs.py). And what anyone changes on the catalog server itself, a check of everything
+finds, at every start and every hour (full_check.py).
 """
 
 import logging
@@ -47,9 +48,9 @@ from control_plane.issuer.subjects import (
 )
 from control_plane.members.models import ProjectMember, ProjectRole
 from control_plane.ports import (
+    AccessFix,
     CatalogObjectNotFoundError,
     CatalogServer,
-    CatalogServerError,
     CatalogServerUnreachableError,
     Namespace,
 )
@@ -81,6 +82,16 @@ class GrantedObject(NamedTuple):
     namespace: str | None = None
     table_name: str | None = None
     applied_to: str | None = None
+
+
+class CheckedCatalog(NamedTuple):
+    """What `check_catalog` found."""
+
+    # What it left as it was, by its place: neither new nor under another name.
+    unchanged: dict[str, GrantedObject]
+    # Namespaces, tables and views, with those that it changed.
+    objects: int
+    fixes: list[tuple[GrantedObject, AccessFix]]
 
 
 def objects_of(grants: Iterable[Grant]) -> list[GrantedObject]:
@@ -226,26 +237,7 @@ class AccessApplier:
         await self.session.execute(delete(Grant).where(inside))
         await self.commit_grants(objects, losing=losing)
 
-    async def apply_everything(self) -> int:
-        """Applies the platform admins, and every project's people and grants. Commits as it
-        goes, so that changes wait for one project at most. Returns how many projects."""
-        await self.lock()
-        await self._apply_operators()
-        projects = await self._active_projects()
-        await self.session.commit()
-        for project_id in projects:
-            await self.lock()
-            await self.apply_members(project_id)
-            catalogs = await self._active_catalogs(project_id)
-            grants = await self.session.scalars(select(Grant).where(Grant.project_id == project_id))
-            # Every catalog: the owners' role reads those without a grant too.
-            objects = [GrantedObject(project_id, catalog_id) for catalog_id in catalogs]
-            granted = [o for o in objects_of(grants) if o.catalog_id in catalogs]
-            await self._apply_objects([*objects, *granted], {})
-            await self.session.commit()
-        return len(projects)
-
-    async def check_catalog(self, project_id: UUID, catalog_id: UUID) -> None:
+    async def check_catalog(self, project_id: UUID, catalog_id: UUID) -> CheckedCatalog:
         """Puts right what changed in the catalog without us, as runs do. Whoever created a
         namespace, table or view has no more access to it than the grants give, and each grant
         works on what has its name now. Looks only at what is new since the last check, and at
@@ -279,8 +271,9 @@ class AccessApplier:
         for name in moved:
             for place in await self._note(name, places.get(name)):
                 to_apply[place] = name
-        for place, name in to_apply.items():
-            await self._apply_at(place, name)
+        fixes = [
+            (on, fix) for place, on in to_apply.items() for fix in await self.apply_at(place, on)
+        ]
         of_catalog = CheckedObject.catalog_id == catalog_id
         for gone in batched(checked - names.keys(), 1000, strict=False):
             await self.session.execute(
@@ -290,9 +283,17 @@ class AccessApplier:
             await self.session.execute(
                 insert(CheckedObject), [{"catalog_id": catalog_id, "place": p} for p in new]
             )
+        return CheckedCatalog(
+            {p: name for p, name in names.items() if p not in to_apply}, len(names), fixes
+        )
 
     async def apply_members(self, project_id: UUID) -> None:
         """Puts everyone in the project's roles who belongs there now, and nobody else."""
+        for role, members in (await self.role_members(project_id)).items():
+            await self.catalog_server.set_role_members(role, members)
+
+    async def role_members(self, project_id: UUID) -> dict[SubjectRole, set[ProjectSubject]]:
+        """The project's roles, and who belongs in them now."""
         rows = await self.session.execute(
             select(ProjectMember.user_id, ProjectMember.role)
             .join(User, User.id == ProjectMember.user_id)
@@ -311,12 +312,16 @@ class AccessApplier:
         def readers(user_ids: set[UUID | None]) -> set[ProjectSubject]:
             return {ProjectSubject(project_id, user_id, Access.READ) for user_id in user_ids}
 
-        await self.catalog_server.set_role_members(all_people(project_id), readers({*people}))
-        await self.catalog_server.set_role_members(owners(project_id), readers(reading_all))
+        return {
+            all_people(project_id): readers({*people}),
+            owners(project_id): readers(reading_all),
+        }
 
-    async def apply_catalog(self, project_id: UUID, catalog_id: UUID) -> None:
+    async def apply_catalog(
+        self, project_id: UUID, catalog_id: UUID
+    ) -> list[tuple[GrantedObject, AccessFix]]:
         """Gives everyone what they have on the catalog now, and nothing else."""
-        await self._apply_objects([GrantedObject(project_id, catalog_id)], {})
+        return await self._apply_objects([GrantedObject(project_id, catalog_id)], {})
 
     async def apply_change(self, change_id: UUID) -> AppError | None:
         """Applies a saved change, if nobody did meanwhile, and commits. Returns why it could
@@ -353,9 +358,9 @@ class AccessApplier:
         for subject in change.forget:
             await self.catalog_server.forget_subject(subject)
         if change.project_id is None:
-            await self._apply_operators()
+            await self.apply_operators()
         # One that is not there yet gets its roles when it is made (projects/service.py).
-        projects = await self._active_projects(change.project_id)
+        projects = await self.active_projects(change.project_id)
         if change.members or change.project_id is None:
             for project_id in projects:
                 await self.apply_members(project_id)
@@ -364,7 +369,7 @@ class AccessApplier:
         catalogs = {
             catalog_id
             for project_id in {o.project_id for o in objects}.intersection(projects)
-            for catalog_id in await self._active_catalogs(project_id)
+            for catalog_id in await self.active_catalogs(project_id)
         }
         objects = [o for o in objects if o.catalog_id in catalogs]
         if change.make_namespace:
@@ -406,7 +411,7 @@ class AccessApplier:
 
     async def _apply_objects(
         self, objects: Iterable[GrantedObject], places: dict[str, GrantedObject]
-    ) -> None:
+    ) -> list[tuple[GrantedObject, AccessFix]]:
         """Gives everyone what they have on these objects now, and nothing else. Adds to
         `places` where that is, before it does."""
         objects = list(objects)
@@ -414,8 +419,7 @@ class AccessApplier:
         for name in dict.fromkeys(o._replace(applied_to=None) for o in objects):
             for place in await self._find(name):
                 places[place] = name
-        for place, name in places.items():
-            await self._apply_at(place, name)
+        return [(on, fix) for place, on in places.items() for fix in await self.apply_at(place, on)]
 
     async def _find(self, name: GrantedObject) -> set[str]:
         """Looks up where the object of this name is now, for `_note`."""
@@ -448,7 +452,7 @@ class AccessApplier:
             )
         return places
 
-    async def _apply_at(self, place: str, name: GrantedObject) -> None:
+    async def apply_at(self, place: str, name: GrantedObject) -> list[AccessFix]:
         """Gives everyone what the grants applied to this place give them, and nothing else."""
         project_id = name.project_id
         access: dict[ProjectSubject | SubjectRole, Access] = {}
@@ -469,27 +473,41 @@ class AccessApplier:
             # Runs sign in as this one, also those of an account that may only read.
             if is_account or given is Access.WRITE:
                 access[subjects[Access.WRITE]] = given
-        await self.catalog_server.set_access(project_id, place, access)
+        return await self.catalog_server.set_access(place, access)
 
-    async def _apply_operators(self) -> None:
-        """Makes exactly the platform admins operators."""
-        admin_ids = await self.session.scalars(select(User.id).where(User.is_platform_admin))
-        admins = {admin_subject(user_id) for user_id in admin_ids}
-        # Only subjects of platform admins: the control plane is an operator too.
-        current = {s for s in await self.catalog_server.operators() if s.startswith(ADMIN_PREFIX)}
-        for subject in sorted(admins - current):
-            await self.catalog_server.set_operator(subject, True)
-        for subject in sorted(current - admins):
-            await self.catalog_server.set_operator(subject, False)
+    async def known_subjects(self) -> set[str]:
+        """Everyone who may have access to anything on the catalog server, but for the control
+        plane."""
+        members = await self.session.execute(
+            select(ProjectMember.project_id, User).join(User, User.id == ProjectMember.user_id)
+        )
+        known = {s for project_id, user in members for s in _subjects_in(project_id, user)}
+        projects = (await self.session.scalars(select(Project.id))).all()
+        admins = await self.session.scalars(select(User).where(User.is_platform_admin))
+        for admin in admins:
+            known.add(admin_subject(admin.id))
+            known.update(s for project_id in projects for s in _subjects_in(project_id, admin))
+        if not self.login_enabled:
+            known |= {
+                str(ProjectSubject(project_id, None, access))
+                for project_id in projects
+                for access in Access
+            }
+        return known
 
-    async def _active_projects(self, project_id: UUID | None = None) -> list[UUID]:
+    async def apply_operators(self) -> list[AccessFix]:
+        """Makes exactly the platform admins operators, beside the control plane."""
+        admins = await self.session.scalars(select(User.id).where(User.is_platform_admin))
+        return await self.catalog_server.set_operators({admin_subject(a) for a in admins})
+
+    async def active_projects(self, project_id: UUID | None = None) -> list[UUID]:
         """The projects that the catalog server has: all, or this one if it does."""
         query = select(Project.id).where(Project.status == ProjectStatus.ACTIVE)
         if project_id is not None:
             query = query.where(Project.id == project_id)
         return list(await self.session.scalars(query.order_by(Project.id)))
 
-    async def _active_catalogs(self, project_id: UUID) -> list[UUID]:
+    async def active_catalogs(self, project_id: UUID) -> list[UUID]:
         """The project's catalogs that the catalog server has."""
         return list(
             await self.session.scalars(
@@ -540,34 +558,6 @@ def _objects_in(change: AccessChange) -> list[GrantedObject]:
         GrantedObject(change.project_id, UUID(catalog_id), namespace, table, applied_to)
         for catalog_id, namespace, table, applied_to in change.objects
     ]
-
-
-async def reapply(open_db: OpenDb, catalog_server: CatalogServer, *, login_enabled: bool) -> None:
-    """Applies everything, to repair what a change that stopped halfway left behind.
-    Idempotent."""
-    async with open_db() as session:
-        applier = AccessApplier(session, catalog_server, login_enabled=login_enabled)
-        projects = await applier.apply_everything()
-    logger.info("Access reapplied to the catalog server: %d project(s)", projects)
-
-
-async def keep_reapplying(
-    open_db: OpenDb,
-    catalog_server: CatalogServer,
-    *,
-    login_enabled: bool,
-    wait: float = 2,
-    max_wait: float = 30,
-) -> None:
-    """`reapply`, tried again until it succeeds: the catalog server may still be starting."""
-    while True:
-        try:
-            await reapply(open_db, catalog_server, login_enabled=login_enabled)
-            return
-        except CatalogServerError as exc:
-            logger.info("Access cannot be reapplied to the catalog server yet (%s)", exc)
-        await anyio.sleep(wait)
-        wait = min(wait * 2, max_wait)
 
 
 async def apply_changes(

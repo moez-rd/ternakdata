@@ -159,9 +159,36 @@ warehouse, a namespace, a table or a view; an assignment also holds for all in i
   The control plane looks up what has the name when it applies the grant.
 - Deleting a catalog deletes its warehouse, and all grants on it.
 - `PLATFORM_ADMINS` promotes at login, also while Lakekeeper is not up yet.
-- At every start the control plane makes the platform admins, the roles and the assignments of
-  every grant match PostgreSQL again.
+- At every start and every hour the control plane checks everything
+  ([The full check](#the-full-check)).
 - Giving and taking a grant is logged with who did it.
+
+### The full check
+
+Finds what was changed in Lakekeeper itself, and makes it match PostgreSQL again
+(`grants/full_check.py`). It compares:
+
+| Where | What stays |
+|---|---|
+| Server | `operator` for the control plane and platform admins |
+| Project | The control plane's rights, and the two roles with their members. Other roles are deleted, and nobody else owns a role |
+| Catalog | Managed access |
+| Catalog, namespace, table, view | The control plane's rights, and what the grants give. Nobody else owns anything |
+| Users | Who has or may have access. Others are deleted |
+
+- Each repair is a warning in the control plane's log, with its object and subject. The last
+  line says how long the check took, and how many objects it read:
+
+  ```text
+  Access repaired on catalog 01a2…, ops.orders: took select from project:01a2…:user:01a2…:read
+  Access checked in 12.4 s: 3 project(s), 214 object(s) read, 1 repair(s)
+  ```
+
+- Queries and runs go on meanwhile. A change of access waits for 25 objects at most, less than a
+  second.
+- If Lakekeeper is unreachable the check ends, and starts again after 2 seconds, then after
+  twice as long each time, up to 5 minutes.
+- With several control planes, one checks at a time.
 
 ## Debugging Lakekeeper
 

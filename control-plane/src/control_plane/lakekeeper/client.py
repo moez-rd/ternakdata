@@ -7,9 +7,18 @@ from uuid import UUID
 
 import httpx
 
-from control_plane.issuer.subjects import Access, ProjectSubject, SubjectRole, subject_prefix
+from control_plane.issuer.subjects import (
+    ADMIN_PREFIX,
+    CONTROL_PLANE,
+    Access,
+    ProjectSubject,
+    SubjectRole,
+    parse_subject,
+    subject_prefix,
+)
 from control_plane.lakekeeper.iceberg import table_from_metadata
 from control_plane.ports import (
+    AccessFix,
     CatalogNotEmptyError,
     CatalogObjectNotFoundError,
     CatalogServerError,
@@ -24,7 +33,8 @@ WAREHOUSE_PATH = "/management/v1/warehouse"
 SERVER_ASSIGNMENTS_PATH = "/management/v1/permissions/server/assignments"
 # Of a catalog, namespace, table or view: by its place (find_object).
 ASSIGNMENTS_PATH = "/management/v1/permissions/{}/assignments"
-MANAGED_ACCESS_PATH = "/management/v1/permissions/warehouse/{}/managed-access"
+WAREHOUSE_ACCESS_PATH = "/management/v1/permissions/warehouse/{}"
+MANAGED_ACCESS_PATH = f"{WAREHOUSE_ACCESS_PATH}/managed-access"
 USER_PATH = "/management/v1/user"
 ROLE_PATH = "/management/v1/role"
 # Lakekeeper's user id for a subject of its OpenID provider, the issuer.
@@ -138,12 +148,20 @@ class LakekeeperClient:
     ) -> None:
         await self._create_warehouse(project_id, catalog_id, name, bucket)
         # Not part of creating a warehouse, so also for one a failed attempt left behind.
-        # Lakekeeper accepts it again when it is on already.
+        await self.manage_access(catalog_id)
+
+    async def manage_access(self, catalog_id: UUID) -> bool:
+        response = await self._send("GET", WAREHOUSE_ACCESS_PATH.format(catalog_id))
+        if response.status_code != httpx.codes.OK:
+            raise _error(response)
+        if response.json()["managed-access"]:
+            return False
         response = await self._send(
             "POST", MANAGED_ACCESS_PATH.format(catalog_id), json={"managed-access": True}
         )
         if not response.is_success:
             raise _error(response)
+        return True
 
     async def _create_warehouse(
         self, project_id: UUID, catalog_id: UUID, name: str, bucket: str
@@ -193,31 +211,33 @@ class LakekeeperClient:
         if response.status_code not in (httpx.codes.NO_CONTENT, httpx.codes.NOT_FOUND):
             raise _error(response)
 
-    async def set_role_members(self, role: SubjectRole, members: Set[ProjectSubject]) -> None:
+    async def set_role_members(
+        self, role: SubjectRole, members: Set[ProjectSubject]
+    ) -> list[AccessFix]:
         role_id = await self._role_id(role)
         for last_try in (False, True):
             try:
-                await self._set_role_members(role, role_id, members)
-                return
+                return await self._set_role_members(role, role_id, members)
             except _AssignmentsChanged:
                 # As for access: look again, once.
                 if last_try:
                     raise
+        raise AssertionError("unreachable")
 
     async def _set_role_members(
         self, role: SubjectRole, role_id: str, members: Set[ProjectSubject]
-    ) -> None:
+    ) -> list[AccessFix]:
         path = f"{ROLE_PATH}/{role_id}/members"
         in_project = _in_project(role.project_id)
         current = {
             member["id"]
             async for member in self._pages(path, {"type": "user"}, "members", in_project)
         }
-        wanted = {_user(str(subject)): subject for subject in members}
-        joining = sorted(wanted.keys() - current)
+        wanted = {_user(str(subject)) for subject in members}
+        joining, leaving = sorted(wanted - current), sorted(current - wanted)
         if joining:
             for user in joining:
-                await self._register(wanted[user])
+                await self._register(user.removeprefix(USER_PREFIX))
             response = await self._send(
                 "POST",
                 path,
@@ -225,11 +245,36 @@ class LakekeeperClient:
                 json={"members": [{"type": "user", "id": user} for user in joining]},
             )
             _raise_for_change(response)
-        for user in sorted(current - wanted.keys()):
+        for user in leaving:
             response = await self._send(
                 "DELETE", f"{path}/user/{quote(user, safe='')}", headers=in_project
             )
             _raise_for_change(response)
+        return [
+            AccessFix(given, f"role {role}", user.removeprefix(USER_PREFIX))
+            for given, users in ((True, joining), (False, leaving))
+            for user in users
+        ]
+
+    async def set_roles(
+        self, project_id: UUID, members: Mapping[SubjectRole, Set[ProjectSubject]]
+    ) -> list[AccessFix]:
+        fixes = await self._make_assignments(ASSIGNMENTS_PATH.format(f"project/{project_id}"), {})
+        ours = {(ROLE_PROVIDER, role.name) for role in members}
+        roles = self._pages(ROLE_PATH, {}, "roles", _in_project(project_id))
+        for role in [role async for role in roles]:
+            if (role["provider-id"], role["source-id"]) not in ours:
+                await self._delete_role(project_id, role["id"])
+                fixes.append(AccessFix(False, "all access", f"role {role['name']}, deleted"))
+        for role, subjects in members.items():
+            fixes += await self.set_role_members(role, subjects)
+            # Roles can be members too, and whoever owns a role decides who is in it.
+            rights = await self._make_assignments(
+                ASSIGNMENTS_PATH.format(f"role/{await self._role_id(role)}"),
+                {_Assignment("assignee", "user", _user(str(who))): who for who in subjects},
+            )
+            fixes += [fix._replace(right=f"{fix.right} of role {role}") for fix in rights]
+        return fixes
 
     async def find_object(
         self, catalog_id: UUID, namespace: Namespace = (), table: str | None = None
@@ -299,62 +344,67 @@ class LakekeeperClient:
         return response.json()
 
     async def set_access(
-        self,
-        project_id: UUID,
-        place: str,
-        access: Mapping[ProjectSubject | SubjectRole, Access],
-    ) -> None:
+        self, place: str, access: Mapping[ProjectSubject | SubjectRole, Access]
+    ) -> list[AccessFix]:
+        on_table = not _is_catalog(place) and place.startswith("warehouse/")
         try:
-            await self._set_access(project_id, place, access)
+            holders = {
+                (
+                    ("role", await self._role_id(holder))
+                    if isinstance(holder, SubjectRole)
+                    else ("user", _user(str(holder)))
+                ): holder
+                for holder in access
+            }
+            wanted = {
+                _Assignment(name, *key): holder
+                for key, holder in holders.items()
+                for name in GRANTS[access[holder]]
+                if not (on_table and name == NOT_ON_TABLES)
+            }
+            return await self._make_assignments(ASSIGNMENTS_PATH.format(place), wanted)
         except _Forbidden:
             if _is_catalog(place):
                 raise
             # An operator is refused only what is not there. So if the control plane still is
             # one, which this checks, the object is gone.
-            await self.operators()
+            await self._assignments(SERVER_ASSIGNMENTS_PATH)
+            return []
 
-    async def _set_access(
-        self,
-        project_id: UUID,
-        place: str,
-        access: Mapping[ProjectSubject | SubjectRole, Access],
-    ) -> None:
-        path = ASSIGNMENTS_PATH.format(place)
-        on_table = not _is_catalog(place) and place.startswith("warehouse/")
-        wanted: set[_Assignment] = set()
-        users: dict[str, ProjectSubject] = {}
-        for holder, given in access.items():
-            if isinstance(holder, SubjectRole):
-                kind, holder_id = "role", await self._role_id(holder)
-            else:
-                kind, holder_id = "user", _user(str(holder))
-                users[holder_id] = holder
-            wanted |= {
-                _Assignment(name, kind, holder_id)
-                for name in GRANTS[given]
-                if not (on_table and name == NOT_ON_TABLES)
-            }
-        # Of the users, only the project's: the control plane and platform admins stay.
-        of_project = _user(f"project:{project_id}:")
+    async def _make_assignments(
+        self, path: str, wanted: Mapping[_Assignment, ProjectSubject | SubjectRole | str]
+    ) -> list[AccessFix]:
+        """Makes `wanted`, each with whom it is for, all that is assigned at `path`, but for
+        what the control plane has. Platform admins lose nothing by it: they are operators."""
         for last_try in (False, True):
             # Compared with what is there first: Lakekeeper refuses to write an assignment
             # twice, or to delete one that is not there.
             current = {
                 assignment
                 for assignment in await self._assignments(path)
-                if assignment.holder == "role" or assignment.id.startswith(of_project)
+                if (assignment.holder, assignment.id) != ("user", _user(CONTROL_PLANE))
             }
-            writes = wanted - current
-            for user in sorted({a.id for a in writes if a.holder == "user"}):
-                await self._register(users[user])
+            writes, deletes = wanted.keys() - current, current - wanted.keys()
+            for subject in sorted({str(wanted[a]) for a in writes if a.holder == "user"}):
+                await self._register(subject)
             try:
-                await self._update_assignments(path, writes=writes, deletes=current - wanted)
-                return
+                await self._update_assignments(path, writes=writes, deletes=deletes)
             except _AssignmentsChanged:
                 # Another request changed them since: look again. If OpenFGA is really
                 # unavailable, that fails as well.
                 if last_try:
                     raise
+                continue
+            # A role by its name, if it is one of ours.
+            names = {(a.holder, a.id): str(holder) for a, holder in wanted.items()}
+            return [
+                AccessFix(
+                    given, a.type, names.get((a.holder, a.id), a.id.removeprefix(USER_PREFIX))
+                )
+                for given, changed in ((False, deletes), (True, writes))
+                for a in sorted(changed)
+            ]
+        raise AssertionError("unreachable")
 
     async def _role_id(self, role: SubjectRole) -> str:
         """Lakekeeper's id for `role`, made now if it is not there."""
@@ -394,40 +444,40 @@ class LakekeeperClient:
         if not response.is_success and response.status_code != httpx.codes.NOT_FOUND:
             raise _error(response)
 
-    async def operators(self) -> set[str]:
-        current = await self._assignments(SERVER_ASSIGNMENTS_PATH)
-        return {
-            assignment.id.removeprefix(USER_PREFIX)
-            for assignment in current
-            if assignment.type == OPERATOR and assignment.id.startswith(USER_PREFIX)
-        }
+    async def forget_others(self, subjects: Set[str]) -> list[str]:
+        keep = {_user(subject) for subject in (*subjects, CONTROL_PLANE)}
+        # All of them first: deleting while listing would skip some.
+        users = [user["id"] async for user in self._pages(USER_PATH, {}, "users")]
+        others = [user_id for user_id in users if user_id not in keep]
+        for user_id in others:
+            await self._delete_user(user_id)
+        return [user_id.removeprefix(USER_PREFIX) for user_id in others]
 
-    async def set_operator(self, subject: str, operator: bool) -> None:
-        current = await self._assignments(SERVER_ASSIGNMENTS_PATH)
+    async def set_operators(self, subjects: Set[str]) -> list[AccessFix]:
+        wanted = {_Assignment(OPERATOR, "user", _user(subject)): subject for subject in subjects}
+        return await self._make_assignments(SERVER_ASSIGNMENTS_PATH, wanted)
+
+    async def add_operator(self, subject: str) -> None:
         assignment = _Assignment(OPERATOR, "user", _user(subject))
-        if operator and assignment not in current:
-            await self._register_user(subject, "human")
+        if assignment not in await self._assignments(SERVER_ASSIGNMENTS_PATH):
+            await self._register(subject)
             await self._update_assignments(SERVER_ASSIGNMENTS_PATH, writes={assignment})
-        elif not operator and assignment in current:
-            await self._update_assignments(SERVER_ASSIGNMENTS_PATH, deletes={assignment})
 
-    async def _register(self, subject: ProjectSubject) -> None:
-        await self._register_user(
-            str(subject), "application" if subject.is_service_account else "human"
-        )
-
-    async def _register_user(self, subject: str, user_type: str) -> None:
+    async def _register(self, subject: str) -> None:
         """Registers `subject` as a Lakekeeper user before its first request. Lakekeeper
         would otherwise create it on that request, and several first requests at once (a
         run opening the catalog in parallel) race to create it: all but one fail with 500.
-        Users stay after their grants go, until `forget_subject`."""
+        Users stay after their grants go, until they are forgotten."""
+        is_account = not subject.startswith(ADMIN_PREFIX) and (
+            parse_subject(subject).is_service_account
+        )
         response = await self._send(
             "POST",
             USER_PATH,
             json={
                 "id": _user(subject),
                 "name": subject,
-                "user-type": user_type,
+                "user-type": "application" if is_account else "human",
                 "update-if-exists": True,
             },
         )

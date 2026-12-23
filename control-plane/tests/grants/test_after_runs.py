@@ -2,15 +2,13 @@
 grants work on what has their names now."""
 
 import uuid
-from collections.abc import AsyncGenerator
 from contextlib import nullcontext
 from functools import partial
 
 import anyio
 import pytest
-from sqlalchemy import delete, func, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.db import OpenDb
@@ -23,7 +21,7 @@ from control_plane.projects.models import Project, ProjectStatus
 from control_plane.runs.models import Run, RunStatus
 from control_plane.transformations.models import Transformation
 from control_plane.users.models import User
-from tests.conftest import TEST_SCHEMA, FakeCatalogServer, FakeOrchestrator, give, make_table
+from tests.conftest import FakeCatalogServer, FakeOrchestrator, give, make_table
 from tests.grants.conftest import PROJECT, Lab, allows
 
 pytestmark = pytest.mark.anyio
@@ -296,25 +294,6 @@ class SlowCatalogServer(FakeCatalogServer):
         await anyio.sleep(0.2)
         self.listing -= 1
         return await super().list_objects(catalog_id)
-
-
-@pytest.fixture
-async def open_db(test_database: str) -> AsyncGenerator[OpenDb]:
-    """Sessions with a transaction each, which keep what they commit until the test ends."""
-    engine = create_async_engine(
-        test_database,
-        poolclass=NullPool,
-        connect_args={"server_settings": {"search_path": TEST_SCHEMA}},
-    )
-    open_db = async_sessionmaker(engine, expire_on_commit=False)
-    try:
-        yield open_db
-    finally:
-        async with open_db() as session:
-            for model in (Transformation, Catalog, ProjectMember, User, Project):
-                await session.execute(delete(model))
-            await session.commit()
-        await engine.dispose()
 
 
 async def test_two_checks_at_once_take_turns(open_db: OpenDb) -> None:

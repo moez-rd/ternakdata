@@ -4,6 +4,7 @@ server, where a subject finds what Lakekeeper would let it."""
 
 import logging
 from collections.abc import Callable
+from contextlib import nullcontext
 from typing import Any
 
 import httpx
@@ -14,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog
 from control_plane.grants.applier import AccessApplier
+from control_plane.grants.full_check import check_everything
 from control_plane.grants.models import Grant
 from control_plane.issuer.subjects import Access
 from control_plane.ports import CatalogObjectNotFoundError
@@ -332,7 +334,7 @@ async def test_a_grant_does_not_follow_a_renamed_table(
     await lab.give("lab.ops.orders", access)
     lab.server.rename(lab.id, ("ops",), "orders", "old_orders")
     lab.server.add_table(lab.id, make_table(("ops",), "orders"))
-    await applier.apply_everything()
+    await check_everything(lambda: nullcontext(lab.session), lab.server, login_enabled=False)
 
     who.read(lab.id, ("ops",), "orders")
     assert not allows(lambda: who.read(lab.id, ("ops",), "old_orders"))
