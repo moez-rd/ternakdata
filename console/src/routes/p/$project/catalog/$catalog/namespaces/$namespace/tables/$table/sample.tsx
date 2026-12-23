@@ -3,17 +3,9 @@ import { createFileRoute } from '@tanstack/react-router'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/Button'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableColumnHeader,
-  TableHead,
-  TableRow,
-} from '@/components/ui/Table'
+import { DataGrid } from '@/components/ui/DataGrid'
 import { sampleQuery } from '@/features/catalogs/api'
 import { fromNamespaceParam, sqlName } from '@/features/catalogs/paths'
-import { Value } from '@/features/query/ResultTable'
 
 export const Route = createFileRoute('/p/$project/catalog/$catalog/namespaces/$namespace/tables/$table/sample')({
   component: SampleData,
@@ -42,29 +34,13 @@ function SampleData() {
         </Button>
       </div>
       <ErrorMessage error={sample.error} />
-      {sample.data && rows.length > 0 && (
-        <Table>
-          <TableHead>
-            <TableRow>
-              {sample.data.columns.map((column, index) => (
-                <TableColumnHeader key={index}>
-                  {column.name} <span className="font-normal">{column.type}</span>
-                </TableColumnHeader>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {rows.map((row, rowIndex) => (
-              <TableRow key={rowIndex}>
-                {row.map((value, index) => (
-                  <TableCell key={index} className="whitespace-nowrap tabular-nums">
-                    <Value value={value} />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+      {sample.data && (
+        <DataGrid
+          columns={sample.data.columns}
+          rows={rows}
+          label="Sample data"
+          className="mt-4 [&>table]:border-t [&>table]:border-l [&>table]:border-grid"
+        />
       )}
     </>
   )

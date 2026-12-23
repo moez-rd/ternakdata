@@ -20,6 +20,8 @@
   --text: #16202a;
   --muted: #56636f;
   --border: #dde4e9;
+  /* The lines between the cells of a data grid: a little stronger than a border. */
+  --grid: #cfd8df;
   /* The edge of a form field: at least 3:1 against the surface and the page. */
   --border-field: #7d8b97;
   --accent: #0076a4;
@@ -56,6 +58,7 @@
     --text: #e4ecf1;
     --muted: #93a3b0;
     --border: #2d3440;
+    --grid: #38414e;
     --border-field: #637082;
     --accent: #4cbbe6;
     --accent-hover: #63c3e9;
@@ -90,6 +93,7 @@
   --text: #e4ecf1;
   --muted: #93a3b0;
   --border: #2d3440;
+  --grid: #38414e;
   --border-field: #637082;
   --accent: #4cbbe6;
   --accent-hover: #63c3e9;
@@ -127,6 +131,7 @@
   --color-text: var(--text);
   --color-muted: var(--muted);
   --color-border: var(--border);
+  --color-grid: var(--grid);
   --color-border-field: var(--border-field);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);

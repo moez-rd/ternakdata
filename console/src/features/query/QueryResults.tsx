@@ -3,8 +3,7 @@ import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
 import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/Button'
-import { TableCell, TableColumnHeader } from '@/components/ui/Table'
-import { Value } from '@/features/query/ResultTable'
+import { DataGrid } from '@/components/ui/DataGrid'
 
 /** The last run of the SQL editor: nothing yet, running, failed or its rows. */
 export type QueryRunState =
@@ -15,7 +14,7 @@ export type QueryRunState =
 
 /**
  * The SQL editor's results, below the editor: a status line (badge, row count, duration,
- * Download CSV) and the rows in a table whose header stays in view while they scroll.
+ * Download CSV) and the rows in a data grid.
  */
 export function QueryResults({ run }: { run: QueryRunState }) {
   if (run.status === 'idle') {
@@ -51,32 +50,8 @@ export function QueryResults({ run }: { run: QueryRunState }) {
           <ErrorMessage error={run.error} />
         </div>
       )}
-      {result && count > 0 && (
-        <div className="min-h-0 flex-1 overflow-auto">
-          <table className="m-0 min-w-full border-separate border-spacing-0 rounded-none border-0 bg-transparent">
-            <thead>
-              <tr>
-                {result.columns.map((column, index) => (
-                  <TableColumnHeader key={index} className="sticky top-0 bg-bg">
-                    <span className="text-text">{column.name}</span>{' '}
-                    <span className="font-normal">{column.type}</span>
-                  </TableColumnHeader>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {result.rows.map((row, rowIndex) => (
-                <tr key={rowIndex}>
-                  {row.map((value, index) => (
-                    <TableCell key={index} className="py-1.5 whitespace-nowrap tabular-nums">
-                      <Value value={value} />
-                    </TableCell>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {result && (
+        <DataGrid columns={result.columns} rows={result.rows} label="Query results" className="min-h-0 flex-1" />
       )}
     </div>
   )
