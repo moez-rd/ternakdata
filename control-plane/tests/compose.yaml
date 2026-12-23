@@ -1,0 +1,26 @@
+# The PostgreSQL server of the control plane's tests, apart from the stack's.
+#
+#   docker compose -f control-plane/tests/compose.yaml up -d --wait
+#
+# `bun run control-plane:test` starts it, and it stays up for the next run. Its data is in
+# memory only and safe to lose, so nothing waits for a disk. Each test process makes a
+# database of its own in it: several test runs at once do not meet.
+name: ternakdata-tests
+
+services:
+  postgres:
+    image: postgres:17
+    command: [postgres, -c, fsync=off, -c, synchronous_commit=off, -c, full_page_writes=off]
+    environment:
+      POSTGRES_USER: ternakdata
+      POSTGRES_PASSWORD: test-password
+    ports:
+      - "127.0.0.1:25432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: the temporary server that runs the init scripts only listens on the unix socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ternakdata"]
+      interval: 1s
+      timeout: 5s
+      retries: 30

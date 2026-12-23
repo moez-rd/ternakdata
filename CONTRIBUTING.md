@@ -17,6 +17,19 @@ Write every document (READMEs, docs, examples, comments) to be dense, short, cle
 - Describe what is there now. Keep each fact in one place and link to it from elsewhere.
 - Leave out what the code, the config or `--help` already shows.
 
+## Testing
+
+Run what the change can break, and the slow parts once:
+
+| When | Run |
+|---|---|
+| While you write | The tests of the folder you change, such as `bun run control-plane:test tests/jobs` |
+| Before the work is done, once | All tests and the `:check` of each part you changed |
+| Only when that part changed | `console:build`, `console:storybook:build`, `docs:build` |
+| Only when the change is about Spark, Lakekeeper, storage or run containers | The real stack. Other changes wait for the ticket that proves the phase |
+
+CI repeats all of this except `console:test`, `console:storybook:build` and the real stack. After a fix, run the tests that failed again, not all of them.
+
 ## Adding a connector
 
 A connector is one folder and one registry line. Start from

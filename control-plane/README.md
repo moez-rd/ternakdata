@@ -24,8 +24,14 @@ docker compose stop control-plane
 bun run control-plane:migrate    # apply Alembic schema migrations
 bun run control-plane:dev        # uvicorn with reload at http://127.0.0.1:8000
 bun run control-plane:check      # ruff lint, ruff format --check, ty typecheck
-bun run control-plane:test       # pytest against an isolated PostgreSQL schema
+bun run control-plane:test       # pytest, in parallel
+bun run control-plane:test tests/jobs   # one folder, file or test
 ```
+
+The tests have a PostgreSQL server of their own, in memory
+([`tests/compose.yaml`](tests/compose.yaml)): the script starts it and leaves it up. They
+never use the database of `.env`. `TEST_DATABASE_URL` names another server, as in CI; its
+user must be allowed to create databases. Add `-n 0` to run in one process, as for a debugger.
 
 The tests of the control plane's RustFS user (`tests/test_s3_setup.py`) also run against a
 real RustFS when `TEST_RUSTFS_URL`, `TEST_RUSTFS_ACCESS_KEY` and `TEST_RUSTFS_SECRET_KEY`

@@ -108,7 +108,7 @@ jobs:
       - run: uv --directory control-plane run ty check --config-file ../ty.toml
       - run: uv --directory control-plane run pytest
         env:
-          DATABASE_URL: postgresql+asyncpg://ternakdata:test-password@127.0.0.1:5432/ternakdata
+          TEST_DATABASE_URL: postgresql+asyncpg://ternakdata:test-password@127.0.0.1:5432/ternakdata
           TEST_RUSTFS_URL: http://127.0.0.1:9000
           TEST_RUSTFS_ACCESS_KEY: ternakdata
           TEST_RUSTFS_SECRET_KEY: test-rustfs-secret

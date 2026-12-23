@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import os
 from collections.abc import AsyncGenerator, AsyncIterator, Generator, Mapping, Sequence, Set
 from contextlib import nullcontext
 from dataclasses import dataclass, field
@@ -11,7 +12,7 @@ import httpx
 import pytest
 import sqlglot
 from fastapi import FastAPI
-from sqlalchemy import func, text, update
+from sqlalchemy import func, make_url, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 from sqlglot import exp
@@ -59,7 +60,6 @@ from control_plane.runs.environment import RunEnvironment
 from control_plane.runs.models import Run, RunLog, RunStatus
 from control_plane.runtime import Runtime
 from control_plane.sealing import SecretBox
-from control_plane.settings import get_settings
 from control_plane.volumes.paths import object_key
 from control_plane.volumes.signer import VolumeSigner
 from control_plane.volumes.uploads import UploadLimits
@@ -962,54 +962,61 @@ def secret_box() -> SecretBox:
     return SecretBox("a-test-key-that-is-long-enough-to-use")
 
 
-TEST_SCHEMA = "pytest"
+# The server of tests/compose.yaml, unless another is named. Never the one of .env.
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL",
+    "postgresql+asyncpg://ternakdata:test-password@127.0.0.1:25432/ternakdata",
+)
 
 
 @pytest.fixture(scope="session")
 def test_database() -> Generator[str]:
-    """An isolated PostgreSQL schema created fresh for the test run and dropped after.
+    """The address of a database made for this test process, and dropped after.
 
-    Keeps tests independent of whatever data exists in the developer's `public` schema,
-    without needing superuser privileges to create a separate database.
+    A database and not a schema: the control plane's advisory locks are per database, and a
+    test holds them until it ends, so processes that share one would wait for each other.
     """
-    url = get_settings().database_url
+    server = make_url(TEST_DATABASE_URL)
+    name = f"test_{uuid4().hex}"
+    database = server.set(database=name)
 
-    async def setup() -> None:
-        engine = create_async_engine(url, poolclass=NullPool)
+    async def on_server(statement: str) -> None:
+        engine = create_async_engine(server, poolclass=NullPool, isolation_level="AUTOCOMMIT")
+        async with engine.connect() as connection:
+            await connection.execute(text(statement))
+        await engine.dispose()
+
+    async def create_tables() -> None:
+        engine = create_async_engine(database, poolclass=NullPool)
         async with engine.begin() as connection:
-            await connection.execute(text(f"DROP SCHEMA IF EXISTS {TEST_SCHEMA} CASCADE"))
-            await connection.execute(text(f"CREATE SCHEMA {TEST_SCHEMA}"))
-            await connection.execute(text(f"SET search_path TO {TEST_SCHEMA}"))
             await connection.run_sync(Base.metadata.create_all)
         await engine.dispose()
 
-    async def teardown() -> None:
-        engine = create_async_engine(url, poolclass=NullPool)
-        async with engine.begin() as connection:
-            await connection.execute(text(f"DROP SCHEMA IF EXISTS {TEST_SCHEMA} CASCADE"))
-        await engine.dispose()
-
-    asyncio.run(setup())
     try:
-        yield url
+        asyncio.run(on_server(f"CREATE DATABASE {name}"))
+    except OSError as error:
+        pytest.fail(
+            f"No PostgreSQL for the tests at {server.host}:{server.port} ({error}). Start it "
+            "with: docker compose -f control-plane/tests/compose.yaml up -d --wait",
+            pytrace=False,
+        )
+    try:
+        asyncio.run(create_tables())
+        yield database.render_as_string(hide_password=False)
     finally:
-        asyncio.run(teardown())
+        asyncio.run(on_server(f"DROP DATABASE {name} WITH (FORCE)"))
 
 
 @pytest.fixture
 async def session(test_database: str) -> AsyncGenerator[AsyncSession]:
-    """A session on the isolated test schema whose changes are rolled back after each test.
+    """A session on the test database whose changes are rolled back after each test.
 
     Everything runs inside one outer transaction. join_transaction_mode turns the
     service's commit()/rollback() into savepoints, so the code under test behaves as
     usual while nothing is left behind.
     """
     # NullPool: no connection outlives the test's event loop.
-    engine = create_async_engine(
-        test_database,
-        poolclass=NullPool,
-        connect_args={"server_settings": {"search_path": TEST_SCHEMA}},
-    )
+    engine = create_async_engine(test_database, poolclass=NullPool)
     async with engine.connect() as connection:
         transaction = await connection.begin()
         session = AsyncSession(

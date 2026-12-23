@@ -264,10 +264,10 @@ async def test_parameters_are_forwarded_as_bound_args() -> None:
 
 async def test_timeout_interrupts_and_stops_session() -> None:
     session = _FakeSparkSession(block_until_interrupted=True)
-    engine, _, spark = _make_engine(session, timeout=0.05)
+    engine, _, spark = _make_engine(session, timeout=0.5)
 
     with pytest.raises(
-        QueryFailedError, match="The query took longer than 0.05 seconds and was stopped"
+        QueryFailedError, match="The query took longer than 0.5 seconds and was stopped"
     ):
         await engine.run(MAX, [CATALOG], "SELECT 1", max_rows=10)
 
@@ -417,9 +417,9 @@ async def test_a_query_that_cannot_be_interrupted_still_times_out(
     released: threading.Event,
 ) -> None:
     session = _StuckSparkSession("sql", "interruptAll", "stop", released=released)
-    engine, _, _ = _make_engine(session, timeout=0.05)
+    engine, _, _ = _make_engine(session, timeout=0.5)
 
-    with anyio.fail_after(5), pytest.raises(QueryFailedError, match="took longer than 0.05"):
+    with anyio.fail_after(5), pytest.raises(QueryFailedError, match="took longer than 0.5"):
         await engine.run(MAX, [CATALOG], "SELECT 1", max_rows=10)
 
 

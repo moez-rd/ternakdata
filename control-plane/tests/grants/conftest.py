@@ -20,7 +20,6 @@ from control_plane.projects.models import Project, ProjectStatus
 from control_plane.transformations.models import Transformation
 from control_plane.users.models import User
 from tests.conftest import (
-    TEST_SCHEMA,
     AccessRefusedError,
     FakeCatalogServer,
     SignedIn,
@@ -193,11 +192,7 @@ async def sales(session: AsyncSession, catalog_server: FakeCatalogServer) -> Sal
 @pytest.fixture
 async def open_db(test_database: str) -> AsyncGenerator[OpenDb]:
     """Sessions with a transaction each, which keep what they commit until the test ends."""
-    engine = create_async_engine(
-        test_database,
-        poolclass=NullPool,
-        connect_args={"server_settings": {"search_path": TEST_SCHEMA}},
-    )
+    engine = create_async_engine(test_database, poolclass=NullPool)
     open_db = async_sessionmaker(engine, expire_on_commit=False)
     try:
         yield open_db

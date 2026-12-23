@@ -40,6 +40,7 @@ dev = [
     "anyio>=4.16.0",
     "jsonschema>=4.26.0",
     "pytest>=9.2.0",
+    "pytest-xdist>=3.9.0",
     "ruff>=0.17.6",
     "ty>=1.2.0",
     "types-boto3[s3,sts]>=1.44.19",
@@ -49,4 +50,5 @@ dev = [
 testpaths = ["tests"]
 # Lets tests import shared helpers as `tests.conftest` without __init__.py files.
 pythonpath = ["."]
-addopts = ["--import-mode=importlib"]
+# In parallel, each process with a database of its own. More than 8 gains almost nothing.
+addopts = ["--import-mode=importlib", "--numprocesses=auto", "--maxprocesses=8"]

@@ -16,7 +16,7 @@
     "control-plane:lint": "uv --directory control-plane run ruff check",
     "control-plane:format": "uv --directory control-plane run ruff format",
     "control-plane:typecheck": "uv --directory control-plane run ty check --config-file ../ty.toml",
-    "control-plane:test": "uv --directory control-plane run pytest",
+    "control-plane:test": "docker compose -f control-plane/tests/compose.yaml up -d --wait && uv --directory control-plane run pytest",
     "control-plane:migrate": "uv --directory control-plane run alembic upgrade head",
     "control-plane:migration-status": "uv --directory control-plane run alembic current",
     "control-plane:check": "uv --directory control-plane run ruff check && uv --directory control-plane run ruff format --check && uv --directory control-plane run ty check --config-file ../ty.toml",
