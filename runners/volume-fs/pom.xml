@@ -16,7 +16,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <!-- As in the Spark image's /opt/spark/jars. -->
     <hadoop.version>3.4.2</hadoop.version>
-    <jackson.version>2.21.2</jackson.version>
+    <jackson.version>2.21.7</jackson.version>
     <junit.version>5.13.4</junit.version>
   </properties>
 
