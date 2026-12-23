@@ -1,19 +1,17 @@
-import type { CodeSource, PythonParameter, Transformation, TransformationKind, TransformationUpdate } from '@/api/client'
+import type { CodeSource, Transformation, TransformationKind, TransformationUpdate } from '@/api/client'
 import { initial, type JsonSchema, type Values } from '../../lib/jsonSchema'
-import { acceptsMain, settingsToSave, usesPythonSettings } from './kinds'
 
 /** What the create and edit forms of a transformation hold. */
 export interface TransformationValues {
   /** null until typed: then it follows the code. */
   displayName: string | null
-  kind: string
   /** The code source's settings, with its kind. */
   code: Values
   /** A new secret of the code source; '' keeps the saved one. */
   secret: string
   /** Removes the saved secret. */
   removeSecret: boolean
-  /** The kind's settings. */
+  /** dbt's settings. */
   settings: Values
   catalog: string
   namespace: string
@@ -40,7 +38,6 @@ export function newSettings(kind: TransformationKind): Values {
 export function valuesOf(transformation: Transformation): TransformationValues {
   return {
     displayName: transformation.display_name,
-    kind: transformation.kind,
     code: transformation.code,
     secret: '',
     removeSecret: false,
@@ -51,16 +48,16 @@ export function valuesOf(transformation: Transformation): TransformationValues {
   }
 }
 
-/** The request that changes a transformation to `values`; with their kind, the one that
+/** The request that changes a transformation to `values`; with its kind, the one that
  * creates it. */
 export function requestOf(values: TransformationValues & { displayName: string }): TransformationUpdate {
-  const { kind, code } = values
+  const { code } = values
   return {
     display_name: values.displayName,
     code: code as TransformationUpdate['code'],
     // Empty removes the saved secret; null keeps it.
     code_secret: values.secret || (values.removeSecret ? '' : null),
-    settings: settingsToSave(kind, values.settings, code),
+    settings: settingsToSave(values.settings, code),
     catalog: values.catalog,
     namespace: values.namespace,
     run_as_id: values.runAs,
@@ -68,40 +65,35 @@ export function requestOf(values: TransformationValues & { displayName: string }
 }
 
 /** Why the code cannot be saved yet, or null. The API checks this and more. */
-export function codeProblem({ kind, code }: Pick<TransformationValues, 'kind' | 'code'>): string | null {
-  const main = typeof code.main === 'string' ? code.main : ''
-  return code.kind === 'workspace' && (!main || !acceptsMain(kind, main))
+export function codeProblem({ code }: Pick<TransformationValues, 'code'>): string | null {
+  return code.kind === 'workspace' && !isProjectFile(String(code.main ?? ''))
     ? 'pick the main file'
     : null
 }
 
-/** Why the settings cannot be saved yet, or null: in a repository, the main file is typed. */
-export function settingsProblem({
-  kind,
-  code,
-  settings,
-}: Pick<TransformationValues, 'kind' | 'code' | 'settings'>): string | null {
-  if (code.kind === 'workspace' || !usesPythonSettings(kind) || acceptsMain(kind, String(settings.main))) {
-    return null
-  }
-  return `name a ${kind === 'notebook' ? '.ipynb' : '.py'} file as the main file`
+/** Whether a file (a path below the code's folder) can be the main file: a dbt project's
+ * dbt_project.yml. */
+export function isProjectFile(path: string): boolean {
+  return path === 'dbt_project.yml' || path.endsWith('/dbt_project.yml')
 }
 
-/** A name for a transformation from its code: a dbt project's folder, or a file without its
- * extension. The repository's or the folder's for one that says nothing, as main.py. */
-export function titleOf({
-  kind,
-  code,
-  settings,
-}: Pick<TransformationValues, 'kind' | 'code' | 'settings'>): string {
+/** The settings that the main file of workspace code decides, which the form leaves out: none
+ * in a repository. */
+export function derivedSettings(code: Values): string[] {
+  return code.kind === 'workspace' ? ['project_dir'] : []
+}
+
+/** The settings to save. The control plane refuses a project folder that is not the main
+ * file's. */
+function settingsToSave(settings: Values, { kind, main }: Values): Values {
+  return kind === 'workspace' && typeof main === 'string'
+    ? { ...settings, project_dir: main.slice(0, Math.max(main.lastIndexOf('/'), 0)) }
+    : settings
+}
+
+/** A name for a transformation from its code: the project's folder, or the repository's name. */
+export function titleOf({ code, settings }: Pick<TransformationValues, 'code' | 'settings'>): string {
   const place = code.kind === 'git' ? String(code.url ?? '').replace(/\.git$/, '') : code.folder
-  const { project_dir: folder, main } = settingsToSave(kind, settings, code)
-  const parts = `${place ?? ''}/${(kind === 'dbt' ? folder : main) ?? ''}`.split('/').filter(Boolean)
-  const last = (parts.pop() ?? '').replace(/\.(py|ipynb)$/, '')
-  return last === 'main' ? (parts.pop() ?? last) : last
-}
-
-/** A parameter as text: "day (date = 2026-12-31)". */
-export function parameterText({ name, type, default: value }: PythonParameter): string {
-  return `${name} (${type}${value == null ? '' : ` = ${value}`})`
+  const { project_dir } = settingsToSave(settings, code)
+  return `${place ?? ''}/${project_dir ?? ''}`.split('/').filter(Boolean).pop() ?? ''
 }

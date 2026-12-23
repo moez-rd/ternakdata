@@ -7,22 +7,11 @@ import { RadioCards } from '@/components/ui/RadioCards'
 import { NamespaceField } from '@/features/catalogs/NamespaceField'
 import { GrantOfferField } from '@/features/grants/MissingGrants'
 import { RunAsField } from '@/features/service-accounts/RunAs'
-import {
-  acceptsMain,
-  derivedSettings,
-  mainHint,
-} from '@/features/transformations/kinds'
+import { derivedSettings, isProjectFile } from '@/features/transformations/transformationForm'
 import type { TransformationForm } from '@/features/transformations/useTransformationForm'
 import { MainFilePicker } from '@/features/workspaces/MainFilePicker'
 import { SharedWorkspaceField } from '@/features/workspaces/SharedWorkspaceField'
 import type { JsonSchema } from '@/lib/jsonSchema'
-
-// What each kind of transformation runs.
-const KIND_HINTS: Record<string, string> = {
-  dbt: 'A dbt project: its models, built on a Spark of each run’s own.',
-  python: 'A Python file, run with a Spark of each run’s own.',
-  notebook: 'A notebook, its cells run in order. Each run keeps the executed notebook.',
-}
 
 // What each code source means for runs.
 const SOURCE_HINTS: Record<string, string> = {
@@ -31,49 +20,33 @@ const SOURCE_HINTS: Record<string, string> = {
     'A folder of a shared workspace of the project: runs take the version published last.',
 }
 
-/** The cards with what it runs and where the code is. Once saved, the kind and the kind of
- * place stay. */
+/** The card with where its code is. Once saved, the kind of place stays. */
 export function CodeSection({ form }: { form: TransformationForm }) {
-  const { saved, kind, kinds, source, sources } = form
-  if (saved) {
-    return (
-      <FormSection title="Code">
-        <Properties columns={2}>
-          <Property label="Kind">{kind.title}</Property>
-          <Property label="From">{source.title}</Property>
-        </Properties>
-        <CodeFields form={form} />
-      </FormSection>
-    )
-  }
+  const { saved, source, sources } = form
   return (
-    <>
-      <FormSection title="Kind">
-        <RadioCards
-          label="Kind"
-          value={kind.kind}
-          onValueChange={form.changeKind}
-          options={kinds.map((k) => ({ value: k.kind, title: k.title, hint: KIND_HINTS[k.kind] }))}
-        />
-      </FormSection>
-      <FormSection title="Code">
+    <FormSection title="dbt project">
+      {saved ? (
+        <Properties>
+          <Property label="Code from">{source.title}</Property>
+        </Properties>
+      ) : (
         <RadioCards
           label="Code from"
+          columns={2}
           value={source.kind}
           onValueChange={form.changeSource}
           options={sources.map((s) => ({ value: s.kind, title: s.title, hint: SOURCE_HINTS[s.kind] }))}
         />
-        <CodeFields form={form} />
-      </FormSection>
-    </>
+      )}
+      <CodeFields form={form} />
+    </FormSection>
   )
 }
 
 /** The code source's settings, from its JSON Schema, and its secret, if it takes one. For
- * code in a workspace, that is picked first, and its main file on a tree, as the kind can run
- * it. */
+ * code in a workspace, that is picked first, and its main file on a tree. */
 function CodeFields({ form }: { form: TransformationForm }) {
-  const { values, kind, source } = form
+  const { values, source } = form
   const { code } = values
   const workspace = source.kind === 'workspace' ? String(code.workspace_id ?? '') : null
   return (
@@ -101,8 +74,8 @@ function CodeFields({ form }: { form: TransformationForm }) {
           key={workspace}
           project={form.project}
           workspace={workspace}
-          accepts={(path) => acceptsMain(kind.kind, path)}
-          hint={mainHint(kind.kind)}
+          accepts={isProjectFile}
+          hint="The project's dbt_project.yml."
           folder={typeof code.folder === 'string' ? code.folder : ''}
           value={typeof code.main === 'string' ? code.main : ''}
           onChange={(main) => form.change({ code: { ...code, main } })}
@@ -133,12 +106,12 @@ function CodeSecret({ form }: { form: TransformationForm }) {
   )
 }
 
-/** The card with the settings of its kind, from its JSON Schema, without the one a workspace
- * main file decides. */
+/** The card with dbt's settings, from their JSON Schema, without the one a workspace main file
+ * decides. */
 export function SettingsSection({ form }: { form: TransformationForm }) {
   const { values, kind } = form
   const schema = kind.settings_schema as JsonSchema
-  const omit = derivedSettings(kind.kind, values.code)
+  const omit = derivedSettings(values.code)
   const empty = Object.keys(schema.properties ?? {}).every((name) => omit.includes(name))
   return (
     <FormSection title={`${kind.title} settings`}>
@@ -146,8 +119,6 @@ export function SettingsSection({ form }: { form: TransformationForm }) {
         <p className="text-muted">Nothing to set: the main file you picked says all it needs.</p>
       ) : (
         <SchemaForm
-          // Another kind starts with fields of its own.
-          key={kind.kind}
           schema={schema}
           value={values.settings}
           onChange={(settings) => form.change({ settings })}
@@ -160,7 +131,7 @@ export function SettingsSection({ form }: { form: TransformationForm }) {
 
 /** The card with where it writes and the account it runs as. */
 export function DestinationSection({ form }: { form: TransformationForm }) {
-  const { saved, values, kind } = form
+  const { saved, values } = form
   const place = `${values.catalog}.${values.namespace || 'namespace'}`
   const before = saved && `${saved.catalog}.${saved.namespace}`
   return (
@@ -168,17 +139,10 @@ export function DestinationSection({ form }: { form: TransformationForm }) {
       <NamespaceField
         label="Catalog / Default namespace"
         hint={
-          kind.kind === 'dbt' ? (
-            <>
-              Models without a schema of their own land as <code>{place}.model</code>; one with{' '}
-              <code>schema: shop_mart</code> lands in <code>{values.catalog}.shop_mart</code>.
-            </>
-          ) : (
-            <>
-              A table named alone, as <code>spark.table(&quot;orders&quot;)</code>, is{' '}
-              <code>{place}.orders</code>.
-            </>
-          )
+          <>
+            Models without a schema of their own land as <code>{place}.model</code>; one with{' '}
+            <code>schema: shop_mart</code> lands in <code>{values.catalog}.shop_mart</code>.
+          </>
         }
         catalogs={form.catalogs}
         catalog={values.catalog}

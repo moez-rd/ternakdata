@@ -141,8 +141,8 @@ hold, restore, select) and the headers `x-amz-acl`, `x-amz-grant-*` and
 ## From Spark
 
 Spark reads and writes files of volumes by their logical paths, in the
-[SQL editor](./sql-editor.md) (and endpoints and MCP) and in
-[transformation runs](./transformations.md). Its `volume://` file system
+[SQL editor](./sql-editor.md) (and endpoints and MCP) and in the runs of
+[transformations](./transformations.md) and [scripts](./scripts.md). Its `volume://` file system
 ([runners/volume-fs](https://github.com/moez-rd/ternakdata/tree/main/runners/volume-fs))
 asks the [volume signer](#from-runs) where a volume's files are and to sign each request,
 with the session's token. Spark holds no storage key, and sees no volume id or
@@ -151,7 +151,7 @@ bucket: paths, listings, `input_file_name()` and errors are all `volume://…`.
 | Where | Token | Files of volumes in active catalogs of the project |
 |---|---|---|
 | SQL editor, endpoints, MCP | The query token | Read, where who runs the query has a [grant](./projects-and-catalogs.md#grants) on the volume, its namespace or its catalog |
-| dbt, Python or notebook run | The run token | Read, where the run-as account has such a grant; write, where that is `write`. In Python also from pandas or any fsspec library ([Python](./transformations.md#python)) |
+| A transformation's or a script's run | The run token | Read, where the run-as account has such a grant; write, where that is `write`. A script also from pandas or any fsspec library ([What the code gets](./scripts.md#what-the-code-gets)) |
 
 In SQL, name the files with Spark's ``<format>.`path` ``. The format is one of `binaryFile`,
 `csv`, `json`, `orc`, `parquet`, `text` and `xml`, and the catalog one of the project's;

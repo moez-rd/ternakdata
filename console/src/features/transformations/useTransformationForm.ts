@@ -10,13 +10,11 @@ import {
   transformationKindsQuery,
   transformationsQuery,
 } from '@/features/transformations/api'
-import { acceptsMain } from '@/features/transformations/kinds'
 import {
   codeProblem,
   newCode,
   newSettings,
   requestOf,
-  settingsProblem,
   titleOf,
   valuesOf,
   type TransformationValues,
@@ -56,7 +54,7 @@ export function useTransformationForm(project: string, saved: Transformation | n
       ? valuesOf(saved)
       : newValues(kinds[0], newCode(sources[0], shared), active[0]?.sql_name ?? ''),
   )
-  const kind = kinds.find((k) => k.kind === values.kind) ?? kinds[0]
+  const kind = kinds.find((k) => k.kind === saved?.kind) ?? kinds[0]
   const source = sources.find((s) => s.kind === values.code.kind) ?? sources[0]
   const title = titleOf(values)
   const filled = {
@@ -67,7 +65,6 @@ export function useTransformationForm(project: string, saved: Transformation | n
 
   const problems = {
     code: codeProblem(values),
-    settings: settingsProblem(values),
     destination: !isIdentifier(values.namespace)
       ? 'name the namespace with letters, digits and underscores'
       : values.runAs
@@ -87,18 +84,6 @@ export function useTransformationForm(project: string, saved: Transformation | n
     setValues((current) => ({ ...current, ...changed }))
   }
 
-  /** Runs another kind of code: its settings start anew, and a main file it cannot run is
-   * picked again. */
-  function changeKind(next: string) {
-    const { main } = values.code
-    const keeps = typeof main !== 'string' || acceptsMain(next, main)
-    change({
-      kind: next,
-      settings: newSettings(kinds.find((k) => k.kind === next) ?? kinds[0]),
-      ...(!keeps && { code: { ...values.code, main: '' } }),
-    })
-  }
-
   /** Takes the code from another kind of place. */
   function changeSource(next: string) {
     const source = sources.find((s) => s.kind === next) ?? sources[0]
@@ -112,10 +97,8 @@ export function useTransformationForm(project: string, saved: Transformation | n
     /** The values as typed, without the name suggested for an empty one. */
     typed: values,
     change,
-    changeKind,
     changeSource,
     kind,
-    kinds,
     source,
     sources,
     /** The workspace its code is in, if it comes from one. */
@@ -126,7 +109,7 @@ export function useTransformationForm(project: string, saved: Transformation | n
     runAs: accounts.find((account) => account.id === values.runAs),
     problems,
     /** The first problem of any section. */
-    problem: problems.code ?? problems.settings ?? problems.destination,
+    problem: problems.code ?? problems.destination,
     request: requestOf(filled),
     /** To give the account it runs as write access to its default namespace. */
     offer,
@@ -142,7 +125,6 @@ function newValues(
 ): TransformationValues {
   return {
     displayName: null,
-    kind: kind.kind,
     code,
     secret: '',
     removeSecret: false,

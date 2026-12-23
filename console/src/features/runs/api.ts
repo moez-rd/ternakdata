@@ -9,11 +9,11 @@ import {
 import {
   ApiError,
   api,
+  type DbtRunRequest,
   type IngestionRunRequest,
   type JobRunRequest,
   type Run,
   type RunLog,
-  type TransformationRunRequest,
   unwrap,
 } from '@/api/client'
 import { asNotebook, type ExecutedNotebook } from '@/features/runs/notebook'
@@ -192,7 +192,7 @@ export function useCancelListRun(project: string, listKey: QueryKey) {
 export function useStartTargetRun(owner: VersionOwner) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body?: IngestionRunRequest | TransformationRunRequest | JobRunRequest) =>
+    mutationFn: (body?: IngestionRunRequest | DbtRunRequest | JobRunRequest) =>
       unwrap(api.POST(`${targetRoute(owner)}/runs`, { params: { path: targetPath(owner) }, body })),
     onSuccess: (run) => recordStartedRun(queryClient, owner.project, targetRunsKey(owner), run),
   })

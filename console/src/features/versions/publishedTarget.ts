@@ -2,7 +2,6 @@ import type {
   Environment,
   Ingestion,
   Job,
-  PythonParameter,
   Transformation,
   Version,
   VersionChanges,
@@ -35,7 +34,6 @@ export interface PublishedTarget {
   /** The path of its main file in the folder it publishes. */
   readonly main: string
   readonly publishedVersion: number | null
-  readonly parameters: readonly PythonParameter[]
   readonly access: TargetAccess
 }
 
@@ -72,7 +70,6 @@ export function targetsForWorkspaceFile(
       displayName: transformation.display_name,
       main,
       publishedVersion: transformation.published_version,
-      parameters: transformation.kind === 'dbt' ? [] : transformation.settings.parameters,
       access: accessOf(transformation),
     })
   }
@@ -91,7 +88,6 @@ export function targetsForWorkspaceFile(
       displayName: ingestion.display_name,
       main,
       publishedVersion: ingestion.published_version,
-      parameters: [],
       access: accessOf(ingestion),
     })
   }
@@ -110,8 +106,6 @@ export function targetsForWorkspaceFile(
       displayName: display_name,
       main,
       publishedVersion: script.published_version,
-      // Each has a value in the job.
-      parameters: [],
       access: accessOf(script),
     })
   }
@@ -222,12 +216,8 @@ export function isMainFileChanged(
 export function editorRunTitle(
   target: PublishedTarget,
   code: PublishedCodeState,
-  refusal?: string,
   changed = false,
 ): string {
-  if (refusal) {
-    return refusal
-  }
   if (code.unrunnable && code.why) {
     return code.why
   }

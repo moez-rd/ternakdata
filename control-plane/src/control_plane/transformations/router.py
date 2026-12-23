@@ -121,9 +121,9 @@ async def start_transformation_run(
     data: TransformationRunRequest | None = None,
 ) -> RunRead:
     """Queues a run, as the transformation's kind takes it: for dbt, a build of every node
-    unless the body says otherwise. A body that asks for anything but the defaults, or a
-    parameter without a default, needs use permission on the run-as account. The orchestrator
-    starts it; follow it with GET /projects/{project_id}/runs/{run_id}."""
+    unless the body says otherwise. A body that asks for anything but the defaults needs use
+    permission on the run-as account. The orchestrator starts it; follow it with
+    GET /projects/{project_id}/runs/{run_id}."""
     parameters = data.model_dump(exclude_unset=True) if data is not None else {}
     run = await service.start_run(project_id, transformation_id, parameters)
     return RunRead.of(run, await service.usable_accounts(project_id))

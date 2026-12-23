@@ -8,10 +8,10 @@ import {
 import {
   api,
   type CodeSource,
+  type DbtRunRequest,
   type Transformation,
   type TransformationCreate,
   type TransformationKind,
-  type TransformationRunRequest,
   type TransformationUpdate,
   unwrap,
 } from '@/api/client'
@@ -118,7 +118,7 @@ export function useStartTransformationRun(project: string, id: string) {
   const queryClient = useQueryClient()
   const listKey = targetRunsKey({ project, family: 'transformations', id })
   return useMutation({
-    mutationFn: (body?: TransformationRunRequest) =>
+    mutationFn: (body?: DbtRunRequest) =>
       unwrap(
         api.POST('/api/v1/projects/{project_id}/transformations/{transformation_id}/runs', {
           params: { path: { project_id: project, transformation_id: id } },

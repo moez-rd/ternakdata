@@ -181,7 +181,7 @@ Parameters = Annotated[list[Parameter], Field(max_length=20), AfterValidator(_un
 
 
 class RunSpec(Strict):
-    # Names what the run is of, such as transformation_<id>.
+    # Names what the run is of, such as script_<id>.
     target: Identifier
     # Where the code is. Each code source has its own `kind`.
     code: Code

@@ -1,8 +1,6 @@
-import type { PythonParameter } from '@/api/client'
 import type { SummaryPart } from '@/components/templates/FormReview'
 import { runAsText } from '@/features/service-accounts/accountName'
-import { derivedSettings } from '@/features/transformations/kinds'
-import { parameterText } from '@/features/transformations/transformationForm'
+import { derivedSettings } from '@/features/transformations/transformationForm'
 import type { TransformationForm } from '@/features/transformations/useTransformationForm'
 import { mainFilePath } from '@/features/versions/publishedTarget'
 import { schemaPairs, type JsonSchema } from '@/lib/jsonSchema'
@@ -11,21 +9,16 @@ import { schemaPairs, type JsonSchema } from '@/lib/jsonSchema'
 export function summaryOf(form: TransformationForm): SummaryPart[] {
   const { values, kind, source, request } = form
   const { code } = values
-  const settings = request.settings ?? {}
-  const parameters = (settings.parameters ?? []) as PythonParameter[]
   const catalog = form.catalogs.find((c) => c.sql_name === values.catalog)
-  const schema = kind.settings_schema as JsonSchema
-  const set = [
-    ...schemaPairs(schema, settings, ['parameters', ...derivedSettings(kind.kind, code)]),
-    ...(parameters.length > 0
-      ? [{ label: 'Parameters', text: parameters.map(parameterText).join(', ') }]
-      : []),
-  ]
+  const set = schemaPairs(
+    kind.settings_schema as JsonSchema,
+    request.settings ?? {},
+    derivedSettings(code),
+  )
   return [
     {
       title: 'Code',
       pairs: [
-        { label: 'Kind', text: kind.title },
         { label: 'From', text: source.title },
         ...(code.kind === 'workspace'
           ? [

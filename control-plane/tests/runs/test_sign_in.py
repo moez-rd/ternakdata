@@ -31,14 +31,17 @@ pytestmark = pytest.mark.anyio
 PROJECT = "/api/v1/projects/@sales"
 JWT = re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]+")
 GIT = {"kind": "git", "url": "https://git.example.com/jobs.git"}
-TRANSFORMATION = {"code": GIT, "catalog": "lab", "namespace": "analytics", "run_as_id": "@etl"}
 INGESTION = {"catalog": "lab", "namespace": "landing", "run_as_id": "@etl"}
-# One target of every kind of run, by its path in the project. Each writes catalog lab; none
-# names catalog other.
+# One target of every kind of run that writes where its target says: catalog lab. None names
+# catalog other.
 TARGETS: Mapping[str, dict[str, Any]] = {
-    "dbt": TRANSFORMATION | {"kind": "dbt"},
-    "python": TRANSFORMATION | {"kind": "python", "settings": {"main": "a.py"}},
-    "notebook": TRANSFORMATION | {"kind": "notebook", "settings": {"main": "a.ipynb"}},
+    "dbt": {
+        "kind": "dbt",
+        "code": GIT,
+        "catalog": "lab",
+        "namespace": "analytics",
+        "run_as_id": "@etl",
+    },
     "tables": INGESTION
     | {
         "connection_id": "@shop",
@@ -63,6 +66,8 @@ TARGETS: Mapping[str, dict[str, Any]] = {
         },
     },
 }
+# And one that says it in its code.
+SCRIPT: dict[str, Any] = {"script": {"code": GIT | {"main": "a.py"}, "run_as_id": "@etl"}}
 
 
 @pytest.fixture(autouse=True)
@@ -97,10 +102,9 @@ async def claimed(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator, kind: str = "dbt"
 ) -> str:
     """The id of a claimed run of a new target of `kind`."""
-    targets = "transformations" if "code" in TARGETS[kind] else "ingestions"
-    created = await client.post(
-        f"{PROJECT}/{targets}", json=TARGETS[kind] | {"display_name": "nightly"}
-    )
+    targets = {"dbt": "transformations", "script": "jobs"}.get(kind, "ingestions")
+    target = SCRIPT if kind == "script" else TARGETS[kind]
+    created = await client.post(f"{PROJECT}/{targets}", json=target | {"display_name": "nightly"})
     assert created.status_code == 201, created.text
     return await run_again(client, orchestrator, targets)
 
@@ -114,7 +118,7 @@ async def run_again(
     return queued.json()["id"]
 
 
-@pytest.mark.parametrize("kind", TARGETS)
+@pytest.mark.parametrize("kind", [*TARGETS, "script"])
 async def test_every_kind_of_run_gets_one_token_of_its_service_account(
     client: httpx.AsyncClient,
     orchestrator: FakeOrchestrator,

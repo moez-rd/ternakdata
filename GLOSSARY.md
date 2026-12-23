@@ -30,6 +30,8 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 
 ## Building
 
+Which work goes in an ingestion, a transformation or a job: [Where work belongs](docs/overview.md#where-work-belongs).
+
 | Term | Meaning |
 | --- | --- |
 | Connection | How to reach an external system: settings and one write-only secret. Belongs to a project and is shared by everything that needs it |
@@ -39,11 +41,11 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Custom connection | A connection of kind `custom`: values and a secret that only a Python ingestion's code reads |
 | Ingestion | Copies data from a connection into a catalog namespace, loads files of a volume into tables, or loads what its own Python code gives |
 | Python ingestion | An ingestion whose source is a dlt source defined in a published workspace file, given its connection's settings and secret |
-| Transformation | Builds tables from tables, with code of a kind (dbt, Python or notebook) from a code source |
+| Transformation | Builds tables from tables, with a dbt project from a code source |
 | Code source | Where the code of a transformation or a script lives: Git, or a folder of a shared workspace of the project |
-| Script | The Python file or notebook of a job, for any work, from a code source: made with the job, with its id and name. In the console, "Python file" or "Notebook" |
+| Script | The Python file or notebook of a job, for work that is neither an ingestion nor a transformation, from a code source: made with the job, with its id and name. In the console, "Python file" or "Notebook" |
 | Main file | The file a target runs: a dbt project's `dbt_project.yml`, a `.py` file, or a notebook's `.ipynb` |
-| Run parameters | What one run is asked to do, by its target: an ingestion's tables, a dbt command, or the typed parameters of a script, or of a Python or notebook transformation |
+| Run parameters | What one run is asked to do, by its target: an ingestion's tables, a dbt command, or the typed parameters of a script |
 | Version | A target's workspace code as it was published (a transformation's, a Python ingestion's or a script's): what its runs run, never the live files |
 | Lockfile | What a version's `requirements.txt` resolved to at publish: every package pinned, with its hashes |
 | Environment | The packages of one lockfile, installed once and mounted read-only into the runs of every version with that lockfile |
@@ -52,7 +54,7 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Run | One execution of a target |
 | Run details | What can hold data of a run: its parameters, error, result, log and output. Only people with use permission on the account it ran as see them |
 | Run output | What a run keeps besides its log and result: a notebook's executed notebook |
-| Runner | The program that does one kind of run, with only its spec: the dlt runner (ingestions), the dbt runner (transformations), and the Python runner (scripts, Python and notebook transformations) |
+| Runner | The program that does one kind of run, with only its spec: the dlt runner (ingestions), the dbt runner (transformations), and the Python runner (scripts) |
 | Run container | The container a run runs in, made from the runner image for that run alone and removed when it ends |
 | Build container | The container an environment is installed in: internet, no secret, nothing of the platform |
 | Launcher | How the orchestrator starts and removes run and build containers: `docker` now |

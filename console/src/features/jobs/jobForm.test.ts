@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { Job, JobUpdate, Transformation } from '@/api/client'
+import type { Job, JobUpdate } from '@/api/client'
 import {
   changesOf,
   codeOfSearch,
@@ -184,37 +184,24 @@ test('the request for an ingestion has its tables and nothing of the code', () =
   } as never)
 })
 
-describe('the request for a transformation', () => {
+test('the request for a transformation has its dbt command, and no full refresh for test', () => {
   const values: JobFormValues = {
     ...VALUES,
     runs: 'transformation',
-    each: {
-      ...VALUES.each,
-      select: ' fct_sales+  tag:daily ',
-      fullRefresh: true,
-      values: { day: '2026-12-31' },
-    },
+    each: { ...VALUES.each, select: ' fct_sales+  tag:daily ', fullRefresh: true },
   }
 
-  test('of dbt has its command, and no full refresh for test', () => {
-    expect(requestOf(values, 'dbt')).toMatchObject({
-      target: { kind: 'transformation', id: 't1' },
-      parameters: {
-        command: 'build',
-        select: ['fct_sales+', 'tag:daily'],
-        exclude: [],
-        full_refresh: true,
-      },
-    })
-    const tested = { ...values, each: { ...values.each, command: 'test' as const } }
-    expect(requestOf(tested, 'dbt').parameters).toMatchObject({ full_refresh: false })
+  expect(requestOf(values)).toMatchObject({
+    target: { kind: 'transformation', id: 't1' },
+    parameters: {
+      command: 'build',
+      select: ['fct_sales+', 'tag:daily'],
+      exclude: [],
+      full_refresh: true,
+    },
   })
-
-  test('of Python has its parameter values', () => {
-    expect(requestOf(values, 'python').parameters).toEqual({
-      parameters: { day: '2026-12-31' },
-    })
-  })
+  const tested = { ...values, each: { ...values.each, command: 'test' as const } }
+  expect(requestOf(tested).parameters).toMatchObject({ full_refresh: false })
 })
 
 test('a run after another names its target', () => {
@@ -366,56 +353,42 @@ describe('a saved job', () => {
   const fromWorkspace = scriptJob(workspaceCode)
   const fromGit = scriptJob(gitCode, { has_code_secret: true })
   const ofIngestion = targetJob('ingestion', { tables: ['orders'], full_refresh: true })
-  const dbt = { id: 'x1', kind: 'dbt' } as Transformation
   const ofDbt = targetJob('transformation', {
     command: 'run',
     select: ['a', 'b'],
     exclude: ['c'],
     full_refresh: true,
   })
-  const python = {
-    id: 'x1',
-    kind: 'python',
-    settings: { parameters: [{ name: 'day', type: 'date', default: null }] },
-  } as unknown as Transformation
-  const ofPython = targetJob('transformation', { parameters: { day: '2026-12-31' } })
 
-  const SAVED: [string, Job, Transformation | undefined][] = [
-    ['a file of a workspace', fromWorkspace, undefined],
-    ['a file at the top of a workspace', scriptJob({ ...workspaceCode, folder: '' }), undefined],
+  const SAVED: [string, Job][] = [
+    ['a file of a workspace', fromWorkspace],
+    ['a file at the top of a workspace', scriptJob({ ...workspaceCode, folder: '' })],
     [
       'a file of a whole workspace',
       scriptJob({ ...workspaceCode, folder: '', main: 'sales/reports/daily.py' }),
-      undefined,
     ],
     [
       'a file below the published folder',
       scriptJob({ ...workspaceCode, folder: 'sales', main: 'reports/daily.py' }),
-      undefined,
     ],
-    ['a file of Git', fromGit, undefined],
-    ['a file without a default', scriptJob(gitCode, { catalog: null, namespace: null }), undefined],
-    ['an ingestion', ofIngestion, undefined],
-    ['all tables of an ingestion', targetJob('ingestion', { tables: null, full_refresh: false }), undefined],
-    ['dbt', ofDbt, dbt],
-    ['a Python transformation', ofPython, python],
+    ['a file of Git', fromGit],
+    ['a file without a default', scriptJob(gitCode, { catalog: null, namespace: null })],
+    ['an ingestion', ofIngestion],
+    ['all tables of an ingestion', targetJob('ingestion', { tables: null, full_refresh: false })],
+    ['a transformation', ofDbt],
   ]
 
   /** What changes when the form that opened with `job` holds these values. */
-  const change = (
-    job: Job,
-    changed: Partial<JobFormValues>,
-    transformation?: Transformation,
-  ): JobUpdate =>
-    changesOf(job, { ...valuesOf(job, transformation), ...changed }, transformation)
+  const change = (job: Job, changed: Partial<JobFormValues>): JobUpdate =>
+    changesOf(job, { ...valuesOf(job), ...changed })
 
   const recode = (job: Job, code: Partial<CodeValues>) => ({
     code: { ...valuesOf(job).code, ...code },
   })
 
-  test.each(SAVED)('with %s fills the form with what makes the same job', (_, job, transformation) => {
-    const values = valuesOf(job, transformation)
-    const request = requestOf(values, transformation?.kind)
+  test.each(SAVED)('with %s fills the form with what makes the same job', (_, job) => {
+    const values = valuesOf(job)
+    const request = requestOf(values)
     const { script } = job
 
     expect(request).toMatchObject({
@@ -442,8 +415,8 @@ describe('a saved job', () => {
     expect(hasProblems(problemsOf(values))).toBe(false)
   })
 
-  test.each(SAVED)('with %s changes nothing when the form is left as it is', (_, job, transformation) => {
-    expect(change(job, {}, transformation)).toEqual({})
+  test.each(SAVED)('with %s changes nothing when the form is left as it is', (_, job) => {
+    expect(change(job, {})).toEqual({})
   })
 
   test('never shows its token', () => {
@@ -464,14 +437,9 @@ describe('a saved job', () => {
       parameters: { tables: null, full_refresh: true },
     })
 
-    const tested = { ...valuesOf(ofDbt, dbt).each, command: 'test' as const }
-    expect(change(ofDbt, { each: tested }, dbt)).toEqual({
+    const tested = { ...valuesOf(ofDbt).each, command: 'test' as const }
+    expect(change(ofDbt, { each: tested })).toEqual({
       parameters: { command: 'test', select: ['a', 'b'], exclude: ['c'], full_refresh: false },
-    })
-
-    const day = { ...valuesOf(ofPython, python).each, values: { day: '2026-12-01' } }
-    expect(change(ofPython, { each: day }, python)).toEqual({
-      parameters: { parameters: { day: '2026-12-01' } },
     })
   })
 

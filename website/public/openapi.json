@@ -4760,25 +4760,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "oneOf": [
-                      {
-                        "$ref": "#/components/schemas/DbtTransformationRead"
-                      },
-                      {
-                        "$ref": "#/components/schemas/PythonTransformationRead"
-                      },
-                      {
-                        "$ref": "#/components/schemas/NotebookTransformationRead"
-                      }
-                    ],
-                    "discriminator": {
-                      "propertyName": "kind",
-                      "mapping": {
-                        "dbt": "#/components/schemas/DbtTransformationRead",
-                        "python": "#/components/schemas/PythonTransformationRead",
-                        "notebook": "#/components/schemas/NotebookTransformationRead"
-                      }
-                    }
+                    "$ref": "#/components/schemas/DbtTransformationRead"
                   },
                   "title": "Response List Transformations Api V1 Projects  Project Id  Transformations Get"
                 }
@@ -4819,26 +4801,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/DbtTransformationCreate"
-                  },
-                  {
-                    "$ref": "#/components/schemas/PythonTransformationCreate"
-                  },
-                  {
-                    "$ref": "#/components/schemas/NotebookTransformationCreate"
-                  }
-                ],
-                "discriminator": {
-                  "propertyName": "kind",
-                  "mapping": {
-                    "dbt": "#/components/schemas/DbtTransformationCreate",
-                    "python": "#/components/schemas/PythonTransformationCreate",
-                    "notebook": "#/components/schemas/NotebookTransformationCreate"
-                  }
-                },
-                "title": "Data"
+                "$ref": "#/components/schemas/DbtTransformationCreate"
               }
             }
           }
@@ -4849,26 +4812,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/DbtTransformationRead"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PythonTransformationRead"
-                    },
-                    {
-                      "$ref": "#/components/schemas/NotebookTransformationRead"
-                    }
-                  ],
-                  "discriminator": {
-                    "propertyName": "kind",
-                    "mapping": {
-                      "dbt": "#/components/schemas/DbtTransformationRead",
-                      "python": "#/components/schemas/PythonTransformationRead",
-                      "notebook": "#/components/schemas/NotebookTransformationRead"
-                    }
-                  },
-                  "title": "Response Create Transformation Api V1 Projects  Project Id  Transformations Post"
+                  "$ref": "#/components/schemas/DbtTransformationRead"
                 }
               }
             }
@@ -4919,26 +4863,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/DbtTransformationRead"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PythonTransformationRead"
-                    },
-                    {
-                      "$ref": "#/components/schemas/NotebookTransformationRead"
-                    }
-                  ],
-                  "discriminator": {
-                    "propertyName": "kind",
-                    "mapping": {
-                      "dbt": "#/components/schemas/DbtTransformationRead",
-                      "python": "#/components/schemas/PythonTransformationRead",
-                      "notebook": "#/components/schemas/NotebookTransformationRead"
-                    }
-                  },
-                  "title": "Response Get Transformation Api V1 Projects  Project Id  Transformations  Transformation Id  Get"
+                  "$ref": "#/components/schemas/DbtTransformationRead"
                 }
               }
             }
@@ -4997,26 +4922,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/DbtTransformationRead"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PythonTransformationRead"
-                    },
-                    {
-                      "$ref": "#/components/schemas/NotebookTransformationRead"
-                    }
-                  ],
-                  "discriminator": {
-                    "propertyName": "kind",
-                    "mapping": {
-                      "dbt": "#/components/schemas/DbtTransformationRead",
-                      "python": "#/components/schemas/PythonTransformationRead",
-                      "notebook": "#/components/schemas/NotebookTransformationRead"
-                    }
-                  },
-                  "title": "Response Update Transformation Api V1 Projects  Project Id  Transformations  Transformation Id  Patch"
+                  "$ref": "#/components/schemas/DbtTransformationRead"
                 }
               }
             }
@@ -5301,7 +5207,7 @@
           "transformations"
         ],
         "summary": "Start Transformation Run",
-        "description": "Queues a run, as the transformation's kind takes it: for dbt, a build of every node\nunless the body says otherwise. A body that asks for anything but the defaults, or a\nparameter without a default, needs use permission on the run-as account. The orchestrator\nstarts it; follow it with GET /projects/{project_id}/runs/{run_id}.",
+        "description": "Queues a run, as the transformation's kind takes it: for dbt, a build of every node\nunless the body says otherwise. A body that asks for anything but the defaults needs use\npermission on the run-as account. The orchestrator starts it; follow it with\nGET /projects/{project_id}/runs/{run_id}.",
         "operationId": "start_transformation_run_api_v1_projects__project_id__transformations__transformation_id__runs_post",
         "parameters": [
           {
@@ -5330,9 +5236,6 @@
                 "anyOf": [
                   {
                     "$ref": "#/components/schemas/DbtRunRequest"
-                  },
-                  {
-                    "$ref": "#/components/schemas/PythonRunRequest"
                   },
                   {
                     "type": "null"
@@ -11583,7 +11486,7 @@
               }
             ],
             "title": "Parameters",
-            "description": "What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest, PythonRunRequest) for a transformation. Unset: what Run now does. For a script: its parameters, a list of name, type and value",
+            "description": "What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest) for a transformation. Unset: what Run now does. For a script: its parameters, a list of name, type and value",
             "default": {}
           },
           "retries": {
@@ -11805,7 +11708,7 @@
               }
             ],
             "title": "Parameters",
-            "description": "What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest, PythonRunRequest) for a transformation. Unset: what Run now does. For a script: its parameters, a list of name, type and value"
+            "description": "What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest) for a transformation. Unset: what Run now does. For a script: its parameters, a list of name, type and value"
           },
           "retries": {
             "anyOf": [
@@ -12439,228 +12342,6 @@
         ],
         "title": "NodeResultRead",
         "description": "How one dbt node of a transformation's run went."
-      },
-      "NotebookSettings": {
-        "properties": {
-          "main": {
-            "type": "string",
-            "maxLength": 1024,
-            "title": "Main file",
-            "description": "The notebook a run runs, as a path in the code",
-            "default": "main.ipynb"
-          },
-          "parameters": {
-            "items": {
-              "$ref": "#/components/schemas/PythonParameter"
-            },
-            "type": "array",
-            "maxItems": 20,
-            "title": "Parameters",
-            "default": []
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "NotebookSettings",
-        "description": "A Python transformation's settings, with a notebook as its main file."
-      },
-      "NotebookTransformationCreate": {
-        "properties": {
-          "display_name": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Display Name",
-            "description": "Unique among its kind in the same place, whatever the case"
-          },
-          "kind": {
-            "type": "string",
-            "const": "notebook",
-            "title": "Kind"
-          },
-          "settings": {
-            "$ref": "#/components/schemas/NotebookSettings"
-          },
-          "code": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/GitSettings"
-              },
-              {
-                "$ref": "#/components/schemas/WorkspaceSettings"
-              }
-            ],
-            "title": "Code",
-            "description": "Where the code is",
-            "discriminator": {
-              "propertyName": "kind",
-              "mapping": {
-                "git": "#/components/schemas/GitSettings",
-                "workspace": "#/components/schemas/WorkspaceSettings"
-              }
-            }
-          },
-          "code_secret": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 1000,
-                "format": "password",
-                "writeOnly": true
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Code Secret",
-            "description": "The code source's secret, such as a Git access token. Never shown again"
-          },
-          "catalog": {
-            "type": "string",
-            "maxLength": 40,
-            "minLength": 1,
-            "title": "Catalog",
-            "description": "Name in SQL of a catalog of the project, to write to"
-          },
-          "namespace": {
-            "type": "string",
-            "maxLength": 63,
-            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-            "title": "Namespace",
-            "description": "Where tables are written when the code names no namespace of its own"
-          },
-          "run_as_id": {
-            "type": "string",
-            "title": "Run As Id",
-            "description": "The service account of the project its runs run as, whoever starts them"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "display_name",
-          "kind",
-          "code",
-          "catalog",
-          "namespace",
-          "run_as_id"
-        ],
-        "title": "NotebookTransformationCreate"
-      },
-      "NotebookTransformationRead": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{12}$",
-            "title": "Id"
-          },
-          "display_name": {
-            "type": "string",
-            "title": "Display Name"
-          },
-          "kind": {
-            "type": "string",
-            "const": "notebook",
-            "title": "Kind"
-          },
-          "settings": {
-            "$ref": "#/components/schemas/NotebookSettings"
-          },
-          "code": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/GitSettings"
-              },
-              {
-                "$ref": "#/components/schemas/WorkspaceSettings"
-              }
-            ],
-            "title": "Code",
-            "discriminator": {
-              "propertyName": "kind",
-              "mapping": {
-                "git": "#/components/schemas/GitSettings",
-                "workspace": "#/components/schemas/WorkspaceSettings"
-              }
-            }
-          },
-          "code_location": {
-            "type": "string",
-            "title": "Code Location",
-            "description": "Where the code is, as people write it"
-          },
-          "has_code_secret": {
-            "type": "boolean",
-            "title": "Has Code Secret",
-            "description": "Whether a secret is saved; it is never shown"
-          },
-          "catalog": {
-            "type": "string",
-            "title": "Catalog"
-          },
-          "namespace": {
-            "type": "string",
-            "title": "Namespace"
-          },
-          "run_as": {
-            "$ref": "#/components/schemas/RunAsRead",
-            "description": "The service account its runs run as"
-          },
-          "use_permission": {
-            "type": "boolean",
-            "title": "Use Permission",
-            "description": "Whether you have use permission on its run-as account: to start runs with other than the default parameters, and to publish a transformation"
-          },
-          "missing_grants": {
-            "items": {
-              "$ref": "#/components/schemas/MissingGrantRead"
-            },
-            "type": "array",
-            "title": "Missing Grants",
-            "description": "What its run-as account lacks: its runs fail at their start until an owner gives it. Only what is known before a run: where it writes, and the volume it reads"
-          },
-          "published_version": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Published Version",
-            "description": "The latest version, which runs run: code from a workspace only. Null until one is published"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updated At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "display_name",
-          "kind",
-          "settings",
-          "code",
-          "code_location",
-          "has_code_secret",
-          "catalog",
-          "namespace",
-          "run_as",
-          "use_permission",
-          "missing_grants",
-          "published_version",
-          "created_at",
-          "updated_at"
-        ],
-        "title": "NotebookTransformationRead"
       },
       "OAuth2ClientCredentials": {
         "properties": {
@@ -13325,300 +13006,6 @@
         "title": "PythonIngestionSource",
         "description": "A dlt source the ingestion's own code gives, from a published version of a folder of\na shared workspace of the project. With a connection of any kind, or none."
       },
-      "PythonParameter": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "pattern": "^[a-z_][a-z0-9_]{0,62}$",
-            "title": "Name"
-          },
-          "type": {
-            "$ref": "#/components/schemas/ParameterType",
-            "title": "Type",
-            "default": "string"
-          },
-          "default": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 1000
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Default",
-            "description": "Its value when a run sets none, written as text: 2026-12-31, 12.5, true. Empty: every run must set one"
-          },
-          "description": {
-            "type": "string",
-            "maxLength": 500,
-            "title": "Description",
-            "default": ""
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "name"
-        ],
-        "title": "PythonParameter",
-        "description": "A value each run may set, which the code reads as ternakdata.parameters[\"name\"]. Of\nthe types an endpoint's parameters have: a date is YYYY-MM-DD in a run request, and a\ndatetime.date in the code."
-      },
-      "PythonRunRequest": {
-        "properties": {
-          "parameters": {
-            "patternProperties": {
-              "^[a-z_][a-z0-9_]{0,62}$": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "string"
-                  }
-                ]
-              }
-            },
-            "type": "object",
-            "maxProperties": 20,
-            "title": "Parameters",
-            "description": "A value for each parameter the run sets, as in {\"day\": \"2026-12-31\"}; the others take their default",
-            "default": {}
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "PythonRunRequest",
-        "description": "What one run of a Python transformation is given: values of its parameters."
-      },
-      "PythonSettings": {
-        "properties": {
-          "main": {
-            "type": "string",
-            "maxLength": 1024,
-            "title": "Main file",
-            "description": "The .py file a run runs, as a path in the code",
-            "default": "main.py"
-          },
-          "parameters": {
-            "items": {
-              "$ref": "#/components/schemas/PythonParameter"
-            },
-            "type": "array",
-            "maxItems": 20,
-            "title": "Parameters",
-            "default": []
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "PythonSettings"
-      },
-      "PythonTransformationCreate": {
-        "properties": {
-          "display_name": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Display Name",
-            "description": "Unique among its kind in the same place, whatever the case"
-          },
-          "kind": {
-            "type": "string",
-            "const": "python",
-            "title": "Kind"
-          },
-          "settings": {
-            "$ref": "#/components/schemas/PythonSettings"
-          },
-          "code": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/GitSettings"
-              },
-              {
-                "$ref": "#/components/schemas/WorkspaceSettings"
-              }
-            ],
-            "title": "Code",
-            "description": "Where the code is",
-            "discriminator": {
-              "propertyName": "kind",
-              "mapping": {
-                "git": "#/components/schemas/GitSettings",
-                "workspace": "#/components/schemas/WorkspaceSettings"
-              }
-            }
-          },
-          "code_secret": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 1000,
-                "format": "password",
-                "writeOnly": true
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Code Secret",
-            "description": "The code source's secret, such as a Git access token. Never shown again"
-          },
-          "catalog": {
-            "type": "string",
-            "maxLength": 40,
-            "minLength": 1,
-            "title": "Catalog",
-            "description": "Name in SQL of a catalog of the project, to write to"
-          },
-          "namespace": {
-            "type": "string",
-            "maxLength": 63,
-            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-            "title": "Namespace",
-            "description": "Where tables are written when the code names no namespace of its own"
-          },
-          "run_as_id": {
-            "type": "string",
-            "title": "Run As Id",
-            "description": "The service account of the project its runs run as, whoever starts them"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "display_name",
-          "kind",
-          "code",
-          "catalog",
-          "namespace",
-          "run_as_id"
-        ],
-        "title": "PythonTransformationCreate"
-      },
-      "PythonTransformationRead": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{12}$",
-            "title": "Id"
-          },
-          "display_name": {
-            "type": "string",
-            "title": "Display Name"
-          },
-          "kind": {
-            "type": "string",
-            "const": "python",
-            "title": "Kind"
-          },
-          "settings": {
-            "$ref": "#/components/schemas/PythonSettings"
-          },
-          "code": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/GitSettings"
-              },
-              {
-                "$ref": "#/components/schemas/WorkspaceSettings"
-              }
-            ],
-            "title": "Code",
-            "discriminator": {
-              "propertyName": "kind",
-              "mapping": {
-                "git": "#/components/schemas/GitSettings",
-                "workspace": "#/components/schemas/WorkspaceSettings"
-              }
-            }
-          },
-          "code_location": {
-            "type": "string",
-            "title": "Code Location",
-            "description": "Where the code is, as people write it"
-          },
-          "has_code_secret": {
-            "type": "boolean",
-            "title": "Has Code Secret",
-            "description": "Whether a secret is saved; it is never shown"
-          },
-          "catalog": {
-            "type": "string",
-            "title": "Catalog"
-          },
-          "namespace": {
-            "type": "string",
-            "title": "Namespace"
-          },
-          "run_as": {
-            "$ref": "#/components/schemas/RunAsRead",
-            "description": "The service account its runs run as"
-          },
-          "use_permission": {
-            "type": "boolean",
-            "title": "Use Permission",
-            "description": "Whether you have use permission on its run-as account: to start runs with other than the default parameters, and to publish a transformation"
-          },
-          "missing_grants": {
-            "items": {
-              "$ref": "#/components/schemas/MissingGrantRead"
-            },
-            "type": "array",
-            "title": "Missing Grants",
-            "description": "What its run-as account lacks: its runs fail at their start until an owner gives it. Only what is known before a run: where it writes, and the volume it reads"
-          },
-          "published_version": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Published Version",
-            "description": "The latest version, which runs run: code from a workspace only. Null until one is published"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updated At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "display_name",
-          "kind",
-          "settings",
-          "code",
-          "code_location",
-          "has_code_secret",
-          "catalog",
-          "namespace",
-          "run_as",
-          "use_permission",
-          "missing_grants",
-          "published_version",
-          "created_at",
-          "updated_at"
-        ],
-        "title": "PythonTransformationRead"
-      },
       "QueryResultRead": {
         "properties": {
           "columns": {
@@ -14217,7 +13604,7 @@
               }
             ],
             "title": "Parameters",
-            "description": "What the run was asked to do: an IngestionRunRequest, the run request of the transformation's kind (DbtRunRequest, PythonRunRequest), or the list of a script's parameters with the values of this run"
+            "description": "What the run was asked to do: an IngestionRunRequest, the run request of the transformation's kind (DbtRunRequest), or the list of a script's parameters with the values of this run"
           },
           "code_version": {
             "anyOf": [
@@ -15869,7 +15256,7 @@
             },
             "type": "array",
             "title": "Nodes",
-            "description": "How each dbt node went; empty for another kind",
+            "description": "How each dbt node went; empty for a script",
             "default": []
           }
         },

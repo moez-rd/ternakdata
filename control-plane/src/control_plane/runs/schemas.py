@@ -81,7 +81,7 @@ class TransformationResultRead(BaseModel):
         description="The commit it used, once the repository was checked out"
     )
     nodes: list[NodeResultRead] = Field(
-        default=[], description="How each dbt node went; empty for another kind"
+        default=[], description="How each dbt node went; empty for a script"
     )
 
 
@@ -146,8 +146,8 @@ class RunRead(BaseModel):
     )
     parameters: list[ScriptParameter] | dict[str, Any] = Field(
         description="What the run was asked to do: an IngestionRunRequest, the run request of "
-        "the transformation's kind (DbtRunRequest, PythonRunRequest), or the list of a script's "
-        "parameters with the values of this run"
+        "the transformation's kind (DbtRunRequest), or the list of a script's parameters with the "
+        "values of this run"
     )
     code_version: int | None = Field(
         description="The version of its code the run ran, for a target whose code "

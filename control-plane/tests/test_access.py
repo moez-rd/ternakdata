@@ -549,7 +549,7 @@ async def test_a_private_workspace_is_no_code_source(actors: Actors, loader: str
     for id_ in (maxs, own):
         code = {"kind": "workspace", "workspace_id": id_, "folder": "", "main": "main.py"}
         data = TypeAdapter[Any](TransformationCreate).validate_python(
-            DAILY | {"run_as_id": loader, "code": code}
+            DAILY | {"run_as_id": loader, "code": code | {"main": "dbt_project.yml"}}
         )
         python = IngestionCreate.model_validate(
             {
@@ -856,7 +856,7 @@ WITH = ("owner", "admin", "given", "itself", "given account")
 WITHOUT = ("member", "account")
 DAILY = {
     "display_name": "Daily",
-    "kind": "python",
+    "kind": "dbt",
     "catalog": "prod",
     "namespace": "analytics",
 }
@@ -884,20 +884,21 @@ async def use_loader(actors: Actors, loader: str, who: str) -> Principal:
     return principal
 
 
-async def daily(actors: Actors, loader: str, *parameters: dict[str, Any]) -> str:
-    """A Python transformation of shared workspace code that runs as loader. Its id."""
+async def daily(actors: Actors, loader: str) -> str:
+    """A transformation of shared workspace code that runs as loader. Its id."""
     [shared] = await actors.workspaces(LOCAL_PRINCIPAL).list(actors.sales)
     await actors.workspaces(LOCAL_PRINCIPAL).create_file(
-        actors.sales, shared.id, WorkspaceFileCreate(path="daily/main.py", content="print(1)")
+        actors.sales,
+        shared.id,
+        WorkspaceFileCreate(path="daily/dbt_project.yml", content="name: daily"),
     )
     data = DAILY | {
         "run_as_id": loader,
-        "settings": {"parameters": list(parameters)},
         "code": {
             "kind": "workspace",
             "workspace_id": shared.id,
             "folder": "daily",
-            "main": "main.py",
+            "main": "dbt_project.yml",
         },
     }
     created = await actors.transformations(actors.users["olivia"]).create(
@@ -937,7 +938,7 @@ async def test_starting_a_run_with_other_parameters_needs_use_permission(
     actors: Actors, loader: str, who: str
 ) -> None:
     olivia = actors.users["olivia"]
-    target = await daily(actors, loader, {"name": "limit", "type": "integer", "default": "100"})
+    target = await daily(actors, loader)
     await actors.transformations(olivia).publish(actors.sales, target)
     connection = await actors.connections(olivia).create(actors.sales, SHOP)
     shop = (
@@ -959,8 +960,8 @@ async def test_starting_a_run_with_other_parameters_needs_use_permission(
     transformations, ingestions = actors.transformations(caller), actors.ingestions(caller)
     # A request that spells out the defaults asks for nothing else.
     assert await starts(transformations, target)
-    assert await starts(transformations, target, parameters={"limit": 100})
-    assert await starts(transformations, target, parameters={"limit": 5}) is (who in WITH)
+    assert await starts(transformations, target, command="build")
+    assert await starts(transformations, target, command="test") is (who in WITH)
     assert await starts(ingestions, shop)
     assert await starts(ingestions, shop, full_refresh=False)
     assert await starts(ingestions, shop, full_refresh=True) is (who in WITH)
@@ -968,36 +969,26 @@ async def test_starting_a_run_with_other_parameters_needs_use_permission(
 
 
 @pytest.mark.parametrize("who", [*WITH, *WITHOUT])
-async def test_a_target_without_defaults_needs_use_permission(
+async def test_every_member_runs_a_job_with_its_owners_parameters(
     actors: Actors, loader: str, who: str
 ) -> None:
     olivia = actors.users["olivia"]
-    target = await daily(actors, loader, {"name": "day", "type": "date"})
+    target = await daily(actors, loader)
     await actors.transformations(olivia).publish(actors.sales, target)
     job = await actors.jobs(olivia).create(
         actors.sales,
         JobCreate(
             display_name="Nightly",
             target=TargetRef(kind=TargetKind.TRANSFORMATION, id=target),
-            parameters={"parameters": {"day": "2026-12-01"}},
+            parameters={"command": "test"},
         ),
     )
     caller = await use_loader(actors, loader, who)
-    transformations = actors.transformations(caller)
 
-    day = {"parameters": {"day": "2026-12-31"}}
-    assert await allowed(transformations.start_run(actors.sales, target, day)) is (who in WITH)
-    if who in WITH:
-        [run] = await transformations.list_runs(actors.sales, target, 1)
-        await actors.runs(caller).cancel(actors.sales, run.id)
-        with pytest.raises(InvalidRequestError, match="day: a value is needed"):
-            await transformations.start_run(actors.sales, target)
-    else:
-        # Told what they lack, not to give a value they may not give.
-        assert not await allowed(transformations.start_run(actors.sales, target))
-    # A job's parameters are its owner's.
     run = await actors.jobs(caller).start_run(actors.sales, job.short_id)
-    assert (await actors.runs(caller).cancel(actors.sales, run.id)).status == RunStatus.CANCELLED
+
+    assert isinstance(run.parameters, dict)
+    assert run.parameters["command"] == "test"
 
 
 @pytest.mark.parametrize("who", ["given", "itself", "given account", "member", "account"])
@@ -1061,7 +1052,7 @@ async def test_an_outsider_learns_nothing_of_use_permission(actors: Actors, load
         actors.transformations(nina).list_versions(actors.sales, target),
         actors.transformations(nina).get_version(actors.sales, target, 1),
         actors.transformations(nina).changes(actors.sales, target),
-        actors.transformations(nina).start_run(actors.sales, target, {"parameters": {"x": 1}}),
+        actors.transformations(nina).start_run(actors.sales, target, {"command": "test"}),
         actors.transformations(nina).usable_accounts(actors.sales),
         actors.service_accounts(nina).list_users(actors.sales, loader),
         actors.service_accounts(nina).add_user(actors.sales, loader, nina.user_id),

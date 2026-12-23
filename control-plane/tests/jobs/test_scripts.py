@@ -53,6 +53,9 @@ GIT = {
 TOKEN = "glpat-s3cret"
 DAY = {"name": "day", "type": "date", "value": "2026-12-19"}
 LIMIT = {"name": "limit", "type": "integer", "value": 100}
+RATIO = {"name": "ratio", "type": "number", "value": 0.5}
+DRY_RUN = {"name": "dry_run", "type": "boolean", "value": False}
+LABEL = {"name": "label", "type": "string", "value": "nightly"}
 FILES = {
     "reports/daily.py": "import helpers\n",
     "reports/daily.ipynb": '{"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}',
@@ -879,12 +882,17 @@ async def test_no_grant_is_checked_before_a_run(
 async def test_one_run_takes_other_values(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:
-    ratio = {"name": "ratio", "type": "number", "value": 0.5}
-    job = await create(client, parameters=[DAY, LIMIT, ratio])
+    job = await create(client, parameters=[DAY, LIMIT, RATIO, DRY_RUN, LABEL])
 
-    run = await start(client, day="2026-12-01", ratio=2)
+    run = await start(client, day="2026-12-01", ratio=2, dry_run=True, label="again")
 
-    asked = [DAY | {"value": "2026-12-01"}, LIMIT, ratio | {"value": 2}]
+    asked = [
+        DAY | {"value": "2026-12-01"},
+        LIMIT,
+        RATIO | {"value": 2},
+        DRY_RUN | {"value": True},
+        LABEL | {"value": "again"},
+    ]
     assert run["parameters"] == asked
     assert (await orchestrator.claimed_spec(run["id"]))["spec"]["parameters"] == asked
     assert (await client.get(REPORT)).json() == job
@@ -915,12 +923,16 @@ async def test_a_triggered_run_runs_the_parameters_it_was_given(
         ({"month": 12}, "no parameter named month"),
         ({"day": "2026-13-01"}, "day: expected a date, as in 2026-12-31"),
         ({"limit": 7.5}, "limit: expected a whole number"),
+        ({"limit": "7"}, "limit: expected a whole number"),
+        ({"ratio": True}, "ratio: expected a number, as in 12.5"),
+        ({"dry_run": 1}, "dry_run: expected true or false"),
+        ({"label": 1}, "label: expected text"),
     ],
 )
 async def test_other_names_and_types_are_refused(
     client: httpx.AsyncClient, values: dict[str, Any], problem: str
 ) -> None:
-    await create(client, parameters=[DAY, LIMIT])
+    await create(client, parameters=[DAY, LIMIT, RATIO, DRY_RUN, LABEL])
 
     refused = await client.post(f"{REPORT}/runs", json={"parameters": values})
 
@@ -1175,20 +1187,21 @@ async def test_a_run_of_git_code_records_its_commit_and_file(
     assert (read["code_version"], read["commit"]) == (None, "4f2a9c1")
 
 
-async def test_another_repository_branch_or_file_counts_from_the_next_run(
+async def test_another_repository_branch_or_file_counts_for_the_next_run_that_starts(
     client: httpx.AsyncClient, session: AsyncSession, orchestrator: FakeOrchestrator
 ) -> None:
     await create(client, {"code": GIT})
     first = (await start(client))["id"]
     before = (await orchestrator.claimed_spec(first))["spec"]
+    # As a trigger queues it.
+    waiting = str(await triggered(session, RunCause.SCHEDULE))
     moved = {"url": "https://git.example.com/new.git", "ref": "v2"}
 
     await change(client, script={"code": GIT | moved | {"main": "weekly.ipynb"}})
     # Asked again, as an orchestrator that lost the answer does: the run keeps its file.
     again = (await orchestrator.spec(first)).json()["spec"]
     await orchestrator.finish(first, RunStatus.SUCCEEDED)
-    # As a trigger queues it.
-    after_change = await ran(client, orchestrator, str(await triggered(session, RunCause.SCHEDULE)))
+    after_change = await ran(client, orchestrator, waiting)
 
     assert (before["main"], again["main"]) == ("reports/daily.py",) * 2
     assert after_change["main"] == "weekly.ipynb"

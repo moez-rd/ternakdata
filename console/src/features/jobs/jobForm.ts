@@ -7,17 +7,13 @@ import type {
   JobRunRequest,
   JobUpdate,
   ParameterType,
-  PythonRunRequest,
   ScheduleTrigger,
   ScriptCreate,
   ScriptParameter,
   ScriptUpdate,
-  Transformation,
-  TransformationRunRequest,
   Workspace,
 } from '@/api/client'
 import { isIdentifier } from '../../lib/names'
-import { initialValues, parametersOf, type ParameterValues } from '../transformations/parameters'
 import { mainFilePath } from '../versions/publishedTarget'
 import { parentOf, sharedWorkspaceId } from '../workspaces/workspacePaths'
 import {
@@ -42,8 +38,6 @@ export interface EachRun {
   select: string
   exclude: string
   fullRefresh: boolean
-  /** The parameter values of a Python transformation. */
-  values: ParameterValues
 }
 
 /** When a job runs, and what happens when a run fails. */
@@ -107,29 +101,25 @@ export const newSchedule = (): TriggerDraft => ({
 })
 
 /** What Run does: all of an ingestion or a transformation. */
-export function newEachRun(transformation?: Transformation): EachRun {
+export function newEachRun(): EachRun {
   return {
     tables: null,
     command: 'build',
     select: '',
     exclude: '',
     fullRefresh: false,
-    values: transformation ? initialValues(parametersOf(transformation)) : {},
   }
 }
 
 /** What each run of a saved job does. */
-export function eachRunOf(job: Job, transformation?: Transformation): EachRun {
-  const saved = job.parameters as Partial<IngestionRunRequest & DbtRunRequest & PythonRunRequest>
+export function eachRunOf(job: Job): EachRun {
+  const saved = job.parameters as Partial<IngestionRunRequest & DbtRunRequest>
   return {
     tables: saved.tables ?? null,
     command: saved.command ?? 'build',
     select: (saved.select ?? []).join(' '),
     exclude: (saved.exclude ?? []).join(' '),
     fullRefresh: saved.full_refresh ?? false,
-    values: transformation
-      ? initialValues(parametersOf(transformation), saved.parameters)
-      : {},
   }
 }
 
@@ -148,23 +138,19 @@ export function planOf(job: Job): RunPlan {
   }
 }
 
-/** The run request of an ingestion, or of a transformation of this kind. */
+/** The run request of an ingestion or a transformation. */
 export function eachRunRequest(
   each: EachRun,
-  target: 'ingestion' | Transformation['kind'],
-): IngestionRunRequest | TransformationRunRequest {
-  switch (target) {
-    case 'ingestion':
-      return { tables: each.tables, full_refresh: each.fullRefresh }
-    case 'dbt':
-      return {
-        command: each.command,
-        select: words(each.select),
-        exclude: words(each.exclude),
-        full_refresh: each.command !== 'test' && each.fullRefresh,
-      }
-    default:
-      return { parameters: each.values }
+  target: 'ingestion' | 'transformation',
+): IngestionRunRequest | DbtRunRequest {
+  if (target === 'ingestion') {
+    return { tables: each.tables, full_refresh: each.fullRefresh }
+  }
+  return {
+    command: each.command,
+    select: words(each.select),
+    exclude: words(each.exclude),
+    full_refresh: each.command !== 'test' && each.fullRefresh,
   }
 }
 
@@ -240,8 +226,8 @@ export function withFile(
   return { file, folder: folder && !file.startsWith(`${folder}/`) ? null : folder }
 }
 
-/** A saved job, as the form that changes it opens with it. `transformation` is the one it runs. */
-export function valuesOf(job: Job, transformation?: Transformation): JobFormValues {
+/** A saved job, as the form that changes it opens with it. */
+export function valuesOf(job: Job): JobFormValues {
   const { script, target } = job
   return {
     displayName: job.display_name,
@@ -253,7 +239,7 @@ export function valuesOf(job: Job, transformation?: Transformation): JobFormValu
     namespace: script?.namespace ?? '',
     ingestion: target.kind === 'ingestion' ? target.id : '',
     transformation: target.kind === 'transformation' ? target.id : '',
-    each: script ? newEachRun() : eachRunOf(job, transformation),
+    each: script ? newEachRun() : eachRunOf(job),
     ...planOf(job),
   }
 }
@@ -279,15 +265,10 @@ export function isRepositoryMoved(job: Job, { code }: JobFormValues): boolean {
 }
 
 /** The body that changes the saved job to `values`: only what differs, so that what this form
- * does not hold, or someone else changed meanwhile, stays. `transformation` is the one it runs. */
-export function changesOf(
-  job: Job,
-  values: JobFormValues,
-  transformation?: Transformation,
-): JobUpdate {
-  const kind = transformation?.kind
-  const { script: scriptBefore, ...before } = requestOf(valuesOf(job, transformation), kind)
-  const { script: scriptNow, ...now } = requestOf(values, kind)
+ * does not hold, or someone else changed meanwhile, stays. */
+export function changesOf(job: Job, values: JobFormValues): JobUpdate {
+  const { script: scriptBefore, ...before } = requestOf(valuesOf(job))
+  const { script: scriptNow, ...now } = requestOf(values)
   const script = scriptBefore && scriptNow && scriptChanges(job, scriptBefore, scriptNow, values)
   return { ...differing(before, now), ...(script && Object.keys(script).length > 0 && { script }) }
 }
@@ -324,11 +305,8 @@ function same(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
 
-/** The body that creates the job. `transformation` is the kind of the picked one. */
-export function requestOf(
-  values: JobFormValues,
-  transformation: Transformation['kind'] = 'dbt',
-): JobCreate {
+/** The body that creates the job. */
+export function requestOf(values: JobFormValues): JobCreate {
   const shared = {
     display_name: values.displayName.trim(),
     enabled: true,
@@ -344,9 +322,7 @@ export function requestOf(
   return {
     ...shared,
     target: { kind: values.runs, id: values[values.runs] },
-    parameters: {
-      ...eachRunRequest(values.each, values.runs === 'ingestion' ? 'ingestion' : transformation),
-    },
+    parameters: { ...eachRunRequest(values.each, values.runs) },
   }
 }
 

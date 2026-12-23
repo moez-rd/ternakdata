@@ -38,7 +38,6 @@ test('eachRunText says what a run of an ingestion or a transformation does', () 
     'orders · full refresh',
   )
   expect(text('transformation', { command: 'build' })).toBe('dbt build')
-  expect(text('transformation', { parameters: {} })).toBe('Its code as it is')
 })
 
 test('jobsAfter finds the jobs that run after a job with its own file', () => {

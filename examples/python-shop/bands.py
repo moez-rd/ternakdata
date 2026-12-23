@@ -15,8 +15,8 @@ from pyspark.sql.types import StringType
 def size_band(amount: Decimal | None) -> str | None:
     if amount is None:
         return None
-    if amount < 50:
+    if amount < 200_000:
         return "small"
-    if amount < 200:
+    if amount < 800_000:
         return "medium"
     return "large"

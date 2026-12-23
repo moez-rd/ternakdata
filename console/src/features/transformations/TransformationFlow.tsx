@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { Transformation } from '@/api/client'
-import { Icon, type IconName } from '@/components/Icon'
+import { Icon } from '@/components/Icon'
 import { Flow, FlowNode } from '@/components/ui/Flow'
 import { Properties, Property } from '@/components/ui/Properties'
 import { catalogQuery } from '@/features/catalogs/api'
@@ -12,13 +12,7 @@ import { useWorkspaceName } from '@/features/workspaces/api'
 import { workspaceFileLink } from '@/features/workspaces/workspacePaths'
 import { schemaPairs, type JsonSchema, type Values } from '@/lib/jsonSchema'
 
-const KIND_ICONS: Record<string, IconName> = {
-  dbt: 'transformations',
-  python: 'file-py',
-  notebook: 'notebook',
-}
-
-/** The code a transformation runs and where it writes. */
+/** The dbt project a transformation runs and where it writes. */
 export function TransformationFlow({
   project,
   transformation,
@@ -26,16 +20,14 @@ export function TransformationFlow({
   project: string
   transformation: Transformation
 }) {
-  const kind = useTransformationKind(transformation.kind)
   return (
     <Flow
       from={
         <FlowNode
-          title="Code"
-          icon={<Icon name={KIND_ICONS[kind.kind] ?? 'code'} size={32} className="text-muted" />}
+          title="dbt project"
+          icon={<Icon name="transformations" size={32} className="text-muted" />}
         >
           <Properties columns={3}>
-            <Property label="Kind">{kind.title}</Property>
             <Code project={project} transformation={transformation} />
           </Properties>
         </FlowNode>
@@ -60,10 +52,7 @@ function Code({ project, transformation }: { project: string; transformation: Tr
   }
   const pairs = [
     ...schemaPairs(source.settings_schema as JsonSchema, transformation.code as Values, ['kind']),
-    // Its main file or folder: the others are not about the code.
-    ...schemaPairs(kind.settings_schema as JsonSchema, transformation.settings as Values, [
-      'parameters',
-    ]),
+    ...schemaPairs(kind.settings_schema as JsonSchema, transformation.settings as Values),
   ]
   return (
     <>

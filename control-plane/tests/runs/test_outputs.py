@@ -1,3 +1,6 @@
+"""What a run of a notebook keeps: the executed notebook, sent with its run token. Who may read
+it is tested in test_details."""
+
 from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -10,25 +13,14 @@ from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.runs.models import RunStatus
 from control_plane.runs.tokens import issue_query_token
-from tests.conftest import FakeOrchestrator, FakeRunOutputStorage, give
+from tests.conftest import FakeOrchestrator, FakeRunOutputStorage
 
 pytestmark = pytest.mark.anyio
 
-TRANSFORMATIONS = "/api/v1/projects/@sales/transformations"
+JOBS = "/api/v1/projects/@sales/jobs"
 RUNS = "/api/v1/projects/@sales/runs"
 OUTPUT = "/run-outputs/v1/output"
-DAILY: dict[str, Any] = {
-    "display_name": "daily",
-    "kind": "notebook",
-    "settings": {
-        "main": "jobs/daily.ipynb",
-        "parameters": [{"name": "day", "type": "date", "default": "2026-12-19"}],
-    },
-    "code": {"kind": "git", "url": "https://git.example.com/jobs.git"},
-    "catalog": "lab",
-    "namespace": "analytics",
-    "run_as_id": "@etl",
-}
+GIT = {"kind": "git", "url": "https://git.example.com/jobs.git"}
 
 
 def executed(text: str = "42\n") -> bytes:
@@ -39,27 +31,24 @@ def executed(text: str = "42\n") -> bytes:
 
 @pytest.fixture(autouse=True)
 async def sales(client: httpx.AsyncClient) -> None:
-    """Project sales with catalogs lab and raw."""
     await client.post("/api/v1/projects", json={"display_name": "sales"})
     await client.post("/api/v1/projects/@sales/service-accounts", json={"name": "etl"})
-    for name in ("raw", "lab"):
-        await client.post(
-            "/api/v1/projects/@sales/catalogs", json={"display_name": name, "sql_name": name}
-        )
-    await give(client, "etl", "write", "raw", "lab")
 
 
-async def create(client: httpx.AsyncClient, **change: Any) -> dict[str, Any]:
-    response = await client.post(TRANSFORMATIONS, json=DAILY | change)
+async def create(
+    client: httpx.AsyncClient, name: str = "daily", main: str = "jobs/daily.ipynb"
+) -> None:
+    """Job `name`, which runs file `main`."""
+    script = {"code": GIT | {"main": main}, "run_as_id": "@etl"}
+    response = await client.post(JOBS, json={"display_name": name, "script": script})
     assert response.status_code == 201, response.text
-    return response.json()
 
 
 async def running(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator, name: str = "daily"
 ) -> tuple[str, str]:
     """Starts a run of `name`: its id, and its run token."""
-    queued = await client.post(f"{TRANSFORMATIONS}/@{name}/runs", json={})
+    queued = await client.post(f"{JOBS}/@{name}/runs")
     assert queued.status_code == 202, queued.text
     run_id = queued.json()["id"]
     spec = (await orchestrator.claimed_spec(run_id))["spec"]
@@ -69,33 +58,6 @@ async def running(
 def put(client: httpx.AsyncClient, token: str | None, body: bytes) -> Any:
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     return client.put(OUTPUT, content=body, headers=headers)
-
-
-async def test_a_notebook_runs_main_ipynb_unless_told(client: httpx.AsyncClient) -> None:
-    created = await create(client, settings={})
-
-    assert created["settings"]["main"] == "main.ipynb"
-
-
-async def test_its_main_file_is_a_notebook(client: httpx.AsyncClient) -> None:
-    response = await client.post(TRANSFORMATIONS, json=DAILY | {"settings": {"main": "a.py"}})
-
-    assert response.status_code == 422
-
-
-async def test_a_run_is_told_where_to_keep_its_output(
-    client: httpx.AsyncClient, orchestrator: FakeOrchestrator
-) -> None:
-    await create(client)
-    queued = await client.post(f"{TRANSFORMATIONS}/@daily/runs", json={})
-
-    body = await orchestrator.claimed_spec(queued.json()["id"])
-
-    assert body["runner"] == "python"
-    assert body["spec"]["main"] == "jobs/daily.ipynb"
-    assert body["spec"]["output_uri"] == "http://control-plane.test/run-outputs/v1/output"
-    assert body["spec"]["parameters"] == [{"name": "day", "type": "date", "value": "2026-12-19"}]
-    assert sorted(c["name"] for c in body["spec"]["spark"]["catalogs"]) == ["lab", "raw"]
 
 
 async def test_the_executed_notebook_is_kept_and_members_read_it(
@@ -148,7 +110,7 @@ async def test_a_runs_output_comes_from_its_own_token_only(
 ) -> None:
     """Of two runs of one service account in one catalog, neither writes the other's."""
     await create(client)
-    await create(client, display_name="weekly")
+    await create(client, "weekly")
     daily, daily_token = await running(client, orchestrator)
     weekly, weekly_token = await running(client, orchestrator, "weekly")
 
@@ -243,10 +205,10 @@ async def test_an_output_has_a_size_limit(
     assert response.status_code == 413
 
 
-async def test_runs_of_a_python_transformation_keep_no_output(
+async def test_runs_of_a_python_file_keep_no_output(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator
 ) -> None:
-    await create(client, kind="python", settings={"main": "daily.py"})
+    await create(client, main="daily.py")
     run_id, token = await running(client, orchestrator)
 
     kept = await put(client, token, executed())
@@ -265,7 +227,7 @@ async def test_an_output_stays_after_another_notebook_is_picked(
     await create(client)
     run_id, token = await running(client, orchestrator)
     changed = await client.patch(
-        f"{TRANSFORMATIONS}/@daily", json={"settings": {"main": "jobs/weekly.ipynb"}}
+        f"{JOBS}/@daily", json={"script": {"code": GIT | {"main": "jobs/weekly.ipynb"}}}
     )
     assert changed.status_code == 200, changed.text
 
@@ -276,34 +238,18 @@ async def test_an_output_stays_after_another_notebook_is_picked(
     assert (await client.get(f"{RUNS}/{run_id}")).json()["main_file"] == "jobs/daily.ipynb"
 
 
-async def test_outputs_go_with_their_transformation(
+async def test_outputs_go_with_their_job_only(
     client: httpx.AsyncClient, orchestrator: FakeOrchestrator, run_outputs: FakeRunOutputStorage
 ) -> None:
     await create(client)
-    await create(client, display_name="weekly")
+    await create(client, "weekly")
     runs = {}
     for name in ("daily", "weekly"):
         runs[name], token = await running(client, orchestrator, name)
         await put(client, token, executed())
         await orchestrator.finish(runs[name], RunStatus.SUCCEEDED)
 
-    deleted = await client.delete(f"{TRANSFORMATIONS}/@daily")
+    deleted = await client.delete(f"{JOBS}/@daily")
 
     assert deleted.status_code == 204
     assert [run for _, run in run_outputs.outputs] == [UUID(runs["weekly"])]
-
-
-async def test_outputs_go_with_their_catalog(
-    client: httpx.AsyncClient, orchestrator: FakeOrchestrator, run_outputs: FakeRunOutputStorage
-) -> None:
-    await create(client)
-    run_id, token = await running(client, orchestrator)
-    await put(client, token, executed())
-    await orchestrator.finish(run_id, RunStatus.SUCCEEDED)
-
-    deleted = await client.delete(
-        "/api/v1/projects/@sales/catalogs/lab", params={"confirm_sql_name": "lab"}
-    )
-
-    assert deleted.status_code == 204, deleted.text
-    assert run_outputs.outputs == {}

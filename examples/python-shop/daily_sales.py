@@ -1,7 +1,7 @@
 """One day of the shop's sales by order size.
 
 Reads the shop_raw tables of catalog lab, and overwrites the day in daily_sales, in the
-transformation's own catalog and namespace.
+job's default catalog and namespace.
 With export, it also writes the day as CSV into a volume, with pandas.
 """
 
@@ -10,7 +10,7 @@ from pyspark.sql import functions as F
 from bands import size_band
 from ternakdata import parameters, spark
 
-# Only used with export: create volume exports in the transformation's catalog first.
+# Only used with export: create volume exports in mart.shop_daily first.
 EXPORTS = "volume://mart/shop_daily/exports"
 
 day = parameters["day"]  # a datetime.date
@@ -40,7 +40,7 @@ daily = (
     .select(F.lit(day).alias("day"), "band", "orders", "items", "revenue")
 )
 
-# A table named without catalog and namespace is in the transformation's own. A run creates no
+# A table named without catalog and namespace is in the job's default ones. A run creates no
 # namespace, so the code does, in case it is new.
 spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {spark.catalog.currentDatabase()}")
 spark.sql(

@@ -54,25 +54,12 @@ async def start_run(
 ) -> Run:
     """Validates `parameters` for `target` and queues a manual run for a member of its project.
     Any but the default ones need use permission on the account it runs as."""
-    defaults = _default_parameters(target)
-    if defaults is None:
-        await require_use(
-            session, principal, target.run_as, f"run {target.label}, which needs parameter values"
-        )
     checked = validate_parameters(target, parameters)
-    if defaults is not None and checked != defaults:
+    if checked != validate_parameters(target):
         await require_use(
             session, principal, target.run_as, f"run {target.label} with other parameters"
         )
     return await enqueue_run(session, target, checked, started_by_id=principal.user_id)
-
-
-def _default_parameters(target: Target) -> dict[str, Any] | None:
-    """The checked parameters of an empty request; None when a parameter has no default."""
-    try:
-        return validate_parameters(target)
-    except InvalidRequestError:
-        return None
 
 
 async def build_spec(

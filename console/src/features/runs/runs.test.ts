@@ -11,7 +11,6 @@ function run(kind: Run['target']['kind'], parameters: Run['parameters']): Run {
 
 test('describeParameters reads what each kind of target is asked', () => {
   expect(describeParameters([DAY, FULL])).toBe('day=2026-12-31, full=false')
-  expect(describeParameters({ parameters: { day: '2026-12-31' } })).toBe('day=2026-12-31')
   expect(describeParameters({ command: 'run', select: ['tag:daily'] })).toBe('dbt run --select tag:daily')
   expect(describeParameters({ tables: ['orders'], full_refresh: true })).toBe('orders · full refresh')
   expect(describeParameters([])).toBe('')
@@ -24,6 +23,5 @@ describe('runMode', () => {
 
   test('of code without parameters is nothing', () => {
     expect(runMode(run('script', []))).toBe('-')
-    expect(runMode(run('transformation', { parameters: {} }))).toBe('-')
   })
 })

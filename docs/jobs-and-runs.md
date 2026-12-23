@@ -3,7 +3,7 @@
 A **run** is one execution of a **target**: an ingestion, a transformation or a script. A
 **job** automates a target with preset run parameters, firing on cron schedules, after upstream
 targets succeed, and retrying failed runs. A [script](#scripts) is a Python file or notebook of
-the job's own.
+the job's own. What to use for which work: [Where work belongs](./overview.md#where-work-belongs).
 
 ![How a run goes](./images/runs.svg)
 
@@ -15,10 +15,10 @@ transformation and job page also has a **Runs** tab listing its latest 20 runs. 
 [script](#scripts) the tab shows the version or commit that each run used, and links to the
 notebook it executed. Each run has its own page: its status (refreshed while it goes on), target, who started it (a
 person with **Run**, a job's trigger or retry, or both for **Run** on a job), the
-[service account it runs as](#run-as-account), start, duration and mode (the tables, dbt command or Python parameters it was asked for). **Cancel run** stops it while it is
+[service account it runs as](#run-as-account), start, duration and mode (the tables, dbt command or script parameters it was asked for). **Cancel run** stops it while it is
 queued or running. The **Log** tab follows the log while the run goes on; **Download log**
 saves it. A notebook's run also has an **Output** tab: the executed notebook, once the run
-has ended ([Run outputs](./transformations.md#run-outputs)).
+has ended ([Run outputs](./scripts.md#run-outputs)).
 
 The API names who started a run in `started_by`, unset for a job's trigger or retry.
 
@@ -57,8 +57,7 @@ its targets depends on **use permission** on that account:
 | | Any member | With use permission |
 |---|---|---|
 | Start a run with the default parameters | Yes | Yes |
-| Start a run with others: a full refresh, some tables, a dbt selection, a Python parameter's value | `403` | Yes |
-| Start a target with a [required parameter](./transformations.md#parameters) | `403` | Yes |
+| Start a run with others: a full refresh, some tables, another dbt command or selection | `403` | Yes |
 | **Run** a job, with the parameters its owner set; cancel a run | Yes | Yes |
 | Run a job's script with other values | `403` | Yes |
 | Publish a [transformation](./transformations.md#publishing-workspace-code) or a job's [script](#scripts) | `403` | Yes |
@@ -78,7 +77,7 @@ a [Python ingestion](./ingestion.md#python-ingestions), stay with owners.
 ### Run details
 
 A run's **details** can hold data: its parameters, error, result, log and
-[output](./transformations.md#notebooks). Only people with use permission on the account the run
+[output](./scripts.md#run-outputs). Only people with use permission on the account the run
 recorded see them, whatever its target runs as now. Whoever started the run gets no exception.
 
 | The run | Who sees its details |
@@ -146,7 +145,7 @@ works at once, also for a running run. The spec holds no IdP secret.
   a run that would start then fails with the reason.
 - The same token gets the run's S3 requests for files of volumes signed
   ([Volumes](./volumes.md#from-runs)), and keeps a notebook's
-  [output](./transformations.md#run-outputs). Both are refused at once in those cases.
+  [output](./scripts.md#run-outputs). Both are refused at once in those cases.
 
 ## Storage keys
 
@@ -191,7 +190,7 @@ defines:
 |---|---|
 | `target` | Target to execute (`{"kind": "ingestion" \| "transformation", "id": "…"}`), or: |
 | `script` | The [script](#scripts) to make and execute. Reading the job gives it as `target` too, of kind `script` |
-| `parameters` | Run parameters passed to every run of this job (`tables` / `full_refresh` for ingestions; `command` / `select` / `exclude` / `full_refresh` for dbt transformations; `parameters` for Python ones; a [list](#scripts) for a script) |
+| `parameters` | Run parameters passed to every run of this job (`tables` / `full_refresh` for ingestions; `command` / `select` / `exclude` / `full_refresh` for transformations; a [list](#scripts) for a script) |
 | `triggers` | Up to 20 `schedule` and/or `after` triggers |
 | `retries` | Number of automatic retry attempts after a `failed` run (`0`–`10`, default `0`). Cancelled runs are never retried |
 | `retry_delay_seconds` | Delay before a retry run may start (`0`–`86400`, default `60`) |
@@ -238,10 +237,9 @@ Making a job through the API:
 | `code_secret` | The access token of a private Git repository. Encrypted at rest and write-only: `has_code_secret` says whether there is one |
 | `run_as_id` | Its [run-as account](#run-as-account) |
 | `catalog`, `namespace` | Optional, together: where a table that the code names without them is. Without them, the code writes `catalog.namespace.table` |
-| `parameters` | Of the job, up to 20: each with a name, a [type](./transformations.md#parameters) and a value |
+| `parameters` | Of the job, up to 20: each with a name, a [type](./scripts.md#parameters) and a value |
 
-- **What the code gets**: the same as a [Python](./transformations.md#what-the-code-gets) or
-  [notebook](./transformations.md#notebooks) transformation.
+- **What the code gets**, and how a notebook runs: [Python Files & Notebooks](./scripts.md).
 - **Other values for one run**: `POST …/jobs/{job}/runs` with
   `{"parameters": {"day": "2026-12-01"}}`. A retry keeps them.
 - **Grants**: none is checked before a run. What the code may not read or write fails there.

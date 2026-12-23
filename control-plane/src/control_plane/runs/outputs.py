@@ -2,7 +2,7 @@
 of a run of a notebook, whatever its target runs since. The run sends it with its run token,
 which says whose output it is (PUT /run-outputs/v1/output, outputs_router.py); members read it
 on the run's page. Outputs are kept in a bucket of their own (RunOutputStorage), apart from
-the catalogs', since a transformation may move to another catalog; they go with their target.
+the catalogs', which a script outlives; they go with their job.
 """
 
 import json

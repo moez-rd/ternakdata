@@ -38,7 +38,7 @@ export function whatRuns({ script, target }: Pick<Job, 'script' | 'target'>): {
 export function eachRunText({ target, parameters }: Pick<Job, 'target' | 'parameters'>): string {
   const does = describeParameters(parameters)
   if (target.kind !== 'ingestion' || ('tables' in parameters && parameters.tables)) {
-    return does || 'Its code as it is'
+    return does
   }
   return does ? `All its tables · ${does}` : 'All its tables'
 }

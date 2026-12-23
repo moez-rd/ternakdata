@@ -92,7 +92,7 @@ its [connector](#connectors).
   the control plane (`runs/outputs_router.py`) with its run token, and the
   control plane keeps it in bucket `ternakdata-run-outputs` under
   `<target id>/<run id>/`, apart from catalogs, deleted with the target
-  ([Run outputs](/transformations#run-outputs)).
+  ([Run outputs](/scripts#run-outputs)).
 - Runs can be cancelled, and they fail after `RUN_TIMEOUT_SECONDS`. Runs of an
   orchestrator that dies fail once their lease runs out.
 - Details: [orchestrator/README.md](https://github.com/moez-rd/ternakdata/blob/main/orchestrator/README.md).
@@ -208,7 +208,7 @@ console/           src/routes/ (pages), src/features/<feature>/ (its queries, co
 orchestrator/      the Rust orchestrator and its Dockerfile
 runners/           dlt/, dbt/, python/, volume-fs/ (Spark's volume:// file system, Java), spark-catalog/ (the catalog without tables of a Python run's Spark, Java), and the Dockerfile of the runner image and the Spark image
 packages/          connectors/: one folder per kind of connection, shared by the control plane and the dlt runner; _template/ to copy; tests/contract/
-examples/          an IdP (Keycloak), a source for each connector (PostgreSQL, MySQL, REST API, S3), a dbt project, a Python transformation and a notebook
+examples/          an IdP (Keycloak), a source for each connector (PostgreSQL, MySQL, REST API, S3), a dbt project, a Python file and a notebook for jobs, and a Python ingestion
 scripts/           install.sh and install.ps1: the installer; setup-env.sh and setup-env.ps1: create .env
 docs/              these pages (Markdown), connectors/ (one page per connector), examples/, images/, and agents/ (for coding agents, not on the site)
 website/           the Docusaurus site that shows docs/: docusaurus.config.ts, sidebars.ts, src/ (home page, theme), public/ (logo, openapi.json)
@@ -281,17 +281,16 @@ A transformation has two axes, each a registry in
 
 | Axis | Registry | Each entry holds | Today |
 |---|---|---|---|
-| **Kind** (what the code is) | `kinds/registry.py` | Settings and run request models, the runner's name (`<name>-runner` in the runner image), and how to check a run request and build that runner's spec | `dbt.py`, `python.py`, `notebook.py` |
+| **Kind** (what the code is) | `kinds/registry.py` | Settings and run request models, the runner's name (`<name>-runner` in the runner image), and how to build that runner's spec | `dbt.py` |
 | **Code source** (where the code is) | `code_sources/registry.py` | Settings model, secret label (if any), whether runs run only published versions, and its part of a runner's spec (`code`) | `git.py`, `workspace.py` |
 
 `transformations` stores `kind` and `settings`, `code` (the code source's settings, with its
 own `kind`) and one sealed `code_secret`. `scripts` stores the last two in the same way
 (`targets/code.py`), with the file to run in `code` for Git too. Any kind may take code from
 any code source; a kind checks a workspace source's main file (`check_main`). A run's spec
-names every active catalog of the project, whatever the kind. A kind whose runs run one file
-says which (`main`), and the run records it in `runs.main_file` when its spec is built: the
-version's main file, or for Git the settings' (a script's `code`). A run of a notebook keeps
-an output, and gets `output_uri` in its spec.
+names every active catalog of the project, whatever the kind. A script's run records the file it
+runs in `runs.main_file` when its spec is built: the version's main file, or for Git the one in
+`code`. A run of a notebook keeps an output, and gets `output_uri` in its spec.
 
 Code from a workspace runs as published (`versions/service.py`), for any target whose
 `workspace_code()` names a folder and main file: a transformation's, a Python ingestion's
@@ -303,7 +302,7 @@ so the runner needs nothing but its spec. A version with packages also names its
 (`target_versions.environment_hash`), which the run's spec passes to the orchestrator.
 
 A runner owns its spec. The dbt and Python runners export their spec's JSON Schema
-(`<kind>-runner --print-schema` into `runners/<kind>/spec.schema.json`, kept current by
+(`<name>-runner --print-schema` into `runners/<name>/spec.schema.json`, kept current by
 their tests), and a control-plane test checks the specs it builds against that file.
 
 The Python runner runs the main file in a child process that gets only a context file
@@ -311,10 +310,11 @@ The Python runner runs the main file in a child process that gets only a context
 module reads it: `spark` starts the run's own Spark Connect server on first use, and
 renews the run token; `volume://` paths work in pandas through an fsspec file system that
 the volume signer signs. A notebook runs in that child process with nbclient, its cells on
-an IPython kernel; the executed notebook is the run's output. The console asks
-`GET /api/v1/transformation-kinds` and `GET /api/v1/code-sources` for the JSON Schemas and
-renders the forms with `SchemaForm.tsx`. Adding a kind or a code source is a module and a
-line in its registry, plus its runner, installed in the runner image.
+an IPython kernel; the executed notebook is the run's output.
+
+The console asks `GET /api/v1/transformation-kinds` and `GET /api/v1/code-sources` for the JSON
+Schemas and renders the forms with `SchemaForm.tsx`. Adding a kind or a code source is a module
+and a line in its registry, plus a kind's runner, installed in the runner image.
 
 ## Sharing objects and protocols
 

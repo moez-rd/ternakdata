@@ -5,7 +5,8 @@ source. An **ingestion** uses a connection to copy selected tables or resources 
 Iceberg namespace of a catalog, or files into a [volume](./volumes.md), powered by
 [dlt](https://dlthub.com/docs). An ingestion with no connection loads
 [files of a volume into tables](#files-of-a-volume-into-tables), and a
-[Python ingestion](#python-ingestions) loads what its own code gives.
+[Python ingestion](#python-ingestions) loads what its own code gives. Python code that does other
+work is a job's: [Where work belongs](./overview.md#where-work-belongs).
 
 Each connection has a **kind**, served by a connector, and one write-only `secret`: a
 database password, an API token or a client secret, as its kind takes it. Secrets are encrypted at rest with

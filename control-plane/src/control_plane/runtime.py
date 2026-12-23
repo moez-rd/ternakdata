@@ -95,7 +95,6 @@ class Runtime:
             session,
             self.catalog_server,
             self.object_storage,
-            self.run_outputs,
             self.applier(session),
             principal,
         )
@@ -129,7 +128,7 @@ class Runtime:
         return IngestionService(session, principal)
 
     def transformations(self, session: AsyncSession, principal: Principal) -> TransformationService:
-        return TransformationService(session, self.secret_box, self.run_outputs, principal)
+        return TransformationService(session, self.secret_box, principal)
 
     def jobs(self, session: AsyncSession, principal: Principal) -> JobService:
         return JobService(session, self.secret_box, self.run_outputs, principal)

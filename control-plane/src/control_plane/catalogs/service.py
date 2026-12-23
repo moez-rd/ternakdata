@@ -27,7 +27,6 @@ from control_plane.ports import (
     Namespace,
     ObjectStorage,
     ObjectStorageError,
-    RunOutputStorage,
     Table,
 )
 from control_plane.projects.models import Project, ProjectStatus
@@ -78,14 +77,12 @@ class CatalogService:
         session: AsyncSession,
         catalog_server: CatalogServer,
         object_storage: ObjectStorage,
-        run_outputs: RunOutputStorage,
         applier: AccessApplier,
         principal: Principal,
     ) -> None:
         self.session = session
         self.catalog_server = catalog_server
         self.object_storage = object_storage
-        self.run_outputs = run_outputs
         self.applier = applier
         self.principal = principal
 
@@ -177,11 +174,7 @@ class CatalogService:
             .where(Target.catalog_id == catalog.id, Target.kind == TargetKind.SCRIPT)
             .values(catalog_id=None, namespace=None)
         )
-        # The other targets go with it, and the outputs of their runs. So do its grants.
-        for target_id in await self.session.scalars(
-            select(Target.id).where(Target.catalog_id == catalog.id)
-        ):
-            await self.run_outputs.delete_target(target_id)
+        # The other targets go with it. So do its grants.
         await self.session.delete(catalog)
         await self.session.commit()
 

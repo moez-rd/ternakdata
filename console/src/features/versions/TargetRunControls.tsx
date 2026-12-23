@@ -61,7 +61,6 @@ export function TargetRunBanners({
   startedRun,
   onDismissStartedRun,
   code,
-  refusal,
   canPublish,
   publisher,
   versions,
@@ -84,8 +83,6 @@ export function TargetRunBanners({
   startedRun: Run | null
   onDismissStartedRun: () => void
   code: PublishedCodeState
-  /** Why the caller may not run it, whatever its code. */
-  refusal?: string
   canPublish: boolean
   /** Who to ask to publish it, when the caller may not. */
   publisher: string
@@ -146,11 +143,6 @@ export function TargetRunBanners({
           {canPublish
             ? 'Publish again to install them again.'
             : `Ask ${publisher} to publish again.`}
-        </Banner>
-      )}
-      {refusal && (
-        <Banner tone="info" className="mb-0">
-          {refusal}
         </Banner>
       )}
       <ErrorMessage error={error} />

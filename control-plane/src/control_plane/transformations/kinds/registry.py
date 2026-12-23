@@ -9,12 +9,8 @@ from pydantic import BaseModel, Field, create_model
 
 from control_plane.transformations.kinds.base import TransformationKind
 from control_plane.transformations.kinds.dbt import DBT
-from control_plane.transformations.kinds.notebook import NOTEBOOK
-from control_plane.transformations.kinds.python import PYTHON
 
-KINDS: dict[str, TransformationKind[Any, Any]] = {
-    kind.kind: kind for kind in [DBT, PYTHON, NOTEBOOK]
-}
+KINDS: dict[str, TransformationKind[Any, Any]] = {kind.kind: kind for kind in [DBT]}
 
 
 def kind_of(kind: str) -> TransformationKind[Any, Any]:

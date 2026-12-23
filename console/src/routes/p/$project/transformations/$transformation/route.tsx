@@ -18,10 +18,8 @@ import {
 } from '@/features/transformations/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { TargetAside } from '@/features/runs/TargetAside'
-import { needsValues, parametersOf } from '@/features/transformations/parameters'
-import { RunParametersDialog } from '@/features/transformations/RunParametersDialog'
 import { TransformationNotFound } from '@/features/transformations/TransformationNotFound'
-import { canPublish, publisherOf, runRefusal } from '@/features/versions/permissions'
+import { canPublish, publisherOf } from '@/features/versions/permissions'
 import { TargetRunActions, TargetRunBanners } from '@/features/versions/TargetRunControls'
 import { usePublishedTarget } from '@/features/versions/usePublishedTarget'
 import { doneSearch } from '@/lib/done'
@@ -71,11 +69,7 @@ function TransformationPage() {
     isStarting: start.isPending,
   })
   const [confirmingRefresh, setConfirmingRefresh] = useState(false)
-  // A Python transformation's parameters, asked for before a run that sets them.
-  const parameters = parametersOf(transformation)
-  const refusal = runRefusal(transformation, parameters)
   const publishable = source.published && canPublish('transformations', transformation, canManage)
-  const [askingValues, setAskingValues] = useState(false)
   const params = { project, transformation: id }
   const onOverview = Boolean(
     useMatchRoute()({ to: '/p/$project/transformations/$transformation', params }),
@@ -99,27 +93,20 @@ function TransformationPage() {
         <TargetRunActions
           canPublish={publishable}
           waiting={target.waiting}
-          disabled={target.runDisabled || refusal !== undefined}
-          title={refusal ?? target.code.why}
+          disabled={target.runDisabled}
+          title={target.code.why}
           onPublish={() => target.setPublishing(true)}
           onRun={() =>
-            needsValues(parameters)
-              ? setAskingValues(true)
-              : start.mutate(undefined, { onSuccess: (run) => target.setStartedRun(run) })
+            start.mutate(undefined, { onSuccess: (run) => target.setStartedRun(run) })
           }
         />
       }
       menu={
-        // Neither runs with the default parameters.
-        !transformation.use_permission ? undefined : transformation.kind === 'dbt' ? (
+        // It does not run with the default parameters.
+        transformation.use_permission ? (
           <MenuItem disabled={target.runDisabled} onClick={() => setConfirmingRefresh(true)}>
             <Icon name="refresh" />
             Run full refresh
-          </MenuItem>
-        ) : parameters.length > 0 ? (
-          <MenuItem disabled={target.runDisabled} onClick={() => setAskingValues(true)}>
-            <Icon name="play" />
-            Run with parameters…
           </MenuItem>
         ) : undefined
       }
@@ -172,7 +159,6 @@ function TransformationPage() {
           startedRun={target.startedRun}
           onDismissStartedRun={() => target.setStartedRun(null)}
           code={target.code}
-          refusal={refusal}
           canPublish={publishable}
           publisher={publisherOf('transformations', transformation)}
           versions={
@@ -180,7 +166,7 @@ function TransformationPage() {
               Versions
             </Link>
           }
-          error={askingValues ? null : start.error}
+          error={start.error}
           needsOrchestrator={target.needsOrchestrator}
           publishing={target.publishing}
           onPublishingChange={target.setPublishing}
@@ -199,28 +185,6 @@ function TransformationPage() {
       }
     >
       <Outlet />
-      <RunParametersDialog
-        label={transformation.display_name}
-        parameters={parameters}
-        open={askingValues}
-        onOpenChange={(open) => {
-          setAskingValues(open)
-          start.reset()
-        }}
-        pending={start.isPending}
-        error={askingValues ? start.error : null}
-        onRun={(values) =>
-          start.mutate(
-            { parameters: values },
-            {
-              onSuccess: (run) => {
-                setAskingValues(false)
-                target.setStartedRun(run)
-              },
-            },
-          )
-        }
-      />
       <FullRefreshNotice
         open={confirmingRefresh}
         disabled={start.isPending || target.waiting}

@@ -1,5 +1,4 @@
 import { useId, useRef, type ReactNode } from 'react'
-import type { Ingestion, Transformation } from '@/api/client'
 import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
@@ -18,51 +17,11 @@ import {
 } from '@/features/jobs/jobForm'
 import { TIMEZONES, type TargetKey } from '@/features/jobs/jobs'
 import type { TargetOption } from '@/features/jobs/useJobTargets'
-import { ParameterFields } from '@/features/transformations/ParameterFields'
-import { parametersOf } from '@/features/transformations/parameters'
 
 // The fields that the cards of the job form and the job's dialogs share.
 
-/** What each run of an ingestion or a transformation does: its tables, its dbt command or its
- * parameter values. */
-export function EachRunFields({
-  target,
-  value,
-  tablesError,
-  onChange,
-}: {
-  target: { ingestion: Ingestion } | { transformation: Transformation }
-  value: EachRun
-  tablesError?: string
-  onChange: (changed: Partial<EachRun>) => void
-}) {
-  if ('ingestion' in target) {
-    return (
-      <TableFields
-        all={target.ingestion.tables}
-        value={value}
-        error={tablesError}
-        onChange={onChange}
-      />
-    )
-  }
-  const { transformation } = target
-  if (transformation.kind === 'dbt') {
-    return <DbtFields value={value} onChange={onChange} />
-  }
-  const parameters = parametersOf(transformation)
-  return parameters.length > 0 ? (
-    <ParameterFields
-      parameters={parameters}
-      values={value.values}
-      onChange={(values) => onChange({ values })}
-    />
-  ) : (
-    <p className="text-muted">It has no parameters: each run runs it as it is.</p>
-  )
-}
-
-function TableFields({
+/** What each run of an ingestion does. `all` are its tables. */
+export function TableFields({
   all,
   value: { tables, fullRefresh },
   error,
@@ -107,7 +66,8 @@ function TableFields({
   )
 }
 
-function DbtFields({
+/** What each run of a transformation does. */
+export function DbtFields({
   value: { command, select, exclude, fullRefresh },
   onChange,
 }: {

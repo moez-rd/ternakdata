@@ -25,7 +25,7 @@ def run_token(lifetime: int = 3600) -> str:
 
 def make_spec(**changes: Any) -> dict[str, Any]:
     data: dict[str, Any] = {
-        "target": "transformation_01a24b26",
+        "target": "script_01a24b26",
         "code": {
             "kind": "workspace",
             "version": 3,

@@ -45,14 +45,8 @@ function TransformationsPage() {
       ),
     },
     {
-      header: 'Kind',
-      width: '14%',
-      sortValue: (transformation) => transformation.kind,
-      cell: (transformation) => transformation.kind,
-    },
-    {
       header: 'Code',
-      width: '34%',
+      width: '44%',
       sortValue: (transformation) => transformation.code_location,
       cell: (transformation) => <code>{transformation.code_location}</code>,
     },
@@ -77,7 +71,7 @@ function TransformationsPage() {
       columns={columns}
       rowKey={(transformation) => transformation.id}
       filterText={(transformation) =>
-        `${transformation.display_name} ${transformation.kind} ${transformation.code_location} ${transformation.catalog}.${transformation.namespace}`
+        `${transformation.display_name} ${transformation.code_location} ${transformation.catalog}.${transformation.namespace}`
       }
       filterPlaceholder="Filter by name, code or target"
       initialSort={{ column: 0, direction: 'ascending' }}
@@ -98,7 +92,7 @@ function TransformationsPage() {
           }
         >
           {canManage
-            ? 'A transformation runs a dbt project or a Python file on Spark, writing Iceberg tables and views.'
+            ? 'A transformation runs a dbt project on Spark, which writes Iceberg tables and views.'
             : 'The project owners create them.'}
         </EmptyState>
       }

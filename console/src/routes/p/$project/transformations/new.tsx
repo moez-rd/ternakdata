@@ -99,7 +99,7 @@ function CreateTransformation({
   }
 
   function onSubmit() {
-    create.mutate({ ...form.request, kind: form.kind.kind } as TransformationCreate, {
+    create.mutate({ ...form.request, kind: 'dbt' } as TransformationCreate, {
       onSuccess: async (transformation) => {
         await form.offer.give()
         await navigate({
@@ -118,7 +118,7 @@ function CreateTransformation({
       title={TITLE}
       submitLabel={creating ? 'Creating…' : TITLE}
       pending={creating}
-      problem={[problems.code, problems.settings, problems.destination, form.problem][current]}
+      problem={[problems.code, null, problems.destination, form.problem][current]}
       error={nameError ? null : create.error}
       cancel={{ to: '/p/$project/transformations', params: { project } }}
       dirty={dirty}
@@ -146,9 +146,9 @@ function CreateTransformation({
   )
 }
 
-function stepsOf({ values, kind, source }: TransformationForm): FormStep[] {
+function stepsOf({ values, source }: TransformationForm): FormStep[] {
   return [
-    { label: 'Code', value: `${kind.title}, ${source.title}` },
+    { label: 'Code', value: source.title },
     { label: 'Settings', value: 'Done' },
     { label: 'Destination', value: `${values.catalog}.${values.namespace}` },
     { label: 'Review' },

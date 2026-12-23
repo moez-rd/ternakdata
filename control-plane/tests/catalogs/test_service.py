@@ -25,11 +25,10 @@ def service(
     session: AsyncSession,
     catalog_server: FakeCatalogServer,
     object_storage: FakeObjectStorage,
-    run_outputs: FakeRunOutputStorage,
     applier: AccessApplier,
     principal: Principal,
 ) -> CatalogService:
-    return CatalogService(session, catalog_server, object_storage, run_outputs, applier, principal)
+    return CatalogService(session, catalog_server, object_storage, applier, principal)
 
 
 @pytest.fixture

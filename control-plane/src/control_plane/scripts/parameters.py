@@ -25,7 +25,7 @@ ParameterName = Annotated[str, StringConstraints(pattern=r"^[a-z_][a-z0-9_]{0,62
 Value = StrictBool | StrictInt | StrictFloat | StrictStr
 
 
-EXPECTED = {
+_EXPECTED = {
     ParameterType.STRING: "expected text",
     ParameterType.INTEGER: "expected a whole number",
     ParameterType.NUMBER: "expected a number, as in 12.5",
@@ -34,14 +34,14 @@ EXPECTED = {
 }
 
 
-def is_date(text: str) -> bool:
+def _is_date(text: str) -> bool:
     try:
         return len(text) == 10 and date.fromisoformat(text) is not None
     except ValueError:
         return False
 
 
-def value_of(kind: ParameterType, value: Value) -> Value:
+def _value_of(kind: ParameterType, value: Value) -> Value:
     """A value for a parameter of type `kind`, checked. ValueError says what was expected."""
     number = isinstance(value, int | float) and not isinstance(value, bool)
     match kind:
@@ -53,9 +53,9 @@ def value_of(kind: ParameterType, value: Value) -> Value:
             return value
         case ParameterType.BOOLEAN if isinstance(value, bool):
             return value
-        case ParameterType.DATE if isinstance(value, str) and is_date(value):
+        case ParameterType.DATE if isinstance(value, str) and _is_date(value):
             return value
-    raise ValueError(EXPECTED[kind])
+    raise ValueError(_EXPECTED[kind])
 
 
 class ScriptParameter(BaseModel):
@@ -70,7 +70,7 @@ class ScriptParameter(BaseModel):
     @model_validator(mode="after")
     def _check_value(self) -> Self:
         try:
-            value_of(self.type, self.value)
+            _value_of(self.type, self.value)
         except ValueError as error:
             raise ValueError(f"{self.name}: {error}") from None
         return self
@@ -101,7 +101,7 @@ def with_values(
         name = parameter["name"]
         value = values.get(name, parameter["value"])
         try:
-            changed.append({**parameter, "value": value_of(parameter["type"], value)})
+            changed.append({**parameter, "value": _value_of(parameter["type"], value)})
         except ValueError as error:
             raise ValueError(f"{name}: {error}") from None
     return changed

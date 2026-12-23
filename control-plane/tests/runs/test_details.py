@@ -36,12 +36,8 @@ SHOP = {
 }
 DAILY = {
     "display_name": "daily",
-    "kind": "notebook",
-    "settings": {
-        "main": "daily.ipynb",
-        "parameters": [{"name": "day", "type": "date", "default": "2026-12-19"}],
-    },
-    "code": {"kind": "git", "url": "https://git.example.com/jobs.git"},
+    "kind": "dbt",
+    "code": {"kind": "git", "url": "https://git.example.com/analytics.git"},
     "catalog": "lab",
     "namespace": "analytics",
     "run_as_id": "@etl",
@@ -228,27 +224,34 @@ async def test_only_who_may_use_the_account_sees_the_details(
 
 
 @WHO
-@pytest.mark.parametrize("kind", ["transformation", "script"])
-async def test_the_log_and_the_output_are_refused_naming_the_account(
+@KIND
+async def test_the_log_is_refused_naming_the_account(
+    world: World, orchestrator: FakeOrchestrator, kind: str, who: str
+) -> None:
+    run_id = await failed_run(world, orchestrator, kind)
+
+    log = await world.refusal(who, f"{RUNS}/{run_id}/logs")
+
+    only = "Only people who may use service account 'etl' can see the run's log"
+    assert log == (None if who in WITH else only)
+
+
+@WHO
+async def test_the_output_is_refused_naming_the_account(
     world: World,
     orchestrator: FakeOrchestrator,
     run_outputs: FakeRunOutputStorage,
     session: AsyncSession,
-    kind: str,
     who: str,
 ) -> None:
-    run_id = await failed_run(world, orchestrator, kind)
+    run_id = await failed_run(world, orchestrator, "script")
     run = await session.get_one(Run, UUID(run_id))
     await run_outputs.put(run.target_id, run.id, b"{}")
 
-    log = await world.refusal(who, f"{RUNS}/{run_id}/logs")
     output = await world.refusal(who, f"{RUNS}/{run_id}/output")
 
-    if who in WITH:
-        assert (log, output) == (None, None)
-    else:
-        only = "Only people who may use service account 'etl' can see the run's"
-        assert (log, output) == (f"{only} log", f"{only} output")
+    only = "Only people who may use service account 'etl' can see the run's output"
+    assert output == (None if who in WITH else only)
 
 
 @WHO

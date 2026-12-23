@@ -1,8 +1,7 @@
 # Python runner
 
 Runs one `.py` file or notebook (`.ipynb`), from a Git repository or a published workspace
-version, with a Spark of the run's own. Scripts, and Python and notebook transformations, run
-with it.
+version, with a Spark of the run's own: the script of a job.
 
 One process runs one run, in a [run container](../../docs/architecture.md#run-containers)
 of the runner image ([`../Dockerfile`](../Dockerfile)), as the [dbt runner](../dbt) does:
@@ -56,7 +55,7 @@ orders.writeTo("lab.analytics.daily_orders").createOrReplace()
 | Name | What |
 |---|---|
 | `spark` | A Spark Connect session on every active catalog of the project, of which the run-as account's grants open some. [Which one a table named without a catalog is in](#default-catalog) |
-| `parameters` | Every parameter of the run, given or by default: `str`, `int`, `float`, `bool`, or `datetime.date` for a date |
+| `parameters` | Every parameter of the run: `str`, `int`, `float`, `bool`, or `datetime.date` for a date |
 | `volume://<catalog>/<namespace>/<volume>/<path>` | Files of the catalogs' volumes, in Spark and through fsspec: `pd.read_csv("volume://…")` |
 
 ### Default catalog

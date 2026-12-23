@@ -21,7 +21,7 @@ const FEATURES = [
   },
   {
     title: "Jobs & Schedules",
-    details: "Run ingestions and transformations on cron schedules or after upstream runs succeed, with retries.",
+    details: "Run ingestions, transformations, and your own Python files and notebooks, on schedules or after each other, with retries.",
     link: "/jobs-and-runs",
   },
   {

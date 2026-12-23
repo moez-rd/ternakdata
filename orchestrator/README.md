@@ -24,8 +24,8 @@ orchestrator runs no user code, and run containers get no socket.
 
 1. The control plane adds a run, `queued`, and notifies the `runs_queued` channel. So
    does the orchestrator, for the runs of jobs.
-2. The orchestrator claims the oldest queued run whose target (an ingestion or a
-   transformation) has no run going, and that may start now (a retry waits its delay):
+2. The orchestrator claims the oldest queued run whose target (an ingestion, a
+   transformation or a script) has no run going, and that may start now (a retry waits its delay):
    it becomes `running`, held by this orchestrator with a lease of 60 seconds. Besides
    the notification, it looks every 5 seconds.
 3. It asks the control plane for the run's spec (`POST /internal/v1/runs/{id}/spec`,
@@ -34,7 +34,7 @@ orchestrator runs no user code, and run containers get no socket.
    a password that cannot be decrypted say, the run fails with the reason.
 4. It makes the run's container ([Run containers](../docs/architecture.md#run-containers)),
    starts `<runner>-runner` in it, writes the spec to its stdin and reads the result
-   from the last line of its stdout. A transformation's runner fetches its code first,
+   from the last line of its stdout. The runner of a transformation or a script fetches its code first,
    online; when it says so on stdout (`{"event": "fetched"}`), the orchestrator takes the
    container off the internet, or stops it if it cannot. The result: `{"status", "error", "result"}`. It records the
    status and error, and keeps `result` as given, without looking into it. What the runner writes to stderr goes to the run's

@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import type { CodeSource, Transformation } from '../../api/client'
-import { codeProblem, newCode, requestOf, settingsProblem, titleOf, valuesOf } from './transformationForm'
+import { codeProblem, newCode, requestOf, titleOf, valuesOf } from './transformationForm'
 
 const TRANSFORMATION: Transformation = {
   id: 'a911c82a5bd9',
   display_name: 'Shop mart',
-  kind: 'python',
-  settings: { main: 'jobs/mart.py', parameters: [] },
+  kind: 'dbt',
+  settings: { project_dir: 'dbt/mart' },
   code: { kind: 'git', url: 'https://git.example.com/analytics.git', ref: 'main', username: null },
   code_location: 'https://git.example.com/analytics.git',
   has_code_secret: true,
@@ -41,21 +41,23 @@ describe('a transformation opened and saved', () => {
   })
 })
 
-describe('what is missing', () => {
+describe('code from a workspace', () => {
   const workspace = (main: string) => ({ kind: 'workspace', folder: 'shop', main })
 
-  test('the main file of workspace code, one its kind runs', () => {
-    expect(codeProblem({ kind: 'python', code: workspace('') })).not.toBeNull()
-    expect(codeProblem({ kind: 'python', code: workspace('a.ipynb') })).not.toBeNull()
-    expect(codeProblem({ kind: 'python', code: workspace('a.py') })).toBeNull()
-    expect(codeProblem({ kind: 'python', code: TRANSFORMATION.code })).toBeNull()
+  test('needs the dbt_project.yml of a project', () => {
+    for (const main of ['', 'models/orders.sql', 'old_dbt_project.yml']) {
+      expect(codeProblem({ code: workspace(main) })).not.toBeNull()
+    }
+    expect(codeProblem({ code: workspace('dbt_project.yml') })).toBeNull()
+    expect(codeProblem({ code: workspace('mart/dbt_project.yml') })).toBeNull()
+    expect(codeProblem({ code: TRANSFORMATION.code })).toBeNull()
   })
 
-  test('the main file named for code in a repository', () => {
-    const { code } = TRANSFORMATION
-    expect(settingsProblem({ kind: 'notebook', code, settings: { main: 'a.py' } })).toContain('.ipynb')
-    expect(settingsProblem({ kind: 'python', code, settings: { main: 'a.py' } })).toBeNull()
-    expect(settingsProblem({ kind: 'dbt', code, settings: { project_dir: '' } })).toBeNull()
+  test('takes the project folder from that file', () => {
+    const settings = (main: string) => saved({ code: workspace(main) }).settings
+
+    expect(settings('dbt_project.yml')).toEqual({ project_dir: '' })
+    expect(settings('teams/mart/dbt_project.yml')).toEqual({ project_dir: 'teams/mart' })
   })
 })
 
@@ -75,10 +77,9 @@ test('new code from a workspace starts in the one given', () => {
 test('a name is suggested from the code', () => {
   const { code } = TRANSFORMATION
   const workspace = { kind: 'workspace', folder: 'dbt/shop', main: 'dbt_project.yml' }
-  expect(titleOf({ kind: 'dbt', code, settings: { project_dir: '' } })).toBe('analytics')
-  expect(titleOf({ kind: 'dbt', code, settings: { project_dir: 'dbt/shop' } })).toBe('shop')
-  expect(titleOf({ kind: 'dbt', code: workspace, settings: {} })).toBe('shop')
-  expect(titleOf({ kind: 'python', code, settings: { main: 'jobs/mart.py' } })).toBe('mart')
-  expect(titleOf({ kind: 'python', code, settings: { main: 'main.py' } })).toBe('analytics')
-  expect(titleOf({ kind: 'dbt', code: { kind: 'git', url: '' }, settings: {} })).toBe('')
+  expect(titleOf({ code, settings: { project_dir: '' } })).toBe('analytics')
+  expect(titleOf({ code, settings: { project_dir: 'dbt/shop' } })).toBe('shop')
+  expect(titleOf({ code: workspace, settings: {} })).toBe('shop')
+  expect(titleOf({ code: { ...workspace, main: 'mart/dbt_project.yml' }, settings: {} })).toBe('mart')
+  expect(titleOf({ code: { kind: 'git', url: '' }, settings: {} })).toBe('')
 })

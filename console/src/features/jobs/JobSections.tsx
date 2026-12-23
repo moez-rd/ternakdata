@@ -16,10 +16,11 @@ import { Select } from '@/components/ui/Select'
 import { NamespaceField } from '@/features/catalogs/NamespaceField'
 import { AccountAccess } from '@/features/grants/AccountAccess'
 import {
-  EachRunFields,
+  DbtFields,
   ParameterValueInput,
   RemovableRow,
   RetryFields,
+  TableFields,
   TriggerFields,
 } from '@/features/jobs/JobFields'
 import {
@@ -90,7 +91,7 @@ const RUNS: { value: JobFormValues['runs']; title: string; hint: string }[] = [
   {
     value: 'transformation',
     title: 'Transformation',
-    hint: 'Runs a transformation of this project.',
+    hint: 'Runs a dbt transformation of this project.',
   },
 ]
 
@@ -136,7 +137,7 @@ function RunsSection({ form }: { form: JobForm }) {
         <>
           <TargetField
             label="Transformation"
-            hint="One transformation can have several jobs, each with its own settings."
+            hint="One transformation can have several jobs, each with its own dbt command."
             targets={form.transformations}
             value={values.transformation}
             error={problems.target}
@@ -193,17 +194,16 @@ function SavedRunsSection({ form, saved }: { form: JobForm; saved: Job }) {
 
 /** What each run of the picked ingestion or transformation does. */
 function TargetRunFields({ form }: { form: JobForm }) {
-  const { values, problems, ingestion, transformation } = form
-  const target =
-    values.runs === 'ingestion'
-      ? ingestion && { ingestion }
-      : transformation && { transformation }
+  const { values, problems, ingestion } = form
+  if (values.runs === 'transformation') {
+    return <DbtFields value={values.each} onChange={form.changeEach} />
+  }
   return (
-    target && (
-      <EachRunFields
-        target={target}
+    ingestion && (
+      <TableFields
+        all={ingestion.tables}
         value={values.each}
-        tablesError={problems.tables}
+        error={problems.tables}
         onChange={form.changeEach}
       />
     )

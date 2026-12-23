@@ -6,7 +6,7 @@ name: ternakdata
 # the runner image it starts each run from.
 #
 # Each run runs in a container of its own, on the `runs-internet` network: ingestions for
-# the whole run, transformations only to fetch their code, before they are moved to
+# the whole run, transformations and scripts only to fetch their code, before they are moved to
 # `runs`, which has no internet. Those networks hold only the control plane, Lakekeeper
 # and RustFS: a run cannot reach PostgreSQL, OpenFGA, the shared Spark Connect or the
 # orchestrator.
@@ -385,7 +385,7 @@ networks:
   # RUNS_NETWORK and RUNS_INTERNET_NETWORK). Only the control plane, Lakekeeper and
   # RustFS are on them.
   runs:
-    # No route out: transformations, once they have fetched their code.
+    # No route out: transformations and scripts, once they have fetched their code.
     internal: true
   runs-internet: {}
 

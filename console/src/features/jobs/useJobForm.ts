@@ -79,10 +79,7 @@ export function useJobForm(project: string, job: Job | null, startCode?: CodeVal
   const [checked, setChecked] = useState(false)
   const [values, setValues] = useState<JobFormValues>(() =>
     saved
-      ? valuesOf(
-          saved,
-          transformations.find(({ id }) => id === saved.target.id),
-        )
+      ? valuesOf(saved)
       : {
           displayName: '',
           runs: 'script',
@@ -93,13 +90,12 @@ export function useJobForm(project: string, job: Job | null, startCode?: CodeVal
           namespace: '',
           ingestion: ingestions[0]?.id ?? '',
           transformation: transformations[0]?.id ?? '',
-          each: newEachRun(transformations[0]),
+          each: newEachRun(),
           triggers: [newSchedule()],
           retries: 0,
           retryDelay: 60,
         },
   )
-  const transformation = transformations.find(({ id }) => id === values.transformation)
   const problems = problemsOf(values)
 
   function change(changed: Partial<JobFormValues>) {
@@ -115,16 +111,15 @@ export function useJobForm(project: string, job: Job | null, startCode?: CodeVal
     changeCode: (changed: Partial<CodeValues>) => change({ code: { ...values.code, ...changed } }),
     changeEach: (changed: Partial<EachRun>) => change({ each: { ...values.each, ...changed } }),
     /** Runs another kind of thing, all of it. */
-    changeRuns: (runs: JobFormValues['runs']) =>
-      change({ runs, each: newEachRun(transformation) }),
+    changeRuns: (runs: JobFormValues['runs']) => change({ runs, each: newEachRun() }),
     /** Runs another ingestion or transformation, all of it. */
     changeTarget: (kind: 'ingestion' | 'transformation', id: string) =>
-      change({ [kind]: id, each: newEachRun(transformations.find((t) => t.id === id)) }),
+      change({ [kind]: id, each: newEachRun() }),
     ingestions,
     transformations,
     upstreams,
     ingestion: ingestions.find(({ id }) => id === values.ingestion),
-    transformation,
+    transformation: transformations.find(({ id }) => id === values.transformation),
     /** The service account it runs as, once picked. */
     runAs: accounts.find(({ id }) => id === values.runAs),
     catalogs: catalogs.filter(
@@ -136,9 +131,9 @@ export function useJobForm(project: string, job: Job | null, startCode?: CodeVal
       setChecked(true)
       return !hasProblems(problems)
     },
-    request: requestOf(values, transformation?.kind),
+    request: requestOf(values),
     /** What differs from the saved job. */
-    changes: saved ? changesOf(saved, values, transformation) : {},
+    changes: saved ? changesOf(saved, values) : {},
     isCodeMoved: saved !== null && isCodeMoved(saved, values),
     isRepositoryMoved: saved !== null && isRepositoryMoved(saved, values),
   }

@@ -8,12 +8,12 @@
 [![License](https://img.shields.io/github/license/moez-rd/ternakdata)](LICENSE) [![Status: unstable](https://img.shields.io/badge/status-unstable-orange)](CONTRIBUTING.md) [![Lakehouse: Iceberg · Spark 4.1](https://img.shields.io/badge/lakehouse-Iceberg_%C2%B7_Spark_4.1-blue)](docs/architecture.md#components) [![Built with: Python 3.15 · Rust · React 19](https://img.shields.io/badge/built_with-Python_3.15_%C2%B7_Rust_%C2%B7_React_19-informational)](docs/architecture.md#components)
 
 A self-hosted lakehouse. It copies data from your databases and APIs into Apache
-Iceberg, transforms it with dbt, runs both on schedules, and shares the results with
-people, apps and AI agents.
+Iceberg, transforms it with dbt, runs your Python files and notebooks, all on schedules, and
+shares the results with people, apps and AI agents.
 
 - **Ingestions** copy PostgreSQL and MySQL / MariaDB tables and REST API resources into Iceberg (dlt).
-- **Transformations** run a dbt project from Git on Spark.
-- **Jobs** run them on a schedule, after each other, with retries.
+- **Transformations** run a dbt project from Git or a workspace on Spark.
+- **Jobs** run them, and your own Python files and notebooks, on a schedule, after each other, with retries.
 - **Query** any table with Spark SQL, in the console or the API.
 - **Data sharing** gives others collections of query endpoints with parameters to call (JSON or CSV).
 - **MCP server** lets AI agents explore, query and call query endpoints.
@@ -46,6 +46,8 @@ and some data to work with:
 - [examples/source-rest-api](examples/source-rest-api): a shop's REST API to copy.
 - [examples/source-s3](examples/source-s3): a bucket of the shop's files (PDFs, images).
 - [examples/dbt-shop](examples/dbt-shop): a dbt project for that shop.
+- [examples/python-shop](examples/python-shop): jobs with a Python file and a notebook for that shop.
+- [examples/python-ingestion](examples/python-ingestion): an ingestion in Python of that shop's REST API.
 
 ## Learn more
 

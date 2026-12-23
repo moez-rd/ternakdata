@@ -24,7 +24,7 @@ from control_plane.issuer.subjects import (
 from control_plane.lakekeeper.client import LakekeeperClient, S3Storage
 from control_plane.ports import CatalogServerError
 from control_plane.projects.models import Project, ProjectStatus
-from tests.conftest import FakeObjectStorage, FakeRunOutputStorage
+from tests.conftest import FakeObjectStorage
 
 pytestmark = pytest.mark.anyio
 
@@ -689,7 +689,6 @@ async def test_a_catalog_is_active_only_with_managed_access(
         session,
         client,
         FakeObjectStorage(),
-        FakeRunOutputStorage(),
         AccessApplier(session, client, login_enabled=False),
         LOCAL_PRINCIPAL,
     )

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { Environment, Ingestion, Job, PythonParameter, Transformation } from '@/api/client'
+import type { Environment, Ingestion, Job, Transformation } from '@/api/client'
 import {
   describeChanges,
   editorRunTitle,
@@ -29,22 +29,17 @@ function makeEnv(status: Environment['status']): Environment {
 function makeTransformation(overrides: {
   id: string
   display_name: string
-  kind: 'dbt' | 'python' | 'notebook'
   code:
     | { kind: 'workspace'; workspace_id: string; folder: string; main: string }
     | { kind: 'git'; url: string; ref: string }
   published_version?: number | null
-  parameters?: PythonParameter[]
 }): Transformation {
   return {
     id: overrides.id,
     id: overrides.id,
     display_name: overrides.display_name,
-    kind: overrides.kind,
-    settings:
-      overrides.kind === 'dbt'
-        ? { project_dir: '' }
-        : { main: 'run.py', parameters: overrides.parameters ?? [] },
+    kind: 'dbt',
+    settings: { project_dir: '' },
     code: overrides.code,
     code_location: '',
     has_code_secret: false,
@@ -105,27 +100,16 @@ describe('installing', () => {
 
 describe('targetsForWorkspaceFile', () => {
   test('matches workspace transformations, Python ingestions and jobs, ordered transformations first', () => {
-    const param: PythonParameter = { name: 'day', type: 'string', default: null }
     const transformations = [
       makeTransformation({
         id: 'dbt-sales',
         display_name: 'DBT Sales',
-        kind: 'dbt',
         code: { kind: 'workspace', workspace_id: 'shared', folder: 'sales', main: 'dbt_project.yml' },
         published_version: 2,
       }),
       makeTransformation({
-        id: 'py-etl',
-        display_name: 'Python ETL',
-        kind: 'python',
-        code: { kind: 'workspace', workspace_id: 'shared', folder: 'etl', main: 'load.py' },
-        published_version: 3,
-        parameters: [param],
-      }),
-      makeTransformation({
-        id: 'git-etl',
-        display_name: 'Git ETL',
-        kind: 'python',
+        id: 'git-sales',
+        display_name: 'Git Sales',
         code: { kind: 'git', url: 'https://example.com/repo.git', ref: 'main' },
         published_version: null,
       }),
@@ -165,19 +149,10 @@ describe('targetsForWorkspaceFile', () => {
 
     expect(targetsForWorkspaceFile('demo', 'shared', 'etl/load.py', transformations, ingestions, jobs)).toEqual([
       {
-        owner: { project: 'demo', family: 'transformations', id: 'py-etl' },
-        displayName: 'Python ETL',
-        main: 'load.py',
-        publishedVersion: 3,
-        parameters: [param],
-        access,
-      },
-      {
         owner: { project: 'demo', family: 'ingestions', id: 'py-ingest' },
         displayName: 'Python Ingest',
         main: 'load.py',
         publishedVersion: 1,
-        parameters: [],
         access,
       },
       {
@@ -185,7 +160,6 @@ describe('targetsForWorkspaceFile', () => {
         displayName: 'Load by hand',
         main: 'etl/load.py',
         publishedVersion: 4,
-        parameters: [],
         access,
       },
     ])
@@ -198,7 +172,6 @@ describe('targetsForWorkspaceFile', () => {
         displayName: 'DBT Sales',
         main: 'dbt_project.yml',
         publishedVersion: 2,
-        parameters: [],
         access,
       },
     ])
@@ -305,7 +278,6 @@ describe('editorRunTitle', () => {
     displayName: 'Python Ingest',
     main: 'load.py',
     publishedVersion: 3,
-    parameters: [],
     access,
   }
 
@@ -327,8 +299,7 @@ describe('editorRunTitle', () => {
       label: target.displayName,
     })
     expect(editorRunTitle(target, ready)).toBe('Run version 3 of Python Ingest')
-    expect(editorRunTitle(target, ready, 'Not yours')).toBe('Not yours')
-    expect(editorRunTitle(target, ready, undefined, true)).toBe(
+    expect(editorRunTitle(target, ready, true)).toBe(
       'Run version 3 of Python Ingest, without what changed since',
     )
   })

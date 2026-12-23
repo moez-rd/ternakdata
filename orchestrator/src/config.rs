@@ -29,7 +29,7 @@ pub struct Config {
 pub struct Containers {
     /// Holds every runner, as `<name>-runner` on its PATH.
     pub image: String,
-    /// The network of runs that may reach only the platform (transformations).
+    /// The network of runs that may reach only the platform (transformations and scripts).
     pub network: String,
     /// The network of runs that may reach the internet too (ingestions).
     pub internet_network: String,
