@@ -35,3 +35,10 @@ export function buttonStyles(
   const sizes = BUTTON_SIZES[size]
   return cn(BUTTON_BASE, iconOnly ? sizes.icon : sizes.label, BUTTON_VARIANTS[variant], className)
 }
+
+/** How a text control looks: its edge, fill, placeholder, focus ring and error. */
+export const INPUT_STYLE = cn(
+  'rounded-md border border-border-field bg-bg px-3 py-1 font-[inherit] text-text placeholder:text-muted placeholder:opacity-100 aria-invalid:border-danger disabled:cursor-not-allowed disabled:opacity-50',
+  // A 3px ring that covers the 1px border and grows 2px outside it, so it hugs the field.
+  'focus-visible:outline-3 focus-visible:-outline-offset-1 focus-visible:outline-accent',
+)

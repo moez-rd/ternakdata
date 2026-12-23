@@ -115,10 +115,10 @@ class ServiceAccountService:
                 f"{', '.join(uses)}. Pick another account for them first"
             )
         await self.applier.lock()
-        catalogs = await self.applier.granted_to(user.id)
+        objects = await self.applier.granted_to(user.id)
         await self.session.delete(user)
         try:
-            await self.applier.commit_catalogs(*catalogs)
+            await self.applier.commit_grants(objects)
         except IntegrityError:
             await self.session.rollback()
             raise ConflictError(

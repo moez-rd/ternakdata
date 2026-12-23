@@ -15,7 +15,7 @@ from control_plane.catalogs.models import Catalog
 from control_plane.grants.models import Grant
 from control_plane.issuer.subjects import Access
 from control_plane.users.models import User
-from tests.conftest import FakeCatalogServer
+from tests.conftest import FakeCatalogServer, grant_object
 
 pytestmark = pytest.mark.anyio
 
@@ -36,7 +36,11 @@ async def add_catalog(client: httpx.AsyncClient, name: str = "prod", **body: obj
 
 
 def read_for_all(catalog: str = "prod") -> dict[str, object]:
-    return {"receiver": {"kind": "all_people"}, "object": {"catalog": catalog}, "access": "read"}
+    return {
+        "receiver": {"kind": "all_people"},
+        "object": grant_object(catalog),
+        "access": "read",
+    }
 
 
 async def add_person(client: httpx.AsyncClient, email: str = "max@example.com") -> dict[str, str]:
@@ -63,7 +67,16 @@ async def test_a_new_catalog_is_open_unless_the_request_says_not_to(
 
     (grant,) = (await client.get(GRANTS)).json()
 
-    assert grant.keys() == {"id", "receiver", "object", "access", "given_by", "given_at"}
+    assert grant.keys() == {
+        "id",
+        "receiver",
+        "object",
+        "access",
+        "state",
+        "given_by",
+        "given_at",
+    }
+    assert grant["state"] == "applied"
     assert {key: grant[key] for key in ("receiver", "object", "access")} == read_for_all()
     assert grant["given_by"] is None  # there is no login
     prod, payroll = catalog_server.catalogs
@@ -289,12 +302,11 @@ async def test_grants_go_with_who_leaves(
 @pytest.mark.parametrize(
     "change",
     [
-        # Not yet: groups and other objects.
+        # Not yet: groups.
         {"receiver": {"kind": "group", "id": "0123456789ab"}},
         {"receiver": {"kind": "service_account"}},
         {"receiver": {"kind": "person", "id": "0123456789ab"}},
         {"receiver": {"kind": "all_people", "id": "0123456789ab"}},
-        {"object": {"catalog": "prod", "namespace": "bronze"}},
         {"object": {"catalog": "Not a name"}},
         # All people read at most.
         {"access": "write"},

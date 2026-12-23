@@ -3,16 +3,21 @@
 Each project has two roles there. "All people" has what the grants give the built-in group;
 the owners' role reads every catalog, for the project's owners and all platform admins. A
 grant to one person or service account goes to their subjects. So a change of people touches
-only the roles' members, and the catalogs that those who leave had grants on; a change of
-grants touches only a catalog.
+only the roles' members, and the objects that those who leave had grants on; a change of
+grants touches only its object.
+
+A grant names its object, and the catalog server knows objects by place. So each time a grant
+is applied its object is looked up by name, and the grant remembers the place: access is taken
+away there, also when the object has another name by then.
 """
 
 import logging
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
+from typing import NamedTuple
 from uuid import UUID
 
 import anyio
-from sqlalchemy import func, select
+from sqlalchemy import and_, delete, func, not_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
@@ -29,7 +34,7 @@ from control_plane.issuer.subjects import (
     subjects_of,
 )
 from control_plane.members.models import ProjectMember, ProjectRole
-from control_plane.ports import CatalogServer, CatalogServerError
+from control_plane.ports import CatalogServer, CatalogServerError, Namespace
 from control_plane.projects.models import Project, ProjectStatus
 from control_plane.users.models import User
 
@@ -38,6 +43,32 @@ logger = logging.getLogger(__name__)
 # Serializes changes of people and grants (pg_advisory_xact_lock): each one writes to the
 # catalog server what it reads here, so two at once could leave the older state there.
 LOCK_ID = 0x7464_6772_616E  # "tdgran"
+
+
+class GrantedObject(NamedTuple):
+    """What a grant is on, by name, and the place where it was applied last. A copy: it stays
+    when the grant goes."""
+
+    project_id: UUID
+    catalog_id: UUID
+    namespace: str | None = None
+    table_name: str | None = None
+    applied_to: str | None = None
+
+
+def objects_of(grants: Iterable[Grant]) -> list[GrantedObject]:
+    """What these grants are on, for a `commit_…`. Without the catalogs that the catalog server
+    does not have yet: one gets its grants when it is made (catalogs/service.py)."""
+    return [
+        GrantedObject(g.project_id, g.catalog_id, g.namespace, g.table_name, g.applied_to)
+        for g in grants
+        if g.catalog.status == CatalogStatus.ACTIVE
+    ]
+
+
+def grant_name(namespace: Namespace) -> str:
+    """A namespace as grants name it."""
+    return ".".join(namespace).lower()
 
 
 class AccessApplier:
@@ -60,71 +91,91 @@ class AccessApplier:
         on after it."""
         await self.session.execute(select(func.pg_advisory_xact_lock(LOCK_ID)))
 
-    async def granted_to(self, user_id: UUID) -> Sequence[Catalog]:
-        """The catalogs with a grant to this person or service account. Read them before
-        their memberships go, for the `commit_…` after it: their grants go too."""
-        found = await self.session.scalars(
-            select(Catalog)
-            .join(Grant, Grant.catalog_id == Catalog.id)
-            .where(Grant.user_id == user_id)
-            .order_by(Catalog.id)
+    async def granted_to(self, user_id: UUID) -> list[GrantedObject]:
+        """What this person or service account has a grant on. Read it before their
+        memberships go, for the `commit_…` after it: their grants go too."""
+        grants = await self.session.scalars(
+            select(Grant).where(Grant.user_id == user_id).order_by(Grant.id)
         )
-        return found.all()
+        return objects_of(grants)
 
-    async def commit_members(self, *project_ids: UUID, catalogs: Sequence[Catalog] = ()) -> None:
+    async def commit_members(
+        self, *project_ids: UUID, objects: Sequence[GrantedObject] = ()
+    ) -> None:
         """Commits a change of who is in these projects, or owns them, and of the grants on
-        `catalogs`."""
-        active = _active(catalogs)
+        `objects`."""
+        apply_grants = self._applying(objects)
 
         async def apply() -> None:
             for project_id in await self._active_projects(project_ids):
                 await self.apply_members(project_id)
-            await self._apply_catalogs(active)
+            await apply_grants()
 
         await self._commit(apply)
 
     async def commit_platform_admins(
-        self, *, operators: bool = True, catalogs: Sequence[Catalog] = ()
+        self, *, operators: bool = True, objects: Sequence[GrantedObject] = ()
     ) -> None:
         """Commits a change of who is a platform admin: they read every project's catalogs. As
         `operators` they may also do everything on the catalog server, with a token of their
-        own (catalog_server/router.py). And of the grants on `catalogs`."""
-        active = _active(catalogs)
+        own (catalog_server/router.py). And of the grants on `objects`."""
+        apply_grants = self._applying(objects)
 
         async def apply() -> None:
             if operators:
                 await self._apply_operators()
             for project_id in await self._active_projects():
                 await self.apply_members(project_id)
-            await self._apply_catalogs(active)
+            await apply_grants()
 
         await self._commit(apply)
 
-    async def commit_catalogs(self, *catalogs: Catalog, losing_write: User | None = None) -> None:
-        """Commits a change of the grants on `catalogs`.
+    async def commit_grants(
+        self, objects: Sequence[GrantedObject], *, losing_write: ProjectSubject | None = None
+    ) -> None:
+        """Commits a change of the grants on `objects`.
 
-        `losing_write` may write less than before. What its runs created is theirs on the
-        catalog server, and stays open to them without a grant. So its writing subject loses
-        everything there, and gets back what its grants give, on the other catalogs too: a
-        run that uses one at that moment may be refused.
+        `losing_write` is the writing subject of who may write less than before. What its runs
+        created is theirs on the catalog server, and stays open to them without a grant. So it
+        loses everything there, and gets back what its grants give, on other objects too: a run
+        that uses one at that moment may be refused.
         """
-        forgotten = None
-        if losing_write is not None:
-            others = await self.granted_to(losing_write.id)
-            catalogs = (*catalogs, *(c for c in others if c not in catalogs))
-            forgotten = subjects_of(
-                catalogs[0].project_id,
-                losing_write.id,
-                is_service_account=losing_write.email is None,
-            )[Access.WRITE]
-        active = _active(catalogs)
+        if losing_write is not None and losing_write.user_id is not None:
+            objects = [*objects, *await self.granted_to(losing_write.user_id)]
+        apply_grants = self._applying(objects)
 
         async def apply() -> None:
-            if forgotten is not None:
-                await self.catalog_server.forget_subject(forgotten)
-            await self._apply_catalogs(active)
+            if losing_write is not None:
+                await self.catalog_server.forget_subject(losing_write)
+            await apply_grants()
 
         await self._commit(apply)
+
+    async def commit_namespace(self, catalog: Catalog, namespace: Namespace) -> None:
+        """Applies the grants that waited for this namespace, which was just made."""
+        await self.lock()
+        waiting = await self.session.scalars(
+            select(Grant).where(
+                Grant.catalog_id == catalog.id,
+                Grant.namespace == grant_name(namespace),
+                Grant.table_name.is_(None),
+            )
+        )
+        if objects := objects_of(waiting):
+            await self.commit_grants(objects)
+
+    async def commit_dropped_namespace(self, catalog: Catalog, namespace: Namespace) -> None:
+        """Deletes the grants on a namespace that was just dropped, and on all that was in
+        it."""
+        name = grant_name(namespace)
+        inside = and_(
+            Grant.catalog_id == catalog.id,
+            or_(Grant.namespace == name, func.starts_with(Grant.namespace, f"{name}.")),
+        )
+        # A table may have moved to another namespace before: its access goes as well.
+        objects = objects_of(await self.session.scalars(select(Grant).where(inside)))
+        await self.session.execute(delete(Grant).where(inside))
+        await self.commit_grants(objects)
 
     async def apply_everything(self) -> int:
         """Applies the platform admins, and every project's people and grants. Commits as it
@@ -141,8 +192,10 @@ class AccessApplier:
                     Catalog.project_id == project_id, Catalog.status == CatalogStatus.ACTIVE
                 )
             )
-            for catalog_id in catalogs.all():
-                await self.apply_catalog(project_id, catalog_id)
+            grants = await self.session.scalars(select(Grant).where(Grant.project_id == project_id))
+            # Every catalog: the owners' role reads those without a grant too.
+            objects = [GrantedObject(project_id, catalog_id) for catalog_id in catalogs]
+            await self._applying([*objects, *objects_of(grants)])()
             await self.session.commit()
         return len(projects)
 
@@ -171,11 +224,59 @@ class AccessApplier:
 
     async def apply_catalog(self, project_id: UUID, catalog_id: UUID) -> None:
         """Gives everyone what they have on the catalog now, and nothing else."""
-        access: dict[ProjectSubject | SubjectRole, Access] = {owners(project_id): Access.READ}
+        await self._applying([GrantedObject(project_id, catalog_id)])()
+
+    def _applying(self, objects: Iterable[GrantedObject]) -> Callable[[], Awaitable[None]]:
+        """What gives everyone what they have on these objects at that moment, and nothing
+        else. Called again, after a rollback, it also does so where only the first call found
+        them."""
+        places = {o.applied_to: o for o in objects if o.applied_to is not None}
+        names = dict.fromkeys(o._replace(applied_to=None) for o in objects)
+
+        async def apply() -> None:
+            for name in names:
+                for place in await self._find(name):
+                    places[place] = name
+            for place, name in places.items():
+                await self._apply_at(place, name)
+
+        return apply
+
+    async def _find(self, name: GrantedObject) -> set[str]:
+        """Notes on the grants of this name where its object is now. Returns that place, and
+        those where these grants were applied before."""
+        levels = tuple(name.namespace.split(".")) if name.namespace else ()
+        place = await self.catalog_server.find_object(name.catalog_id, levels, name.table_name)
+        of_name = and_(
+            Grant.catalog_id == name.catalog_id,
+            Grant.namespace == name.namespace,
+            Grant.table_name == name.table_name,
+        )
+        before = await self.session.scalars(
+            select(Grant.applied_to).where(of_name, Grant.applied_to.is_not(None))
+        )
+        places = {p for p in before if p is not None}
+        await self.session.execute(update(Grant).where(of_name).values(applied_to=place))
+        if place is not None:
+            places.add(place)
+            # It had another name before, whose grants do not follow it.
+            await self.session.execute(
+                update(Grant)
+                .where(Grant.applied_to == place, not_(of_name))
+                .values(applied_to=None)
+            )
+        return places
+
+    async def _apply_at(self, place: str, name: GrantedObject) -> None:
+        """Gives everyone what the grants applied to this place give them, and nothing else."""
+        project_id = name.project_id
+        access: dict[ProjectSubject | SubjectRole, Access] = {}
+        if name.namespace is None:
+            access[owners(project_id)] = Access.READ
         rows = await self.session.execute(
             select(Grant.access, Grant.user_id, User.email)
             .outerjoin(User, User.id == Grant.user_id)
-            .where(Grant.catalog_id == catalog_id)
+            .where(Grant.applied_to == place)
         )
         for given, user_id, email in rows:
             if user_id is None:
@@ -187,11 +288,7 @@ class AccessApplier:
             # Runs sign in as this one, also those of an account that may only read.
             if is_account or given is Access.WRITE:
                 access[subjects[Access.WRITE]] = given
-        await self.catalog_server.set_catalog_access(project_id, catalog_id, access)
-
-    async def _apply_catalogs(self, catalogs: Sequence[tuple[UUID, UUID]]) -> None:
-        for project_id, catalog_id in catalogs:
-            await self.apply_catalog(project_id, catalog_id)
+        await self.catalog_server.set_access(project_id, place, access)
 
     async def _apply_operators(self) -> None:
         """Makes exactly the platform admins operators."""
@@ -227,6 +324,8 @@ class AccessApplier:
         try:
             await self.lock()
             await apply()
+            # Keeps where the grants are applied now.
+            await self.session.commit()
         except CatalogServerError as exc:
             logger.warning(
                 "Part of a refused change may still apply on the catalog server (%s): the next "
@@ -235,12 +334,6 @@ class AccessApplier:
             )
         finally:
             await self.session.rollback()
-
-
-def _active(catalogs: Sequence[Catalog]) -> list[tuple[UUID, UUID]]:
-    """The project and id of those the catalog server has, read before a rollback could take
-    them. Another one gets its grants when it is made (catalogs/service.py)."""
-    return [(c.project_id, c.id) for c in catalogs if c.status == CatalogStatus.ACTIVE]
 
 
 async def reapply(open_db: OpenDb, catalog_server: CatalogServer, *, login_enabled: bool) -> None:

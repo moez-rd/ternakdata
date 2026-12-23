@@ -115,22 +115,23 @@ through two Lakekeeper roles of each project:
 
 | Role | Its members | Lakekeeper assignment |
 |---|---|---|
-| `all-people:read` | Every person in the project | `select` on the warehouse of each catalog All people have a grant on |
+| `all-people:read` | Every person in the project | `select` on each object All people have a grant on |
 | `owners:read` | The project's owners, all platform admins, and the local user while there is no login | `select` on the warehouse of every catalog |
 
-A person or service account given access itself has it directly. The subjects:
+A person or service account given access itself has it directly. An object is a catalog's
+warehouse, a namespace, a table or a view; an assignment also holds for all in it. The subjects:
 
 | Subject | Lakekeeper assignments | Used by |
 |---|---|---|
-| `project:<project id>:user:<user id>:read` | `select` on the warehouse of each catalog they have a grant on, `read` or `write`, besides the roles | A person's queries: SQL editor, MCP |
+| `project:<project id>:user:<user id>:read` | `select` on each object they have a grant on, `read` or `write`, besides the roles | A person's queries: SQL editor, MCP |
 | `project:<project id>:user:local:read` | None, only the owners' role | Everyone's queries while there is no login |
-| `project:<project id>:sa:<user id>:read` | `select` on the warehouse of each catalog it has a grant on, `read` or `write` | A service account's queries, and calls of the query endpoints that run as it |
-| `project:<project id>:sa:<user id>:write` | With `read`: `select`. With `write`: also `write`, `create` and `modify`, to create namespaces and tables, commit, drop and rename | Runs that run as the service account |
+| `project:<project id>:sa:<user id>:read` | `select` on each object it has a grant on, `read` or `write` | A service account's queries, and calls of the query endpoints that run as it |
+| `project:<project id>:sa:<user id>:write` | With `read`: `select`. With `write`: also `write` and `modify`, to commit and drop, and but for a table `create`, to create and rename in it | Runs that run as the service account |
 | `user:<id>` | `operator` on the server | A platform admin, while the role lasts |
 | `ternakdata` | `operator` on the server | The control plane: warehouses, grants, browsing catalogs |
 
-- A token reaches only the catalogs granted to its subject: another catalog is a 404, a
-  write with a query token a 403.
+- A token reaches only the objects granted to its subject, and sees the names of the namespace
+  and catalog they are in. Another object is a 404, a write with a query token a 403.
 - A change of people, owners, platform admins or grants reaches Lakekeeper in the same
   request, and works at once, also for tokens issued before. If Lakekeeper refuses or is
   unreachable, the request fails and nothing is kept.
@@ -140,13 +141,15 @@ A person or service account given access itself has it directly. The subjects:
 - An owner in Lakekeeper reaches what they own without a grant. So when `write` is taken away
   or lowered to `read`, the control plane deletes the Lakekeeper user of the `:write` subject,
   which removes all it owns, and makes it again with what its other grants give. A run of the
-  same service account that uses another catalog at that moment may be refused once.
+  same service account that uses something else at that moment may be refused once.
+- An assignment is on an object, a grant on a [name](./projects-and-catalogs.md#grants-go-by-name).
+  The control plane looks up what has the name when it applies the grant.
 - Deleting a catalog deletes its warehouse, and all grants on it.
 - `PLATFORM_ADMINS` promotes at login. While Lakekeeper is unreachable, the person gets in
   and is promoted at a later login. They become `operator` at the next start, or with their
   first debugging token.
-- At every start the control plane makes the platform admins, the roles and the assignments on
-  each catalog match PostgreSQL again.
+- At every start the control plane makes the platform admins, the roles and the assignments of
+  every grant match PostgreSQL again.
 - Giving and taking a grant is logged with who did it.
 
 ## Debugging Lakekeeper

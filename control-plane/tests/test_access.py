@@ -1441,7 +1441,7 @@ async def reads_prod(actors: Actors, principal: Principal) -> bool:
     try:
         await actors.queries(principal).run(actors.sales, SQL, 10)
     except QueryFailedError as exc:
-        assert "does not exist" in str(exc)
+        assert "prod.bronze.orders not found, or you have no access" in str(exc)
         return False
     return True
 

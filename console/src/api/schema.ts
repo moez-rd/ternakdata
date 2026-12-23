@@ -160,7 +160,8 @@ export interface paths {
         post: operations["create_namespace_api_v1_projects__project_id__catalogs__catalog_name__namespaces_post"];
         /**
          * Delete Namespace
-         * @description Refused (409) while it holds tables, namespaces or volumes.
+         * @description Refused (409) while it holds tables, namespaces or volumes. The grants on it go with it,
+         *     and those on what was in it.
          */
         delete: operations["delete_namespace_api_v1_projects__project_id__catalogs__catalog_name__namespaces_delete"];
         options?: never;
@@ -2793,12 +2794,13 @@ export interface components {
             /** Receiver */
             receiver: components["schemas"]["AllPeopleReceiver"] | components["schemas"]["PersonReceiver"] | components["schemas"]["ServiceAccountReceiver"];
             object: components["schemas"]["GrantObject"];
-            /** @description read: read everything in the catalog. write: also create, change, drop and rename it. All people can only be given read */
+            /** @description read: read the object and all it holds. write: also create, change and drop what it holds; a table itself can be changed and dropped. Write on a namespace that does not exist creates it. All people can only be given read */
             access: components["schemas"]["Access"];
         };
         /**
          * GrantObject
-         * @description What a grant gives access to, with all it holds.
+         * @description What a grant gives access to, with all it holds: a catalog, a namespace of it, or a
+         *     table or view in one.
          */
         GrantObject: {
             /**
@@ -2806,6 +2808,16 @@ export interface components {
              * @description The catalog's name in SQL
              */
             catalog: string;
+            /**
+             * Namespace
+             * @description Its levels, outermost first, in lowercase. Without it, the whole catalog
+             */
+            namespace?: string[] | null;
+            /**
+             * Table
+             * @description A table or view in the namespace, in lowercase. Without it, all of them
+             */
+            table?: string | null;
         };
         /** GrantRead */
         GrantRead: {
@@ -2815,6 +2827,8 @@ export interface components {
             receiver: components["schemas"]["AllPeopleReceiver"] | components["schemas"]["PersonReceiverRead"] | components["schemas"]["ServiceAccountReceiverRead"];
             object: components["schemas"]["GrantObject"];
             access: components["schemas"]["Access"];
+            /** @description applied: the receiver has the access. waiting_for_object: nothing has the name yet */
+            state: components["schemas"]["GrantState"];
             /** @description Who gave the access it has now. Unset once that person is removed, or when there was no login */
             given_by: components["schemas"]["PersonRef"] | null;
             /**
@@ -2823,6 +2837,11 @@ export interface components {
              */
             given_at: string;
         };
+        /**
+         * GrantState
+         * @enum {string}
+         */
+        GrantState: "applied" | "waiting_for_object";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */

@@ -295,6 +295,48 @@ async def test_pyspark_error_maps_to_first_line_and_stops_session() -> None:
     assert spark.stopped is True
 
 
+class _TableNotFound(PySparkException):
+    """What Spark Connect raises for a table that is missing, or hidden by the catalog
+    server."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(f"[TABLE_OR_VIEW_NOT_FOUND] The table or view {name} cannot be found.")
+        self.name = name
+
+    def getCondition(self) -> str:
+        return "TABLE_OR_VIEW_NOT_FOUND"
+
+    def getMessageParameters(self) -> dict[str, str]:
+        return {"relationName": self.name}
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (
+            _TableNotFound("`prod`.`bronze`.`orders`.`snapshots`"),
+            "Table prod.bronze.orders.snapshots not found, or you have no access",
+        ),
+        (
+            PySparkException(
+                "(org.apache.iceberg.exceptions.NoSuchWarehouseException) A warehouse 'prod' does "
+                "not exist\n\nJVM stacktrace:\n..."
+            ),
+            "Catalog prod not found, or you have no access",
+        ),
+    ],
+)
+async def test_what_the_subject_does_not_find_is_named(
+    error: PySparkException, message: str
+) -> None:
+    engine, _, _ = _make_engine(_FakeSparkSession(error=error))
+
+    with pytest.raises(QueryFailedError) as exc_info:
+        await engine.run(MAX, [CATALOG], "SELECT * FROM prod.bronze.orders", max_rows=10)
+
+    assert str(exc_info.value) == message
+
+
 async def test_unexpected_error_maps_to_query_engine_error_and_stops_session() -> None:
     session = _FakeSparkSession(error=RuntimeError("boom"))
     engine, _, spark = _make_engine(session)

@@ -745,7 +745,7 @@
           "catalogs"
         ],
         "summary": "Delete Namespace",
-        "description": "Refused (409) while it holds tables, namespaces or volumes.",
+        "description": "Refused (409) while it holds tables, namespaces or volumes. The grants on it go with it,\nand those on what was in it.",
         "operationId": "delete_namespace_api_v1_projects__project_id__catalogs__catalog_name__namespaces_delete",
         "parameters": [
           {
@@ -10006,7 +10006,7 @@
           },
           "access": {
             "$ref": "#/components/schemas/Access",
-            "description": "read: read everything in the catalog. write: also create, change, drop and rename it. All people can only be given read"
+            "description": "read: read the object and all it holds. write: also create, change and drop what it holds; a table itself can be changed and dropped. Write on a namespace that does not exist creates it. All people can only be given read"
           }
         },
         "additionalProperties": false,
@@ -10025,6 +10025,39 @@
             "pattern": "^[a-z][a-z0-9_]{1,39}$",
             "title": "Catalog",
             "description": "The catalog's name in SQL"
+          },
+          "namespace": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[^.\\x00-\\x1f\\x7f]+$"
+                },
+                "type": "array",
+                "maxItems": 4,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Namespace",
+            "description": "Its levels, outermost first, in lowercase. Without it, the whole catalog"
+          },
+          "table": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table",
+            "description": "A table or view in the namespace, in lowercase. Without it, all of them"
           }
         },
         "additionalProperties": false,
@@ -10033,7 +10066,7 @@
           "catalog"
         ],
         "title": "GrantObject",
-        "description": "What a grant gives access to, with all it holds."
+        "description": "What a grant gives access to, with all it holds: a catalog, a namespace of it, or a\ntable or view in one."
       },
       "GrantRead": {
         "properties": {
@@ -10070,6 +10103,10 @@
           "access": {
             "$ref": "#/components/schemas/Access"
           },
+          "state": {
+            "$ref": "#/components/schemas/GrantState",
+            "description": "applied: the receiver has the access. waiting_for_object: nothing has the name yet"
+          },
           "given_by": {
             "anyOf": [
               {
@@ -10093,10 +10130,19 @@
           "receiver",
           "object",
           "access",
+          "state",
           "given_by",
           "given_at"
         ],
         "title": "GrantRead"
+      },
+      "GrantState": {
+        "type": "string",
+        "enum": [
+          "applied",
+          "waiting_for_object"
+        ],
+        "title": "GrantState"
       },
       "HTTPValidationError": {
         "properties": {

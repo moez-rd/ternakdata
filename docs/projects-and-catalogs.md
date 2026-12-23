@@ -75,39 +75,75 @@ except for the endpoints of the collections given to them as a consumer.
 |---|---|---|
 | **Platform admin** | Whole platform | Register and remove people, create and delete projects, full owner access to every project |
 | **Project owner** | One project | Add and remove project members, manage service accounts, their tokens and who may use them, update project settings, read every catalog, give and take [grants](#grants), create, update and delete catalogs, namespaces, volumes, connections, ingestions, transformations, jobs, query endpoints and collections, test and browse connections, give collections to consumers, plus everything a member can do |
-| **Project member** | One project | Browse catalogs and table schemas, list, read and delete the files of volumes, run SQL queries on the catalogs [they may read](#grants), view connections, ingestions, transformations, jobs, collections and service accounts (not their tokens), view and call the project's query endpoints, start runs with default parameters, run jobs, cancel runs. With [use permission](./jobs-and-runs.md#use-permission) on a service account, also publish the transformations that run as it, start its targets with any parameters and see its [runs' details](./jobs-and-runs.md#run-details) |
+| **Project member** | One project | Browse catalogs and table schemas, list, read and delete the files of volumes, run SQL queries on the tables [they may read](#grants), view connections, ingestions, transformations, jobs, collections and service accounts (not their tokens), view and call the project's query endpoints, start runs with default parameters, run jobs, cancel runs. With [use permission](./jobs-and-runs.md#use-permission) on a service account, also publish the transformations that run as it, start its targets with any parameters and see its [runs' details](./jobs-and-runs.md#run-details) |
 | **Consumer** | Specific collections | List the collections given to them and call their query endpoints—cannot see an endpoint's SQL query or anything else in the project |
 
 ## Grants
 
 A **grant** gives a person or a service account of the project, or **All people**, access to a
-catalog and all it holds. All people is the built-in group of every person in the project,
-without its service accounts: it follows the project's members by itself, and cannot be
-changed.
+catalog, a namespace or a table. All people is the built-in group of every person in the
+project, without its service accounts: it follows the project's members by itself, and cannot
+be changed.
 
-| Access | A person | A service account | All people |
-|---|---|---|---|
-| `read` | Queries read it | Its queries and runs, and the query endpoints that run as it, read it | Every person's queries read it |
-| `write` | The same: queries only read | The same, and its runs create, change, drop and rename tables, and create and drop namespaces | Not possible |
+| Grant on | `read` | `write` does that, and |
+|---|---|---|
+| Catalog | Reads all it holds | Creates and drops namespaces, and does the below in each |
+| Namespace | Reads all it holds | Creates, changes, renames and drops the tables and namespaces in it. Can drop the namespace itself, but not create it or one beside it |
+| Table | Reads it | Changes and drops it. To rename it, or create it again, takes `write` on its namespace |
+
+- What a catalog or namespace holds includes what is made in it later.
+- A view counts as a table. Reading one also takes `read` on the tables it reads.
+- For queries and runs, the [files of a volume](./volumes.md#from-spark) follow the grants on its
+  namespace and catalog.
+- Queries only read, so only the runs of a service account use `write`. People can be given it,
+  All people cannot.
 
 Owners and platform admins read every catalog without a grant. Everyone else reaches only what
 they are given; **a new service account reaches nothing**.
 
 - Owners see, give, change and take grants on the page **Access**, or at
   `/api/v1/projects/{project}/grants`. No MCP tool changes them.
-- Each has one grant on a catalog: giving another access changes it.
+- Each has one grant on an object: giving another access changes it. Grants add up: with
+  `write` on a namespace and `read` on its catalog, both work.
 - A new catalog comes with `read` for All people. To keep it closed, clear **All people may
   read it** in the form, or send `all_people_read: false`.
 - A change works at once, also for people who are signed in and for running runs. Only a query
   that already reads its tables finishes, and an ingestion's
   [storage keys](./jobs-and-runs.md#storage-keys) last until they expire. While Lakekeeper is
   unreachable or refuses it, the request fails and nothing changes.
-- A grant goes when its catalog is deleted, or its person or service account leaves the
-  project. A disabled service account keeps its grants, for when it is enabled again.
+- A grant goes when its catalog is deleted, when its namespace, or the one of its table, is
+  deleted in the console or the API, or when its person or service account leaves the project.
+  A disabled service account keeps its grants, for when it is enabled again.
 
-Without a grant, a catalog is closed to queries and runs: its tables, their sample data, and
-its volumes' files read [from Spark](./volumes.md#from-spark). Members still see what it holds
-(names, columns), and open its volumes' files in the console and the API.
+What someone has no grant on is closed to their queries and runs. A query that names such a
+table says `not found, or you have no access`, as for a table that does not exist. Members still
+see what a catalog holds (names, columns), and open its volumes' files in the console and the
+API.
+
+### Grants go by name
+
+A grant names its object, so it can be given before the object exists. Names are kept in
+lowercase: the catalog server compares them without case.
+
+| Given on a name that nothing has | |
+|---|---|
+| `write` on a namespace | Creates the namespace. One it is in must exist |
+| `read` on a namespace, or either on a table | Is kept, and shown as **waiting for object** |
+
+A waiting grant starts to work when its namespace is created in the console or the API, or at
+the control plane's next start. For what a run creates, give the grant again. So too after a run
+renames a table, or drops one and creates it again: a grant is for whatever has the name, but
+until then it still works on the table that had it.
+
+### Hide one namespace
+
+Grants only add access; none takes away. To hide `lab.salaries` from someone who reads `lab`,
+take away the grant on `lab` and give `read` on each other namespace. They then read no
+namespace made later until it is given. Look at the grants of All people too: they hold for
+everyone.
+
+Keep sensitive data in a **catalog of its own**, made without **All people may read it**. No
+grant on another catalog reaches it, and its files are in a bucket of their own.
 
 ## Adding members
 

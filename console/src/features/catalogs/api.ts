@@ -142,10 +142,13 @@ export function useCreateNamespace(project: string, catalog: string) {
           body: { namespace },
         }),
       ),
-    onSuccess: (namespace) =>
-      queryClient.invalidateQueries({
+    onSuccess: (namespace) => {
+      // Grants may have waited for it.
+      void queryClient.invalidateQueries({ queryKey: grantsQuery(project).queryKey })
+      return queryClient.invalidateQueries({
         queryKey: namespacesQuery(project, catalog, namespace.slice(0, -1)).queryKey,
-      }),
+      })
+    },
   })
 }
 
@@ -160,11 +163,14 @@ export function useDeleteNamespace(project: string, catalog: string, namespace: 
           params: { path: { project_id: project, catalog_name: catalog }, query: { namespace } },
         }),
       ),
-    onSuccess: () =>
-      queryClient.invalidateQueries({
+    onSuccess: () => {
+      // Its grants went with it.
+      void queryClient.invalidateQueries({ queryKey: grantsQuery(project).queryKey })
+      return queryClient.invalidateQueries({
         queryKey: namespacesQuery(project, catalog, namespace.slice(0, -1)).queryKey,
         exact: true,
-      }),
+      })
+    },
   })
 }
 

@@ -19,6 +19,7 @@ function useRefreshGrants(project: string) {
 }
 
 export function useGiveGrant(project: string) {
+  const queryClient = useQueryClient()
   const refresh = useRefreshGrants(project)
   return useMutation({
     mutationFn: (body: GrantGive) =>
@@ -28,7 +29,13 @@ export function useGiveGrant(project: string) {
           body,
         }),
       ),
-    onSuccess: refresh,
+    onSuccess: ({ object }) => {
+      // Write on a namespace creates it when it is not there.
+      void queryClient.invalidateQueries({
+        queryKey: ['projects', project, 'catalogs', object.catalog, 'namespaces'],
+      })
+      return refresh()
+    },
   })
 }
 

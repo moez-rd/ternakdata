@@ -12,6 +12,7 @@ import base64
 import datetime as dt
 import logging
 import math
+import re
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal
@@ -32,6 +33,8 @@ from control_plane.ports import (
     QueryFailedError,
     QueryResult,
     ResultColumn,
+    TableNotFoundError,
+    UnknownCatalogError,
 )
 from control_plane.spark.session import ConnectSession
 
@@ -40,6 +43,9 @@ logger = logging.getLogger(__name__)
 # Seconds to wait for Spark to stop a query or close a session: a Spark that hangs never
 # answers, and the caller holds a request and its transaction.
 CLEAN_UP_TIMEOUT = 5.0
+
+# How Iceberg reports a catalog that is gone, or that the token has no access to.
+UNKNOWN_CATALOG = re.compile(r"NoSuchWarehouseException\) A warehouse '(.+)' does not exist")
 
 # Returns a token of the subject for the catalog server, valid for at least the given
 # seconds.
@@ -174,7 +180,7 @@ def _fetch(
     except PySparkException as exc:
         if _unavailable(exc):
             raise QueryEngineError(f"The query engine failed: {_reason(exc)}") from exc
-        raise QueryFailedError(_message(exc)) from None
+        raise _failure(exc) from None
     except Exception as exc:
         raise QueryEngineError(f"The query engine failed: {_reason(exc)}") from exc
     columns = [ResultColumn(f.name, f.dataType.simpleString()) for f in schema.fields]
@@ -193,6 +199,18 @@ def _unavailable(error: Exception) -> bool:
 def _reason(error: Exception) -> str:
     # Of a Spark that is gone, gRPC tells many lines, with its address.
     return "it is not running" if _unavailable(error) else str(error)
+
+
+def _failure(error: PySparkException) -> QueryFailedError:
+    message = _message(error)
+    # Lakekeeper answers the same for what is not there and what the subject may not see.
+    if error.getCondition() == "TABLE_OR_VIEW_NOT_FOUND":
+        # As `catalog`.`namespace`.`table`.
+        if name := (error.getMessageParameters() or {}).get("relationName"):
+            return TableNotFoundError(name.replace("`", ""))
+    elif unknown := UNKNOWN_CATALOG.search(message):
+        return UnknownCatalogError(unknown[1])
+    return QueryFailedError(message)
 
 
 def _message(error: PySparkException) -> str:

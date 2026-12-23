@@ -98,12 +98,13 @@ class Runtime:
         )
 
     def grants(self, session: AsyncSession, principal: Principal) -> GrantService:
-        return GrantService(session, self.applier(session), principal)
+        return GrantService(session, self.catalog_server, self.applier(session), principal)
 
     def volumes(self, session: AsyncSession, principal: Principal) -> VolumeService:
         return VolumeService(
             session,
             self.catalog_server,
+            self.applier(session),
             self.volume_storage,
             self.upload_limits,
             principal,

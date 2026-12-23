@@ -11,8 +11,8 @@ query changed after signing, and a body that does not match `x-amz-content-sha25
 checking the method, the URL and the headers here decides what the request can do.
 
 A token names its project, whose it is and its access (issuer/subjects.py). A request is
-signed only when everything it reaches lies in volumes of one active catalog that the grants
-let its holder read (`volumes/<id>/…` in the catalog's bucket), and write if it writes, its
+signed only when everything it reaches lies in volumes (`volumes/<id>/…`) of one active
+catalog's bucket, in namespaces that the grants let its holder read, and write if it writes, its
 path passes volumes/paths.py, and a token that may only read asks only to read. Bucket-level
 operations are refused, except a list whose prefix lies in a volume and a DeleteObjects whose
 every key does.
@@ -30,7 +30,7 @@ from xml.etree import ElementTree
 from botocore.auth import S3SigV4Auth
 from botocore.awsrequest import AWSRequest
 from botocore.credentials import Credentials
-from sqlalchemy import ColumnElement, and_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
@@ -201,33 +201,25 @@ def _reach_of(request: S3Request, endpoint: str) -> _Reach:
     raise SignRefused("Bucket-level operations are not signed, except a list with a prefix")
 
 
-def _catalogs_of(subject: ProjectSubject) -> ColumnElement[bool]:
-    """The condition on Catalog for those that `subject` reaches."""
-    return and_(reachable_by(subject, Access.READ), Catalog.status == CatalogStatus.ACTIVE)
-
-
 async def _check_reach(session: AsyncSession, reach: _Reach, subject: ProjectSubject) -> None:
     """Refuses `reach` unless a token of `subject` may have it."""
     if reach.write and subject.access != Access.WRITE:
         raise SignRefused("The token may only read")
-    catalog = (
-        await session.execute(
-            select(Catalog.id, reachable_by(subject, Access.WRITE).label("writable")).where(
-                Catalog.bucket == reach.bucket, _catalogs_of(subject)
-            )
-        )
-    ).one_or_none()
-    if catalog is None:
-        raise SignRefused("The token reaches no catalog with this bucket")
-    if reach.write and not catalog.writable:
-        raise SignRefused("The token may only read this catalog")
-    found = set(
-        await session.scalars(
-            select(Volume.id).where(Volume.id.in_(reach.volumes), Volume.catalog_id == catalog.id)
+    rows = await session.execute(
+        select(Volume.id, reachable_by(subject, Access.WRITE, Volume.namespace))
+        .join(Catalog, Catalog.id == Volume.catalog_id)
+        .where(
+            Volume.id.in_(reach.volumes),
+            Catalog.bucket == reach.bucket,
+            Catalog.status == CatalogStatus.ACTIVE,
+            reachable_by(subject, Access.READ, Volume.namespace),
         )
     )
-    if missing := reach.volumes - found:
-        raise SignRefused(f"No volume of the bucket's catalog has id {min(missing)}")
+    writable = {volume_id: may_write for volume_id, may_write in rows}
+    if missing := reach.volumes - writable.keys():
+        raise SignRefused(f"The token reaches no volume {min(missing)} in this bucket")
+    if reach.write and not all(writable.values()):
+        raise SignRefused("The token may only read this volume")
 
 
 class _ClientPayloadHash(S3SigV4Auth):
@@ -275,17 +267,19 @@ class VolumeSigner:
         self, session: AsyncSession, token: str, catalog: str, namespace: str, volume: str
     ) -> VolumeLocation:
         """Where the files of `catalog.namespace.volume` are, for a token that reaches that
-        catalog. Raises TokenRefused, SignRefused (it does not) or VolumeUnknown."""
+        namespace. Raises TokenRefused, SignRefused (it does not) or VolumeUnknown."""
         verified = await verify_catalog_token(session, self._issuer, token)
         row = (
             await session.execute(
                 select(Catalog.id, Catalog.bucket).where(
-                    Catalog.sql_name == catalog, _catalogs_of(verified.subject)
+                    Catalog.sql_name == catalog,
+                    Catalog.status == CatalogStatus.ACTIVE,
+                    reachable_by(verified.subject, Access.READ, namespace),
                 )
             )
         ).one_or_none()
         if row is None:
-            raise SignRefused(f"The token reaches no catalog '{catalog}'")
+            raise SignRefused(f"The token reaches no volumes in '{catalog}.{namespace}'")
         volume_id = await session.scalar(
             select(Volume.id).where(
                 Volume.catalog_id == row.id,

@@ -123,15 +123,27 @@ class CatalogServer(Protocol):
         there. Works at once, also for tokens issued before. Idempotent."""
         ...
 
-    async def set_catalog_access(
+    async def find_object(
+        self, catalog_id: UUID, namespace: Namespace = (), table: str | None = None
+    ) -> str | None:
+        """Where the catalog, the namespace or the table or view in it is on the catalog server,
+        for `set_access`. None if nothing has that name; case does not matter in names.
+
+        An object keeps its place when it is renamed. Another one that takes its name has a
+        place of its own.
+        """
+        ...
+
+    async def set_access(
         self,
         project_id: UUID,
-        catalog_id: UUID,
+        place: str,
         access: Mapping[ProjectSubject | SubjectRole, Access],
     ) -> None:
-        """Make `access` all that the project's subjects and roles have on the catalog. A role
-        is made if it is not there. Works at once, also for tokens issued before. Idempotent.
-        Deleting the catalog takes it away too."""
+        """Make `access` all that the project's subjects and roles are given on the object at
+        `place`, and so on what it holds: being its creator gives them nothing more. A role is
+        made if it is not there. Works at once, also for tokens issued before. Idempotent: an
+        object that is gone took its access with it."""
         ...
 
     async def forget_subject(self, subject: ProjectSubject) -> None:
@@ -370,6 +382,22 @@ class QueryFailedError(InvalidRequestError):
     """
 
 
+class TableNotFoundError(QueryFailedError):
+    """The query reads a table or view that is not there, or that its subject may not read: the
+    catalog server does not tell which."""
+
+    def __init__(self, table: str) -> None:
+        super().__init__(f"Table {table} not found, or you have no access")
+
+
+class UnknownCatalogError(QueryFailedError):
+    """The query reads a catalog where its subject has access to nothing."""
+
+    def __init__(self, catalog: str) -> None:
+        super().__init__(f"Catalog {catalog} not found, or you have no access")
+        self.catalog = catalog
+
+
 @dataclass(frozen=True)
 class QueryCatalog:
     """A catalog the query may use, as the engine finds it on the catalog server."""
@@ -413,11 +441,12 @@ class QueryEngine(Protocol):
         args: Mapping[str, QueryArg] | None = None,
     ) -> QueryResult:
         """Run one query and return its first `max_rows` rows. The engine signs in to the
-        catalog server as `subject`, which must be granted all of `catalogs`. `args` gives the
+        catalog server as `subject`, who finds there only what it may read. `args` gives the
         values of the query's named parameters: the engine binds them, they never become SQL
         text.
 
-        Raises QueryFailedError when the engine rejects the query or it takes too long,
-        and QueryEngineError when the engine cannot be reached.
+        Raises QueryFailedError when the engine rejects the query or it takes too long:
+        TableNotFoundError or UnknownCatalogError for what the subject does not find. Raises
+        QueryEngineError when the engine cannot be reached.
         """
         ...

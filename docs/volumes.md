@@ -112,12 +112,13 @@ remote signer: signer URI `<control plane>/volume-signer`
 (`POST /volume-signer/v1/aws/s3/sign`), with a run token or a query token as bearer
 ([Machine identities](./authentication.md#machine-identities)).
 `GET /volume-signer/v1/volumes/{catalog}/{namespace}/{volume}` tells where a volume's files
-are (`bucket`, `prefix`, `endpoint`, `region`), for a token that reaches that catalog.
+are (`bucket`, `prefix`, `endpoint`, `region`), for a token that reaches that namespace.
 
 | A request is signed when | |
 |---|---|
 | Token | A run token, while its run runs and no cancel was asked for; or a query token. Neither once its service account is disabled |
-| Bucket | Of an active catalog of the token's project that who it signs in as has a [grant](./projects-and-catalogs.md#grants) on. To write, a `write` grant |
+| Bucket | Of an active catalog of the token's project |
+| Grant | Who the token signs in as has a [grant](./projects-and-catalogs.md#grants) on the volume's namespace or catalog. To write, a `write` grant |
 | Keys | Under `volumes/<id>/` of a volume of that catalog, with a path the rules above accept. So are a list's `prefix`, a copy's source and every key of a DeleteObjects |
 | Query token | `GET`, `HEAD`, lists |
 | Run token | Also `PUT`, `DELETE`, copies, multipart uploads and DeleteObjects |
@@ -139,10 +140,10 @@ asks the [volume signer](#from-runs) where a volume's files are and to sign each
 with the session's token. Spark holds no storage key, and sees no volume id or
 bucket: paths, listings, `input_file_name()` and errors are all `volume://…`.
 
-| Where | Token | Files of a catalog's volumes |
+| Where | Token | Files of volumes in active catalogs of the project |
 |---|---|---|
-| SQL editor, endpoints, MCP | The query token | Read, in the active catalogs of the project that who runs the query [may read](./projects-and-catalogs.md#grants) |
-| dbt, Python or notebook run | The run token | Read, in the active catalogs of the project that the run-as account has a grant on; write, where that is `write`. In Python also from pandas or any fsspec library ([Python](./transformations.md#python)) |
+| SQL editor, endpoints, MCP | The query token | Read, where who runs the query has a [grant](./projects-and-catalogs.md#grants) on the volume's namespace or catalog |
+| dbt, Python or notebook run | The run token | Read, where the run-as account has such a grant; write, where that is `write`. In Python also from pandas or any fsspec library ([Python](./transformations.md#python)) |
 
 In SQL, name the files with Spark's ``<format>.`path` ``. The format is one of `binaryFile`,
 `csv`, `json`, `orc`, `parquet`, `text` and `xml`, and the catalog one of the project's;

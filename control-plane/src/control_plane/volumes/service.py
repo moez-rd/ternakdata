@@ -19,6 +19,7 @@ from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.catalogs.service import find_catalog
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.grants.applier import AccessApplier
 from control_plane.ingestions.models import Ingestion
 from control_plane.ports import (
     CatalogServer,
@@ -48,12 +49,14 @@ class VolumeService:
         self,
         session: AsyncSession,
         catalog_server: CatalogServer,
+        applier: AccessApplier,
         storage: VolumeStorage,
         limits: UploadLimits,
         principal: Principal,
     ) -> None:
         self.session = session
         self.catalog_server = catalog_server
+        self.applier = applier
         self.storage = storage
         self.limits = limits
         self.principal = principal
@@ -99,6 +102,7 @@ class VolumeService:
         )
         _require_active(catalog)
         await self.catalog_server.create_namespace(catalog.id, (data.namespace,))
+        await self.applier.commit_namespace(catalog, (data.namespace,))
         volume = Volume(
             id=uuid.uuid7(), catalog_id=catalog.id, namespace=data.namespace, name=data.name
         )

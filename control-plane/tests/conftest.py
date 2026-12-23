@@ -5,7 +5,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -43,6 +43,8 @@ from control_plane.ports import (
     Snapshot,
     StorageKeys,
     Table,
+    TableNotFoundError,
+    UnknownCatalogError,
     VolumeDownload,
     VolumeEntry,
     VolumeListing,
@@ -117,10 +119,13 @@ class FakeCatalogServer:
         # Who created each namespace (its name is None), table and view, and so owns it.
         # What add_namespace and add_table put there has no owner.
         self.owners: dict[tuple[UUID, Namespace, str | None], str] = {}
-        # Who is in each role, and what each role and subject has on which catalog.
+        # The place of each namespace (its name is None), table and view that was looked up.
+        self.places: dict[tuple[UUID, Namespace, str | None], str] = {}
+        # Who is in each role, and what each role and subject is given: on which catalog, by
+        # its id, or on which other object, by its place.
         self.role_members: dict[SubjectRole, frozenset[ProjectSubject]] = {}
-        self.role_access: dict[tuple[UUID, SubjectRole], Access] = {}
-        self.subject_access: dict[tuple[UUID, ProjectSubject], Access] = {}
+        self.role_access: dict[tuple[UUID | str, SubjectRole], Access] = {}
+        self.subject_access: dict[tuple[UUID | str, ProjectSubject], Access] = {}
         self.operator_subjects: set[str] = set()
         self.fail = False
         # The role whose next change fails, once: a request that stops halfway.
@@ -156,18 +161,46 @@ class FakeCatalogServer:
         self.owners = {key: owner for key, owner in self.owners.items() if key[0] != catalog_id}
         self._forget_access(catalog_id)
 
-    def _forget_access(self, catalog_id: UUID) -> None:
-        self.role_access = {k: a for k, a in self.role_access.items() if k[0] != catalog_id}
-        self.subject_access = {k: a for k, a in self.subject_access.items() if k[0] != catalog_id}
+    def _forget_access(self, on: UUID | str) -> None:
+        self.role_access = {k: a for k, a in self.role_access.items() if k[0] != on}
+        self.subject_access = {k: a for k, a in self.subject_access.items() if k[0] != on}
+
+    def _forget_object(self, catalog_id: UUID, namespace: Namespace, name: str | None) -> None:
+        """Its owner and access go with an object."""
+        self.owners.pop((catalog_id, namespace, name), None)
+        if place := self.places.pop((catalog_id, namespace, name), None):
+            self._forget_access(place)
 
     async def set_role_members(self, role: SubjectRole, members: Set[ProjectSubject]) -> None:
         self._check_role(role)
         self.role_members[role] = frozenset(members)
 
-    async def set_catalog_access(
+    async def find_object(
+        self, catalog_id: UUID, namespace: Namespace = (), table: str | None = None
+    ) -> str | None:
+        self._check()
+        if not namespace:
+            return f"catalog/{catalog_id}"
+        asked = (tuple(level.lower() for level in namespace), table and table.lower())
+        for levels, name in self._objects(catalog_id):
+            if (tuple(level.lower() for level in levels), name and name.lower()) == asked:
+                return self.places.setdefault((catalog_id, levels, name), f"object/{uuid4()}")
+        return None
+
+    def _objects(self, catalog_id: UUID) -> list[tuple[Namespace, str | None]]:
+        """Every namespace (its name is None), table and view of the catalog."""
+        contents = self.contents.get(catalog_id, {})
+        views = [(key[1], name) for key, names in self.views.items() for name in names]
+        return [
+            *((namespace, None) for namespace in contents),
+            *((namespace, name) for namespace, tables in contents.items() for name in tables),
+            *(view for view in views if view[0] in contents),
+        ]
+
+    async def set_access(
         self,
         project_id: UUID,
-        catalog_id: UUID,
+        place: str,
         access: Mapping[ProjectSubject | SubjectRole, Access],
     ) -> None:
         self._check()
@@ -176,14 +209,25 @@ class FakeCatalogServer:
             if isinstance(holder, SubjectRole):
                 self._check_role(holder)
                 self.role_members.setdefault(holder, frozenset())
-        if catalog_id not in self.catalogs:
-            raise CatalogServerError(f"Catalog {catalog_id} does not exist")
-        self._forget_access(catalog_id)
+        kind, _, id_ = place.partition("/")
+        on = UUID(id_) if kind == "catalog" else place
+        if isinstance(on, UUID):
+            if on not in self.catalogs:
+                raise CatalogServerError(f"Catalog {on} does not exist")
+        elif place not in self.places.values():
+            return  # it is gone
+        self._forget_access(on)
         for holder, given in access.items():
             if isinstance(holder, SubjectRole):
-                self.role_access[catalog_id, holder] = given
+                self.role_access[on, holder] = given
             else:
-                self.subject_access[catalog_id, holder] = given
+                self.subject_access[on, holder] = given
+        # Of the project's, its creator keeps only what it is given.
+        self.owners = {
+            key: owner
+            for key, owner in self.owners.items()
+            if self.places.get(key) != place or not owner.startswith(f"project:{project_id}:")
+        }
 
     def _check_role(self, role: SubjectRole) -> None:
         self._check()
@@ -221,10 +265,12 @@ class FakeCatalogServer:
 
     async def create_namespace(self, catalog_id: UUID, namespace: Namespace) -> None:
         self._check()
+        if namespace[:-1] and namespace[:-1] not in self.contents.get(catalog_id, {}):
+            raise CatalogObjectNotFoundError(f"Namespace {'.'.join(namespace[:-1])} does not exist")
         self.create_as(CONTROL_PLANE, catalog_id, namespace)
 
     def create_as(self, subject: str, catalog_id: UUID, namespace: Namespace) -> None:
-        """Creates the namespace and its missing parents, owned by `subject`."""
+        """Creates the namespace, and its missing parents, owned by `subject`."""
         existing = set(self.contents.get(catalog_id, {}))
         self.add_namespace(catalog_id, namespace)
         for created in self.contents[catalog_id].keys() - existing:
@@ -239,7 +285,7 @@ class FakeCatalogServer:
         if contents[namespace] or self.views.get((catalog_id, namespace)) or inside:
             raise NamespaceNotEmptyError(f"Namespace {'.'.join(namespace)} is not empty")
         del contents[namespace]
-        self.owners.pop((catalog_id, namespace, None), None)
+        self._forget_object(catalog_id, namespace, None)
 
     async def list_namespaces(self, catalog_id: UUID, parent: Namespace = ()) -> list[Namespace]:
         self._check()
@@ -286,19 +332,36 @@ class FakeCatalogServer:
         around = [(catalog_id, namespace[:depth], None) for depth in range(1, len(namespace) + 1)]
         if any(self.owners.get(key) == subject for key in [*around, (catalog_id, namespace, name)]):
             return Access.WRITE
+        within = {
+            catalog_id,
+            *(self.places.get(k) for k in [*around, (catalog_id, namespace, name)]),
+        }
         granted = {
             access
-            for (granted_id, grantee), access in self.subject_access.items()
-            if granted_id == catalog_id and str(grantee) == subject
+            for (on, grantee), access in self.subject_access.items()
+            if on in within and str(grantee) == subject
         }
         granted |= {
             access
-            for (granted_id, role), access in self.role_access.items()
-            if granted_id == catalog_id and subject in map(str, self.role_members[role])
+            for (on, role), access in self.role_access.items()
+            if on in within and subject in map(str, self.role_members[role])
         }
         if Access.WRITE in granted:
             return Access.WRITE
         return Access.READ if granted else None
+
+    def opens(self, subject: str, catalog_id: UUID) -> bool:
+        """Whether `subject` has access to anything in the catalog. Else it does not find it."""
+        objects = [((), None), *self._objects(catalog_id)]
+        return any(self.access(subject, catalog_id, *found) is not None for found in objects)
+
+    def rename(self, catalog_id: UUID, namespace: Namespace, name: str, new_name: str) -> None:
+        """Renames a table. It keeps its place, and so its owner and access."""
+        tables = self.contents[catalog_id][namespace]
+        tables[new_name] = tables.pop(name)
+        for kept in (self.owners, self.places):
+            if (found := kept.pop((catalog_id, namespace, name), None)) is not None:
+                kept[catalog_id, namespace, new_name] = found
 
 
 class SignedIn:
@@ -326,7 +389,7 @@ class SignedIn:
         self.write(catalog_id, namespace, name)
         self.server.contents[catalog_id][namespace].pop(name, None)
         self.server.views.get((catalog_id, namespace), set()).discard(name)
-        self.server.owners.pop((catalog_id, namespace, name), None)
+        self.server._forget_object(catalog_id, namespace, name)
 
     def create_namespace(self, catalog_id: UUID, namespace: Namespace) -> None:
         self._require(Access.WRITE, catalog_id, namespace[:-1])
@@ -623,10 +686,15 @@ class FakeQueryEngine:
             if len(parts) < 3:
                 continue
             catalog, *namespace, name = parts
+            catalog_id = ids[catalog.lower()]
             try:
-                signed_in.read(ids[catalog.lower()], tuple(namespace), name)
-            except (CatalogObjectNotFoundError, CatalogServerError) as exc:
-                raise QueryFailedError(f"{'.'.join(parts)}: {exc}") from None
+                signed_in.read(catalog_id, tuple(namespace), name)
+            except CatalogObjectNotFoundError:
+                if not self.catalog_server.opens(str(subject), catalog_id):
+                    raise UnknownCatalogError(catalog) from None
+                raise TableNotFoundError(".".join(parts)) from None
+            except CatalogServerError as exc:
+                raise QueryFailedError(str(exc)) from None
         return self.result
 
 
@@ -972,20 +1040,28 @@ async def client(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient]:
         yield client
 
 
+def grant_object(name: str) -> dict[str, Any]:
+    """catalog, catalog.namespace or catalog.namespace.table, as the API takes and gives it."""
+    catalog, *rest = name.split(".")
+    namespace, table = (*rest, None, None)[:2]
+    return {"catalog": catalog, "namespace": namespace and [namespace], "table": table}
+
+
 async def give(
     client: httpx.AsyncClient,
     account: str,
     access: str,
-    *catalogs: str,
+    *objects: str,
     project: str = "/api/v1/projects/@sales",
 ) -> None:
-    """Gives the service account, by name, the access to these catalogs of its project."""
-    for catalog in catalogs:
+    """Gives the service account, by name, the access to these objects of its project: each a
+    catalog, catalog.namespace or catalog.namespace.table."""
+    for name in objects:
         given = await client.put(
             f"{project}/grants",
             json={
                 "receiver": {"kind": "service_account", "id": f"@{account}"},
-                "object": {"catalog": catalog},
+                "object": grant_object(name),
                 "access": access,
             },
         )

@@ -77,7 +77,7 @@ There is no Dynamic Client Registration. An agent is one of:
 A **service account** is a non-human user of one project, with a lowercase name unique in it
 (for example `finance-dashboard`). Project owners create it on the project's **Service
 accounts** page. It is a member of its project for as long as it exists, never an owner. It
-reaches no catalog until an owner gives it a [grant](./projects-and-catalogs.md#grants), and
+reaches no data until an owner gives it a [grant](./projects-and-catalogs.md#grants), and
 may read the [collections](./data-sharing.md#consumers) given to it. [Ingestions and
 transformations](./jobs-and-runs.md#run-as-account) and
 [query endpoints](./data-sharing.md#run-as-account) run as one; its page lists those that run

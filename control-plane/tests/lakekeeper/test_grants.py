@@ -36,6 +36,7 @@ class FakeManagementApi:
     """Lakekeeper's endpoints for projects, warehouses, users, roles and access, as strict as
     Lakekeeper: writing a tuple that exists is a 409, deleting one that does not is a 404;
     creating a warehouse again is a 400, and one that is missing gets no managed access (403).
+    The access of what is gone is a 403 too.
     A project keeps its roles, and is kept while it has some (409). Role members are the
     exception: adding and removing them again is no error."""
 
@@ -45,6 +46,9 @@ class FakeManagementApi:
         self.projects: set[str] = {str(PROJECT)}
         self.warehouses: dict[str, bool] = {}  # id → whether its access is managed
         self.refuse_managed_access = False
+        # path in the catalog API → its answer: namespaces, tables and views
+        self.objects: dict[str, dict[str, object]] = {}
+        self.gone: set[str] = set()  # the places that nothing has any more
         # path → (type, "user" or "role", its id)
         self.tuples: dict[str, set[tuple[str, str, str]]] = {}
         self.users: dict[str, str] = {}  # id → user type
@@ -55,6 +59,13 @@ class FakeManagementApi:
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
+        if path.startswith("/catalog/v1/"):
+            assert request.method == "GET"
+            # With the separator of nested namespaces, which .path would decode.
+            name = request.url.raw_path.decode().removeprefix("/catalog/v1/").lower()
+            if name not in self.objects:
+                return _refused(404, "does not exist")
+            return httpx.Response(200, json=self.objects[name])
         if path == "/management/v1/user":
             user = json.loads(request.content)
             assert user["update-if-exists"] is True
@@ -94,6 +105,9 @@ class FakeManagementApi:
             self.warehouses[warehouse_id] = json.loads(request.content)["managed-access"]
             return httpx.Response(200)
         assert path.endswith("/assignments"), path
+        place = path.removeprefix("/management/v1/permissions/").removesuffix("/assignments")
+        if place in self.gone:
+            return _refused(403, "Unauthorized for action `can_read_assignments`")
         tuples = self.tuples.setdefault(path, set())
         if request.method == "GET":
             body = [{"type": kind, holder: who} for kind, holder, who in sorted(tuples)]
@@ -227,7 +241,8 @@ async def client(lakekeeper: FakeManagementApi) -> LakekeeperClient:
     return LakekeeperClient(http, STORAGE)
 
 
-ASSIGNMENTS = f"/management/v1/permissions/warehouse/{CATALOG}/assignments"
+PROD = f"warehouse/{CATALOG}"
+ASSIGNMENTS = f"/management/v1/permissions/{PROD}/assignments"
 
 
 def warehouse(lakekeeper: FakeManagementApi) -> set[tuple[str, str]]:
@@ -258,7 +273,7 @@ async def test_a_subject_gets_what_its_access_says(
     who = subject(kind, access)
 
     for _ in range(2):
-        await client.set_catalog_access(PROJECT, CATALOG, {who: who.access})
+        await client.set_access(PROJECT, PROD, {who: who.access})
 
     assert warehouse(lakekeeper) == {(name, f"oidc~{who}") for name in assignments}
     # Registered before their first request, so parallel first requests do not race.
@@ -285,9 +300,9 @@ async def test_access_is_exactly_what_is_asked_for(
     }
 
     for _ in range(2):
-        await client.set_catalog_access(
+        await client.set_access(
             PROJECT,
-            CATALOG,
+            PROD,
             {writer: Access.WRITE, reader: Access.READ, managers: Access.READ},
         )
 
@@ -298,8 +313,76 @@ async def test_access_is_exactly_what_is_asked_for(
     }
     assert lakekeeper.posts == 1
 
-    await client.set_catalog_access(PROJECT, CATALOG, {})
+    await client.set_access(PROJECT, PROD, {})
     assert lakekeeper.tuples[ASSIGNMENTS] == others
+
+
+TABLE = f"warehouse/{CATALOG}/table/7a"
+
+
+@pytest.mark.parametrize(
+    ("place", "gets"),
+    [
+        ("namespace/5c", {"select", "write", "create", "modify"}),
+        # Nothing can be created in these: Lakekeeper knows no such assignment there.
+        (TABLE, {"select", "write", "modify"}),
+        (f"warehouse/{CATALOG}/view/9e", {"select", "write", "modify"}),
+    ],
+)
+async def test_access_to_an_object_in_a_catalog(
+    client: LakekeeperClient, lakekeeper: FakeManagementApi, place: str, gets: set[str]
+) -> None:
+    writer, reader, creator = (subject("sa", Access.WRITE) for _ in range(3))
+    path = f"/management/v1/permissions/{place}/assignments"
+    control_plane = ("ownership", "user", "oidc~ternakdata")
+    # Who created it may do everything with it, without a grant.
+    lakekeeper.tuples[path] = {control_plane, ("ownership", "user", f"oidc~{creator}")}
+
+    await client.set_access(PROJECT, place, {writer: Access.WRITE, reader: Access.READ})
+
+    assert lakekeeper.tuples[path] == {
+        control_plane,
+        ("select", "user", f"oidc~{reader}"),
+        *((name, "user", f"oidc~{writer}") for name in gets),
+    }
+
+
+async def test_an_object_is_found_by_name(
+    client: LakekeeperClient, lakekeeper: FakeManagementApi
+) -> None:
+    lakekeeper.objects = {
+        f"{CATALOG}/namespaces/ops": {"properties": {"namespace_id": "5c"}},
+        f"{CATALOG}/namespaces/ops%1finner": {"properties": {"namespace_id": "6d"}},
+        f"{CATALOG}/namespaces/ops/tables/orders%20eu": {"metadata": {"table-uuid": "7a"}},
+        f"{CATALOG}/namespaces/ops%1finner/views/recent": {"metadata": {"view-uuid": "9e"}},
+    }
+
+    assert await client.find_object(CATALOG) == PROD
+    assert await client.find_object(CATALOG, ("ops",)) == "namespace/5c"
+    assert await client.find_object(CATALOG, ("ops", "inner")) == "namespace/6d"
+    assert await client.find_object(CATALOG, ("ops",), "orders eu") == TABLE
+    view = await client.find_object(CATALOG, ("ops", "inner"), "recent")
+    assert view == f"warehouse/{CATALOG}/view/9e"
+    assert await client.find_object(CATALOG, ("raw",)) is None
+    assert await client.find_object(CATALOG, ("ops",), "recent") is None
+    assert await client.find_object(CATALOG, ("raw",), "orders") is None
+
+
+async def test_what_is_gone_took_its_access_with_it(
+    client: LakekeeperClient, lakekeeper: FakeManagementApi
+) -> None:
+    lakekeeper.gone = {TABLE, "namespace/5c", PROD}
+
+    for place in (TABLE, "namespace/5c"):
+        await client.set_access(PROJECT, place, {subject("sa"): Access.READ})
+
+    # A catalog is there as long as we have it.
+    with pytest.raises(CatalogServerError, match="403"):
+        await client.set_access(PROJECT, PROD, {})
+    # Lakekeeper says the same to who is no operator: then it may well be there.
+    lakekeeper.gone.add("server")
+    with pytest.raises(CatalogServerError, match="403"):
+        await client.set_access(PROJECT, TABLE, {})
 
 
 async def test_a_forgotten_subject_keeps_nothing(
@@ -310,7 +393,7 @@ async def test_a_forgotten_subject_keeps_nothing(
         writer: Access.WRITE,
         other: Access.WRITE,
     }
-    await client.set_catalog_access(PROJECT, CATALOG, given)
+    await client.set_access(PROJECT, PROD, given)
     table = "/management/v1/permissions/warehouse/w/table/t/assignments"
     lakekeeper.tuples[table] = {("ownership", "user", f"oidc~{writer}")}
 
@@ -321,7 +404,7 @@ async def test_a_forgotten_subject_keeps_nothing(
     assert lakekeeper.tuples[table] == set()
     assert {who for _, _, who in lakekeeper.tuples[ASSIGNMENTS]} == {f"oidc~{other}"}
     # It can be given access again.
-    await client.set_catalog_access(PROJECT, CATALOG, given)
+    await client.set_access(PROJECT, PROD, given)
     assert f"oidc~{writer}" in lakekeeper.users
 
 
@@ -332,10 +415,10 @@ async def test_access_of_many_is_sent_in_parts(
         subject("sa", Access.WRITE): Access.WRITE for _ in range(60)
     }
 
-    await client.set_catalog_access(PROJECT, CATALOG, many)
+    await client.set_access(PROJECT, PROD, many)
     assert (len(warehouse(lakekeeper)), lakekeeper.posts) == (240, 3)
 
-    await client.set_catalog_access(PROJECT, CATALOG, {})
+    await client.set_access(PROJECT, PROD, {})
     assert (len(warehouse(lakekeeper)), lakekeeper.posts) == (0, 6)
 
 
@@ -368,7 +451,7 @@ async def test_two_changes_at_the_same_time_both_succeed(
 
     async with anyio.create_task_group() as changes:
         for _ in range(2):
-            changes.start_soon(client.set_catalog_access, PROJECT, CATALOG, {who: Access.READ})
+            changes.start_soon(client.set_access, PROJECT, PROD, {who: Access.READ})
 
     assert warehouse(lakekeeper) == {("select", f"oidc~{who}")}
     # Both wrote, one was refused, looked again and found it done.
@@ -388,8 +471,8 @@ async def test_a_grant_fails_when_the_catalog_server_stays_unavailable(
     )
 
     with pytest.raises(CatalogServerError, match="unavailable"):
-        await LakekeeperClient(http, STORAGE).set_catalog_access(
-            PROJECT, CATALOG, {subject("user"): Access.READ}
+        await LakekeeperClient(http, STORAGE).set_access(
+            PROJECT, PROD, {subject("user"): Access.READ}
         )
 
 

@@ -84,13 +84,13 @@ class UserService:
             select(ProjectMember.project_id).where(ProjectMember.user_id == user.id)
         )
         joined = projects.all()
-        catalogs = await self.applier.granted_to(user.id)
+        objects = await self.applier.granted_to(user.id)
         # Their memberships, grants, console sessions and connected apps go with them (CASCADE).
         await self.session.delete(user)
         if user.is_platform_admin:
-            await self.applier.commit_platform_admins(catalogs=catalogs)
+            await self.applier.commit_platform_admins(objects=objects)
         else:
-            await self.applier.commit_members(*joined, catalogs=catalogs)
+            await self.applier.commit_members(*joined, objects=objects)
 
     async def _get(self, user_id: uuid.UUID) -> User:
         """A registered person, for a change of them."""

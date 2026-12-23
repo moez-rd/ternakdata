@@ -93,20 +93,21 @@ class RunContext:
         if catalog.status != CatalogStatus.ACTIVE:
             raise RunCannotStart(f"Catalog '{catalog.sql_name}' is not active")
 
-    async def storage_keys(self, catalog: Catalog, prefix: str) -> StorageKeys:
-        """Temporary object storage keys scoped to `prefix` inside `catalog`'s bucket, only
-        for an account that may write the catalog: no grant limits what they do."""
+    async def storage_keys(self, catalog: Catalog, namespace: str) -> StorageKeys:
+        """Temporary object storage keys to `namespace`'s folder in `catalog`'s bucket, only for
+        an account that may write the namespace: no grant limits what they do."""
         writes = select(Catalog.id).where(
-            Catalog.id == catalog.id, reachable_by(self.subject, Access.WRITE)
+            Catalog.id == catalog.id, reachable_by(self.subject, Access.WRITE, namespace)
         )
         if await self.session.scalar(writes) is None:
             account = self.run.run_as.name if self.run.run_as else self.subject.user_id
             raise RunCannotStart(
-                f"Service account '{account}' has no write access to catalog "
-                f"'{catalog.sql_name}'. An owner of the project can give it on the Access page"
+                f"Service account '{account}' has no write access to namespace "
+                f"'{catalog.sql_name}.{namespace}'. An owner of the project can give it on the "
+                "Access page"
             )
         return await self.object_storage.keys_for(
-            catalog.bucket, prefix, self.environment.storage_key_lifetime
+            catalog.bucket, namespace, self.environment.storage_key_lifetime
         )
 
 

@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import type { Catalog, Grant, Member } from '@/api/client'
@@ -7,20 +7,25 @@ import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
 import { ListPage, type ListColumn } from '@/components/templates/ListPage'
 import { TemplateHeader } from '@/components/templates/TemplateHeader'
+import { Autocomplete } from '@/components/ui/Autocomplete'
+import { Badge } from '@/components/ui/Badge'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { Button } from '@/components/ui/Button'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { Field, Fieldset } from '@/components/ui/Field'
+import { Field, FieldRow, Fieldset } from '@/components/ui/Field'
 import { RadioGroup, RadioItem } from '@/components/ui/RadioGroup'
 import { Select, type SelectOption } from '@/components/ui/Select'
-import { catalogsQuery } from '@/features/catalogs/api'
-import { catalogLink } from '@/features/catalogs/paths'
+import { catalogsQuery, namespacesQuery, tablesQuery } from '@/features/catalogs/api'
+import { catalogLink, namespaceLink, toNamespaceParam } from '@/features/catalogs/paths'
 import { grantsQuery, useGiveGrant, useTakeGrant } from '@/features/grants/api'
 import {
   ACCESS_LABELS,
   accessOf,
   ALL_PEOPLE,
+  objectIcon,
+  objectName,
+  objectOf,
   receiverDetail,
   receiverName,
   receiverOf,
@@ -28,6 +33,7 @@ import {
   receiverToGive,
   RECEIVER_ICONS,
   type Access,
+  type GrantObject,
 } from '@/features/grants/grants'
 import { membersQuery, useCanManageProject } from '@/features/projects/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
@@ -81,7 +87,7 @@ function Grants({ project, breadcrumb }: { project: string; breadcrumb: Breadcru
     change.mutate(
       { receiver: receiverToGive(receiver), object, access },
       {
-        onSuccess: () => toast.add({ title: givenText(receiverName(receiver), object.catalog, access) }),
+        onSuccess: (grant) => toast.add({ title: givenText(receiverName(receiver), grant) }),
       },
     )
   }
@@ -91,7 +97,7 @@ function Grants({ project, breadcrumb }: { project: string; breadcrumb: Breadcru
     take.mutate(grant.id, {
       onSuccess: () =>
         toast.add({
-          title: `Access of ${nameInSentence(grant)} to ${grant.object.catalog} taken away.`,
+          title: `Access of ${nameInSentence(grant)} to ${objectName(grant.object)} taken away.`,
         }),
     })
   }
@@ -125,12 +131,17 @@ function Grants({ project, breadcrumb }: { project: string; breadcrumb: Breadcru
     },
     {
       header: 'Object',
-      width: '20%',
-      sortValue: (grant) => grant.object.catalog,
+      width: '26%',
+      sortValue: (grant) => objectName(grant.object),
       cell: (grant) => (
         <span className="inline-flex items-center gap-2">
-          <Icon name="catalog" className="text-muted" />
-          <Link {...catalogLink(project, grant.object.catalog)}>{grant.object.catalog}</Link>
+          <Icon name={objectIcon(grant.object)} className="text-muted" />
+          <span className="flex flex-col items-start gap-1 [overflow-wrap:anywhere]">
+            <span>
+              <ObjectName project={project} grant={grant} />
+            </span>
+            {isWaiting(grant) && <Badge>waiting for object</Badge>}
+          </span>
         </span>
       ),
     },
@@ -145,7 +156,7 @@ function Grants({ project, breadcrumb }: { project: string; breadcrumb: Breadcru
         ) : (
           <Select
             size="sm"
-            aria-label={`Access of ${nameInSentence(grant)} to ${grant.object.catalog}`}
+            aria-label={`Access of ${nameInSentence(grant)} to ${objectName(grant.object)}`}
             disabled={change.isPending || take.isPending}
             value={grant.access}
             onValueChange={(access) => {
@@ -176,7 +187,7 @@ function Grants({ project, breadcrumb }: { project: string; breadcrumb: Breadcru
           type="button"
           variant="quiet"
           size="sm"
-          aria-label={`Take away the access of ${nameInSentence(grant)} to ${grant.object.catalog}`}
+          aria-label={`Take away the access of ${nameInSentence(grant)} to ${objectName(grant.object)}`}
           disabled={change.isPending || take.isPending}
           onClick={() => onTake(grant)}
         >
@@ -209,7 +220,8 @@ function Grants({ project, breadcrumb }: { project: string; breadcrumb: Breadcru
           [
             receiverName(grant.receiver),
             receiverDetail(grant.receiver),
-            grant.object.catalog,
+            objectName(grant.object),
+            isWaiting(grant) ? 'waiting for object' : '',
             ACCESS_LABELS[grant.access],
             giverOf(grant),
           ].join(' ')
@@ -218,8 +230,8 @@ function Grants({ project, breadcrumb }: { project: string; breadcrumb: Breadcru
         initialSort={{ column: 1, direction: 'ascending' }}
         empty={
           <EmptyState title="No grants" action={catalogs.length > 0 && give('quiet')}>
-            A grant gives a person, a service account or all people access to a catalog and all it
-            holds.
+            A grant gives a person, a service account or all people access to a catalog, a
+            namespace or a table.
           </EmptyState>
         }
       />
@@ -244,8 +256,35 @@ function nameInSentence({ receiver }: Grant): string {
   return receiver.kind === 'all_people' ? 'all people' : receiverName(receiver)
 }
 
-function givenText(name: string, catalog: string, access: Access): string {
-  return `${name} may ${access === 'write' ? 'read and write' : 'read'} ${catalog}.`
+function givenText(name: string, grant: Grant): string {
+  const may = grant.access === 'write' ? 'read and write' : 'read'
+  const when = isWaiting(grant) ? ' once it is there' : ''
+  return `${name} may ${may} ${objectName(grant.object)}${when}.`
+}
+
+/** Nothing has the object's name yet. */
+function isWaiting(grant: Grant): boolean {
+  return grant.state === 'waiting_for_object'
+}
+
+/** The object's name, with a link to its catalog or namespace where that is there. A table has
+ * none of its own: it may be a view, which has no page. */
+function ObjectName({ project, grant }: { project: string; grant: Grant }) {
+  const { catalog, namespace, table } = grant.object
+  if (isWaiting(grant)) {
+    return objectName(grant.object)
+  }
+  if (!namespace) {
+    return <Link {...catalogLink(project, catalog)}>{catalog}</Link>
+  }
+  return (
+    <>
+      <Link {...namespaceLink(project, catalog, namespace)}>
+        {objectName({ catalog, namespace })}
+      </Link>
+      {table && `.${table}`}
+    </>
+  )
 }
 
 interface GiveAccessProps {
@@ -264,7 +303,7 @@ function GiveAccessDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title="Give access"
-        description="Access to a catalog covers all it holds, and works at once."
+        description="Access to a catalog or a namespace covers all it holds, now and later."
       >
         <GiveAccessForm {...props} onGiven={() => onOpenChange(false)} />
       </DialogContent>
@@ -285,6 +324,8 @@ function GiveAccessForm({
   const [before] = useState(grants)
   const [picked, setPicked] = useState('')
   const [catalog, setCatalog] = useState(catalogs.length === 1 ? catalogs[0].sql_name : '')
+  const [namespace, setNamespace] = useState('')
+  const [table, setTable] = useState('')
   const [chosen, setChosen] = useState<Access>('read')
 
   const options = receiverOptions(members)
@@ -292,22 +333,54 @@ function GiveAccessForm({
   const name = options.find((option) => option.value === picked)?.label ?? ''
   // All people read at most.
   const access = picked === ALL_PEOPLE ? 'read' : chosen
-  const has = picked && catalog ? accessOf(before, receiver, catalog) : null
+  const object = objectOf(catalog, namespace, table)
+  const has = picked && catalog ? accessOf(before, receiver, object) : null
+  const there = useObjects(project, object)
+
+  function submitLabel(): string {
+    if (has === null || (has === access && namespace === '')) {
+      return 'Give access'
+    }
+    // Again gives it to what has the name now: a run may have made or renamed a table since.
+    return has === access ? 'Give again' : 'Change access'
+  }
+
+  function namespaceHint(): string {
+    if (namespace === '') {
+      return 'Empty: the whole catalog.'
+    }
+    if (there.namespaces === null || there.namespaces.includes(namespace.toLowerCase())) {
+      return ''
+    }
+    return access === 'write' && table === ''
+      ? 'Not there yet: it is created.'
+      : 'Not there yet: the access waits for it.'
+  }
+
+  function tableHint(): string {
+    if (table === '') {
+      return namespace === '' ? '' : 'Empty: the whole namespace.'
+    }
+    // Views are not among the tables, so this cannot say that nothing has the name.
+    return there.tables?.includes(table.toLowerCase())
+      ? ''
+      : 'Not one of its tables: access starts once something has this name.'
+  }
 
   return (
     <DialogForm
-      submit={has && has !== access ? 'Change access' : 'Give access'}
+      submit={submitLabel()}
       pending="Giving…"
       error={give.error}
       isPending={give.isPending}
-      disabled={picked === '' || catalog === '' || has === access}
+      disabled={picked === '' || catalog === '' || (has === access && namespace === '')}
       onSubmit={() =>
         give.mutate(
-          { receiver, object: { catalog }, access },
+          { receiver, object, access },
           {
-            onSuccess: () => {
+            onSuccess: (grant) => {
               onGiven()
-              toast.add({ title: givenText(name, catalog, access) })
+              toast.add({ title: givenText(name, grant) })
             },
           },
         )
@@ -321,11 +394,15 @@ function GiveAccessForm({
           options={options}
         />
       </Field>
-      <Field label="Catalog" hint={has && `Has ${has} access to it now.`}>
+      <Field label="Catalog">
         <Select
           placeholder="Pick a catalog"
           value={catalog}
-          onValueChange={setCatalog}
+          onValueChange={(next) => {
+            setCatalog(next)
+            setNamespace('')
+            setTable('')
+          }}
           options={catalogs.map((each) => ({
             value: each.sql_name,
             label: each.display_name,
@@ -333,7 +410,35 @@ function GiveAccessForm({
           }))}
         />
       </Field>
-      <Fieldset legend="Access" className="gap-2">
+      <FieldRow>
+        <Field label="Namespace" optional disabled={catalog === ''} hint={namespaceHint()}>
+          <Autocomplete
+            items={there.namespaces ?? []}
+            value={namespace}
+            onValueChange={(next) => {
+              setNamespace(next)
+              if (next === '') {
+                setTable('')
+              }
+            }}
+            pattern="[^.]+(\.[^.]+)*"
+            title="Write a dot between levels only, as in raw.shop."
+          />
+        </Field>
+        <Field label="Table or view" optional disabled={namespace === ''} hint={tableHint()}>
+          <Autocomplete
+            items={there.tables ?? []}
+            value={table}
+            onValueChange={setTable}
+            maxLength={128}
+          />
+        </Field>
+      </FieldRow>
+      <Fieldset
+        legend="Access"
+        hint={has && `Has ${has} access to ${objectName(object)} now.`}
+        className="gap-2"
+      >
         <RadioGroup value={access} onValueChange={setChosen}>
           <RadioItem value="read">Read</RadioItem>
           <RadioItem value="write" disabled={picked === ALL_PEOPLE}>
@@ -341,10 +446,30 @@ function GiveAccessForm({
           </RadioItem>
         </RadioGroup>
         <p className="m-0 text-sm text-muted">
-          Write also lets the runs of a service account create, change and drop tables. The SQL
-          editor only reads.
+          Write also lets the runs of a service account change it, and create, change and drop
+          what it holds. The SQL editor only reads.
         </p>
       </Fieldset>
     </DialogForm>
   )
+}
+
+/** What is there to pick from, in lowercase as grants name it: the namespaces beside the one
+ * typed, and its tables. Null while that is not known. */
+function useObjects(project: string, { catalog, namespace }: GrantObject) {
+  const levels = namespace ?? []
+  const parent = levels.slice(0, -1)
+  const { data: beside } = useQuery({
+    ...namespacesQuery(project, catalog, parent),
+    // Two dots in a row, while typing, name no namespace.
+    enabled: catalog !== '' && !parent.includes(''),
+    retry: false,
+  })
+  const namespaces = beside?.map((each) => toNamespaceParam(each).toLowerCase()) ?? null
+  const { data: tables } = useQuery({
+    ...tablesQuery(project, catalog, levels),
+    enabled: namespaces?.includes(toNamespaceParam(levels)) ?? false,
+    retry: false,
+  })
+  return { namespaces, tables: tables?.map((each) => each.toLowerCase()) ?? null }
 }

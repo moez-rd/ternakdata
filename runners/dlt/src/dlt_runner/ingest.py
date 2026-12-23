@@ -12,7 +12,9 @@ import s3fs
 from dlt.common.pipeline import LoadInfo
 from dlt.common.schema.utils import normalize_schema_name
 from dlt.sources import DltSource
+from pyiceberg.catalog import AVAILABLE_CATALOGS, CatalogType
 
+from dlt_runner.catalog import RunCatalog
 from dlt_runner.spec import PythonRunSpec, RunSpec, TableResult, TableTarget
 from dlt_runner.tokens import RunToken, RunTokenAuth, renewing
 from ternakdata_connectors.base import Options
@@ -102,6 +104,7 @@ def _configure_dlt(target: TableTarget) -> None:
     # One run per process, so configuring dlt globally is configuring this run.
     # No usage reports to dltHub from a self-hosted platform.
     dlt.config["runtime.dlthub_telemetry"] = False
+    AVAILABLE_CATALOGS[CatalogType.REST] = lambda name, conf: RunCatalog(name, **conf)
     dlt.secrets["iceberg_catalog.iceberg_catalog_type"] = "rest"
     dlt.secrets["iceberg_catalog.iceberg_catalog_config"] = catalog_config(target)
 

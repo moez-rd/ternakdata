@@ -3,7 +3,13 @@ from uuid import UUID
 import httpx
 import pytest
 
-from control_plane.ports import QueryEngineError, QueryFailedError, QueryResult, ResultColumn
+from control_plane.ports import (
+    QueryEngineError,
+    QueryFailedError,
+    QueryResult,
+    ResultColumn,
+    UnknownCatalogError,
+)
 from tests.conftest import FakeCatalogServer, FakeQueryEngine, make_table
 
 pytestmark = pytest.mark.anyio
@@ -87,6 +93,29 @@ async def test_engine_errors(
     response = await client.post(QUERY, json={"sql": SQL})
 
     assert (response.status_code, response.json()["detail"]) == (status_code, str(error))
+
+
+@pytest.mark.parametrize(
+    ("sql", "message"),
+    [
+        (
+            "WITH o AS (SELECT 1 AS id) SELECT * FROM o JOIN prod.bronze.Orders USING (id)",
+            "Table prod.bronze.Orders not found, or you have no access",
+        ),
+        # A view it reads is on that catalog.
+        ("SELECT * FROM lab.ops.recent", "Catalog prod not found, or you have no access"),
+    ],
+)
+async def test_a_catalog_without_access_names_the_table(
+    client: httpx.AsyncClient, query_engine: FakeQueryEngine, sql: str, message: str
+) -> None:
+    body = {"display_name": "lab", "sql_name": "lab"}
+    await client.post("/api/v1/projects/@sales/catalogs", json=body)
+    query_engine.error = UnknownCatalogError("prod")
+
+    response = await client.post(QUERY, json={"sql": sql})
+
+    assert (response.status_code, response.json()["detail"]) == (400, message)
 
 
 async def test_unknown_project_returns_404(client: httpx.AsyncClient) -> None:

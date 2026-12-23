@@ -1,7 +1,7 @@
 # SQL editor
 
 Ternakdata runs all analytical SQL through **Spark Connect** (Apache Spark 4.1 with Iceberg
-SQL extensions). Project members run ad-hoc queries on the project's catalogs that
+SQL extensions). Project members run ad-hoc queries on the project's tables that
 [they may read](./projects-and-catalogs.md#grants). To give a query to others,
 see [Data sharing](./data-sharing.md).
 
@@ -13,7 +13,8 @@ use the MCP tool `run_query`:
   Lakekeeper enforces it as well: the session signs in as you, with
   [read access only](./authentication.md#catalog-grants).
 - **Full table names**: Always reference tables as `catalog.namespace.table` (for example
-  `lab.shop_mart.fct_daily_sales`), in active catalogs of the current project.
+  `lab.shop_mart.fct_daily_sales`), in active catalogs of the current project. One that does
+  not exist and one you may not read give the same error.
 - **Files of volumes**: Read by path as ``<format>.`volume://…` ``, for example
   ``SELECT path, length FROM binaryFile.`volume://lab/shop_raw/landing/` ``
   ([From Spark](./volumes.md#from-spark)). No other path is read.

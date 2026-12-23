@@ -7,6 +7,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     ForeignKeyConstraint,
+    Text,
     UniqueConstraint,
     func,
 )
@@ -20,9 +21,12 @@ from control_plane.users.models import User
 
 
 class Grant(Base):
-    """Access to a catalog, given to one receiver: a person or a service account of its
-    project, or all people. Owners and platform admins reach every catalog without one
-    (access.py)."""
+    """Access to an object, with all it holds: a catalog, a namespace of it, or a table or view
+    in one. Given to one receiver: a person or a service account of the project, or all people.
+    Owners and platform admins reach every catalog without one (access.py).
+
+    A namespace or table is known by its name, so it need not exist yet. The grant does not
+    follow it when it is renamed: another object that takes the name gets the grant."""
 
     __tablename__ = "grants"
     __table_args__ = (
@@ -40,8 +44,15 @@ class Grant(Base):
             ondelete="CASCADE",
         ),
         CheckConstraint("all_people = (user_id IS NULL)", name="one_receiver"),
+        CheckConstraint("table_name IS NULL OR namespace IS NOT NULL", name="table_in_namespace"),
         # One receiver has at most one grant on an object.
-        UniqueConstraint("catalog_id", "user_id", postgresql_nulls_not_distinct=True),
+        UniqueConstraint(
+            "catalog_id",
+            "user_id",
+            "namespace",
+            "table_name",
+            postgresql_nulls_not_distinct=True,
+        ),
     )
     __mapper_args__ = {"eager_defaults": True}
 
@@ -54,6 +65,14 @@ class Grant(Base):
     # The person or service account; None for all people.
     user_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
     catalog_id: Mapped[uuid.UUID]
+    # The namespace's levels joined by dots, which no level holds, and the table's or view's
+    # name. In lowercase: the catalog server compares names without case. None: all of the
+    # catalog, or of the namespace.
+    namespace: Mapped[str | None] = mapped_column(Text)
+    table_name: Mapped[str | None] = mapped_column(Text)
+    # The object that has the access on the catalog server (CatalogServer.find_object). None
+    # while nothing has the name.
+    applied_to: Mapped[str | None] = mapped_column(Text)
     access: Mapped[Access] = mapped_column(
         Enum(
             Access,

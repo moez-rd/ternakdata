@@ -10,9 +10,8 @@ says what the code is:
 | `python` | A `.py` file, with the files beside it ([Python](#python)) |
 | `notebook` | A notebook (`.ipynb`), with the files beside it ([Notebooks](#notebooks)) |
 
-Its code reaches the project's active catalogs that its
-[run-as account](./jobs-and-runs.md#run-as-account) has a
-[grant](./projects-and-catalogs.md#grants) on.
+Its code reaches what its [run-as account](./jobs-and-runs.md#run-as-account) has a
+[grant](./projects-and-catalogs.md#grants) on, in the project's active catalogs.
 
 | Code source | Runs take |
 |---|---|
@@ -100,6 +99,10 @@ By default, dbt prepends the target schema (`<default_namespace>_<custom_schema>
     {{ custom_schema_name | trim if custom_schema_name is not none else target.schema }}
 {%- endmacro %}
 ```
+
+The run-as account needs a `write` [grant](./projects-and-catalogs.md#grants) on the default
+namespace and on each `+schema`, or one on the catalog. A grant on a namespace creates it; the
+run could not.
 
 ### 2. Use the Iceberg file format
 

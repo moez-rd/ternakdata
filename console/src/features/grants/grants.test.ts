@@ -3,11 +3,14 @@ import type { Grant, Member } from '@/api/client'
 import {
   accessOf,
   ALL_PEOPLE,
+  objectName,
+  objectOf,
   receiverDetail,
   receiverName,
   receiverOf,
   receiverOptions,
   receiverToGive,
+  type GrantObject,
 } from './grants'
 
 function person(user_id: string, over: Partial<Member> = {}): Member {
@@ -36,9 +39,12 @@ const members = [
   account('u2', 'a2', 'bi'),
 ]
 
-function grant(receiver: Grant['receiver'], catalog: string, access: Grant['access']): Grant {
-  return { id: '1', receiver, object: { catalog }, access, given_by: null, given_at: '' }
+function grant(receiver: Grant['receiver'], object: GrantObject, access: Grant['access']): Grant {
+  return { id: '1', receiver, object, access, state: 'applied', given_by: null, given_at: '' }
 }
+
+const prod = objectOf('prod', '', '')
+const lab = objectOf('lab', '', '')
 
 const max = {
   kind: 'person',
@@ -70,20 +76,49 @@ test('receiverOf names a service account by its own id', () => {
   expect(receiverOf('u1', members)).toEqual({ kind: 'service_account', id: 'a1' })
 })
 
+test('objectOf names a catalog, a namespace or a table, in lowercase', () => {
+  expect(lab).toEqual({ catalog: 'lab', namespace: null, table: null })
+  expect(objectOf('lab', 'Raw.Shop', '')).toEqual({
+    catalog: 'lab',
+    namespace: ['raw', 'shop'],
+    table: null,
+  })
+  const orders = objectOf('lab', 'raw', 'Orders')
+  expect(orders).toEqual({ catalog: 'lab', namespace: ['raw'], table: 'orders' })
+  expect(objectName(orders)).toBe('lab.raw.orders')
+  expect(objectName(lab)).toBe('lab')
+  // The API leaves out nothing, but may.
+  expect(objectName({ catalog: 'lab' })).toBe('lab')
+})
+
 test('accessOf finds the grant of that receiver on that catalog', () => {
   const grants = [
-    grant({ kind: 'all_people' }, 'prod', 'read'),
-    grant(etl, 'prod', 'write'),
-    grant(max, 'lab', 'read'),
+    grant({ kind: 'all_people' }, prod, 'read'),
+    grant(etl, prod, 'write'),
+    grant(max, lab, 'read'),
   ]
 
-  expect(accessOf(grants, receiverOf('u1', members), 'prod')).toBe('write')
-  expect(accessOf(grants, receiverOf('u2', members), 'prod')).toBeNull()
-  expect(accessOf(grants, receiverOf('max', members), 'lab')).toBe('read')
+  expect(accessOf(grants, receiverOf('u1', members), prod)).toBe('write')
+  expect(accessOf(grants, receiverOf('u2', members), prod)).toBeNull()
+  expect(accessOf(grants, receiverOf('max', members), lab)).toBe('read')
   // What all people have is another grant.
-  expect(accessOf(grants, receiverOf('max', members), 'prod')).toBeNull()
-  expect(accessOf(grants, { kind: 'all_people' }, 'prod')).toBe('read')
-  expect(accessOf(grants, { kind: 'all_people' }, 'lab')).toBeNull()
+  expect(accessOf(grants, receiverOf('max', members), prod)).toBeNull()
+  expect(accessOf(grants, { kind: 'all_people' }, prod)).toBe('read')
+  expect(accessOf(grants, { kind: 'all_people' }, lab)).toBeNull()
+})
+
+test('accessOf tells a catalog, its namespaces and their tables apart', () => {
+  const receiver = receiverOf('u1', members)
+  const grants = [
+    grant(etl, objectOf('lab', 'raw', ''), 'write'),
+    grant(etl, objectOf('lab', 'raw', 'shop'), 'read'),
+  ]
+
+  expect(accessOf(grants, receiver, lab)).toBeNull()
+  expect(accessOf(grants, receiver, objectOf('lab', 'RAW', ''))).toBe('write')
+  expect(accessOf(grants, receiver, objectOf('lab', 'raw', 'shop'))).toBe('read')
+  // A namespace in raw, not the table of that name.
+  expect(accessOf(grants, receiver, objectOf('lab', 'raw.shop', ''))).toBeNull()
 })
 
 test('a receiver is told by name, and by more where that is not enough', () => {

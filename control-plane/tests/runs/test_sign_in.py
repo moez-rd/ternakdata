@@ -209,8 +209,8 @@ async def test_no_storage_keys_without_write_access(
 
     assert (refused.status_code, refused.json()["detail"]) == (
         422,
-        "Service account 'etl' has no write access to catalog 'lab'. An owner of the project "
-        "can give it on the Access page",
+        "Service account 'etl' has no write access to namespace 'lab.landing'. An owner of the "
+        "project can give it on the Access page",
     )
     assert object_storage.keys == []
 

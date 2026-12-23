@@ -21,7 +21,8 @@ from control_plane.ports import (
 PROJECT_PATH = "/management/v1/project"
 WAREHOUSE_PATH = "/management/v1/warehouse"
 SERVER_ASSIGNMENTS_PATH = "/management/v1/permissions/server/assignments"
-WAREHOUSE_ASSIGNMENTS_PATH = "/management/v1/permissions/warehouse/{}/assignments"
+# Of a catalog, namespace, table or view: by its place (find_object).
+ASSIGNMENTS_PATH = "/management/v1/permissions/{}/assignments"
 MANAGED_ACCESS_PATH = "/management/v1/permissions/warehouse/{}/managed-access"
 USER_PATH = "/management/v1/user"
 ROLE_PATH = "/management/v1/role"
@@ -31,7 +32,7 @@ USER_PREFIX = "oidc~"
 ROLE_PROVIDER = "ternakdata"
 # Unrestricted access to everything: what the control plane and platform admins get.
 OPERATOR = "operator"
-# Warehouse assignments by access, inherited by the catalog's namespaces and tables.
+# Assignments by access, inherited by all that an object holds.
 # `select` reads; `write` changes what tables hold; `create` makes namespaces and tables;
 # `modify` drops and renames them, as dbt does to replace a model. `modify` implies
 # `write` and `select`: they are listed to be read at a glance.
@@ -39,6 +40,8 @@ GRANTS = {
     Access.READ: ("select",),
     Access.WRITE: ("select", "write", "create", "modify"),
 }
+# A table or view holds nothing to create.
+NOT_ON_TABLES = "create"
 # OpenFGA takes at most this many assignments in one request.
 MAX_ASSIGNMENTS = 100
 # Iceberg REST catalog API. Lakekeeper's prefix for a warehouse is its id.
@@ -70,8 +73,12 @@ class _AssignmentsChanged(CatalogServerError):
     """Another request may have written the same assignments."""
 
 
+class _Forbidden(CatalogServerError):
+    """Lakekeeper's 403, which it also answers for an object that is not there."""
+
+
 class _Assignment(NamedTuple):
-    """What one user or role is given, on the server or on a warehouse."""
+    """What one user or role is given, on the server or on one object."""
 
     type: str
     holder: str  # "user" or "role"
@@ -207,13 +214,54 @@ class LakekeeperClient:
             if not response.is_success:
                 raise _error(response)
 
-    async def set_catalog_access(
+    async def find_object(
+        self, catalog_id: UUID, namespace: Namespace = (), table: str | None = None
+    ) -> str | None:
+        # A place is the object's part of its path in the permissions API.
+        catalog = f"warehouse/{catalog_id}"
+        if not namespace:
+            return catalog
+        path = f"{CATALOG_PATH}/{catalog_id}/namespaces/{_namespace_path(namespace)}"
+        if table is None:
+            found = await self._find(path)
+            return f"namespace/{found['properties']['namespace_id']}" if found else None
+        # A view and a table cannot share a name.
+        for kind in ("table", "view"):
+            if found := await self._find(f"{path}/{kind}s/{quote(table, safe='')}"):
+                return f"{catalog}/{kind}/{found['metadata'][f'{kind}-uuid']}"
+        return None
+
+    async def _find(self, path: str) -> dict[str, Any] | None:
+        response = await self._send("GET", path)
+        if response.status_code == httpx.codes.NOT_FOUND:
+            return None
+        if response.status_code != httpx.codes.OK:
+            raise _error(response)
+        return response.json()
+
+    async def set_access(
         self,
         project_id: UUID,
-        catalog_id: UUID,
+        place: str,
         access: Mapping[ProjectSubject | SubjectRole, Access],
     ) -> None:
-        path = WAREHOUSE_ASSIGNMENTS_PATH.format(catalog_id)
+        try:
+            await self._set_access(project_id, place, access)
+        except _Forbidden:
+            if _is_catalog(place):
+                raise
+            # An operator is refused only what is not there. So if the control plane still is
+            # one, which this checks, the object is gone.
+            await self.operators()
+
+    async def _set_access(
+        self,
+        project_id: UUID,
+        place: str,
+        access: Mapping[ProjectSubject | SubjectRole, Access],
+    ) -> None:
+        path = ASSIGNMENTS_PATH.format(place)
+        on_table = not _is_catalog(place) and place.startswith("warehouse/")
         wanted: set[_Assignment] = set()
         users: dict[str, ProjectSubject] = {}
         for holder, given in access.items():
@@ -222,7 +270,11 @@ class LakekeeperClient:
             else:
                 kind, holder_id = "user", _user(str(holder))
                 users[holder_id] = holder
-            wanted |= {_Assignment(name, kind, holder_id) for name in GRANTS[given]}
+            wanted |= {
+                _Assignment(name, kind, holder_id)
+                for name in GRANTS[given]
+                if not (on_table and name == NOT_ON_TABLES)
+            }
         # Of the users, only the project's: the control plane and platform admins stay.
         of_project = _user(f"project:{project_id}:")
         for last_try in (False, True):
@@ -434,6 +486,10 @@ def _user(subject: str) -> str:
     return USER_PREFIX + subject
 
 
+def _is_catalog(place: str) -> bool:
+    return place.startswith("warehouse/") and place.count("/") == 1
+
+
 def _namespace_path(namespace: Namespace) -> str:
     # The Iceberg REST spec joins nested namespace levels with the unit separator (0x1F).
     return quote(NAMESPACE_SEPARATOR.join(namespace), safe="")
@@ -447,7 +503,8 @@ def _raise_for_catalog_status(response: httpx.Response) -> None:
 
 
 def _error(response: httpx.Response) -> CatalogServerError:
-    return CatalogServerError(f"Lakekeeper returned {response.status_code}: {_message(response)}")
+    kind = _Forbidden if response.status_code == httpx.codes.FORBIDDEN else CatalogServerError
+    return kind(f"Lakekeeper returned {response.status_code}: {_message(response)}")
 
 
 def _message(response: httpx.Response) -> str:

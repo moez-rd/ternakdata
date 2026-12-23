@@ -22,7 +22,14 @@ from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.errors import InvalidRequestError
 from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.paths import InvalidPathError
-from control_plane.ports import QueryArg, QueryCatalog, QueryEngine, QueryResult
+from control_plane.ports import (
+    QueryArg,
+    QueryCatalog,
+    QueryEngine,
+    QueryResult,
+    TableNotFoundError,
+    UnknownCatalogError,
+)
 from control_plane.volumes.paths import SCHEME, VolumePath
 
 # Spark functions that call Java methods on the engine's server.
@@ -119,7 +126,21 @@ async def run_project_query(
     `engine`, as `subject`: the catalog server refuses what its grants do not give."""
     catalogs = await _active_catalogs(session, subject.project_id)
     check_query(sql, [c.name for c in catalogs])
-    return await engine.run(subject, catalogs, sql, max_rows, args)
+    try:
+        return await engine.run(subject, catalogs, sql, max_rows, args)
+    except UnknownCatalogError as exc:
+        if table := _table_of(sql, exc.catalog):
+            raise TableNotFoundError(table) from None
+        raise  # a view that the query reads is on that catalog
+
+
+def _table_of(sql: str, catalog: str) -> str | None:
+    """The first table that `sql` names in `catalog`, as it is written there."""
+    for table in sqlglot.parse_one(sql, read="spark").find_all(exp.Table):
+        parts = [part.name for part in table.parts]
+        if len(parts) >= 3 and parts[0].lower() == catalog.lower():
+            return ".".join(parts)
+    return None
 
 
 class QueryService:

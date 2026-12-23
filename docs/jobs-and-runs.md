@@ -36,8 +36,8 @@ it on the target's page.
 The API takes it as `run_as_id` and shows it as `run_as`, on a run unset until it starts and
 once the account is deleted. A run signs in to the catalog server as the account
 ([Run tokens](#run-tokens)), and reaches what the account's
-[grants](./projects-and-catalogs.md#grants) give: `write` on each catalog it writes to, `read`
-on each it only reads. A new account has none.
+[grants](./projects-and-catalogs.md#grants) give: `write` on each catalog or namespace it writes
+to, `read` on what it only reads. A new account has none.
 
 ### Use permission
 
@@ -141,7 +141,7 @@ gets **storage keys** too:
 - Temporary RustFS keys (STS `AssumeRole`), made by the control plane when the run starts.
 - They reach only `<catalog bucket>/<namespace>/`: the ingestion's tables and dlt's files,
   nothing else in the catalog or in other catalogs.
-- They need a `write` grant on the catalog: without one, the run fails before it starts.
+- They need a `write` grant on the namespace or its catalog: without one, the run fails before it starts.
 - They last `RUN_TIMEOUT_SECONDS`, within the 15 minutes to 12 hours RustFS allows, and
   are not renewed. They cannot be revoked, also not by taking the grant away: they expire.
 - Transformations get none: Spark reaches files through Lakekeeper only. Nor does an

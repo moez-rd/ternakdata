@@ -1,28 +1,35 @@
 import logging
 from collections.abc import Sequence
 
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
-from control_plane.catalogs.models import Catalog
-from control_plane.errors import NotFoundError
-from control_plane.grants.applier import AccessApplier
+from control_plane.catalogs.models import Catalog, CatalogStatus
+from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.grants.applier import AccessApplier, grant_name, objects_of
 from control_plane.grants.models import Grant
 from control_plane.grants.schemas import (
     AllPeopleReceiver,
     GrantGive,
+    GrantObject,
     PersonReceiver,
     ServiceAccountReceiver,
 )
 from control_plane.ids import new_id
-from control_plane.issuer.subjects import Access
+from control_plane.issuer.subjects import Access, ProjectSubject, subjects_of
 from control_plane.members.models import ProjectMember
+from control_plane.ports import CatalogServer
 from control_plane.projects.models import Project
 from control_plane.users.models import User
+from ternakdata_connectors.types import Identifier
 
 logger = logging.getLogger(__name__)
+
+# What a namespace may be called that is created here, as in catalogs/schemas.py.
+NEW_NAME: TypeAdapter[str] = TypeAdapter(Identifier)
 
 
 async def new_grant(
@@ -31,15 +38,20 @@ async def new_grant(
     catalog: Catalog,
     access: Access,
     receiver: User | None = None,
+    *,
+    namespace: str | None = None,
+    table: str | None = None,
 ) -> Grant:
-    """`access` on `catalog` for a person or service account of its project, or for all its
-    people (None), given by the caller. Not committed."""
+    """`access` on `catalog`, or a namespace or table of it, for a person or service account
+    of its project, or for all its people (None), given by the caller. Not committed."""
     grant = Grant(
         id=await new_id(session, Grant),
         project_id=catalog.project_id,
         all_people=receiver is None,
         user_id=receiver.id if receiver else None,
         catalog_id=catalog.id,
+        namespace=namespace,
+        table_name=table,
         access=access,
         given_by_id=principal.user_id,
     )
@@ -48,22 +60,42 @@ async def new_grant(
 
 
 def log_given(
-    principal: Principal, catalog: Catalog, access: Access, receiver: User | None = None
+    principal: Principal,
+    catalog: Catalog,
+    access: Access,
+    receiver: User | None = None,
+    *,
+    namespace: str | None = None,
+    table: str | None = None,
 ) -> None:
     logger.info(
-        "%s gave %s %s on catalog %s (%s)",
+        "%s gave %s %s on %s",
         principal.username,
         _name(receiver),
         access,
-        catalog.sql_name,
-        catalog.id,
+        _object_name(catalog, namespace, table),
     )
+
+
+def _object_name(catalog: Catalog, namespace: str | None, table: str | None) -> str:
+    kind = "catalog" if namespace is None else "namespace" if table is None else "table"
+    name = ".".join(part for part in (catalog.sql_name, namespace, table) if part is not None)
+    return f"{kind} {name} (catalog {catalog.id})"
 
 
 def _name(receiver: User | None) -> str:
     if receiver is None:
         return "all people"
     return receiver.email or f"service account {receiver.name}"
+
+
+def _writing(grant: Grant) -> ProjectSubject | None:
+    """The writing subject of who has this grant, if the grant gives write."""
+    if grant.access is not Access.WRITE or grant.user is None:
+        return None
+    is_account = grant.user.email is None
+    subjects = subjects_of(grant.project_id, grant.user.id, is_service_account=is_account)
+    return subjects[Access.WRITE]
 
 
 class GrantService:
@@ -73,8 +105,15 @@ class GrantService:
     its tables finishes. While the catalog server refuses a change, nothing is changed.
     """
 
-    def __init__(self, session: AsyncSession, applier: AccessApplier, principal: Principal) -> None:
+    def __init__(
+        self,
+        session: AsyncSession,
+        catalog_server: CatalogServer,
+        applier: AccessApplier,
+        principal: Principal,
+    ) -> None:
         self.session = session
+        self.catalog_server = catalog_server
         self.applier = applier
         self.principal = principal
 
@@ -86,41 +125,61 @@ class GrantService:
                 .join(Catalog, Catalog.id == Grant.catalog_id)
                 .where(Grant.project_id == project.id)
                 # Oldest first, by id: a change of access moves given_at, but not the grant.
-                .order_by(func.lower(Catalog.display_name), Grant.id)
+                .order_by(
+                    func.lower(Catalog.display_name),
+                    Grant.namespace.nulls_first(),
+                    Grant.table_name.nulls_first(),
+                    Grant.id,
+                )
             )
         ).all()
 
     async def give(self, project_id: str, data: GrantGive) -> Grant:
         """Gives the receiver the access, in place of what it has on the object. The same
-        access again changes nothing."""
+        access again only applies it again, to what has the name now."""
         project = await find_project(self.session, self.principal, project_id, owner=True)
         await self.applier.lock()
-        name = data.object.catalog
-        catalog = await self.session.scalar(
-            select(Catalog).where(Catalog.project_id == project.id, Catalog.sql_name == name)
-        )
-        if catalog is None:
-            raise NotFoundError(f"Catalog '{name}' not found in project '{project_id}'")
+        catalog = await self._catalog(project, data.object)
         receiver = await self._receiver(project, data.receiver)
+        if data.access is Access.WRITE:
+            await self._make_namespace(catalog, data.object)
+        namespace = grant_name(tuple(data.object.namespace)) if data.object.namespace else None
+        table = data.object.table
         grant = await self.session.scalar(
             select(Grant).where(
                 Grant.catalog_id == catalog.id,
-                Grant.user_id.is_(None) if receiver is None else Grant.user_id == receiver.id,
+                Grant.namespace == namespace,
+                Grant.table_name == table,
+                Grant.user_id == (receiver.id if receiver else None),
             )
         )
-        lowered = False
+        changed, losing_write = True, None
         if grant is None:
-            grant = await new_grant(self.session, self.principal, catalog, data.access, receiver)
+            grant = await new_grant(
+                self.session,
+                self.principal,
+                catalog,
+                data.access,
+                receiver,
+                namespace=namespace,
+                table=table,
+            )
+            await self.session.flush()
+            await self.session.refresh(grant)
         elif grant.access is data.access:
-            return grant
+            changed = False
         else:
             # Read is all that is less than write.
-            lowered = data.access is Access.READ
+            if data.access is Access.READ:
+                losing_write = _writing(grant)
             grant.access = data.access
             grant.given_by_id = self.principal.user_id
             grant.given_at = func.now()
-        await self.applier.commit_catalogs(catalog, losing_write=receiver if lowered else None)
-        log_given(self.principal, catalog, data.access, receiver)
+        await self.applier.commit_grants(objects_of([grant]), losing_write=losing_write)
+        if changed:
+            log_given(
+                self.principal, catalog, data.access, receiver, namespace=namespace, table=table
+            )
         await self.session.refresh(grant)
         return grant
 
@@ -133,19 +192,41 @@ class GrantService:
         )
         if grant is None:
             raise NotFoundError(f"Grant '{grant_id}' not found")
-        catalog, access, receiver = grant.catalog, grant.access, grant.user
+        access, receiver = grant.access, grant.user
+        name = _object_name(grant.catalog, grant.namespace, grant.table_name)
+        objects, losing_write = objects_of([grant]), _writing(grant)
         await self.session.delete(grant)
-        await self.applier.commit_catalogs(
-            catalog, losing_write=receiver if access is Access.WRITE else None
-        )
+        await self.applier.commit_grants(objects, losing_write=losing_write)
         logger.info(
-            "%s took %s on catalog %s (%s) from %s",
-            self.principal.username,
-            access,
-            catalog.sql_name,
-            catalog.id,
-            _name(receiver),
+            "%s took %s on %s from %s", self.principal.username, access, name, _name(receiver)
         )
+
+    async def _catalog(self, project: Project, on: GrantObject) -> Catalog:
+        catalog = await self.session.scalar(
+            select(Catalog).where(Catalog.project_id == project.id, Catalog.sql_name == on.catalog)
+        )
+        if catalog is None:
+            raise NotFoundError(f"Catalog '{on.catalog}' not found in project '{project.short_id}'")
+        if on.namespace is not None and catalog.status != CatalogStatus.ACTIVE:
+            raise ConflictError(f"Catalog '{on.catalog}' is not active")
+        return catalog
+
+    async def _make_namespace(self, catalog: Catalog, on: GrantObject) -> None:
+        """Creates the namespace that write is given on, if it is not there. Its parent must
+        be."""
+        if on.namespace is None or on.table is not None:
+            return
+        namespace = tuple(on.namespace)
+        if await self.catalog_server.find_object(catalog.id, namespace) is not None:
+            return
+        try:
+            NEW_NAME.validate_python(namespace[-1])
+        except ValidationError:
+            raise InvalidRequestError(
+                f"There is no namespace {'.'.join(namespace)}, and none can be created with that "
+                "name: use at most 63 letters, digits and _, and no digit first"
+            ) from None
+        await self.catalog_server.create_namespace(catalog.id, namespace)
 
     async def _receiver(
         self,

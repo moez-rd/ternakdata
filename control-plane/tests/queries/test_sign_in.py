@@ -81,7 +81,9 @@ async def test_a_service_account_reads_only_what_it_is_given(
             if answer.status_code == 200:
                 found.add(catalog)
             else:
-                assert "does not exist" in answer.json()["detail"]
+                assert answer.json()["detail"] == (
+                    f"Table {catalog}.bronze.orders not found, or you have no access"
+                )
         return found
 
     # All people read both, and it is no person.
@@ -207,7 +209,7 @@ async def test_a_subject_without_a_grant_finds_nothing(
         with pytest.raises(CatalogObjectNotFoundError):
             call()
     catalogs = [QueryCatalog("prod", project_id, prod)]
-    with pytest.raises(QueryFailedError, match="prod.bronze.orders: .* does not exist"):
+    with pytest.raises(QueryFailedError, match="Catalog prod not found, or you have no access"):
         await query_engine.run(stranger, catalogs, "SELECT * FROM prod.bronze.orders", 10)
 
 
@@ -226,7 +228,9 @@ async def test_a_query_on_a_missing_table_or_catalog_server_fails(
 
     assert found.status_code == 200, found.text
     assert (missing.status_code, unavailable.status_code) == (400, 400)
-    assert "missing does not exist" in missing.json()["detail"]
+    assert missing.json()["detail"] == (
+        "Table prod.bronze.missing not found, or you have no access"
+    )
     assert "unreachable" in unavailable.json()["detail"]
     with pytest.raises(CatalogServerError):
         catalog_server.signed_in(query_engine.subjects[-1]).read(prod, ("bronze",), "orders")

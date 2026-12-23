@@ -166,11 +166,12 @@ class CatalogService:
         self, project_id: str, catalog_name: str, namespace: Namespace
     ) -> None:
         catalog = await self._active(project_id, catalog_name, owner=True)
-        # Raises not found for a missing parent; the catalog server itself would create it.
+        # Raises not found for a missing parent.
         siblings = await self.catalog_server.list_namespaces(catalog.id, namespace[:-1])
         if namespace in siblings:
             raise ConflictError(f"Namespace {'.'.join(namespace)} already exists")
         await self.catalog_server.create_namespace(catalog.id, namespace)
+        await self.applier.commit_namespace(catalog, namespace)
 
     async def delete_namespace(
         self, project_id: str, catalog_name: str, namespace: Namespace
@@ -187,8 +188,10 @@ class CatalogService:
                 raise ConflictError(
                     f"Namespace {namespace[0]} still holds volumes. Delete them first."
                 )
+        await self.applier.lock()
         # Raises NamespaceNotEmptyError while tables or namespaces are inside.
         await self.catalog_server.drop_namespace(catalog.id, namespace)
+        await self.applier.commit_dropped_namespace(catalog, namespace)
 
     async def list_tables(
         self, project_id: str, catalog_name: str, namespace: Namespace
@@ -232,7 +235,9 @@ class CatalogService:
                 catalog.project_id, catalog.id, catalog.sql_name, catalog.bucket
             )
             await self.applier.lock()
-            await self.applier.apply_catalog(catalog.project_id, catalog.id)
+            # Its grants say that they are applied only if they are.
+            async with self.session.begin_nested():
+                await self.applier.apply_catalog(catalog.project_id, catalog.id)
         except (ObjectStorageError, CatalogServerError) as exc:
             catalog.status = CatalogStatus.FAILED
             catalog.status_message = str(exc)

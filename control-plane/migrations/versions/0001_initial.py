@@ -494,6 +494,9 @@ def upgrade() -> None:
         sa.Column("all_people", sa.Boolean(), nullable=False),
         sa.Column("user_id", sa.Uuid(), nullable=True),
         sa.Column("catalog_id", sa.Uuid(), nullable=False),
+        sa.Column("namespace", sa.Text(), nullable=True),
+        sa.Column("table_name", sa.Text(), nullable=True),
+        sa.Column("applied_to", sa.Text(), nullable=True),
         sa.Column(
             "access",
             sa.Enum(
@@ -514,6 +517,10 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.CheckConstraint("all_people = (user_id IS NULL)", name=op.f("ck_grants_one_receiver")),
+        sa.CheckConstraint(
+            "table_name IS NULL OR namespace IS NOT NULL",
+            name=op.f("ck_grants_table_in_namespace"),
+        ),
         sa.ForeignKeyConstraint(
             ["given_by_id"],
             ["users.id"],
@@ -536,7 +543,9 @@ def upgrade() -> None:
         sa.UniqueConstraint(
             "catalog_id",
             "user_id",
-            name=op.f("uq_grants_catalog_id_user_id"),
+            "namespace",
+            "table_name",
+            name=op.f("uq_grants_catalog_id_user_id_namespace_table_name"),
             postgresql_nulls_not_distinct=True,
         ),
         sa.UniqueConstraint("short_id", name=op.f("uq_grants_short_id")),

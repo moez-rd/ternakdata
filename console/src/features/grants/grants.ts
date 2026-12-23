@@ -4,6 +4,7 @@ import type { SelectOption } from '@/components/ui/Select'
 import { memberLabel } from '../service-accounts/candidates'
 
 export type Access = Grant['access']
+export type GrantObject = Grant['object']
 
 export const ACCESS_LABELS: Record<Access, string> = {
   read: 'Read',
@@ -85,16 +86,43 @@ export function receiverToGive(receiver: Grant['receiver']): GrantGive['receiver
   }
 }
 
-/** The access the receiver has on the catalog by a grant of its own; null without one. */
+/** The object the form's texts name: without a table a namespace, without that the catalog.
+ * Dots separate a namespace's levels. In lowercase, as grants keep names: the catalog server
+ * compares them without case. */
+export function objectOf(catalog: string, namespace: string, table: string): GrantObject {
+  if (namespace === '') {
+    return { catalog, namespace: null, table: null }
+  }
+  return { catalog, namespace: namespace.toLowerCase().split('.'), table: table.toLowerCase() || null }
+}
+
+/** The object's name in SQL, such as lab.raw.orders. */
+export function objectName({ catalog, namespace, table }: GrantObject): string {
+  return [catalog, ...(namespace ?? []), ...(table ? [table] : [])].join('.')
+}
+
+export function objectIcon({ namespace, table }: GrantObject): IconName {
+  if (table) {
+    return 'table'
+  }
+  return namespace ? 'folder' : 'database'
+}
+
+/** The access the receiver has on the object by a grant of its own; null without one. */
 export function accessOf(
   grants: readonly Grant[],
   receiver: GrantGive['receiver'],
-  catalog: string,
+  object: GrantObject,
 ): Access | null {
   const given = grants.find(
-    (grant) => grant.object.catalog === catalog && isSame(grant.receiver, receiver),
+    (grant) => isSameObject(grant.object, object) && isSame(grant.receiver, receiver),
   )
   return given?.access ?? null
+}
+
+/** Not by name: lab.a.b is a table in a, or a namespace in it. */
+function isSameObject(a: GrantObject, b: GrantObject): boolean {
+  return objectName(a) === objectName(b) && Boolean(a.table) === Boolean(b.table)
 }
 
 function isSame(a: Grant['receiver'], b: GrantGive['receiver']): boolean {

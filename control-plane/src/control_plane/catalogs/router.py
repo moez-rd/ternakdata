@@ -93,7 +93,8 @@ async def create_namespace(
 async def delete_namespace(
     project_id: str, catalog_name: str, namespace: NamespaceQuery, service: CatalogServiceDep
 ) -> None:
-    """Refused (409) while it holds tables, namespaces or volumes."""
+    """Refused (409) while it holds tables, namespaces or volumes. The grants on it go with it,
+    and those on what was in it."""
     await service.delete_namespace(project_id, catalog_name, tuple(namespace))
 
 
