@@ -29,12 +29,9 @@ from ternakdata_connectors.custom import CUSTOM
 from ternakdata_connectors.custom.models import CustomSettings
 
 
-def missing_tables(ingestion: Ingestion, parameters: Mapping[str, Any]) -> list[str]:
-    """Tables selected by `parameters` that are not present in `ingestion`."""
-    selected = parameters.get("tables")
-    if not selected:
-        return []
-    return sorted(set(selected) - set(ingestion.table_names))
+def missing_tables(ingestion: Ingestion, request: IngestionRunRequest) -> list[str]:
+    """Tables that `request` selects and `ingestion` does not have."""
+    return sorted(set(request.tables or ()) - set(ingestion.table_names))
 
 
 def needs_of(ingestion: Ingestion) -> list[Need]:
@@ -64,7 +61,7 @@ class IngestionExecutor:
                 f"{target.label} loads every resource its code gives: it takes no tables"
             )
         if request.tables is not None:
-            unknown = missing_tables(target, {"tables": request.tables})
+            unknown = missing_tables(target, request)
             if unknown:
                 raise InvalidRequestError(f"{target.label} has no table {', '.join(unknown)}")
         return request.model_dump(exclude_none=True)

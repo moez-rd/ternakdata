@@ -41,17 +41,18 @@ commit messages. Where the code lives is in [docs/architecture.md](docs/architec
 | Python ingestion | An ingestion whose source is a dlt source defined in a published workspace file, given its connection's settings and secret |
 | Transformation | Builds tables from tables, with code of a kind (dbt, Python or notebook) from a code source |
 | Code source | Where a transformation's code lives: Git, or a folder of a shared workspace of the project |
-| Main file | The file a target runs: a dbt project's `dbt_project.yml`, a Python transformation's or ingestion's `.py` file, or a notebook's `.ipynb` |
-| Run parameters | What one run is asked to do, by its target: an ingestion's tables, a dbt command, a Python or notebook transformation's own typed parameters |
-| Version | A target's workspace code as it was published (a transformation's, or a Python ingestion's): what its runs run, never the live files |
+| Script | The Python file or notebook of a job, for any work: made with the job, with its id and name. In the console, "Python file" or "Notebook" |
+| Main file | The file a target runs: a dbt project's `dbt_project.yml`, a `.py` file, or a notebook's `.ipynb` |
+| Run parameters | What one run is asked to do, by its target: an ingestion's tables, a dbt command, or the typed parameters of a script, or of a Python or notebook transformation |
+| Version | A target's workspace code as it was published (a transformation's, a Python ingestion's or a script's): what its runs run, never the live files |
 | Lockfile | What a version's `requirements.txt` resolved to at publish: every package pinned, with its hashes |
 | Environment | The packages of one lockfile, installed once and mounted read-only into the runs of every version with that lockfile |
-| Target | What a job or run runs: an ingestion or a transformation |
-| Job | Runs a target on a schedule or after another target succeeds, with retries |
+| Target | What a job or run runs: an ingestion, a transformation or a script |
+| Job | Runs a target on a schedule or after another target succeeds, with retries. The target is one of the project's, or a script of the job's own |
 | Run | One execution of a target |
 | Run details | What can hold data of a run: its parameters, error, result, log and output. Only people with use permission on the account it ran as see them |
 | Run output | What a run keeps besides its log and result: a notebook's executed notebook |
-| Runner | The program that does one kind of run, with only its spec: the dlt runner (ingestions), the dbt and Python runners (transformations) |
+| Runner | The program that does one kind of run, with only its spec: the dlt runner (ingestions), the dbt runner (transformations), and the Python runner (scripts, Python and notebook transformations) |
 | Run container | The container a run runs in, made from the runner image for that run alone and removed when it ends |
 | Build container | The container an environment is installed in: internet, no secret, nothing of the platform |
 | Launcher | How the orchestrator starts and removes run and build containers: `docker` now |

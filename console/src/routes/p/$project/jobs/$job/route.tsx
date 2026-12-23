@@ -15,10 +15,12 @@ import { ingestionsQuery } from '@/features/ingestions/api'
 import {
   jobQuery,
   jobRunsQuery,
+  jobsQuery,
   useDeleteJob,
   useStartJobRun,
   useUpdateJob,
 } from '@/features/jobs/api'
+import { JobTarget } from '@/features/jobs/JobTarget'
 import { useCanManageProject } from '@/features/projects/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { isQueued } from '@/features/runs/api'
@@ -37,6 +39,7 @@ export const Route = createFileRoute('/p/$project/jobs/$job')({
         // For the Settings tab and after triggers: the targets a trigger may name.
         context.queryClient.ensureQueryData(ingestionsQuery(params.project)),
         context.queryClient.ensureQueryData(transformationsQuery(params.project)),
+        context.queryClient.ensureQueryData(jobsQuery(params.project)),
       ])
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
@@ -96,21 +99,7 @@ function JobPage() {
       summary={
         <>
           Runs{' '}
-          {job.target.kind === 'ingestion' ? (
-            <Link
-              to="/p/$project/ingestions/$ingestion"
-              params={{ project, ingestion: job.target.id }}
-            >
-              ingestion {job.target.display_name}
-            </Link>
-          ) : (
-            <Link
-              to="/p/$project/transformations/$transformation"
-              params={{ project, transformation: job.target.id }}
-            >
-              transformation {job.target.display_name}
-            </Link>
-          )}
+          <JobTarget project={project} job={job} />
           {does && (
             <>
               {' · '}
@@ -137,7 +126,8 @@ function JobPage() {
         )
       }
       remove={
-        canManage
+        // The API does not delete a script yet.
+        canManage && !job.script
           ? {
               noun: 'job',
               name: job.display_name,

@@ -1,10 +1,11 @@
 import uuid
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import CheckConstraint, ForeignKey, ForeignKeyConstraint, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from control_plane.catalogs.models import Catalog
 from control_plane.code_sources.workspace import WorkspaceSettings
 from control_plane.connections.models import Connection
 from control_plane.ids import short_id
@@ -75,6 +76,11 @@ class Ingestion(Target):
     # The folder in the volume, as volumes/paths.py's check_folder gives it: "" for the
     # volume itself, else ending in "/". Each item of the source is a folder below it.
     folder: Mapped[str] = mapped_column(Text, default="", server_default="")
+
+    if TYPE_CHECKING:
+        # Every one has both, which the database makes sure of: only a script may have neither.
+        catalog: Mapped[Catalog]  # ty: ignore[incompatible-mutable-override]
+        namespace: Mapped[str]  # ty: ignore[incompatible-mutable-override]
 
     connection: Mapped[Connection | None] = relationship(
         lazy="joined",

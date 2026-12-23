@@ -28,7 +28,7 @@ from control_plane.runs.models import ACTIVE_STATUSES, Run, RunCause
 from control_plane.runs.tokens import issue_run_token
 from control_plane.sealing import SecretBox
 from control_plane.service_accounts.run_as import account_disabled
-from control_plane.targets.models import Target, TargetKind
+from control_plane.targets.models import RunParameters, Target, TargetKind
 from control_plane.volumes.models import Volume
 
 
@@ -83,9 +83,10 @@ class RunContext:
     issuer: Issuer
     object_storage: ObjectStorage
 
-    async def active_catalogs(self) -> Sequence[Catalog]:
-        """The active catalogs of the run's project, by name in SQL."""
-        found = await self.session.scalars(
+    async def spark(self, catalog: Catalog | None, namespace: str | None) -> dict[str, Any]:
+        """The spec's `spark`: every active catalog of the run's project, by name in SQL, and
+        where a table named without its catalog and namespace is, if anywhere."""
+        catalogs = await self.session.scalars(
             select(Catalog)
             .where(
                 Catalog.project_id == self.subject.project_id,
@@ -93,7 +94,20 @@ class RunContext:
             )
             .order_by(Catalog.sql_name)
         )
-        return found.all()
+        return {
+            "catalogs": [
+                {
+                    "name": each.sql_name,
+                    "uri": self.environment.catalog_uri,
+                    # Lakekeeper finds a warehouse by its project and name.
+                    "warehouse": f"{each.project_id}/{each.sql_name}",
+                }
+                for each in catalogs
+            ],
+            "volume_signer_uri": self.environment.volume_signer_uri,
+            "default_catalog": catalog.sql_name if catalog else None,
+            "default_namespace": namespace,
+        }
 
     async def auth(self) -> dict[str, Any]:
         """The spec's `auth`: the run's one token, which reaches what the grants of its
@@ -240,7 +254,7 @@ async def list_target_runs(
 async def enqueue_run(
     session: AsyncSession,
     target: Target,
-    parameters: dict[str, Any],
+    parameters: RunParameters,
     *,
     started_by_id: uuid.UUID | None,
     job_id: uuid.UUID | None = None,

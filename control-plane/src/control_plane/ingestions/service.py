@@ -29,6 +29,7 @@ from control_plane.names import commit_named
 from control_plane.paths import InvalidPathError
 from control_plane.projects.models import Project
 from control_plane.runs.models import Run
+from control_plane.runs.schemas import IngestionRunRequest
 from control_plane.service_accounts.run_as import find_run_as
 from control_plane.targets.execution import (
     MissingByTarget,
@@ -217,7 +218,7 @@ class IngestionService:
             select(Job).where(Job.target_id == ingestion.id).order_by(func.lower(Job.display_name))
         )
         for job in jobs:
-            missing = missing_tables(ingestion, job.parameters)
+            missing = missing_tables(ingestion, IngestionRunRequest.model_validate(job.parameters))
             if missing:
                 raise ConflictError(
                     f"Job '{job.display_name}' selects table {', '.join(missing)}, "

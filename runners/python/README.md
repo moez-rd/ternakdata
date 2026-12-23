@@ -1,7 +1,8 @@
 # Python runner
 
 Runs one `.py` file or notebook (`.ipynb`), from a Git repository or a published workspace
-version, with a Spark of the run's own. Python and notebook transformations run with it.
+version, with a Spark of the run's own. Scripts, and Python and notebook transformations, run
+with it.
 
 One process runs one run, in a [run container](../../docs/architecture.md#run-containers)
 of the runner image ([`../Dockerfile`](../Dockerfile)), as the [dbt runner](../dbt) does:

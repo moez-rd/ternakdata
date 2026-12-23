@@ -279,7 +279,7 @@ when the run kept none.
 
 The runner sends it to the control plane (`PUT /run-outputs/v1/output`) with the run token,
 which says whose output it is, while the run runs. Outputs are kept in RustFS bucket
-`ternakdata-run-outputs`, under `<transformation id>/<run id>/`, apart from the catalogs'
+`ternakdata-run-outputs`, under `<target id>/<run id>/`, apart from the catalogs'
 buckets, so moving a transformation to another catalog keeps them. They are deleted with
 their transformation or its catalog.
 

@@ -9,7 +9,7 @@ import uuid
 from typing import Annotated, Any
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints
-from sqlalchemy import Computed, String, exists, select
+from sqlalchemy import Computed, String, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import MappedColumn, mapped_column
 
@@ -20,12 +20,12 @@ def short_id(full: uuid.UUID) -> str:
     return str(full)[-LENGTH:]
 
 
-async def new_id(session: AsyncSession, model: Any) -> uuid.UUID:
-    """An id for a new row of `model`, whose short id no other row has."""
+async def new_id(session: AsyncSession, *models: Any) -> uuid.UUID:
+    """An id for a new row of each of `models`, whose short id no other row of them has."""
     while True:
         full = uuid.uuid7()
-        taken = select(exists().where(model.short_id == short_id(full)))
-        if not await session.scalar(taken):
+        taken = [exists().where(model.short_id == short_id(full)) for model in models]
+        if not await session.scalar(select(or_(*taken))):
             return full
 
 

@@ -39,7 +39,7 @@ def projects(
     applier: AccessApplier,
     principal: Principal,
 ) -> ProjectService:
-    return ProjectService(session, catalog_server, applier, principal)
+    return ProjectService(session, catalog_server, FakeRunOutputStorage(), applier, principal)
 
 
 @pytest.fixture(autouse=True)

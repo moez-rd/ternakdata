@@ -86,7 +86,9 @@ class Runtime:
         return AccessApplier(session, self.catalog_server, login_enabled=self.authenticator.enabled)
 
     def projects(self, session: AsyncSession, principal: Principal) -> ProjectService:
-        return ProjectService(session, self.catalog_server, self.applier(session), principal)
+        return ProjectService(
+            session, self.catalog_server, self.run_outputs, self.applier(session), principal
+        )
 
     def catalogs(self, session: AsyncSession, principal: Principal) -> CatalogService:
         return CatalogService(

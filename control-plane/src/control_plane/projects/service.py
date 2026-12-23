@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 
-from sqlalchemy import exists, select
+from sqlalchemy import delete, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.access import find_project, require_platform_admin
@@ -11,9 +11,10 @@ from control_plane.grants.applier import AccessApplier
 from control_plane.ids import new_id, short_id
 from control_plane.members.models import ProjectMember
 from control_plane.names import Names, commit_named
-from control_plane.ports import CatalogServer, CatalogServerError
+from control_plane.ports import CatalogServer, CatalogServerError, RunOutputStorage
 from control_plane.projects.models import Project, ProjectStatus
 from control_plane.projects.schemas import ProjectCreate, ProjectUpdate
+from control_plane.targets.models import Target
 from control_plane.workspaces.service import shared_workspace
 
 NAMES = Names("project", Project)
@@ -26,11 +27,13 @@ class ProjectService:
         self,
         session: AsyncSession,
         catalog_server: CatalogServer,
+        run_outputs: RunOutputStorage,
         applier: AccessApplier,
         principal: Principal,
     ) -> None:
         self.session = session
         self.catalog_server = catalog_server
+        self.run_outputs = run_outputs
         self.applier = applier
         self.principal = principal
 
@@ -92,6 +95,12 @@ class ProjectService:
         # Catalog server first: if it fails, the row stays and the delete can be repeated.
         # CatalogServerError propagates and becomes a 502 response.
         await self.catalog_server.delete_project(project.id)
+        # Only jobs with a script are left: they need no catalog. Their service accounts stay
+        # while they run as them, so they go before the project.
+        targets = select(Target.id).where(Target.project_id == project.id)
+        for target_id in (await self.session.scalars(targets)).all():
+            await self.run_outputs.delete_target(target_id)
+        await self.session.execute(delete(Target).where(Target.project_id == project.id))
         await self.session.delete(project)
         await self.session.commit()
 

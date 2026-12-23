@@ -86,25 +86,11 @@ class TransformationExecutor:
             request = kind.check_request(settings, kind.run_request.model_validate(run.parameters))
         except ValueError as error:
             raise RunCannotStart(f"Not valid parameters: {error}") from None
-        catalogs = await context.active_catalogs()
         parts = SpecParts(
             name=target.runner_name,
             code=code.runner_spec(secret, published),
             auth=await context.auth(),
-            spark={
-                "catalogs": [
-                    {
-                        "name": catalog.sql_name,
-                        "uri": context.environment.catalog_uri,
-                        # Lakekeeper finds a warehouse by its project and name.
-                        "warehouse": f"{catalog.project_id}/{catalog.sql_name}",
-                    }
-                    for catalog in catalogs
-                ],
-                "volume_signer_uri": context.environment.volume_signer_uri,
-                "default_catalog": target.catalog.sql_name,
-                "default_namespace": target.namespace,
-            },
+            spark=await context.spark(target.catalog, target.namespace),
             main=run.main_file,
             output_uri=context.environment.run_output_uri if run.keeps_output else None,
         )

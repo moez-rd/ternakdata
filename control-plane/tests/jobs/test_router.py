@@ -96,6 +96,7 @@ async def test_create(client: httpx.AsyncClient) -> None:
     assert {k: v for k, v in job.items() if k not in ("id", "created_at", "updated_at")} == {
         "display_name": "nightly",
         "target": {"kind": "ingestion", "id": shop["id"], "display_name": "shop"},
+        "script": None,
         "parameters": {"full_refresh": False},
         "retries": 2,
         "retry_delay_seconds": 60,

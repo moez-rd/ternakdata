@@ -21,7 +21,7 @@ from control_plane.users.models import User
 class TargetVersion(Base):
     """A target's code as published from a workspace folder: what its runs run,
     never the live files. Kept once published, numbered 1, 2, … per target: a transformation
-    whose code is in a workspace, or a Python ingestion."""
+    whose code is in a workspace, a Python ingestion, or a script."""
 
     __tablename__ = "target_versions"
     __mapper_args__ = {"eager_defaults": True}

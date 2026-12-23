@@ -14,6 +14,7 @@ from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.ports import ObjectStorage
 from control_plane.runs.environment import RunEnvironment
 from control_plane.runs.models import Run
+from control_plane.scripts.execution import SCRIPT_EXECUTOR
 from control_plane.sealing import SecretBox
 from control_plane.service_accounts.run_as import account_disabled
 from control_plane.targets.execution import (
@@ -30,6 +31,7 @@ from control_plane.transformations.execution import TRANSFORMATION_EXECUTOR
 EXECUTORS: dict[TargetKind, TargetExecutor[Any]] = {
     TargetKind.INGESTION: INGESTION_EXECUTOR,
     TargetKind.TRANSFORMATION: TRANSFORMATION_EXECUTOR,
+    TargetKind.SCRIPT: SCRIPT_EXECUTOR,
 }
 
 

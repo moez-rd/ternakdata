@@ -7,9 +7,9 @@ import type {
   Job,
   PythonRunRequest,
   ScheduleTrigger,
-  TransformationRunRequest,
 } from '@/api/client'
 import { ingestionsQuery } from '@/features/ingestions/api'
+import { jobsQuery } from '@/features/jobs/api'
 import {
   BROWSER_TIMEZONE,
   parseTargetKey,
@@ -43,6 +43,7 @@ export interface TargetOption {
 export function useJobForm(projectId: string, job?: Job) {
   const { data: ingestions } = useSuspenseQuery(ingestionsQuery(projectId))
   const { data: transformations } = useSuspenseQuery(transformationsQuery(projectId))
+  const { data: jobs } = useSuspenseQuery(jobsQuery(projectId))
   const targets: TargetOption[] = [
     ...ingestions.map((p) => ({
       key: targetKey('ingestion', p.id),
@@ -52,6 +53,16 @@ export function useJobForm(projectId: string, job?: Job) {
       key: targetKey('transformation', t.id),
       label: `Transformation ${t.display_name}`,
     })),
+  ]
+  // A job may also start after another job's script.
+  const upstreams: TargetOption[] = [
+    ...targets,
+    ...jobs
+      .filter((other) => other.script && other.id !== job?.id)
+      .map((other) => ({
+        key: targetKeyOf(other.target),
+        label: `Job ${other.display_name}`,
+      })),
   ]
   const initialTarget: TargetKey | undefined = job ? targetKeyOf(job.target) : targets[0]?.key
   const parameters = (job?.parameters ?? {}) as Partial<
@@ -120,7 +131,10 @@ export function useJobForm(projectId: string, job?: Job) {
     setValues(next ? initialValues(parametersOf(next)) : {})
   }
 
-  function runParameters(): IngestionRunRequest | TransformationRunRequest {
+  function runParameters(): JobValues['parameters'] {
+    if (picked?.kind === 'script') {
+      return undefined
+    }
     if (picked?.kind === 'ingestion') {
       return { tables, full_refresh: fullRefresh }
     }
@@ -161,6 +175,7 @@ export function useJobForm(projectId: string, job?: Job) {
     hasTargets,
     submitDisabled,
     targets,
+    upstreams,
     target,
     picked,
     allTables,

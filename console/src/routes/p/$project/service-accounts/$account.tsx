@@ -22,8 +22,10 @@ import {
   TableRowHeader,
 } from '@/components/ui/Table'
 import { copyPath } from '@/features/catalogs/copyPath'
+import { targetNoun } from '@/features/jobs/jobs'
 import { canManageProject, membersQuery, useCanManageProject } from '@/features/projects/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
+import { TargetLink } from '@/features/runs/TargetLink'
 import { AccountUsers } from '@/features/service-accounts/AccountUsers'
 import {
   accountUsersQuery,
@@ -204,7 +206,7 @@ function ServiceAccountPage() {
   )
 }
 
-/** The ingestions and transformations that run as it. */
+/** What its project runs as it. */
 function Targets({
   project,
   targets,
@@ -215,7 +217,7 @@ function Targets({
   return (
     <section className="flex flex-col gap-3">
       <h2 className="m-0">Targets</h2>
-      <p className="m-0 text-muted">The ingestions and transformations that run as it.</p>
+      <p className="m-0 text-muted">The ingestions, transformations and jobs that run as it.</p>
       {targets.length === 0 ? (
         <EmptyState title="No targets yet">
           An owner picks it as the account of an ingestion or a transformation.
@@ -229,23 +231,12 @@ function Targets({
             </TableRow>
           </TableHead>
           <TableBody>
-            {targets.map(({ kind, id, display_name: name }) => (
-              <TableRow key={id}>
+            {targets.map((target) => (
+              <TableRow key={target.id}>
                 <TableRowHeader>
-                  {kind === 'ingestion' ? (
-                    <Link to="/p/$project/ingestions/$ingestion" params={{ project, ingestion: id }}>
-                      {name}
-                    </Link>
-                  ) : (
-                    <Link
-                      to="/p/$project/transformations/$transformation"
-                      params={{ project, transformation: id }}
-                    >
-                      {name}
-                    </Link>
-                  )}
+                  <TargetLink project={project} target={target} />
                 </TableRowHeader>
-                <TableCell>{kind}</TableCell>
+                <TableCell>{targetNoun(target.kind)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

@@ -8,7 +8,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from mcp import Client
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.auth.deps import get_principal
@@ -17,6 +17,7 @@ from control_plane.mcp_server.server import create_mcp_server
 from control_plane.runs.models import Run, RunStatus
 from control_plane.runtime import Runtime
 from control_plane.sealing import SecretBox
+from control_plane.targets.models import Target, TargetKind
 from control_plane.users.admission import principal_of
 from control_plane.users.models import User
 from tests.conftest import FakeOrchestrator, FakeRunOutputStorage, give
@@ -45,12 +46,34 @@ DAILY = {
     "namespace": "analytics",
     "run_as_id": "@etl",
 }
-# The path of each target, with the result its runs report.
+REPORT = {
+    "display_name": "report",
+    "script": {
+        "code": {
+            "kind": "workspace",
+            "workspace_id": "@Shared",
+            "folder": "reports",
+            "main": "report.ipynb",
+        },
+        "run_as_id": "@etl",
+    },
+    "parameters": [{"name": "day", "type": "date", "value": "2026-12-19"}],
+}
+# The path of each target, with the result its runs report. A script is part of its job.
 TARGETS: dict[str, tuple[str, dict[str, Any]]] = {
     "ingestion": (f"{PROJECT}/ingestions/@shop", {"tables": [{"name": "orders", "rows": 3}]}),
     "transformation": (f"{PROJECT}/transformations/@daily", {"commit": "9f8e7d6", "nodes": []}),
+    "script": (f"{PROJECT}/jobs/@report", {"commit": None, "nodes": []}),
+}
+# The job that runs each target.
+JOBS = {
+    "ingestion": f"{PROJECT}/jobs/@shop job",
+    "transformation": f"{PROJECT}/jobs/@daily job",
+    "script": f"{PROJECT}/jobs/@report",
 }
 KIND = pytest.mark.parametrize("kind", list(TARGETS))
+# A script starts without a grant, and its service account cannot be changed yet.
+NOT_SCRIPT = pytest.mark.parametrize("kind", ["ingestion", "transformation"])
 
 # Olivia owns sales, Max may use etl and Mia, another member, may not. nightly is an account of
 # the project like etl.
@@ -130,14 +153,18 @@ async def world(app: FastAPI, client: httpx.AsyncClient, session: AsyncSession) 
         job = {"display_name": f"{name} job", "target": {"kind": kind, "id": f"@{name}"}}
         created = await client.post(f"{PROJECT}/jobs", json=job)
         assert created.status_code == 201, created.text
+    notebook = '{"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}'
+    file = {"path": "reports/report.ipynb", "content": notebook}
+    await client.post(f"{PROJECT}/workspaces/@Shared/files", json=file)
+    created = await client.post(f"{PROJECT}/jobs", json=REPORT)
+    assert created.status_code == 201, created.text
     return world
 
 
 async def failed_run(world: World, orchestrator: FakeOrchestrator, kind: str) -> str:
     """A run of the target's job that ran as etl and failed, with a result and a log."""
-    path, result = TARGETS[kind]
-    name = path.rsplit("@", 1)[1]
-    run_id = (await world.post("admin", f"{PROJECT}/jobs/@{name} job/runs"))["id"]
+    result = TARGETS[kind][1]
+    run_id = (await world.post("admin", f"{JOBS[kind]}/runs"))["id"]
     await orchestrator.claimed_spec(run_id)
     await orchestrator.log(run_id, "customer 42 is unknown\n")
     await orchestrator.finish(
@@ -149,7 +176,8 @@ async def failed_run(world: World, orchestrator: FakeOrchestrator, kind: str) ->
 def shows(run: dict[str, Any]) -> bool:
     """Whether the run shows its details; if not, that all of them are left out."""
     if not run["details_visible"]:
-        assert (run["parameters"], run["result"], run["error"]) == ({}, None, None)
+        assert not run["parameters"]
+        assert (run["result"], run["error"]) == (None, None)
     return run["details_visible"]
 
 
@@ -181,10 +209,9 @@ async def test_only_who_may_use_the_account_sees_the_details(
 ) -> None:
     run_id = await failed_run(world, orchestrator, kind)
     path, result = TARGETS[kind]
-    job = f"{PROJECT}/jobs/@{path.rsplit('@', 1)[1]} job"
 
     read = await world.get(who, f"{RUNS}/{run_id}")
-    lists = [await world.get(who, f"{of}/runs") for of in (PROJECT, path, job)]
+    lists = [await world.get(who, f"{of}/runs") for of in (PROJECT, path, JOBS[kind])]
 
     assert lists == [[read]] * 3
     assert shows(read) is (who in WITH)
@@ -196,18 +223,20 @@ async def test_only_who_may_use_the_account_sees_the_details(
     if who in WITH:
         assert read["error"] == "customer 42 is unknown"
         assert read["result"] == result
-        assert read["parameters"] != {}
+        assert read["parameters"]
 
 
 @WHO
+@pytest.mark.parametrize("kind", ["transformation", "script"])
 async def test_the_log_and_the_output_are_refused_naming_the_account(
     world: World,
     orchestrator: FakeOrchestrator,
     run_outputs: FakeRunOutputStorage,
     session: AsyncSession,
+    kind: str,
     who: str,
 ) -> None:
-    run_id = await failed_run(world, orchestrator, "transformation")
+    run_id = await failed_run(world, orchestrator, kind)
     run = await session.get_one(Run, UUID(run_id))
     await run_outputs.put(run.target_id, run.id, b"{}")
 
@@ -226,9 +255,7 @@ async def test_the_log_and_the_output_are_refused_naming_the_account(
 async def test_starting_and_cancelling_a_run_shows_no_more(
     world: World, kind: str, who: str
 ) -> None:
-    path = TARGETS[kind][0]
-
-    for start in (path, f"{PROJECT}/jobs/@{path.rsplit('@', 1)[1]} job"):
+    for start in {TARGETS[kind][0], JOBS[kind]}:
         # Who started it gets no exception.
         started = await world.post(who, f"{start}/runs")
         cancelled = await world.post(who, f"{RUNS}/{started['id']}/cancel")
@@ -281,7 +308,7 @@ NIGHTLY_USERS = {"olivia": True, "max": False, "mia": False, "nightly": True}
 OWNERS = {"olivia": True, "max": False, "mia": False, "nightly": False}
 
 
-@KIND
+@NOT_SCRIPT
 async def test_the_account_the_run_recorded_decides(
     world: World, orchestrator: FakeOrchestrator, kind: str
 ) -> None:
@@ -304,8 +331,9 @@ async def test_only_owners_see_the_details_once_the_account_is_deleted(
     world: World, orchestrator: FakeOrchestrator, session: AsyncSession
 ) -> None:
     run_id = await failed_run(world, orchestrator, "ingestion")
-    for path, _ in TARGETS.values():
-        await world.client.patch(path, json={"run_as_id": "@nightly"})
+    await session.execute(delete(Target).where(Target.kind == TargetKind.SCRIPT))
+    for kind in ("ingestion", "transformation"):
+        await world.client.patch(TARGETS[kind][0], json={"run_as_id": "@nightly"})
     accounts = await world.get("admin", f"{PROJECT}/service-accounts")
     [etl] = [a["id"] for a in accounts if a["name"] == "etl"]
     deleted = await world.client.delete(f"{PROJECT}/service-accounts/{etl}")
@@ -343,7 +371,7 @@ async def test_a_run_that_cannot_start_tells_the_users_of_its_account(
     assert (await world.get("max", f"{RUNS}/{run_id}"))["error"] == refused.json()["detail"]
 
 
-@KIND
+@NOT_SCRIPT
 async def test_every_member_sees_which_grant_a_run_misses(
     world: World, orchestrator: FakeOrchestrator, kind: str
 ) -> None:

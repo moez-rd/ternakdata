@@ -4,7 +4,7 @@ import { TemplateHeader } from '@/components/templates/TemplateHeader'
 import { Banner } from '@/components/ui/Banner'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { ingestionsQuery } from '@/features/ingestions/api'
-import { useCreateJob } from '@/features/jobs/api'
+import { jobsQuery, useCreateJob } from '@/features/jobs/api'
 import { JobFormSections } from '@/features/jobs/JobForm'
 import { toJobCreate } from '@/features/jobs/jobs'
 import { useJobForm } from '@/features/jobs/useJobForm'
@@ -14,11 +14,12 @@ import { transformationsQuery } from '@/features/transformations/api'
 
 export const Route = createFileRoute('/p/$project/jobs/new')({
   staticData: { template: true },
-  // What a job can run.
+  // What a job can run, or start after.
   loader: ({ context, params }) =>
     Promise.all([
       context.queryClient.ensureQueryData(ingestionsQuery(params.project)),
       context.queryClient.ensureQueryData(transformationsQuery(params.project)),
+      context.queryClient.ensureQueryData(jobsQuery(params.project)),
     ]),
   component: NewJobPage,
 })

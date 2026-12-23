@@ -107,7 +107,7 @@ class ServiceAccountService:
         """Deletes it: its tokens, its membership, its grants and the collections given to it
         go with it at once (CASCADE). Refused while a target or a query endpoint runs as it."""
         user = await self._get(project_id, account_id, owner=True)
-        uses = [f"{t.kind.value} '{t.display_name}'" for t in await self._targets(user)]
+        uses = [f"{t.noun} '{t.display_name}'" for t in await self._targets(user)]
         uses += [f"query endpoint '{e.display_name}'" for e in await self._endpoints(user)]
         if uses:
             raise ConflictError(

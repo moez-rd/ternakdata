@@ -19,6 +19,7 @@ export function JobFormSections({ form }: { form: JobFormState }) {
   const {
     isEditing,
     targets,
+    upstreams,
     target,
     picked,
     allTables,
@@ -75,92 +76,94 @@ export function JobFormSections({ form }: { form: JobFormState }) {
         </FormSection>
       )}
 
-      <FormSection title="Each run">
-        {picked.kind === 'ingestion' ? (
-          <>
-            <Fieldset legend="Tables" className="gap-2">
-              <Checkbox
-                checked={tables === null}
-                onCheckedChange={(checked) => setTables(checked ? null : allTables)}
-              >
-                All the ingestion&apos;s tables, as it has them at each run
+      {picked.kind !== 'script' && (
+        <FormSection title="Each run">
+          {picked.kind === 'ingestion' ? (
+            <>
+              <Fieldset legend="Tables" className="gap-2">
+                <Checkbox
+                  checked={tables === null}
+                  onCheckedChange={(checked) => setTables(checked ? null : allTables)}
+                >
+                  All the ingestion&apos;s tables, as it has them at each run
+                </Checkbox>
+                {tables !== null &&
+                  allTables.map((name) => (
+                    <Checkbox
+                      key={name}
+                      checked={tables.includes(name)}
+                      onCheckedChange={(checked) =>
+                        setTables(
+                          checked
+                            ? allTables.filter((n) => n === name || tables.includes(n))
+                            : tables.filter((n) => n !== name),
+                        )
+                      }
+                    >
+                      <code>{name}</code>
+                    </Checkbox>
+                  ))}
+              </Fieldset>
+              <Checkbox checked={fullRefresh} onCheckedChange={setFullRefresh}>
+                Full refresh every run: empty the tables and copy every row again
               </Checkbox>
-              {tables !== null &&
-                allTables.map((name) => (
-                  <Checkbox
-                    key={name}
-                    checked={tables.includes(name)}
-                    onCheckedChange={(checked) =>
-                      setTables(
-                        checked
-                          ? allTables.filter((n) => n === name || tables.includes(n))
-                          : tables.filter((n) => n !== name),
-                      )
-                    }
-                  >
-                    <code>{name}</code>
-                  </Checkbox>
-                ))}
-            </Fieldset>
-            <Checkbox checked={fullRefresh} onCheckedChange={setFullRefresh}>
-              Full refresh every run: empty the tables and copy every row again
-            </Checkbox>
-          </>
-        ) : transformation && transformation.kind !== 'dbt' ? (
-          parametersOf(transformation).length > 0 ? (
-            <ParameterFields
-              parameters={parametersOf(transformation)}
-              values={values}
-              onChange={setValues}
-            />
+            </>
+          ) : transformation && transformation.kind !== 'dbt' ? (
+            parametersOf(transformation).length > 0 ? (
+              <ParameterFields
+                parameters={parametersOf(transformation)}
+                values={values}
+                onChange={setValues}
+              />
+            ) : (
+              <p className="text-muted">It has no parameters: each run runs it as it is.</p>
+            )
           ) : (
-            <p className="text-muted">It has no parameters: each run runs it as it is.</p>
-          )
-        ) : (
-          <>
-            <Field label="dbt command">
-              <Select
-                value={command}
-                onValueChange={(next) => setCommand(next as Command)}
-                options={[
-                  { value: 'build', label: 'build: models, tests, seeds and snapshots' },
-                  { value: 'run', label: 'run: models only' },
-                  { value: 'test', label: 'test: tests only' },
-                ]}
-              />
-            </Field>
-            <Field
-              label="Select"
-              hint={
-                <>
-                  dbt <code>--select</code>, separated by spaces: <code>fct_sales+</code>,{' '}
-                  <code>tag:daily</code>, <code>path:models/mart</code>
-                </>
-              }
-            >
-              <Input
-                value={select}
-                placeholder="all nodes"
-                onChange={(event) => setSelect(event.target.value)}
-              />
-            </Field>
-            <Field label="Exclude">
-              <Input
-                value={exclude}
-                placeholder="nothing"
-                onChange={(event) => setExclude(event.target.value)}
-              />
-            </Field>
-            <Checkbox
-              checked={command !== 'test' && fullRefresh}
-              disabled={command === 'test'}
-              onCheckedChange={setFullRefresh}
-            >
-              Full refresh every run: rebuild incremental models from scratch
-            </Checkbox>
-          </>
-        )}
-      </FormSection>
+            <>
+              <Field label="dbt command">
+                <Select
+                  value={command}
+                  onValueChange={(next) => setCommand(next as Command)}
+                  options={[
+                    { value: 'build', label: 'build: models, tests, seeds and snapshots' },
+                    { value: 'run', label: 'run: models only' },
+                    { value: 'test', label: 'test: tests only' },
+                  ]}
+                />
+              </Field>
+              <Field
+                label="Select"
+                hint={
+                  <>
+                    dbt <code>--select</code>, separated by spaces: <code>fct_sales+</code>,{' '}
+                    <code>tag:daily</code>, <code>path:models/mart</code>
+                  </>
+                }
+              >
+                <Input
+                  value={select}
+                  placeholder="all nodes"
+                  onChange={(event) => setSelect(event.target.value)}
+                />
+              </Field>
+              <Field label="Exclude">
+                <Input
+                  value={exclude}
+                  placeholder="nothing"
+                  onChange={(event) => setExclude(event.target.value)}
+                />
+              </Field>
+              <Checkbox
+                checked={command !== 'test' && fullRefresh}
+                disabled={command === 'test'}
+                onCheckedChange={setFullRefresh}
+              >
+                Full refresh every run: rebuild incremental models from scratch
+              </Checkbox>
+            </>
+          )}
+        </FormSection>
+      )}
 
       <FormSection title="When it runs">
         {triggers.length === 0 && (
@@ -201,7 +204,7 @@ export function JobFormSections({ form }: { form: JobFormState }) {
                 <Select
                   value={trigger.target}
                   onValueChange={(next) => changeTrigger(index, { kind: 'after', target: next })}
-                  options={targets.map((t) => ({ value: t.key, label: t.label }))}
+                  options={upstreams.map((t) => ({ value: t.key, label: t.label }))}
                 />
               </Field>
             )}
@@ -240,7 +243,7 @@ export function JobFormSections({ form }: { form: JobFormState }) {
             onClick={() =>
               setTriggers([
                 ...triggers,
-                { kind: 'after', target: targets.find((t) => t.key !== target)?.key ?? target },
+                { kind: 'after', target: upstreams.find((t) => t.key !== target)?.key ?? target },
               ])
             }
           >

@@ -2890,7 +2890,7 @@
           "workspaces"
         ],
         "summary": "Delete Workspace",
-        "description": "Deletes an added workspace with every file in it, as who may rename it. Refused while\na transformation or an ingestion takes its code from it. Published versions stay.",
+        "description": "Deletes an added workspace with every file in it, as who may rename it. Refused while\na transformation, an ingestion or a job takes its code from it. Published versions stay.",
         "operationId": "delete_workspace_api_v1_projects__project_id__workspaces__workspace_id__delete",
         "parameters": [
           {
@@ -5695,7 +5695,7 @@
           "jobs"
         ],
         "summary": "Delete Job",
-        "description": "Deletes the job. Its runs stay in its target's history; those still waiting are\ncancelled.",
+        "description": "Deletes the job. Its runs stay in its target's history; those still waiting are\ncancelled. A job with a script cannot be deleted yet.",
         "operationId": "delete_job_api_v1_projects__project_id__jobs__job_id__delete",
         "parameters": [
           {
@@ -5762,6 +5762,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/JobRunRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "Successful Response",
@@ -11262,14 +11279,43 @@
             "description": "Unique among its kind in the same place, whatever the case"
           },
           "target": {
-            "$ref": "#/components/schemas/TargetRef",
-            "description": "The target this job runs"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TargetRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ingestion or transformation this job runs"
+          },
+          "script": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScriptCreate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Python file or notebook this job runs"
           },
           "parameters": {
-            "additionalProperties": true,
-            "type": "object",
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScriptParameter"
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            ],
             "title": "Parameters",
-            "description": "What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest, PythonRunRequest) for a transformation. Unset: what Run now does",
+            "description": "What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest, PythonRunRequest) for a transformation. Unset: what Run now does. For a script: its parameters, a list of name, type and value",
             "default": {}
           },
           "retries": {
@@ -11320,10 +11366,10 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "display_name",
-          "target"
+          "display_name"
         ],
-        "title": "JobCreate"
+        "title": "JobCreate",
+        "description": "A job runs either a target or a script of its own. Creating a job with a script also\npublishes the script's folder, as version 1; when that is refused, no job is made."
       },
       "JobRead": {
         "properties": {
@@ -11337,12 +11383,35 @@
             "title": "Display Name"
           },
           "target": {
-            "$ref": "#/components/schemas/TargetRead"
+            "$ref": "#/components/schemas/TargetRead",
+            "description": "What it runs. A script has the id and the name of its job"
+          },
+          "script": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScriptRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The script it runs; null for another target"
           },
           "parameters": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Parameters"
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScriptParameter"
+                },
+                "type": "array"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            ],
+            "title": "Parameters",
+            "description": "What each run does, as the target's run request says. For a script: its parameters, a list of name, type and value"
           },
           "retries": {
             "type": "integer",
@@ -11379,6 +11448,7 @@
           "id",
           "display_name",
           "target",
+          "script",
           "parameters",
           "retries",
           "retry_delay_seconds",
@@ -11388,6 +11458,39 @@
           "updated_at"
         ],
         "title": "JobRead"
+      },
+      "JobRunRequest": {
+        "properties": {
+          "parameters": {
+            "patternProperties": {
+              "^[a-z_][a-z0-9_]{0,62}$": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "type": "object",
+            "maxProperties": 20,
+            "title": "Parameters",
+            "description": "Other values for parameters of the job's script, by name, as in {\"day\": \"2026-12-31\"}; the others keep the job's. They need use permission on its run-as account. A job without a script takes none",
+            "default": {}
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "JobRunRequest",
+        "description": "What one run of a job does otherwise than the job says."
       },
       "JobUpdate": {
         "properties": {
@@ -13815,10 +13918,20 @@
             "description": "Whether you see its details, which can hold data: `parameters`, `result`, `error`, its log and its output. False without use permission on the account it runs as: they are empty then, whatever happened, but for an `error` that only names a missing grant. Once that account is deleted, only owners see them"
           },
           "parameters": {
-            "additionalProperties": true,
-            "type": "object",
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScriptParameter"
+                },
+                "type": "array"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            ],
             "title": "Parameters",
-            "description": "What the run was asked to do: an IngestionRunRequest, or the run request of the transformation's kind (DbtRunRequest, PythonRunRequest)"
+            "description": "What the run was asked to do: an IngestionRunRequest, the run request of the transformation's kind (DbtRunRequest, PythonRunRequest), or the list of a script's parameters with the values of this run"
           },
           "code_version": {
             "anyOf": [
@@ -13842,7 +13955,7 @@
               }
             ],
             "title": "Main File",
-            "description": "The file a Python or notebook transformation's run ran, as a path in its code, whatever the transformation runs now. A run of a notebook (`.ipynb`) keeps an output. Set when the run starts; null for other targets"
+            "description": "The Python file or notebook the run ran, as a path in its target's code, whatever the target runs now. A run of a notebook (`.ipynb`) keeps an output. Set when the run starts; null for a run of anything else"
           },
           "result": {
             "anyOf": [
@@ -13941,7 +14054,7 @@
           "cancel_requested_at"
         ],
         "title": "RunRead",
-        "description": "A run of a target (an ingestion or a transformation)."
+        "description": "A run of a target: an ingestion, a transformation or a script, which names its job."
       },
       "RunStarter": {
         "properties": {
@@ -14312,6 +14425,162 @@
         "title": "ScheduleTrigger",
         "description": "Runs the job at the times a cron pattern gives. A time that passes while the job\nis disabled, or while the orchestrator is down, is skipped."
       },
+      "ScriptCreate": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/WorkspaceSettings",
+            "description": "The file, and the folder to publish: every run gets the files in it"
+          },
+          "run_as_id": {
+            "type": "string",
+            "title": "Run As Id",
+            "description": "The service account of the project its runs run as, whoever starts them"
+          },
+          "catalog": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog",
+            "description": "Name in SQL of the catalog that tables named without one are in. Together with `namespace`, or neither: then the code names its tables in full"
+          },
+          "namespace": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 63,
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Namespace",
+            "description": "The namespace that tables named without one are in"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "run_as_id"
+        ],
+        "title": "ScriptCreate",
+        "description": "A Python file or notebook for a job to run."
+      },
+      "ScriptParameter": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+            "title": "Name"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ParameterType"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value",
+            "description": "Of the parameter's type; a date is YYYY-MM-DD, and a datetime.date in the code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "type",
+          "value"
+        ],
+        "title": "ScriptParameter"
+      },
+      "ScriptRead": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/WorkspaceSettings"
+          },
+          "code_location": {
+            "type": "string",
+            "title": "Code Location",
+            "description": "Where the file is, as people write it"
+          },
+          "catalog": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog",
+            "description": "Where tables named without a catalog are, if set"
+          },
+          "namespace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Namespace",
+            "description": "Where tables named without a namespace are, if set"
+          },
+          "run_as": {
+            "$ref": "#/components/schemas/RunAsRead",
+            "description": "The service account its runs run as"
+          },
+          "use_permission": {
+            "type": "boolean",
+            "title": "Use Permission",
+            "description": "Whether you have use permission on its run-as account: to start runs with other values, and to see the values, logs and outputs of its runs"
+          },
+          "published_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version",
+            "description": "The latest version, which runs run"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "code_location",
+          "catalog",
+          "namespace",
+          "run_as",
+          "use_permission",
+          "published_version"
+        ],
+        "title": "ScriptRead",
+        "description": "The Python file or notebook a job runs."
+      },
       "SecretRead": {
         "properties": {
           "label": {
@@ -14379,7 +14648,7 @@
             },
             "type": "array",
             "title": "Targets",
-            "description": "The ingestions and transformations of its project that run as it"
+            "description": "The ingestions, transformations and scripts of its project that run as it. A script has the id and the name of its job"
           },
           "endpoints": {
             "items": {
@@ -14881,7 +15150,8 @@
         "type": "string",
         "enum": [
           "ingestion",
-          "transformation"
+          "transformation",
+          "script"
         ],
         "title": "TargetKind"
       },
@@ -15169,7 +15439,7 @@
           "commit"
         ],
         "title": "TransformationResultRead",
-        "description": "A transformation's run, failed or not."
+        "description": "A run of a transformation or a script, failed or not."
       },
       "TransformationUpdate": {
         "properties": {
@@ -16536,7 +16806,7 @@
           "main": {
             "type": "string",
             "title": "Main file",
-            "description": "The file the transformation runs, in the folder, as its kind asks: dbt_project.yml for dbt"
+            "description": "The file to run, as a path in the folder: dbt_project.yml for dbt, else a Python file (.py) or a notebook (.ipynb)"
           }
         },
         "additionalProperties": false,

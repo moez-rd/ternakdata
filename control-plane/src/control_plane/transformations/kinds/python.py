@@ -2,64 +2,16 @@
 
 import re
 from collections.abc import Callable
-from datetime import date
 from typing import Annotated, Any, Self
 
-from pydantic import (
-    AfterValidator,
-    BaseModel,
-    ConfigDict,
-    Field,
-    StrictBool,
-    StrictFloat,
-    StrictInt,
-    StrictStr,
-    StringConstraints,
-    model_validator,
-)
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
+from control_plane.scripts.parameters import EXPECTED, ParameterName, Value, is_date, value_of
 from control_plane.sharing.objects.query_endpoint import ParameterType
 from control_plane.transformations.kinds.base import SpecParts, TransformationKind
 
-ParameterName = Annotated[str, StringConstraints(pattern=r"^[a-z_][a-z0-9_]{0,62}$")]
-# A parameter's value in a run request, as JSON has it.
-Value = StrictBool | StrictInt | StrictFloat | StrictStr
-
-
-EXPECTED = {
-    ParameterType.STRING: "expected text",
-    ParameterType.INTEGER: "expected a whole number",
-    ParameterType.NUMBER: "expected a number, as in 12.5",
-    ParameterType.BOOLEAN: "expected true or false",
-    ParameterType.DATE: "expected a date, as in 2026-12-31",
-}
 _INTEGER = re.compile(r"[+-]?\d{1,19}")
 _NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?")
-
-
-def _is_date(text: str) -> bool:
-    try:
-        return len(text) == 10 and date.fromisoformat(text) is not None
-    except ValueError:
-        return False
-
-
-def value_of(kind: ParameterType, value: Value) -> Value:
-    """A run request's value for a parameter of type `kind`, checked. ValueError says what
-    was expected."""
-    number = isinstance(value, int | float) and not isinstance(value, bool)
-    match kind:
-        case ParameterType.STRING if isinstance(value, str):
-            return value
-        case ParameterType.INTEGER if number and isinstance(value, int):
-            return value
-        case ParameterType.NUMBER if number:
-            return value
-        case ParameterType.BOOLEAN if isinstance(value, bool):
-            return value
-        case ParameterType.DATE if isinstance(value, str) and _is_date(value):
-            return value
-    raise ValueError(EXPECTED[kind])
 
 
 def parse_default(kind: ParameterType, text: str) -> Value:
@@ -73,7 +25,7 @@ def parse_default(kind: ParameterType, text: str) -> Value:
             return float(text)
         case ParameterType.BOOLEAN if text.lower() in ("true", "false"):
             return text.lower() == "true"
-        case ParameterType.DATE if _is_date(text):
+        case ParameterType.DATE if is_date(text):
             return text
     raise ValueError(EXPECTED[kind])
 

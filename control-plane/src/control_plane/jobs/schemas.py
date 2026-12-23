@@ -1,12 +1,16 @@
 from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
+from control_plane.access import UsableAccounts
 from control_plane.ids import ShortId, short_id
 from control_plane.jobs.cron import check_cron, check_timezone
 from control_plane.jobs.models import Job, JobTrigger, TriggerKind
 from control_plane.projects.schemas import DisplayName
+from control_plane.scripts.models import Script
+from control_plane.scripts.parameters import ParameterName, ScriptParameter, ScriptParameters, Value
+from control_plane.scripts.schemas import ScriptCreate, ScriptRead
 from control_plane.targets.schemas import TargetRead, TargetRef
 
 Cron = Annotated[str, Field(max_length=100), AfterValidator(check_cron)]
@@ -17,6 +21,7 @@ PARAMETERS = (
     "What each run does: an IngestionRunRequest for an ingestion, the run request of its kind "
     "(DbtRunRequest, PythonRunRequest) for a transformation. Unset: what Run now does"
 )
+SCRIPT_PARAMETERS = "For a script: its parameters, a list of name, type and value"
 
 
 class ScheduleTrigger(BaseModel):
@@ -48,17 +53,39 @@ Triggers = Annotated[list[Trigger], Field(max_length=20)]
 
 
 class JobCreate(BaseModel):
+    """A job runs either a target or a script of its own. Creating a job with a script also
+    publishes the script's folder, as version 1; when that is refused, no job is made."""
+
     model_config = ConfigDict(extra="forbid")
 
     display_name: DisplayName
-    target: TargetRef = Field(description="The target this job runs")
-    parameters: dict[str, Any] = Field(default={}, description=PARAMETERS)
+    target: TargetRef | None = Field(
+        default=None, description="The ingestion or transformation this job runs"
+    )
+    script: ScriptCreate | None = Field(
+        default=None, description="The Python file or notebook this job runs"
+    )
+    parameters: ScriptParameters | dict[str, Any] = Field(
+        default={}, description=f"{PARAMETERS}. {SCRIPT_PARAMETERS}"
+    )
     retries: Retries = Field(default=0, description="How many times a failed run is tried again")
     retry_delay_seconds: RetryDelay = Field(
         default=60, description="How long after a failed run it is tried again"
     )
     enabled: bool = True
     triggers: Triggers = []
+
+    @model_validator(mode="after")
+    def _check_what_runs(self) -> Self:
+        if (self.target is None) == (self.script is None):
+            raise ValueError("A job runs either a target or a script: give one of them")
+        if self.script is None and isinstance(self.parameters, list):
+            raise ValueError("Only the parameters of a script are a list")
+        if self.script is not None and isinstance(self.parameters, dict):
+            if self.parameters:
+                raise ValueError("The parameters of a script are a list of name, type and value")
+            self.parameters = []
+        return self
 
 
 class JobUpdate(BaseModel):
@@ -76,6 +103,20 @@ class JobUpdate(BaseModel):
         default=None, description="Disabling a job also cancels its runs that still wait"
     )
     triggers: Triggers | None = None
+
+
+class JobRunRequest(BaseModel):
+    """What one run of a job does otherwise than the job says."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameters: dict[ParameterName, Value] = Field(
+        default={},
+        max_length=20,
+        description="Other values for parameters of the job's script, by name, as in "
+        '{"day": "2026-12-31"}; the others keep the job\'s. They need use permission on its '
+        "run-as account. A job without a script takes none",
+    )
 
 
 class TriggerRead(BaseModel):
@@ -102,8 +143,13 @@ class TriggerRead(BaseModel):
 class JobRead(BaseModel):
     id: ShortId
     display_name: str
-    target: TargetRead
-    parameters: dict[str, Any]
+    target: TargetRead = Field(
+        description="What it runs. A script has the id and the name of its job"
+    )
+    script: ScriptRead | None = Field(description="The script it runs; null for another target")
+    parameters: list[ScriptParameter] | dict[str, Any] = Field(
+        description=f"What each run does, as the target's run request says. {SCRIPT_PARAMETERS}"
+    )
     retries: int
     retry_delay_seconds: int
     enabled: bool
@@ -112,11 +158,13 @@ class JobRead(BaseModel):
     updated_at: datetime
 
     @classmethod
-    def of(cls, job: Job) -> Self:
+    def of(cls, job: Job, usable: UsableAccounts) -> Self:
+        """The job as a caller sees it who may use the accounts in `usable`."""
         return cls(
             id=short_id(job.id),
             display_name=job.display_name,
             target=TargetRead.of(job.target),
+            script=ScriptRead.of(job.target, usable) if isinstance(job.target, Script) else None,
             parameters=job.parameters,
             retries=job.retries,
             retry_delay_seconds=job.retry_delay_seconds,

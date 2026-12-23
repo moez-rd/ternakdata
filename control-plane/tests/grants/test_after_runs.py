@@ -234,6 +234,29 @@ async def test_the_catalogs_its_account_may_write_are_checked(
     assert set(checked) == {lab.id, ids["shop"], ids["team"]}
 
 
+async def test_a_script_without_a_catalog_is_checked_in_those_its_account_may_write(
+    lab: Lab, runs: Runs, session: AsyncSession
+) -> None:
+    await lab.give("lab.ops.orders", to="person")
+    file = {"path": "report.py", "content": ""}
+    await lab.client.post(f"{PROJECT}/workspaces/@Shared/files", json=file)
+    code = {"kind": "workspace", "workspace_id": "@Shared", "main": "report.py"}
+    script = {"code": code, "run_as_id": "@etl"}
+    job = {"display_name": "report", "script": script}
+    created = await lab.client.post(f"{PROJECT}/jobs", json=job)
+    assert created.status_code == 201, created.text
+    queued = await lab.client.post(f"{PROJECT}/jobs/@report/runs")
+    await runs.orchestrator.claimed_spec(queued.json()["id"])
+    recreate(lab, (await lab.signed_in()).subject)
+
+    await runs.end(queued.json()["id"])
+
+    assert lab.server.owners == {}
+    (await lab.signed_in("person", Access.READ)).read(lab.id, OPS, "orders")
+    checked = await session.scalars(select(CheckedObject.catalog_id).distinct())
+    assert set(checked) == {lab.id}
+
+
 async def test_a_run_that_lost_write_meanwhile_still_leaves_readers_their_access(
     lab: Lab, runs: Runs
 ) -> None:

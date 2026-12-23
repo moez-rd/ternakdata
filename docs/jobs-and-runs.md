@@ -1,8 +1,9 @@
 # Jobs & Runs
 
-A **run** is one execution of a **target** (an ingestion or a transformation). A **job**
-automates a target with preset run parameters, firing on cron schedules, after upstream
-targets succeed, and retrying failed runs.
+A **run** is one execution of a **target**: an ingestion, a transformation or a script. A
+**job** automates a target with preset run parameters, firing on cron schedules, after upstream
+targets succeed, and retrying failed runs. A [script](#scripts) is a Python file or notebook of
+the job's own.
 
 ![How a run goes](./images/runs.svg)
 
@@ -25,7 +26,7 @@ The API names who started a run in `started_by`, unset for a job's trigger or re
 Every target names a [service account](./agents-and-mcp.md#service-accounts) of its project,
 its **run-as account**. All its runs run as that account, whoever or whatever starts them.
 Owners pick it in the target's form, under **Destination**, or create one there; members see
-it on the target's page.
+it on the target's page. A script's is set when its job is made.
 
 | When | What happens |
 |---|---|
@@ -43,9 +44,9 @@ to, `read` on what it only reads. A new account has none.
 Before a run starts, `write` is checked on one place: the namespace an ingestion loads into, the
 volume it copies into, or a transformation's default namespace. For an ingestion that loads files
 of a volume, so is `read` on that volume. A grant on what holds the place counts too. A target
-saved without [warns](./projects-and-catalogs.md#missing-grants). What else the code reads or writes is known only as it runs: there the run
-fails, and says of a table it does not find `not found, or the run's service account has no
-access`.
+saved without [warns](./projects-and-catalogs.md#missing-grants). Nothing is checked for a script.
+What else the code reads or writes is known only as it runs: there the run fails, and says of a
+table it does not find `not found, or the run's service account has no access`.
 
 ### Use permission
 
@@ -58,6 +59,7 @@ its targets depends on **use permission** on that account:
 | Start a run with others: a full refresh, some tables, a dbt selection, a Python parameter's value | `403` | Yes |
 | Start a target with a [required parameter](./transformations.md#parameters) | `403` | Yes |
 | **Run** a job, with the parameters its owner set; cancel a run | Yes | Yes |
+| Run a job's script with other values | `403` | Yes |
 | [Publish a transformation](./transformations.md#publishing-workspace-code) | `403` | Yes |
 | See a run's status, times, cause, who started it, attempt, code version, main file and missing grant | Yes | Yes |
 | See its [details](#run-details) | Hidden | Yes |
@@ -91,8 +93,8 @@ every member: it holds no data. `/logs` and `/output` answer `403` and name the 
 
 ## Concurrency and queueing rules
 
-- **One active run per target**: An ingestion or transformation never runs twice at the same
-  time, even across multiple orchestrator replicas.
+- **One active run per target**: A target never runs twice at the same time, even across
+  multiple orchestrator replicas.
 - **At most one waiting run per target**: If a target is already `running` and one run is
   already `queued`, additional requests coalesce into that waiting run rather than piling
   up a backlog.
@@ -105,7 +107,7 @@ every member: it holds no data. `/logs` and `/output` answer `403` and name the 
 |---|---|
 | `queued` | Waiting for an orchestrator slot and for its target to be free (and past `not_before` on a retry) |
 | `running` | Claimed by an orchestrator with a 60-second lease, renewed every 20 seconds. Live `stderr` streams into the run log (up to 5 MB) |
-| `succeeded` | Completed with exit code `0`. Records the runner's `result`: row counts per table (ingestions) or commit and node results (transformations). The API leaves out fields it does not know, and shows a result of no known shape as unset |
+| `succeeded` | Completed with exit code `0`. Records the runner's `result`: row counts per table (ingestions) or commit and node results (transformations; a script has neither). The API leaves out fields it does not know, and shows a result of no known shape as unset |
 | `failed` | Exited non-zero, could not start (for example an undecryptable secret or a [run-as account](#run-as-account) that is disabled or misses a grant), went over `RUN_MEMORY`, hit `RUN_TIMEOUT_SECONDS`, or lost its orchestrator lease |
 | `cancelled` | Stopped by a user before or during execution |
 
@@ -135,7 +137,7 @@ works at once, also for a running run. The spec holds no IdP secret.
 - A token lasts `RUN_TOKEN_LIFETIME` (default `PT10M`, between `PT1M` and `PT1H`), so a
   leaked one is soon useless.
 - While the run is `running`, the token is renewed at `POST /oauth/token` (RFC 8693 token
-  exchange) before it expires: by the dlt runner, and for transformations by Spark and the dbt or Python runner.
+  exchange) before it expires: by the dlt runner, and for the others by Spark and the dbt or Python runner.
   A run may last much longer than one token.
 - Once the run has ended, a cancel was asked for or its account is disabled, renewal is
   refused, and the token stops working within one lifetime. So it is while its account loses
@@ -160,21 +162,64 @@ gets **storage keys** too:
 - **They cannot be taken back**: not by taking the grant away, disabling the account or
   cancelling the run. They work until they expire, after `RUN_TIMEOUT_SECONDS` (default one
   hour; at least 15 minutes and at most 12 hours, which RustFS allows). They are not renewed.
-- Transformations get none: Spark reaches files through Lakekeeper only. Nor does an
+- Transformations and scripts get none: Spark reaches files through Lakekeeper only. Nor does an
   ingestion into a volume: the [volume signer](/volumes#from-runs) signs its requests.
 
 ## Jobs
 
-A job binds to either one ingestion or one transformation (fixed at creation) and defines:
+A job runs one ingestion or transformation, or a script of its own (fixed at creation), and
+defines:
 
 | Field | Description |
 |---|---|
-| `target` | Target to execute (`{"kind": "ingestion" \| "transformation", "id": "…"}`) |
-| `parameters` | Run parameters passed to every run of this job (`tables` / `full_refresh` for ingestions; `command` / `select` / `exclude` / `full_refresh` for dbt transformations; `parameters` for Python ones) |
+| `target` | Target to execute (`{"kind": "ingestion" \| "transformation", "id": "…"}`), or: |
+| `script` | The [script](#scripts) to make and execute. Reading the job gives it as `target` too, of kind `script` |
+| `parameters` | Run parameters passed to every run of this job (`tables` / `full_refresh` for ingestions; `command` / `select` / `exclude` / `full_refresh` for dbt transformations; `parameters` for Python ones; a [list](#scripts) for a script) |
 | `triggers` | Up to 20 `schedule` and/or `after` triggers |
 | `retries` | Number of automatic retry attempts after a `failed` run (`0`–`10`, default `0`). Cancelled runs are never retried |
 | `retry_delay_seconds` | Delay before a retry run may start (`0`–`86400`, default `60`) |
 | `enabled` | Turning `enabled` off pauses schedules and `after` triggers and cancels any currently waiting runs of the job |
+
+**Run** starts the job's target as the job says. It is refused while the
+[packages](./workspaces.md#packages) of the code are being installed, or when they could not be;
+a run that a trigger starts then fails with that reason.
+
+### Scripts
+
+A **script** is a Python file or notebook for any work: maintenance, exports, checks, tables. It
+belongs to one job, with the same id and name. For now, jobs with a script are made only through
+the API:
+
+```json
+{
+  "display_name": "Daily report",
+  "script": {
+    "code": {"kind": "workspace", "workspace_id": "…", "folder": "reports", "main": "daily.py"},
+    "run_as_id": "…",
+    "catalog": "mart",
+    "namespace": "sales"
+  },
+  "parameters": [{"name": "day", "type": "date", "value": "2026-12-31"}],
+  "triggers": [{"kind": "schedule", "cron": "0 6 * * *"}]
+}
+```
+
+| Field | Description |
+|---|---|
+| `code` | A `.py` file or notebook of a shared workspace, and the folder to publish: every run gets the files in it |
+| `run_as_id` | Its [run-as account](#run-as-account) |
+| `catalog`, `namespace` | Optional, together: where a table that the code names without them is. Without them, the code writes `catalog.namespace.table` |
+| `parameters` | Of the job, up to 20: each with a name, a [type](./transformations.md#parameters) and a value |
+
+- **Publishing**: making the job publishes the folder as version 1, which its runs run. If the
+  file is missing or the packages cannot be resolved, no job is made and the answer says why.
+- **What the code gets**: the same as a [Python](./transformations.md#what-the-code-gets) or
+  [notebook](./transformations.md#notebooks) transformation.
+- **Other values for one run**: `POST …/jobs/{job}/runs` with
+  `{"parameters": {"day": "2026-12-01"}}`. A retry keeps them.
+- **Grants**: none is checked before a run. What the code may not read or write fails there.
+- **Not possible yet**: changing the script or its parameters, publishing it again, and deleting
+  its job, but with the project or its default catalog.
 
 ### Schedule triggers
 
@@ -189,9 +234,10 @@ Runs the job on a 5-field cron expression evaluated in an IANA time zone:
 
 ### `after` triggers
 
-Chains ingestions and transformations into a DAG within a project:
+Chains targets into a DAG within a project:
 
-- Watches another ingestion or transformation in the same project.
+- Watches another target in the same project: for a job's script, `{"kind": "script", "id": "…"}`
+  with the job's id.
 - Whenever **any** run of that upstream target finishes `succeeded` (whether started
   manually with **Run** or by another job), every enabled job with an `after` trigger
   on it queues a run (`cause = after`).

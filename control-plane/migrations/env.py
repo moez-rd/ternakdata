@@ -21,6 +21,7 @@ import control_plane.oauth.models  # noqa: F401
 import control_plane.orchestrators.models  # noqa: F401
 import control_plane.projects.models  # noqa: F401
 import control_plane.runs.models  # noqa: F401
+import control_plane.scripts.models  # noqa: F401
 import control_plane.service_accounts.models  # noqa: F401
 import control_plane.sharing.models  # noqa: F401
 import control_plane.targets.models  # noqa: F401

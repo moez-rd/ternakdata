@@ -2,23 +2,16 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { Run } from '@/api/client'
 import { jobsQuery } from '@/features/jobs/api'
+import { targetNoun } from '@/features/jobs/jobs'
 import { CAUSE_LABELS } from '@/features/runs/runs'
+import { TargetLink } from '@/features/runs/TargetLink'
 
-/** The ingestion or transformation a run executes, as a link to it. */
+/** The target a run executes, as a link to it. */
 export function RunTarget({ project, run }: { project: string; run: Run }) {
-  const { kind, id, display_name: name } = run.target
   return (
     <span className="whitespace-nowrap">
-      {kind === 'ingestion' ? (
-        <Link to="/p/$project/ingestions/$ingestion" params={{ project, ingestion: id }}>
-          {name}
-        </Link>
-      ) : (
-        <Link to="/p/$project/transformations/$transformation" params={{ project, transformation: id }}>
-          {name}
-        </Link>
-      )}{' '}
-      <span className="text-sm text-muted">{kind}</span>
+      <TargetLink project={project} target={run.target} />{' '}
+      <span className="text-sm text-muted">{targetNoun(run.target.kind)}</span>
     </span>
   )
 }

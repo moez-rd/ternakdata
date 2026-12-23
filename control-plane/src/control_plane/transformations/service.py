@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.access import UsableAccounts, find_project, require_use, usable_accounts
 from control_plane.auth.principal import Principal
 from control_plane.code_sources.base import CodeSourceSettings
-from control_plane.code_sources.registry import CODE_SOURCES
+from control_plane.code_sources.registry import CODE_SOURCES, stored_code
 from control_plane.code_sources.workspace import WorkspaceSettings
 from control_plane.errors import InvalidRequestError, NotFoundError
 from control_plane.ids import new_id
@@ -106,7 +106,7 @@ class TransformationService:
             display_name=data.display_name,
             transformation_kind=data.kind,
             settings=data.settings.model_dump(mode="json"),
-            code=_stored(data.code),
+            code=stored_code(data.code),
             workspace=await self._workspace(project, data.code),
             catalog=await find_active_catalog(self.session, project, data.catalog),
             namespace=data.namespace,
@@ -141,7 +141,7 @@ class TransformationService:
             if not data.code.keeps_secret(transformation.code_source()):
                 # The secret was given for other code: never send it there.
                 transformation.sealed_code_secret = None
-            transformation.code = _stored(data.code)
+            transformation.code = stored_code(data.code)
             transformation.workspace = await self._workspace(project, data.code)
         if data.code_secret is not None:
             self._set_secret(
@@ -231,12 +231,6 @@ class TransformationService:
 
     async def _project(self, project_id: str, *, owner: bool = False) -> Project:
         return await find_project(self.session, self.principal, project_id, owner=owner)
-
-
-def _stored(code: CodeSourceSettings) -> dict[str, Any]:
-    """The code as transformations.code keeps it: without the workspace, which
-    targets.workspace_id keeps."""
-    return code.model_dump(mode="json", exclude={"workspace_id"})
 
 
 def _check_code(kind_name: str, settings: dict[str, Any], code: CodeSourceSettings) -> None:

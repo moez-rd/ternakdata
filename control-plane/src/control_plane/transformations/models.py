@@ -1,14 +1,14 @@
 import uuid
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import ForeignKeyConstraint, LargeBinary, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from control_plane.catalogs.models import Catalog
 from control_plane.code_sources.base import CodeSourceSettings
 from control_plane.code_sources.registry import code_settings
 from control_plane.code_sources.workspace import WorkspaceSettings
-from control_plane.ids import short_id
 from control_plane.targets.models import Target, TargetKind
 
 
@@ -46,11 +46,14 @@ class Transformation(Target):
     # this row's id.
     sealed_code_secret: Mapped[bytes | None] = mapped_column(LargeBinary)
 
+    if TYPE_CHECKING:
+        # Every one has both, which the database makes sure of: only a script may have neither.
+        catalog: Mapped[Catalog]  # ty: ignore[incompatible-mutable-override]
+        namespace: Mapped[str]  # ty: ignore[incompatible-mutable-override]
+
     def code_source(self) -> CodeSourceSettings:
         """Where the code is, as its code source's model."""
-        if self.workspace is None:
-            return code_settings(self.code)
-        return code_settings(self.code | {"workspace_id": short_id(self.workspace.id)})
+        return code_settings(self.code, self.workspace.id if self.workspace else None)
 
     def workspace_code(self) -> WorkspaceSettings | None:
         code = self.code_source()

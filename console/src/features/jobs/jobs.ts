@@ -11,7 +11,12 @@ import type {
   TransformationRunRequest,
 } from '@/api/client'
 
-/** A target as a form picks it: "ingestion:<id>" or "transformation:<id>". */
+/** What people call a target of this kind: a script is its job to them. */
+export function targetNoun(kind: TargetKind): string {
+  return kind === 'script' ? 'job' : kind
+}
+
+/** A target as a form picks it, such as "ingestion:<id>". */
 export type TargetKey = `${TargetKind}:${string}`
 
 export function targetKey(kind: TargetKind, id: string): TargetKey {
@@ -33,12 +38,14 @@ export const BROWSER_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 /** The time zones a schedule may name, for suggestions. */
 export const TIMEZONES = ['UTC', ...Intl.supportedValuesOf('timeZone').filter((z) => z !== 'UTC')]
 
-/** "0 2 * * * in Asia/Jakarta", "after ingestion shop". */
+/** "0 2 * * * in Asia/Jakarta", "after ingestion shop", "after job report". */
 export function describeTrigger(trigger: JobTrigger): string {
   if (trigger.kind === 'schedule') {
     return `${trigger.cron} in ${trigger.timezone}`
   }
-  return trigger.target ? `after ${trigger.target.kind} ${trigger.target.display_name}` : 'after target'
+  return trigger.target
+    ? `after ${targetNoun(trigger.target.kind)} ${trigger.target.display_name}`
+    : 'after target'
 }
 
 /** The soonest a schedule of the job fires, if it has one and is enabled. */
@@ -60,7 +67,8 @@ export function describeRetries(job: Job): string {
 export type JobValues = {
   display_name: string
   target: TargetKey
-  parameters: IngestionRunRequest | TransformationRunRequest
+  /** Undefined for a script: this form does not change its parameters. */
+  parameters: IngestionRunRequest | TransformationRunRequest | undefined
   retries: number
   retry_delay_seconds: number
   enabled: boolean
@@ -71,7 +79,7 @@ export function toJobCreate(values: JobValues): JobCreate {
   return {
     display_name: values.display_name,
     target: parseTargetKey(values.target),
-    parameters: values.parameters,
+    parameters: values.parameters ?? {},
     retries: values.retries,
     retry_delay_seconds: values.retry_delay_seconds,
     enabled: values.enabled,

@@ -593,7 +593,7 @@ export interface paths {
         /**
          * Delete Workspace
          * @description Deletes an added workspace with every file in it, as who may rename it. Refused while
-         *     a transformation or an ingestion takes its code from it. Published versions stay.
+         *     a transformation, an ingestion or a job takes its code from it. Published versions stay.
          */
         delete: operations["delete_workspace_api_v1_projects__project_id__workspaces__workspace_id__delete"];
         options?: never;
@@ -1211,7 +1211,7 @@ export interface paths {
         /**
          * Delete Job
          * @description Deletes the job. Its runs stay in its target's history; those still waiting are
-         *     cancelled.
+         *     cancelled. A job with a script cannot be deleted yet.
          */
         delete: operations["delete_job_api_v1_projects__project_id__jobs__job_id__delete"];
         options?: never;
@@ -3229,21 +3229,27 @@ export interface components {
             /** Run As Id */
             run_as_id?: string | null;
         };
-        /** JobCreate */
+        /**
+         * JobCreate
+         * @description A job runs either a target or a script of its own. Creating a job with a script also
+         *     publishes the script's folder, as version 1; when that is refused, no job is made.
+         */
         JobCreate: {
             /**
              * Display Name
              * @description Unique among its kind in the same place, whatever the case
              */
             display_name: string;
-            /** @description The target this job runs */
-            target: components["schemas"]["TargetRef"];
+            /** @description The ingestion or transformation this job runs */
+            target?: components["schemas"]["TargetRef"] | null;
+            /** @description The Python file or notebook this job runs */
+            script?: components["schemas"]["ScriptCreate"] | null;
             /**
              * Parameters
-             * @description What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest, PythonRunRequest) for a transformation. Unset: what Run now does
+             * @description What each run does: an IngestionRunRequest for an ingestion, the run request of its kind (DbtRunRequest, PythonRunRequest) for a transformation. Unset: what Run now does. For a script: its parameters, a list of name, type and value
              * @default {}
              */
-            parameters: {
+            parameters: components["schemas"]["ScriptParameter"][] | {
                 [key: string]: unknown;
             };
             /**
@@ -3275,9 +3281,15 @@ export interface components {
             id: string;
             /** Display Name */
             display_name: string;
+            /** @description What it runs. A script has the id and the name of its job */
             target: components["schemas"]["TargetRead"];
-            /** Parameters */
-            parameters: {
+            /** @description The script it runs; null for another target */
+            script: components["schemas"]["ScriptRead"] | null;
+            /**
+             * Parameters
+             * @description What each run does, as the target's run request says. For a script: its parameters, a list of name, type and value
+             */
+            parameters: components["schemas"]["ScriptParameter"][] | {
                 [key: string]: unknown;
             };
             /** Retries */
@@ -3298,6 +3310,20 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * JobRunRequest
+         * @description What one run of a job does otherwise than the job says.
+         */
+        JobRunRequest: {
+            /**
+             * Parameters
+             * @description Other values for parameters of the job's script, by name, as in {"day": "2026-12-31"}; the others keep the job's. They need use permission on its run-as account. A job without a script takes none
+             * @default {}
+             */
+            parameters: {
+                [key: string]: boolean | number | string;
+            };
         };
         /**
          * JobUpdate
@@ -4413,7 +4439,7 @@ export interface components {
         };
         /**
          * RunRead
-         * @description A run of a target (an ingestion or a transformation).
+         * @description A run of a target: an ingestion, a transformation or a script, which names its job.
          */
         RunRead: {
             /**
@@ -4457,9 +4483,9 @@ export interface components {
             details_visible: boolean;
             /**
              * Parameters
-             * @description What the run was asked to do: an IngestionRunRequest, or the run request of the transformation's kind (DbtRunRequest, PythonRunRequest)
+             * @description What the run was asked to do: an IngestionRunRequest, the run request of the transformation's kind (DbtRunRequest, PythonRunRequest), or the list of a script's parameters with the values of this run
              */
-            parameters: {
+            parameters: components["schemas"]["ScriptParameter"][] | {
                 [key: string]: unknown;
             };
             /**
@@ -4469,7 +4495,7 @@ export interface components {
             code_version: number | null;
             /**
              * Main File
-             * @description The file a Python or notebook transformation's run ran, as a path in its code, whatever the transformation runs now. A run of a notebook (`.ipynb`) keeps an output. Set when the run starts; null for other targets
+             * @description The Python file or notebook the run ran, as a path in its target's code, whatever the target runs now. A run of a notebook (`.ipynb`) keeps an output. Set when the run starts; null for a run of anything else
              */
             main_file: string | null;
             /**
@@ -4694,6 +4720,74 @@ export interface components {
              */
             timezone: string;
         };
+        /**
+         * ScriptCreate
+         * @description A Python file or notebook for a job to run.
+         */
+        ScriptCreate: {
+            /** @description The file, and the folder to publish: every run gets the files in it */
+            code: components["schemas"]["WorkspaceSettings"];
+            /**
+             * Run As Id
+             * @description The service account of the project its runs run as, whoever starts them
+             */
+            run_as_id: string;
+            /**
+             * Catalog
+             * @description Name in SQL of the catalog that tables named without one are in. Together with `namespace`, or neither: then the code names its tables in full
+             */
+            catalog?: string | null;
+            /**
+             * Namespace
+             * @description The namespace that tables named without one are in
+             */
+            namespace?: string | null;
+        };
+        /** ScriptParameter */
+        ScriptParameter: {
+            /** Name */
+            name: string;
+            type: components["schemas"]["ParameterType"];
+            /**
+             * Value
+             * @description Of the parameter's type; a date is YYYY-MM-DD, and a datetime.date in the code
+             */
+            value: boolean | number | string;
+        };
+        /**
+         * ScriptRead
+         * @description The Python file or notebook a job runs.
+         */
+        ScriptRead: {
+            code: components["schemas"]["WorkspaceSettings"];
+            /**
+             * Code Location
+             * @description Where the file is, as people write it
+             */
+            code_location: string;
+            /**
+             * Catalog
+             * @description Where tables named without a catalog are, if set
+             */
+            catalog: string | null;
+            /**
+             * Namespace
+             * @description Where tables named without a namespace are, if set
+             */
+            namespace: string | null;
+            /** @description The service account its runs run as */
+            run_as: components["schemas"]["RunAsRead"];
+            /**
+             * Use Permission
+             * @description Whether you have use permission on its run-as account: to start runs with other values, and to see the values, logs and outputs of its runs
+             */
+            use_permission: boolean;
+            /**
+             * Published Version
+             * @description The latest version, which runs run
+             */
+            published_version: number | null;
+        };
         /** SecretRead */
         SecretRead: {
             /**
@@ -4735,7 +4829,7 @@ export interface components {
             created_at: string;
             /**
              * Targets
-             * @description The ingestions and transformations of its project that run as it
+             * @description The ingestions, transformations and scripts of its project that run as it. A script has the id and the name of its job
              */
             targets: components["schemas"]["TargetRead"][];
             /**
@@ -4962,7 +5056,7 @@ export interface components {
          * TargetKind
          * @enum {string}
          */
-        TargetKind: "ingestion" | "transformation";
+        TargetKind: "ingestion" | "transformation" | "script";
         /**
          * TargetRead
          * @description A runnable target, with its name.
@@ -5074,7 +5168,7 @@ export interface components {
         };
         /**
          * TransformationResultRead
-         * @description A transformation's run, failed or not.
+         * @description A run of a transformation or a script, failed or not.
          */
         TransformationResultRead: {
             /**
@@ -5748,7 +5842,7 @@ export interface components {
             folder: string;
             /**
              * Main file
-             * @description The file the transformation runs, in the folder, as its kind asks: dbt_project.yml for dbt
+             * @description The file to run, as a path in the folder: dbt_project.yml for dbt, else a Python file (.py) or a notebook (.ipynb)
              */
             main: string;
         };
@@ -9070,7 +9164,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["JobRunRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {

@@ -4,6 +4,7 @@ import type { Run } from '@/api/client'
 import { StatusBadge } from '@/components/StatusBadge'
 import { ListPage, type ListColumn } from '@/components/templates/ListPage'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { targetNoun } from '@/features/jobs/jobs'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { projectRunsQuery } from '@/features/runs/api'
 import { RunStartedBy, RunTarget } from '@/features/runs/RunLinks'
@@ -65,7 +66,7 @@ function RunsPage() {
       columns={columns}
       rowKey={(run) => run.id}
       filterText={(run) =>
-        [runName(run), run.target.display_name, run.target.kind, run.status, run.started_by?.display_name, run.started_by?.name]
+        [runName(run), run.target.display_name, targetNoun(run.target.kind), run.status, run.started_by?.display_name, run.started_by?.name]
           .filter(Boolean)
           .join(' ')
       }

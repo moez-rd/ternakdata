@@ -6,7 +6,8 @@ import { ListPage, type ListColumn } from '@/components/templates/ListPage'
 import { Badge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { jobsQuery } from '@/features/jobs/api'
-import { describeTrigger, nextRunAt } from '@/features/jobs/jobs'
+import { describeTrigger, nextRunAt, targetNoun } from '@/features/jobs/jobs'
+import { JobTarget } from '@/features/jobs/JobTarget'
 import { useCanManageProject } from '@/features/projects/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
 import { formatDateTime } from '@/lib/format'
@@ -49,23 +50,8 @@ function JobsPage() {
     {
       header: 'Runs',
       width: '24%',
-      sortValue: (job) => job.target.display_name,
-      cell: (job) =>
-        job.target.kind === 'ingestion' ? (
-          <Link
-            to="/p/$project/ingestions/$ingestion"
-            params={{ project, ingestion: job.target.id }}
-          >
-            ingestion {job.target.display_name}
-          </Link>
-        ) : (
-          <Link
-            to="/p/$project/transformations/$transformation"
-            params={{ project, transformation: job.target.id }}
-          >
-            transformation {job.target.display_name}
-          </Link>
-        ),
+      sortValue: (job) => job.script?.code_location ?? job.target.display_name,
+      cell: (job) => <JobTarget project={project} job={job} />,
     },
     {
       header: 'When',
@@ -101,7 +87,12 @@ function JobsPage() {
       columns={columns}
       rowKey={(job) => job.id}
       filterText={(job) =>
-        `${job.display_name} ${job.target.kind} ${job.target.display_name} ${job.triggers.map(describeTrigger).join(' ')}`
+        [
+          job.display_name,
+          targetNoun(job.target.kind),
+          job.script?.code_location ?? job.target.display_name,
+          ...job.triggers.map(describeTrigger),
+        ].join(' ')
       }
       filterPlaceholder="Filter by name, target or trigger"
       initialSort={{ column: 0, direction: 'ascending' }}

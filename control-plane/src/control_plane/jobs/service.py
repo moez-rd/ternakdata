@@ -1,24 +1,28 @@
 import uuid
 from collections import deque
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_plane.access import UsableAccounts, find_project, usable_accounts
+from control_plane.access import UsableAccounts, find_project, require_use, usable_accounts
 from control_plane.auth.principal import Principal
 from control_plane.errors import InvalidRequestError, NotFoundError
 from control_plane.ids import new_id
 from control_plane.jobs.models import Job, JobTrigger, TriggerKind
 from control_plane.jobs.schemas import JobCreate, JobUpdate, ScheduleTrigger, Trigger
-from control_plane.names import Names, commit_named
+from control_plane.names import Names, commit_named, saving_name
 from control_plane.projects.models import Project
 from control_plane.runs.models import Run, RunCause, RunStatus
+from control_plane.scripts.models import Script
+from control_plane.scripts.parameters import Value
+from control_plane.scripts.service import new_script, other_values
 from control_plane.targets.execution import enqueue_run
-from control_plane.targets.models import Target
+from control_plane.targets.models import RunParameters, Target
 from control_plane.targets.registry import validate_parameters
 from control_plane.targets.schemas import TargetRef
+from control_plane.versions import service as versions
 
 type _TriggerList = list[JobTrigger]
 
@@ -31,8 +35,8 @@ class JobService:
     """A project's jobs, as the caller (`principal`) may use them.
 
     Owners define jobs. Every member may see them and run one now: its parameters are the
-    owner's, so it needs no use permission. The orchestrator fires their triggers and
-    retries their failed runs.
+    owner's, so it needs no use permission. Other values for a script's parameters do. The
+    orchestrator fires their triggers and retries their failed runs.
     """
 
     def __init__(self, session: AsyncSession, principal: Principal) -> None:
@@ -60,24 +64,49 @@ class JobService:
         return await usable_accounts(self.session, self.principal, project.id)
 
     async def create(self, project_id: str, data: JobCreate) -> Job:
+        """With a script, also publishes its code as version 1: all of it is saved, or nothing
+        when the code cannot be published."""
         project = await self._project(project_id, owner=True)
-        target = await self._find_target(project, data.target)
         await _names(project).check_free(self.session, data.display_name)
+        script = None
+        if data.script is not None:
+            target = script = await new_script(
+                self.session, project, data.display_name, data.script
+            )
+        else:
+            assert data.target is not None, "JobCreate takes one of them"
+            target = await self._find_target(project, data.target)
+        parameters: RunParameters
+        if isinstance(data.parameters, list):
+            parameters = [parameter.model_dump(mode="json") for parameter in data.parameters]
+        else:
+            parameters = validate_parameters(target, data.parameters)
         job = Job(
-            id=await new_id(self.session, Job),
+            id=script.id if script else await new_id(self.session, Job),
             project_id=project.id,
             display_name=data.display_name,
             target=target,
-            parameters=validate_parameters(target, data.parameters),
+            parameters=parameters,
             retries=data.retries,
             retry_delay_seconds=data.retry_delay_seconds,
             enabled=data.enabled,
             triggers=[],
         )
         job.triggers = await self._triggers(project, job, target, [], data.triggers)
-        self.session.add(job)
-        await commit_named(self.session)
+        if script is None:
+            self.session.add(job)
+            await commit_named(self.session)
+        else:
+            await self._save_and_publish(job, script)
         return job
+
+    async def _save_and_publish(self, job: Job, script: Script) -> None:
+        packages = await versions.resolve_packages(self.session, script)
+        async with saving_name(self.session):
+            self.session.add(job)
+            await self.session.flush()
+            await versions.add_version(self.session, script, packages, self.principal.user_id)
+            await self.session.commit()
 
     async def update(self, project_id: str, job_id: str, data: JobUpdate) -> Job:
         job = await self.get(project_id, job_id, owner=True)
@@ -86,7 +115,13 @@ class JobService:
         if data.display_name is not None:
             await _names(project).check_free(self.session, data.display_name, besides=job.id)
             job.display_name = data.display_name
+            if isinstance(target, Script):
+                target.display_name = data.display_name
         if data.parameters is not None:
+            if isinstance(target, Script):
+                raise InvalidRequestError(
+                    f"The parameters of {target.label} cannot be changed yet: they are its script's"
+                )
             job.parameters = validate_parameters(target, data.parameters)
         if data.retries is not None:
             job.retries = data.retries
@@ -110,18 +145,32 @@ class JobService:
         """Deletes the job. Its runs stay in its target's history; those that still wait
         are cancelled."""
         job = await self.get(project_id, job_id, owner=True)
+        if isinstance(job.target, Script):
+            # Without its job, no one could reach the script.
+            raise InvalidRequestError(f"{job.target.label} has a script: it cannot be deleted yet")
         await self._cancel_waiting_runs(job)
         await self.session.delete(job)
         await self.session.commit()
 
-    async def start_run(self, project_id: str, job_id: str) -> Run:
+    async def start_run(
+        self, project_id: str, job_id: str, values: Mapping[str, Value] | None = None
+    ) -> Run:
         """Queues a run of the job's target with the job's parameters, as if a trigger had
-        fired; a disabled job too. A failed run is retried as the job says."""
+        fired; a disabled job too. A failed run is retried as the job says. `values` are other
+        ones for parameters of its script, for this run and its retries."""
         job = await self.get(project_id, job_id)
+        target = job.target
+        parameters = other_values(job, values) if values else job.parameters
+        if parameters != job.parameters:
+            await require_use(
+                self.session, self.principal, target.run_as, f"run {target.label} with other values"
+            )
+        if target.workspace_code() is not None:
+            await versions.check_runnable(self.session, target)
         return await enqueue_run(
             self.session,
-            job.target,
-            job.parameters,
+            target,
+            parameters,
             started_by_id=self.principal.user_id,
             job_id=job.id,
             cause=RunCause.MANUAL,

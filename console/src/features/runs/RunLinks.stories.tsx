@@ -61,6 +61,14 @@ const RUNS: Run[] = [
     job_id: JOB_ID,
     started_by: { display_name: null, email: null, name: 'airflow' },
   }),
+  run({
+    id: '01a289c9-92a9-7153-aefa-00000000a006',
+    job_id: JOB_ID,
+    cause: 'schedule',
+    target: { kind: 'script', id: JOB_ID, display_name: 'Nightly sync' },
+    main_file: 'nightly.py',
+    parameters: [{ name: 'day', type: 'date', value: '2026-12-31' }],
+  }),
   run({ id: '01a289c9-92a9-7153-aefa-00000000a005', status: 'queued', started_at: null, finished_at: null }),
 ]
 
@@ -118,5 +126,5 @@ const meta = preview.meta({
 })
 
 /** Run now by a person, a job's schedule, a job's retry, Run now on a job by a service
- * account, and a run still queued. */
+ * account, a job's script, and a run still queued. */
 export const Kinds = meta.story()

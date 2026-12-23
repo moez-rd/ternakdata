@@ -40,8 +40,8 @@ class WorkspaceSettings(CodeSourceSettings):
     )
     main: Annotated[str, AfterValidator(_file)] = Field(
         title="Main file",
-        description="The file the transformation runs, in the folder, as its kind asks: "
-        "dbt_project.yml for dbt",
+        description="The file to run, as a path in the folder: dbt_project.yml for dbt, else a "
+        "Python file (.py) or a notebook (.ipynb)",
     )
 
     published: ClassVar[bool] = True

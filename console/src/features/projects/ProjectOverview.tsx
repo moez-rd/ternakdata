@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { catalogLink } from '@/features/catalogs/paths'
 import type { AttentionItem } from '@/features/projects/attention'
+import { TargetLink } from '@/features/runs/TargetLink'
 import { cn } from '@/lib/cn'
 
 function Shortcut({
@@ -54,25 +55,11 @@ export function OverviewShortcuts({ project }: { project: string }) {
 }
 
 function AttentionLink({ project, item }: { project: string; item: AttentionItem }) {
-  switch (item.kind) {
-    case 'catalog':
-      return <Link {...catalogLink(project, item.id)}>{item.name}</Link>
-    case 'ingestion':
-      return (
-        <Link to="/p/$project/ingestions/$ingestion" params={{ project, ingestion: item.id }}>
-          {item.name}
-        </Link>
-      )
-    case 'transformation':
-      return (
-        <Link
-          to="/p/$project/transformations/$transformation"
-          params={{ project, transformation: item.id }}
-        >
-          {item.name}
-        </Link>
-      )
+  if (item.kind === 'catalog') {
+    return <Link {...catalogLink(project, item.id)}>{item.name}</Link>
   }
+  const target = { kind: item.kind, id: item.id, display_name: item.name }
+  return <TargetLink project={project} target={target} />
 }
 
 function AttentionList({ project, items }: { project: string; items: AttentionItem[] }) {

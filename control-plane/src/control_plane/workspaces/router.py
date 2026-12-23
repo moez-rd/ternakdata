@@ -78,7 +78,7 @@ async def delete_workspace(
     project_id: str, workspace_id: str, service: WorkspaceServiceDep
 ) -> None:
     """Deletes an added workspace with every file in it, as who may rename it. Refused while
-    a transformation or an ingestion takes its code from it. Published versions stay."""
+    a transformation, an ingestion or a job takes its code from it. Published versions stay."""
     await service.delete(project_id, workspace_id)
 
 

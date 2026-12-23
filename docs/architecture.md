@@ -23,7 +23,7 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 | Lakekeeper | | Iceberg REST catalog. Trusts only the control plane's issuer |
 | OpenFGA | | Lakekeeper's authorization: which subject may do what on which catalog |
 | RustFS | | S3-compatible storage for table files, one bucket per catalog |
-| Spark Connect 4.1 | Iceberg extensions | The only engine. The shared server runs the SQL the control plane checks (queries, endpoint calls); each transformation run starts its own |
+| Spark Connect 4.1 | Iceberg extensions | The only engine. The shared server runs the SQL the control plane checks (queries, endpoint calls); each run of a transformation or a script starts its own |
 
 The whole stack runs from [compose.yaml](https://github.com/moez-rd/ternakdata/blob/main/compose.yaml):
 the backing services, the control plane (with the built console bundled into its image),
@@ -69,10 +69,12 @@ its [connector](#connectors).
 
 ![How a run goes](images/runs.svg)
 
-- A run belongs to a **target**: an ingestion or a transformation. Each target has at most
-  one active run.
+- A run belongs to a **target**: an ingestion, a transformation or a script. Each target has at
+  most one active run.
 - A **job** runs a target with set parameters, on a cron **schedule**, or **after** another
   target succeeds, and **retries** failed runs. The orchestrator queues these runs itself.
+- A **script** (`control_plane/scripts/`) is a job's own Python file or notebook. Its row in
+  `targets` has the job's id and name, and `jobs.parameters` holds its parameters.
 - Each run runs in a **run container** of its own, made from the runner image and removed
   when the run ends, never reused. The orchestrator starts `<runner>-runner` in it, the
   runner the control plane names for the target ([Run containers](#run-containers)).
@@ -104,11 +106,11 @@ reach what it has no business with.
 |---|---|
 | Environment | None of the orchestrator's: only the image's own variables |
 | Network | `runs-internet`, then `runs`. Both hold only the control plane, Lakekeeper and RustFS: PostgreSQL, OpenFGA, the shared Spark Connect and the orchestrator are out of reach. `runs` has no internet |
-| Internet | Ingestions: the whole run, as they read outside systems. Transformations: only while the runner fetches the code (Git, dbt packages). It then says so, the orchestrator moves the container to `runs`, and the runner waits for that before any of the code runs |
+| Internet | Ingestions: the whole run, as they read outside systems. Transformations and scripts: only while the runner fetches the code (Git, dbt packages). It then says so, the orchestrator moves the container to `runs`, and the runner waits for that before any of the code runs |
 | Limits | `RUN_CPUS`, `RUN_MEMORY` (no swap; a run over it is stopped and fails), 4096 processes, `RUN_TIMEOUT_SECONDS` |
 | Privileges | A non-root user, no Linux capabilities, no privilege gain, no Docker socket |
 | Mounts | Only its version's [environment](#environments), read-only at `/environment` |
-| Spark | A transformation run starts a Spark Connect server in its container, listening on `127.0.0.1` only, with half of `RUN_MEMORY`. A run's code (a UDF, a jar) runs there, never on the shared server |
+| Spark | A run of a transformation or a script starts a Spark Connect server in its container, listening on `127.0.0.1` only, with half of `RUN_MEMORY`. A run's code (a UDF, a jar) runs there, never on the shared server |
 | Output | Read live by the orchestrator; Docker keeps no copy |
 
 The orchestrator makes them through the Docker Engine's socket (the `docker`
@@ -183,7 +185,7 @@ deletes the environments no version uses every 15 minutes.
 | Platform admin | Register people, register MCP clients, create and delete projects, everything in every project |
 | Project owner | Read and write every catalog; manage members, groups, service accounts, their tokens and who may use them, settings, catalogs, grants, connections, ingestions, transformations, jobs, query endpoints and collections (their endpoints and consumers) |
 | Project member | Explore, and query with SQL, the catalogs, namespaces and tables they may read, work with the volumes, files and namespaces that their grants reach, and with workspaces, call the project's query endpoints, view definitions and service accounts (not their tokens), start runs with default parameters, run jobs and cancel runs |
-| Project member with [use permission](/jobs-and-runs#use-permission) on a service account | Also publish the transformations that run as it, start its targets with any parameters, and see its [runs' details](/jobs-and-runs#run-details) |
+| Project member with [use permission](/jobs-and-runs#use-permission) on a service account | Also publish the transformations that run as it, start its targets, and jobs whose script runs as it, with any parameters, and see its [runs' details](/jobs-and-runs#run-details) |
 | Consumer | Call the endpoints of the collections given to them, nothing else |
 
 To anyone who is not a member, a project does not exist (404).
@@ -291,8 +293,8 @@ main file, or for Git the settings'. A run of a notebook keeps an output, and ge
 `output_uri` in its spec.
 
 Code from a workspace runs as published (`versions/service.py`), for any target whose
-`workspace_code()` names a folder and main file: a transformation's, or a Python
-ingestion's. `targets.workspace_id` says in which workspace, and keeps that one from being
+`workspace_code()` names a folder and main file: a transformation's, a Python ingestion's
+or a script's. `targets.workspace_id` says in which workspace, and keeps that one from being
 deleted. A version is a manifest, `target_version_files` mapping its paths to workspace
 blob hashes, and `targets.published_version` names the latest. A run records the version it
 ran in `runs.code_version` when its spec is built, and the spec carries the version's files,

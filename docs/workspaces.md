@@ -2,8 +2,8 @@
 
 A **workspace** is a tree of code files in a project: SQL, Python, notebooks and dbt
 projects written in the platform. The project stays the top container; a workspace holds
-code, never data. A transformation or a [Python ingestion](./ingestion.md#python-ingestions)
-runs code of a shared workspace once it is
+code, never data. A transformation, a [Python ingestion](./ingestion.md#python-ingestions) or a
+[job's script](./jobs-and-runs.md#scripts) runs code of a shared workspace once it is
 [published](./transformations.md#publishing-workspace-code).
 
 | Workspace | Made by | Who sees it | Rename and delete |
@@ -19,7 +19,7 @@ runs code of a shared workspace once it is
 | Names | Unique among the project's shared workspaces, or among a member's private ones, ignoring case |
 | Number | A member adds at most `WORKSPACE_MAX_PER_MEMBER` to a project (20, [configurable](./configuration.md)); past it, `409` |
 | Leaving the project | The member's private workspaces go, with their files. Shared ones they added stay, and only owners rename or delete them |
-| Deleting | Takes every file in it. Refused with `409` while a transformation or an ingestion takes its code from it. Versions published from it stay, and keep running |
+| Deleting | Takes every file in it. Refused with `409` while a transformation, an ingestion or a job takes its code from it. Versions published from it stay, and keep running |
 
 ## Files
 
@@ -48,8 +48,8 @@ of a file, as `git hash-object` gives it).
 
 ## Packages
 
-A `requirements.txt` in the folder of a transformation or a Python ingestion names the Python
-packages its runs get.
+A `requirements.txt` in the folder of a transformation, a Python ingestion or a script names the
+Python packages its runs get.
 When the folder is [published](./transformations.md#publishing-workspace-code):
 
 1. The control plane resolves it with `uv pip compile` into a **lockfile**: every package

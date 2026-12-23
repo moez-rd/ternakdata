@@ -60,8 +60,11 @@ async def check_project(applier: AccessApplier, project_id: UUID) -> int:
         .where(
             Catalog.project_id == project_id,
             Catalog.status == CatalogStatus.ACTIVE,
-            # The target's too: the account may have lost its write access since.
-            or_(Catalog.id.in_(writable), Catalog.id.in_({run.catalog_id for run in ended})),
+            # The target's too, if it has one: the account may have lost its write access since.
+            or_(
+                Catalog.id.in_(writable),
+                Catalog.id.in_({run.catalog_id for run in ended if run.catalog_id is not None}),
+            ),
         )
         .order_by(Catalog.id)
     )

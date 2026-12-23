@@ -20,7 +20,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from control_plane.db import Base
-from control_plane.targets.models import Target
+from control_plane.targets.models import RunParameters, Target
 from control_plane.users.models import User
 
 
@@ -143,9 +143,9 @@ class Run(Base):
     # The file the run runs, as a path in its code: its version's, or for code from Git its
     # target's when the run starts. NULL until then, and for a target that runs no one file.
     main_file: Mapped[str | None] = mapped_column(Text)
-    # What this run was asked to do, as the target's run request says: an ingestion's
-    # tables, a transformation's dbt command and selection.
-    parameters: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    # What this run was asked to do: an ingestion's tables, a transformation's dbt command and
+    # selection, the values of a script's parameters.
+    parameters: Mapped[RunParameters] = mapped_column(JSONB, default=dict)
     # What the runner reported about its work, as it gave it: the orchestrator does not look
     # into it. The API reads it by the target's family (runs/schemas.py).
     result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)

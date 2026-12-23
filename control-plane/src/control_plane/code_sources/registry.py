@@ -1,6 +1,7 @@
 """Every code source, by kind. Adding one is a module and a line in CODE_SOURCES."""
 
 import operator
+import uuid
 from functools import reduce
 from typing import TYPE_CHECKING, Annotated, Any
 
@@ -9,6 +10,7 @@ from pydantic import Field, TypeAdapter
 from control_plane.code_sources.base import CodeSource, CodeSourceSettings
 from control_plane.code_sources.git import GIT
 from control_plane.code_sources.workspace import WORKSPACE
+from control_plane.ids import short_id
 
 CODE_SOURCES: dict[str, CodeSource] = {source.kind: source for source in [GIT, WORKSPACE]}
 
@@ -29,6 +31,14 @@ else:
 _adapter: TypeAdapter[CodeSourceSettings] = TypeAdapter(Code)
 
 
-def code_settings(data: dict[str, Any]) -> CodeSourceSettings:
-    """A transformation's saved `code`, as its code source's model."""
-    return _adapter.validate_python(data)
+def stored_code(code: CodeSourceSettings) -> dict[str, Any]:
+    """The code as a target's `code` column keeps it: without the workspace, which
+    targets.workspace_id keeps."""
+    return code.model_dump(mode="json", exclude={"workspace_id"})
+
+
+def code_settings(stored: dict[str, Any], workspace_id: uuid.UUID | None) -> CodeSourceSettings:
+    """A target's stored `code`, and the workspace it is in, as its code source's model."""
+    if workspace_id is None:
+        return _adapter.validate_python(stored)
+    return _adapter.validate_python(stored | {"workspace_id": short_id(workspace_id)})

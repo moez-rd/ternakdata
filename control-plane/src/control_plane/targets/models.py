@@ -1,8 +1,10 @@
 import uuid
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
 from sqlalchemy import (
+    CheckConstraint,
     DateTime,
     Enum,
     ForeignKey,
@@ -16,8 +18,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-# Ingestion and Transformation join targets as soon as they are defined, which needs the
-# table of every foreign key of targets.
+# Ingestion, Transformation and Script join targets as soon as they are defined, which needs
+# the table of every foreign key of targets.
 import control_plane.projects.models  # noqa: F401
 from control_plane.catalogs.models import Catalog
 from control_plane.code_sources.workspace import WorkspaceSettings
@@ -30,15 +32,21 @@ from control_plane.workspaces.models import Workspace
 class TargetKind(StrEnum):
     INGESTION = "ingestion"
     TRANSFORMATION = "transformation"
+    SCRIPT = "script"
+
+
+# What a run does, as JSON: the run request of an ingestion or a transformation, or a script's
+# parameters, each with its name, type and value.
+RunParameters = dict[str, Any] | list[dict[str, Any]]
 
 
 class Target(Base):
-    """Something the orchestrator can run and a job can schedule: an ingestion or a
-    transformation.
+    """Something the orchestrator can run and a job can schedule: an ingestion, a
+    transformation or a script.
 
-    Concrete target tables (`ingestions`, `transformations`) join 1:1 on `(id, project_id)`,
-    so runs, jobs and triggers point to a single non-null `target_id` enforced within the
-    same project.
+    Concrete target tables (`ingestions`, `transformations`, `scripts`) join 1:1 on
+    `(id, project_id)`, so runs, jobs and triggers point to a single non-null `target_id`
+    enforced within the same project.
     """
 
     __tablename__ = "targets"
@@ -51,6 +59,12 @@ class Target(Base):
             unique=True,
         ),
         UniqueConstraint("project_id", "id"),
+        # Where it writes. A script's code says that itself: these are only its default, if any.
+        CheckConstraint(
+            "(catalog_id IS NULL) = (namespace IS NULL)"
+            " AND (kind = 'script' OR catalog_id IS NOT NULL)",
+            name="catalog_and_namespace",
+        ),
         # CASCADE: a catalog can only be deleted once it is empty, and then nothing is left
         # for its targets to keep.
         ForeignKeyConstraint(
@@ -59,7 +73,7 @@ class Target(Base):
             ondelete="CASCADE",
         ),
         # RESTRICT: a service account cannot be deleted while a target runs as it. A project
-        # never is: its catalogs go first, with their targets.
+        # is only deleted once its targets are gone.
         ForeignKeyConstraint(
             ["project_id", "run_as_id"],
             ["users.project_id", "users.id"],
@@ -92,8 +106,8 @@ class Target(Base):
     )
     short_id: Mapped[str] = short_id_column()
     display_name: Mapped[str] = mapped_column(String(100))
-    catalog_id: Mapped[uuid.UUID] = mapped_column(index=True)
-    namespace: Mapped[str] = mapped_column(String(63))
+    catalog_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    namespace: Mapped[str | None] = mapped_column(String(63))
     # The service account of the project its runs run as, whoever starts them.
     run_as_id: Mapped[uuid.UUID] = mapped_column(index=True)
     # The shared workspace its code is in; None for code that is not published.
@@ -106,7 +120,7 @@ class Target(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
-    catalog: Mapped[Catalog] = relationship(
+    catalog: Mapped[Catalog | None] = relationship(
         lazy="joined",
         foreign_keys=[catalog_id],
         primaryjoin="Target.catalog_id == Catalog.id",
@@ -123,9 +137,14 @@ class Target(Base):
     )
 
     @property
+    def noun(self) -> str:
+        """What messages call it, before its name."""
+        return self.kind.value
+
+    @property
     def label(self) -> str:
         """Human-readable label such as "Ingestion 'Shop'"."""
-        return f"{self.kind.value.capitalize()} '{self.display_name}'"
+        return f"{self.noun.capitalize()} '{self.display_name}'"
 
     def workspace_code(self) -> WorkspaceSettings | None:
         """Where its code is in its workspace, for code that is published, and that runs run

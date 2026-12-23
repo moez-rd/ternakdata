@@ -860,6 +860,7 @@ def upgrade() -> None:
             sa.Enum(
                 "ingestion",
                 "transformation",
+                "script",
                 name="target_kind",
                 native_enum=False,
                 create_constraint=True,
@@ -874,8 +875,8 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.Column("display_name", sa.String(length=100), nullable=False),
-        sa.Column("catalog_id", sa.Uuid(), nullable=False),
-        sa.Column("namespace", sa.String(length=63), nullable=False),
+        sa.Column("catalog_id", sa.Uuid(), nullable=True),
+        sa.Column("namespace", sa.String(length=63), nullable=True),
         sa.Column("run_as_id", sa.Uuid(), nullable=False),
         sa.Column("workspace_id", sa.Uuid(), nullable=True),
         sa.Column("published_version", sa.Integer(), nullable=True),
@@ -890,6 +891,11 @@ def upgrade() -> None:
             sa.DateTime(timezone=True),
             server_default=sa.text("now()"),
             nullable=False,
+        ),
+        sa.CheckConstraint(
+            "(catalog_id IS NULL) = (namespace IS NULL)"
+            " AND (kind = 'script' OR catalog_id IS NOT NULL)",
+            name=op.f("ck_targets_catalog_and_namespace"),
         ),
         sa.ForeignKeyConstraint(
             ["project_id", "catalog_id"],
@@ -995,6 +1001,19 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_transformations")),
+    )
+    op.create_table(
+        "scripts",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("project_id", sa.Uuid(), nullable=False),
+        sa.Column("code", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["id", "project_id"],
+            ["targets.id", "targets.project_id"],
+            name=op.f("fk_scripts_id_targets"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_scripts")),
     )
     op.create_table(
         "environments",
@@ -1578,6 +1597,7 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_target_versions_workspace_id"), table_name="target_versions")
     op.drop_table("target_versions")
     op.drop_table("environments")
+    op.drop_table("scripts")
     op.drop_table("transformations")
     op.drop_index(op.f("ix_ingestions_source_volume_id"), table_name="ingestions")
     op.drop_index(op.f("ix_ingestions_volume_id"), table_name="ingestions")

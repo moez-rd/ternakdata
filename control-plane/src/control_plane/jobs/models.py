@@ -1,7 +1,6 @@
 import uuid
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
 
 from sqlalchemy import (
     Boolean,
@@ -22,7 +21,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from control_plane.db import Base
 from control_plane.ids import short_id_column
-from control_plane.targets.models import Target
+from control_plane.targets.models import RunParameters, Target
 
 
 class TriggerKind(StrEnum):
@@ -61,9 +60,9 @@ class Job(Base):
     short_id: Mapped[str] = short_id_column()
     display_name: Mapped[str] = mapped_column(String(100))
     target_id: Mapped[uuid.UUID] = mapped_column(index=True)
-    # What each run does, as the target's run request says (IngestionRunRequest, or the
-    # run request of the transformation's kind).
-    parameters: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    # What each run does: the run request of its target (IngestionRunRequest, or that of the
+    # transformation's kind), or the parameters of its script (ScriptParameter).
+    parameters: Mapped[RunParameters] = mapped_column(JSONB, default=dict)
     # How many times a failed run is tried again, and how long after it failed.
     retries: Mapped[int] = mapped_column(Integer, default=0)
     retry_delay_seconds: Mapped[int] = mapped_column(Integer, default=60)

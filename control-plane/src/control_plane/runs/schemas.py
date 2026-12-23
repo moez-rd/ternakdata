@@ -9,6 +9,7 @@ from control_plane.access import UsableAccounts
 from control_plane.ids import ShortId, short_id
 from control_plane.runs.details import details_visible
 from control_plane.runs.models import Run, RunCause, RunStatus
+from control_plane.scripts.parameters import ScriptParameter
 from control_plane.targets.schemas import TargetRead
 from control_plane.users.schemas import RunAsRead
 from ternakdata_connectors.types import Identifier
@@ -74,7 +75,7 @@ class FilesResultRead(BaseModel):
 
 
 class TransformationResultRead(BaseModel):
-    """A transformation's run, failed or not."""
+    """A run of a transformation or a script, failed or not."""
 
     commit: str | None = Field(
         description="The commit it used, once the repository was checked out"
@@ -112,7 +113,7 @@ class RunStarter(BaseModel):
 
 
 class RunRead(BaseModel):
-    """A run of a target (an ingestion or a transformation)."""
+    """A run of a target: an ingestion, a transformation or a script, which names its job."""
 
     id: UUID
     target: TargetRead = Field(description="The target this run executes")
@@ -143,18 +144,19 @@ class RunRead(BaseModel):
         "grant. Once that account is deleted, only owners "
         "see them"
     )
-    parameters: dict[str, Any] = Field(
-        description="What the run was asked to do: an IngestionRunRequest, or the run request "
-        "of the transformation's kind (DbtRunRequest, PythonRunRequest)"
+    parameters: list[ScriptParameter] | dict[str, Any] = Field(
+        description="What the run was asked to do: an IngestionRunRequest, the run request of "
+        "the transformation's kind (DbtRunRequest, PythonRunRequest), or the list of a script's "
+        "parameters with the values of this run"
     )
     code_version: int | None = Field(
         description="The version of its code the run ran, for a target whose code "
         "is published from a workspace. Set when the run starts"
     )
     main_file: str | None = Field(
-        description="The file a Python or notebook transformation's run ran, as a path in its "
-        "code, whatever the transformation runs now. A run of a notebook (`.ipynb`) keeps an "
-        "output. Set when the run starts; null for other targets"
+        description="The Python file or notebook the run ran, as a path in its target's code, "
+        "whatever the target runs now. A run of a notebook (`.ipynb`) keeps an output. Set when "
+        "the run starts; null for a run of anything else"
     )
     result: RunResultRead | None = Field(
         description="What the runner reported, by the target's family. Unset while the run "
@@ -185,7 +187,7 @@ class RunRead(BaseModel):
             attempt=run.attempt,
             not_before=run.not_before,
             details_visible=visible,
-            parameters=run.parameters if visible else {},
+            parameters=run.parameters if visible else type(run.parameters)(),
             code_version=run.code_version,
             main_file=run.main_file,
             result=result_of(run.result) if visible else None,

@@ -49,7 +49,8 @@ class ServiceAccountDetail(ServiceAccountRead):
     """A service account, with what runs as it and what it may reach besides its project."""
 
     targets: list[TargetRead] = Field(
-        description="The ingestions and transformations of its project that run as it"
+        description="The ingestions, transformations and scripts of its project that run as it. "
+        "A script has the id and the name of its job"
     )
     endpoints: list[NamedRef] = Field(
         description="The query endpoints of its project that run as it"

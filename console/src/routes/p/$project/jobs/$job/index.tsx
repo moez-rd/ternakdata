@@ -1,8 +1,9 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { Details } from '@/components/ui/Details'
 import { jobQuery } from '@/features/jobs/api'
 import { describeRetries, describeTrigger } from '@/features/jobs/jobs'
+import { JobTarget } from '@/features/jobs/JobTarget'
 import { describeParameters } from '@/features/runs/runs'
 import { formatDateTime } from '@/lib/format'
 
@@ -21,27 +22,13 @@ function JobOverview() {
       <dd>{job.enabled ? 'enabled' : 'disabled'}</dd>
       <dt>Runs</dt>
       <dd>
-        {job.target.kind === 'ingestion' ? (
-          <Link
-            to="/p/$project/ingestions/$ingestion"
-            params={{ project, ingestion: job.target.id }}
-          >
-            ingestion {job.target.display_name}
-          </Link>
-        ) : (
-          <Link
-            to="/p/$project/transformations/$transformation"
-            params={{ project, transformation: job.target.id }}
-          >
-            transformation {job.target.display_name}
-          </Link>
-        )}
+        <JobTarget project={project} job={job} />
         {does ? (
           <>
             : <code>{does}</code>
           </>
         ) : (
-          ', all its tables'
+          job.target.kind === 'ingestion' && ', all its tables'
         )}
       </dd>
       <dt>When</dt>

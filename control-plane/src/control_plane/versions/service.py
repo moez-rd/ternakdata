@@ -1,5 +1,5 @@
 """Published versions of a target whose code is in a workspace: a transformation of
-workspace code, or a Python ingestion.
+workspace code, a Python ingestion, or a script.
 
 Publishing takes the code's folder of the target's workspace: its files' paths and
 blob hashes become the next version, and its requirements.txt is resolved into the
@@ -96,19 +96,43 @@ async def publish(
     cannot be resolved, TooLargeError when it is too large, and ConflictError when nothing
     changed since the latest version.
     """
-    code = workspace_code(target)
-    # Resolving takes a while: before anything is locked, and checked again after.
-    files = await _publishable_files(session, target, code)
-    wanted = files.get(requirements.REQUIREMENTS)
-    lockfile = await _lockfile(session, wanted)
-    # One publish of a target at a time, so numbers do not clash; then the
-    # workspace, so the folder stays as read.
+    packages = await resolve_packages(session, target)
+    # One publish of a target at a time, so numbers do not clash.
     await session.refresh(target, ["published_version"], with_for_update=True)
+    version = await add_version(session, target, packages, published_by)
+    await session.commit()
+    return version
+
+
+@dataclass(frozen=True)
+class Packages:
+    """What the folder's requirements.txt asks for: its hash, and its lockfile, if it names
+    any package. Both None without the file."""
+
+    requirements_hash: str | None
+    lockfile: str | None
+
+
+async def resolve_packages(session: AsyncSession, target: Target) -> Packages:
+    """The first half of publish. It takes a while, so it comes before anything is locked. The
+    target needs no row yet. Raises as publish does."""
+    files = await _publishable_files(session, target, workspace_code(target))
+    file = files.get(requirements.REQUIREMENTS)
+    return Packages(file.hash if file else None, await _lockfile(session, file))
+
+
+async def add_version(
+    session: AsyncSession, target: Target, packages: Packages, published_by: uuid.UUID | None
+) -> TargetVersion:
+    """The second half: adds the next version, and commits nothing. The target has a row by
+    now, which no one else publishes. Raises as publish does."""
+    code = workspace_code(target)
+    # Checked again, and locked, so the folder stays as read.
     files = await _publishable_files(session, target, code, lock=True)
-    found = files.get(requirements.REQUIREMENTS)
-    if (found and found.hash) != (wanted and wanted.hash):
+    file = files.get(requirements.REQUIREMENTS)
+    if (file.hash if file else None) != packages.requirements_hash:
         raise ConflictError(
-            f"{requirements.REQUIREMENTS} changed while its packages were resolved: publish again"
+            f"{requirements.REQUIREMENTS} changed while its packages were resolved: try again"
         )
     version = TargetVersion(
         target_id=target.id,
@@ -120,7 +144,7 @@ async def publish(
         file_count=len(files),
         size=sum(file.size for file in files.values()),
         published_by=published_by,
-        environment_hash=await ensure(session, lockfile) if lockfile else None,
+        environment_hash=await ensure(session, packages.lockfile) if packages.lockfile else None,
     )
     session.add(version)
     target.published_version = version.number
@@ -135,7 +159,6 @@ async def publish(
         )
         for path, file in files.items()
     )
-    await session.commit()
     await session.refresh(version, ["publisher", "environment"])
     return version
 

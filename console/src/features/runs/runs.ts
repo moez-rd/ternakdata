@@ -8,7 +8,7 @@ import type {
   PythonRunRequest,
   TransformationResultRead,
 } from '@/api/client'
-import { formatDuration } from '@/lib/format'
+import { formatDuration } from '../../lib/format'
 
 /** An ingestion run's result, once it succeeded. */
 export function ingestionResult(run: Run): IngestionResultRead | null {
@@ -43,8 +43,11 @@ export function transformationResult(run: Run): TransformationResultRead | null 
 
 /** What a run, or each run of a job, does, in a few words: "orders, customers · full
  * refresh", "dbt run --select tag:daily", "day=2026-12-31, limit=10". Empty for a plain run
- * of a whole ingestion, or of a Python transformation without parameters. */
-export function describeParameters(parameters: Record<string, unknown>): string {
+ * of a whole ingestion, or of Python code without parameters. */
+export function describeParameters(parameters: Run['parameters']): string {
+  if (Array.isArray(parameters)) {
+    return parameters.map(({ name, value }) => `${name}=${String(value)}`).join(', ')
+  }
   if ('parameters' in parameters) {
     const values = (parameters as PythonRunRequest).parameters
     return Object.entries(values)
@@ -108,7 +111,11 @@ export function runName(run: Run): string {
 
 /** What a run was asked to do: "orders · full refresh", "dbt build", or all of an ingestion. */
 export function runMode(run: Run): string {
-  return describeParameters(run.parameters) || (filesResult(run) ? 'All files' : 'All tables')
+  const does = describeParameters(run.parameters)
+  if (does || run.target.kind !== 'ingestion') {
+    return does || '-'
+  }
+  return filesResult(run) ? 'All files' : 'All tables'
 }
 
 /** How long the run took, or has taken so far; empty before it started. */

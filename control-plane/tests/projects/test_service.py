@@ -10,7 +10,7 @@ from control_plane.projects.models import ProjectStatus
 from control_plane.projects.schemas import ProjectCreate, ProjectUpdate
 from control_plane.projects.service import ProjectService
 from control_plane.runtime import Runtime
-from tests.conftest import FakeCatalogServer
+from tests.conftest import FakeCatalogServer, FakeRunOutputStorage
 
 pytestmark = pytest.mark.anyio
 
@@ -22,7 +22,7 @@ def service(
     applier: AccessApplier,
     principal: Principal,
 ) -> ProjectService:
-    return ProjectService(session, catalog_server, applier, principal)
+    return ProjectService(session, catalog_server, FakeRunOutputStorage(), applier, principal)
 
 
 def new_project() -> ProjectCreate:
