@@ -1,4 +1,5 @@
 import type { Ingestion, PythonParameter, Transformation } from '@/api/client'
+import type { VersionOwner } from '@/features/versions/publishedTarget'
 import { needsValues } from '../transformations/parameters'
 
 // What the caller may do with a target. Only hides what the API would refuse; the API decides.
@@ -6,7 +7,7 @@ import { needsValues } from '../transformations/parameters'
 /** The account a target runs as, and whether the caller has use permission on it. */
 export type TargetAccess = Pick<Transformation | Ingestion, 'run_as' | 'use_permission'>
 
-type Family = 'transformations' | 'ingestions'
+type Family = VersionOwner['family']
 
 /** Whether the caller may publish it. A Python ingestion's code gets its connection's secret, so
  * that is for owners. */

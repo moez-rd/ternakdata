@@ -94,6 +94,7 @@ export type TransformationRunRequest = DbtRunRequest | PythonRunRequest
 export type Job = components['schemas']['JobRead']
 export type JobCreate = components['schemas']['JobCreate']
 export type JobUpdate = components['schemas']['JobUpdate']
+export type JobRunRequest = components['schemas']['JobRunRequest']
 export type JobTrigger = components['schemas']['TriggerRead']
 export type ScriptCreate = components['schemas']['ScriptCreate']
 export type ScriptParameter = components['schemas']['ScriptParameter']

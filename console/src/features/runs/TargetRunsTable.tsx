@@ -12,7 +12,7 @@ import {
   TableRow,
   TableRowHeader,
 } from '@/components/ui/Table'
-import { hiddenInList } from '@/features/runs/details'
+import { hasNotebookRuns, hiddenInList, notebookOf } from '@/features/runs/details'
 import { RunStartedBy } from '@/features/runs/RunLinks'
 import { RunStatusCell } from '@/features/runs/RunStatusCell'
 import {
@@ -22,17 +22,18 @@ import {
   nodeSummary,
   runDuration,
   runName,
-  transformationResult,
 } from '@/features/runs/runs'
 import { formatDateTime } from '@/lib/format'
 
-export type TargetRunsKind = 'ingestion' | 'transformation' | 'job'
+/** What the runs are of. A script is the Python file or notebook of a job. */
+export type TargetRunsKind = 'ingestion' | 'transformation' | 'job' | 'script'
 
 const RESULT_HEADER: Record<TargetRunsKind, string> = {
   // Rows of each table, or for files how many were copied.
   ingestion: 'Result',
   transformation: 'Nodes',
   job: 'Result',
+  script: 'Code',
 }
 
 /**
@@ -57,6 +58,8 @@ export function TargetRunsTable({
   cancelling: boolean
   cancelError: unknown
 }) {
+  const ofJob = kind === 'job' || kind === 'script'
+  const notebooks = hasNotebookRuns(runs ?? [])
   return (
     <>
       <ErrorMessage error={error ?? cancelError} />
@@ -64,7 +67,7 @@ export function TargetRunsTable({
         <p className="m-0 text-muted">Loading…</p>
       ) : runs && runs.length === 0 ? (
         <EmptyState title="No runs yet">
-          {kind === 'job'
+          {ofJob
             ? 'Click Run to start one, or wait for a trigger. The latest 20 runs show here.'
             : 'Click Run to start one. The latest 20 runs show here.'}
         </EmptyState>
@@ -80,6 +83,7 @@ export function TargetRunsTable({
                   <TableColumnHeader>Duration</TableColumnHeader>
                   <TableColumnHeader>{RESULT_HEADER[kind]}</TableColumnHeader>
                   <TableColumnHeader>Started by</TableColumnHeader>
+                  {notebooks && <TableColumnHeader>Output</TableColumnHeader>}
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -115,12 +119,17 @@ export function TargetRunsTable({
                         </span>
                       </TableCell>
                       <TableCell>
-                        <RunResultCell run={run} />
+                        <RunResultCell run={run} kind={kind} />
                       </TableCell>
                       <TableCell>
-                        <RunStartedBy project={project} run={run} />
+                        <RunStartedBy project={project} run={run} onJobPage={ofJob} />
                         {params && <span className="text-muted"> · {params}</span>}
                       </TableCell>
+                      {notebooks && (
+                        <TableCell>
+                          <NotebookCell project={project} run={run} />
+                        </TableCell>
+                      )}
                     </TableRow>
                   )
                 })}
@@ -139,9 +148,24 @@ export function TargetRunsTable({
   )
 }
 
-function RunResultCell({ run }: { run: Run }) {
+/** Where the notebook that the run executed is. */
+function NotebookCell({ project, run }: { project: string; run: Run }) {
+  switch (notebookOf(run)) {
+    case 'shown':
+      return (
+        <Link to="/p/$project/runs/$run/output" params={{ project, run: run.id }}>
+          Notebook
+        </Link>
+      )
+    case 'hidden':
+      return <span className="text-muted">Hidden</span>
+    default:
+      return <span className="text-muted">-</span>
+  }
+}
+
+function RunResultCell({ run, kind }: { run: Run; kind: TargetRunsKind }) {
   const ing = ingestionResult(run)
-  const tr = transformationResult(run)
   const nodes = nodeSummary(run)
   const files = filesSummary(run)
 
@@ -156,19 +180,16 @@ function RunResultCell({ run }: { run: Run }) {
       </span>,
     )
   }
-  if (tr || run.code_version !== null) {
-    const commit = tr?.commit
-    if (commit || run.code_version !== null || nodes) {
-      parts.push(
-        <span key="nodes" className="inline-flex flex-wrap items-center gap-1.5">
-          {commit && <code>{commit.slice(0, 7)}</code>}
-          {run.code_version !== null && (
-            <code title={`Version ${run.code_version} of the code`}>v{run.code_version}</code>
-          )}
-          {nodes && <span>{nodes}</span>}
-        </span>,
-      )
-    }
+  if (run.commit || run.code_version !== null || nodes) {
+    parts.push(
+      <span key="nodes" className="inline-flex flex-wrap items-center gap-1.5">
+        {run.commit && <code>{run.commit.slice(0, 7)}</code>}
+        {run.code_version !== null && (
+          <code title={`Version ${run.code_version} of the code`}>v{run.code_version}</code>
+        )}
+        {nodes && <span>{nodes}</span>}
+      </span>,
+    )
   }
   if (run.error) {
     parts.push(
@@ -178,7 +199,8 @@ function RunResultCell({ run }: { run: Run }) {
     )
   }
 
-  if (!run.details_visible) {
+  // Of a script the cell only says which code ran, which everyone sees.
+  if (kind !== 'script' && !run.details_visible) {
     parts.push(
       <span key="hidden" className="block text-muted">
         Details hidden

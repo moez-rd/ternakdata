@@ -54,7 +54,7 @@ export function TargetRunBanners({
   noun,
   label,
   runAs,
-  missingGrants,
+  missingGrants = [],
   created,
   saved,
   onDismissDone,
@@ -72,11 +72,11 @@ export function TargetRunBanners({
 }: {
   project: string
   owner: VersionOwner
-  noun: 'ingestion' | 'transformation'
+  noun: 'ingestion' | 'transformation' | 'job'
   label: string
-  /** The account it runs as, and the grants this account lacks. */
-  runAs: RunAs
-  missingGrants: readonly MissingGrant[]
+  /** The account it runs as, and the grants this account lacks. A job has none to check. */
+  runAs?: RunAs
+  missingGrants?: readonly MissingGrant[]
   /** It was just created, or its edit page just saved it. */
   created?: boolean
   saved?: boolean
@@ -99,7 +99,12 @@ export function TargetRunBanners({
     <>
       {created && (
         <Banner tone="ok" role="status" className="mb-0" onDismiss={onDismissDone}>
-          Created {noun} <strong>{label}</strong>. Run it now, or add it to a job.
+          Created {noun} <strong>{label}</strong>
+          {noun !== 'job'
+            ? '. Run it now, or add it to a job.'
+            : code.status === 'not-published'
+              ? '.'
+              : ' and published version 1.'}
         </Banner>
       )}
       {saved && (
@@ -116,7 +121,9 @@ export function TargetRunBanners({
           .
         </Banner>
       )}
-      <MissingGrants project={project} account={runAs} missing={missingGrants} fails="Runs" />
+      {runAs && (
+        <MissingGrants project={project} account={runAs} missing={missingGrants} fails="Runs" />
+      )}
       {code.status === 'unpublished' && (
         <Banner tone="info" className="mb-0">
           Runs run the version published last, and none is published yet.{' '}

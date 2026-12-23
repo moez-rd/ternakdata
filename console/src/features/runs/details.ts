@@ -22,3 +22,26 @@ export function hiddenDetails(
 export function hiddenInList(runs: readonly Parameters<typeof hiddenDetails>[0][]): string[] {
   return [...new Set(runs.map(hiddenDetails).filter((reason) => reason !== undefined))]
 }
+
+const isNotebookRun = (run: Pick<Run, 'main_file'>) => run.main_file?.endsWith('.ipynb') ?? false
+
+/** Whether one of the runs ran a notebook, and so may have kept it. */
+export function hasNotebookRuns(runs: readonly Pick<Run, 'main_file'>[]): boolean {
+  return runs.some(isNotebookRun)
+}
+
+/** The executed notebook of a run, in a list: there to open, hidden from the caller, or null when
+ * the run kept none, as while it goes on. */
+export function notebookOf(
+  run: Pick<Run, 'main_file' | 'status' | 'details_visible' | 'code_version' | 'commit'>,
+): 'shown' | 'hidden' | null {
+  if (
+    !isNotebookRun(run) ||
+    (run.status !== 'succeeded' && run.status !== 'failed') ||
+    // It failed before it had the notebook to run.
+    (run.code_version === null && run.commit === null)
+  ) {
+    return null
+  }
+  return run.details_visible ? 'shown' : 'hidden'
+}

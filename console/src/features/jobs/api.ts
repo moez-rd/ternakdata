@@ -1,7 +1,7 @@
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, unwrap, type Job, type JobCreate, type JobUpdate } from '@/api/client'
-import { isActive, useCancelListRun } from '@/features/runs/api'
-import { recordStartedRun } from '@/features/runs/runCache'
+import { isActive, useCancelListRun, useStartTargetRun } from '@/features/runs/api'
+import { projectRunsKey, targetRunsKey } from '@/features/runs/runCache'
 
 export const jobsQuery = (project: string) =>
   queryOptions({
@@ -38,7 +38,7 @@ function unplanned(job: Job): boolean {
 /** The job's latest runs. Polls while one of them is still queued or running. */
 export const jobRunsQuery = (project: string, id: string) =>
   queryOptions({
-    queryKey: ['projects', project, 'jobs', id, 'runs'],
+    queryKey: targetRunsKey({ project, family: 'jobs', id }),
     queryFn: () =>
       unwrap(
         api.GET('/api/v1/projects/{project_id}/jobs/{job_id}/runs', {
@@ -114,23 +114,15 @@ export function useDeleteJob(project: string, id: string) {
       queryClient.setQueryData(jobsQuery(project).queryKey, (jobs) =>
         jobs?.filter((job) => job.id !== id),
       )
+      // Runs of its own file go with it, and those that waited are cancelled.
+      void queryClient.invalidateQueries({ queryKey: projectRunsKey(project), exact: true })
       return queryClient.invalidateQueries({ queryKey: jobsQuery(project).queryKey, exact: true })
     },
   })
 }
 
 export function useStartJobRun(project: string, id: string) {
-  const queryClient = useQueryClient()
-  const listKey = jobRunsQuery(project, id).queryKey
-  return useMutation({
-    mutationFn: () =>
-      unwrap(
-        api.POST('/api/v1/projects/{project_id}/jobs/{job_id}/runs', {
-          params: { path: { project_id: project, job_id: id } },
-        }),
-      ),
-    onSuccess: (run) => recordStartedRun(queryClient, project, listKey, run),
-  })
+  return useStartTargetRun({ project, family: 'jobs', id })
 }
 
 export function useCancelJobRun(project: string, id: string) {

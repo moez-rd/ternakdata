@@ -153,6 +153,10 @@ class RunRead(BaseModel):
         description="The version of its code the run ran, for a target whose code "
         "is published from a workspace. Set when the run starts"
     )
+    commit: str | None = Field(
+        description="The commit the run used, for a target whose code is from Git. Set when the "
+        "run ends; null when it failed before the repository was checked out"
+    )
     main_file: str | None = Field(
         description="The Python file or notebook the run ran, as a path in its target's code, "
         "whatever the target runs now. A run of a notebook (`.ipynb`) keeps an output. Set when "
@@ -175,6 +179,7 @@ class RunRead(BaseModel):
     def of(cls, run: Run, usable: UsableAccounts) -> Self:
         """The run as a caller sees it who may use the accounts in `usable`."""
         visible = details_visible(run, usable)
+        result = result_of(run.result)
         return cls(
             id=run.id,
             target=TargetRead.of(run.target),
@@ -189,8 +194,9 @@ class RunRead(BaseModel):
             details_visible=visible,
             parameters=run.parameters if visible else type(run.parameters)(),
             code_version=run.code_version,
+            commit=result.commit if isinstance(result, TransformationResultRead) else None,
             main_file=run.main_file,
-            result=result_of(run.result) if visible else None,
+            result=result if visible else None,
             error=run.error if visible else run.missing_grant,
             created_at=run.created_at,
             started_at=run.started_at,

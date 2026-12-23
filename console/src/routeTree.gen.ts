@@ -59,6 +59,7 @@ import { Route as PProjectIngestionsIngestionEditRouteImport } from './routes/p/
 import { Route as PProjectJobsJobIndexRouteImport } from './routes/p/$project/jobs/$job/index'
 import { Route as PProjectJobsJobRunsRouteImport } from './routes/p/$project/jobs/$job/runs'
 import { Route as PProjectJobsJobSettingsRouteImport } from './routes/p/$project/jobs/$job/settings'
+import { Route as PProjectJobsJobVersionsRouteImport } from './routes/p/$project/jobs/$job/versions'
 import { Route as PProjectRunsRunIndexRouteImport } from './routes/p/$project/runs/$run/index'
 import { Route as PProjectRunsRunOutputRouteImport } from './routes/p/$project/runs/$run/output'
 import { Route as PProjectSharingCollectionsIndexRouteImport } from './routes/p/$project/sharing/collections/index'
@@ -349,6 +350,11 @@ const PProjectJobsJobSettingsRoute = PProjectJobsJobSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => PProjectJobsJobRouteRoute,
 } as any)
+const PProjectJobsJobVersionsRoute = PProjectJobsJobVersionsRouteImport.update({
+  id: '/versions',
+  path: '/versions',
+  getParentRoute: () => PProjectJobsJobRouteRoute,
+} as any)
 const PProjectRunsRunIndexRoute = PProjectRunsRunIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -546,6 +552,7 @@ export interface FileRoutesByFullPath {
   '/p/$project/ingestions/$ingestion/edit': typeof PProjectIngestionsIngestionEditRoute
   '/p/$project/jobs/$job/runs': typeof PProjectJobsJobRunsRoute
   '/p/$project/jobs/$job/settings': typeof PProjectJobsJobSettingsRoute
+  '/p/$project/jobs/$job/versions': typeof PProjectJobsJobVersionsRoute
   '/p/$project/runs/$run/output': typeof PProjectRunsRunOutputRoute
   '/p/$project/sharing/endpoints/new': typeof PProjectSharingEndpointsNewRoute
   '/p/$project/transformations/$transformation/runs': typeof PProjectTransformationsTransformationRunsRoute
@@ -611,6 +618,7 @@ export interface FileRoutesByTo {
   '/p/$project/ingestions/$ingestion/edit': typeof PProjectIngestionsIngestionEditRoute
   '/p/$project/jobs/$job/runs': typeof PProjectJobsJobRunsRoute
   '/p/$project/jobs/$job/settings': typeof PProjectJobsJobSettingsRoute
+  '/p/$project/jobs/$job/versions': typeof PProjectJobsJobVersionsRoute
   '/p/$project/runs/$run/output': typeof PProjectRunsRunOutputRoute
   '/p/$project/sharing/endpoints/new': typeof PProjectSharingEndpointsNewRoute
   '/p/$project/transformations/$transformation/runs': typeof PProjectTransformationsTransformationRunsRoute
@@ -686,6 +694,7 @@ export interface FileRoutesById {
   '/p/$project/ingestions/$ingestion_/edit': typeof PProjectIngestionsIngestionEditRoute
   '/p/$project/jobs/$job/runs': typeof PProjectJobsJobRunsRoute
   '/p/$project/jobs/$job/settings': typeof PProjectJobsJobSettingsRoute
+  '/p/$project/jobs/$job/versions': typeof PProjectJobsJobVersionsRoute
   '/p/$project/runs/$run/output': typeof PProjectRunsRunOutputRoute
   '/p/$project/sharing/endpoints/new': typeof PProjectSharingEndpointsNewRoute
   '/p/$project/transformations/$transformation/runs': typeof PProjectTransformationsTransformationRunsRoute
@@ -763,6 +772,7 @@ export interface FileRouteTypes {
     | '/p/$project/ingestions/$ingestion/edit'
     | '/p/$project/jobs/$job/runs'
     | '/p/$project/jobs/$job/settings'
+    | '/p/$project/jobs/$job/versions'
     | '/p/$project/runs/$run/output'
     | '/p/$project/sharing/endpoints/new'
     | '/p/$project/transformations/$transformation/runs'
@@ -828,6 +838,7 @@ export interface FileRouteTypes {
     | '/p/$project/ingestions/$ingestion/edit'
     | '/p/$project/jobs/$job/runs'
     | '/p/$project/jobs/$job/settings'
+    | '/p/$project/jobs/$job/versions'
     | '/p/$project/runs/$run/output'
     | '/p/$project/sharing/endpoints/new'
     | '/p/$project/transformations/$transformation/runs'
@@ -902,6 +913,7 @@ export interface FileRouteTypes {
     | '/p/$project/ingestions/$ingestion_/edit'
     | '/p/$project/jobs/$job/runs'
     | '/p/$project/jobs/$job/settings'
+    | '/p/$project/jobs/$job/versions'
     | '/p/$project/runs/$run/output'
     | '/p/$project/sharing/endpoints/new'
     | '/p/$project/transformations/$transformation/runs'
@@ -1295,6 +1307,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PProjectJobsJobSettingsRouteImport
       parentRoute: typeof PProjectJobsJobRouteRoute
     }
+    '/p/$project/jobs/$job/versions': {
+      id: '/p/$project/jobs/$job/versions'
+      path: '/versions'
+      fullPath: '/p/$project/jobs/$job/versions'
+      preLoaderRoute: typeof PProjectJobsJobVersionsRouteImport
+      parentRoute: typeof PProjectJobsJobRouteRoute
+    }
     '/p/$project/runs/$run/': {
       id: '/p/$project/runs/$run/'
       path: '/'
@@ -1599,12 +1618,14 @@ const PProjectIngestionsIngestionRouteRouteWithChildren =
 interface PProjectJobsJobRouteRouteChildren {
   PProjectJobsJobRunsRoute: typeof PProjectJobsJobRunsRoute
   PProjectJobsJobSettingsRoute: typeof PProjectJobsJobSettingsRoute
+  PProjectJobsJobVersionsRoute: typeof PProjectJobsJobVersionsRoute
   PProjectJobsJobIndexRoute: typeof PProjectJobsJobIndexRoute
 }
 
 const PProjectJobsJobRouteRouteChildren: PProjectJobsJobRouteRouteChildren = {
   PProjectJobsJobRunsRoute: PProjectJobsJobRunsRoute,
   PProjectJobsJobSettingsRoute: PProjectJobsJobSettingsRoute,
+  PProjectJobsJobVersionsRoute: PProjectJobsJobVersionsRoute,
   PProjectJobsJobIndexRoute: PProjectJobsJobIndexRoute,
 }
 

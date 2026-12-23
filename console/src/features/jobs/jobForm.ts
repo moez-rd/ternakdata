@@ -4,6 +4,7 @@ import type {
   IngestionRunRequest,
   Job,
   JobCreate,
+  JobRunRequest,
   JobUpdate,
   ParameterType,
   PythonRunRequest,
@@ -246,6 +247,18 @@ function parameterOf({ name, type, value }: ParameterDraft): ScriptParameter {
   }
 }
 
+/** A saved parameter, as a form edits it. */
+export function draftOf({ name, type, value }: ScriptParameter): ParameterDraft {
+  return { name, type, value: String(value) }
+}
+
+/** The body that runs a job once with these values for its parameters. */
+export function runRequestOf(drafts: readonly ParameterDraft[]): JobRunRequest {
+  return {
+    parameters: Object.fromEntries(drafts.map(parameterOf).map(({ name, value }) => [name, value])),
+  }
+}
+
 /** The parameter with another type: a value that the new type does not take starts anew. */
 export function withType(parameter: ParameterDraft, type: ParameterType): ParameterDraft {
   const changed = { ...parameter, type }
@@ -328,7 +341,8 @@ export function hasProblems({ parameters, ...fields }: JobProblems): boolean {
   )
 }
 
-function valueProblem({ type, value }: ParameterDraft): string | undefined {
+/** What is wrong with the parameter's value, to show under it. */
+export function valueProblem({ type, value }: ParameterDraft): string | undefined {
   switch (type) {
     case 'integer':
       return /^\s*[+-]?\d+\s*$/.test(value) && Number.isSafeInteger(Number(value))

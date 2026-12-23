@@ -12,7 +12,13 @@ import { RadioCards } from '@/components/ui/RadioCards'
 import { Select } from '@/components/ui/Select'
 import { NamespaceField } from '@/features/catalogs/NamespaceField'
 import { AccountAccess } from '@/features/grants/AccountAccess'
-import { EachRunFields, RemovableRow, RetryFields, TriggerFields } from '@/features/jobs/JobFields'
+import {
+  EachRunFields,
+  ParameterValueInput,
+  RemovableRow,
+  RetryFields,
+  TriggerFields,
+} from '@/features/jobs/JobFields'
 import {
   MAX_PARAMETERS,
   publishedFolder,
@@ -344,7 +350,7 @@ function ParametersSection({ form }: { form: JobForm }) {
         Values the code reads as <code>ternakdata.parameters[&quot;name&quot;]</code>.
       </p>
       {parameters.map((parameter, index) => {
-        const { name, type, value } = parameter
+        const { name, type } = parameter
         const problems = form.problems.parameters[index]
         return (
           <RemovableRow
@@ -375,25 +381,10 @@ function ParametersSection({ form }: { form: JobForm }) {
                 />
               </Field>
               <Field label="Value" error={problems?.value}>
-                {type === 'boolean' ? (
-                  <Select
-                    value={value}
-                    onValueChange={(next) => change(index, { ...parameter, value: next })}
-                    options={[
-                      { value: 'true', label: 'true' },
-                      { value: 'false', label: 'false' },
-                    ]}
-                  />
-                ) : (
-                  <Input
-                    type={type === 'date' ? 'date' : 'text'}
-                    inputMode={
-                      type === 'integer' ? 'numeric' : type === 'number' ? 'decimal' : undefined
-                    }
-                    value={value}
-                    onChange={(event) => change(index, { ...parameter, value: event.target.value })}
-                  />
-                )}
+                <ParameterValueInput
+                  parameter={parameter}
+                  onChange={(value) => change(index, { ...parameter, value })}
+                />
               </Field>
             </div>
           </RemovableRow>

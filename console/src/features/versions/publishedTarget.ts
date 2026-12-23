@@ -9,12 +9,12 @@ import type {
 import type { TargetAccess } from '@/features/versions/permissions'
 
 /**
- * A target whose code is published in versions: a transformation, or a Python ingestion,
- * whose code is in a workspace folder.
+ * A target whose code is published in versions: a transformation, a Python ingestion, or the
+ * Python file or notebook of a job, whose code is in a workspace folder.
  */
 export type VersionOwner = {
   project: string
-  family: 'transformations' | 'ingestions'
+  family: 'transformations' | 'ingestions' | 'jobs'
   id: string
 }
 
@@ -211,4 +211,27 @@ export function hasVersionChanges(
     changes.location_changed ||
     changes.environment_failed
   )
+}
+
+/** What changed in the code since the latest version, as "2 files changed since version 3".
+ * Undefined when its files and their place are that version's. */
+export function describeChanges({
+  version,
+  added,
+  changed,
+  removed,
+  location_changed,
+}: Pick<
+  VersionChanges,
+  'version' | 'added' | 'changed' | 'removed' | 'location_changed'
+>): string | undefined {
+  const files = added.length + changed.length + removed.length
+  if (version === null || (files === 0 && !location_changed)) {
+    return undefined
+  }
+  if (files === 0) {
+    return `The file or folder to run changed since version ${version}`
+  }
+  const count = `${files} ${files === 1 ? 'file' : 'files'} changed since version ${version}`
+  return location_changed ? `${count}, and so did the file or folder to run` : count
 }

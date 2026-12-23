@@ -18,6 +18,7 @@ function makeRun(change: Partial<Run>): Run {
     cause: 'manual',
     cause_run_id: null,
     code_version: null,
+    commit: null,
     main_file: null,
     started_by: null,
     run_as: { id: '9a2342696cb8', name: 'etl', enabled: true },
@@ -33,6 +34,11 @@ function makeRun(change: Partial<Run>): Run {
     details_visible: true,
     ...change,
   }
+}
+
+/** The run as the API gives it to who may not see its details. */
+function hideDetails(run: Run): Run {
+  return { ...run, details_visible: false, parameters: {}, result: null, error: null }
 }
 
 const INGESTION_RUNS: Run[] = [
@@ -70,6 +76,7 @@ const TRANSFORMATION_RUNS: Run[] = [
     target: { kind: 'transformation', id: 'marts', display_name: 'marts' },
     started_by: { display_name: 'Ayu Pratama', email: 'ayu@example.com', name: null },
     parameters: { command: 'build', select: ['tag:daily'], full_refresh: false },
+    commit: '9f8e7d6c5b4a3210',
     result: {
       commit: '9f8e7d6c5b4a3210',
       nodes: [
@@ -89,6 +96,37 @@ const TRANSFORMATION_RUNS: Run[] = [
     attempt: 2,
     not_before: '2026-12-18T10:45:00Z',
     parameters: { command: 'build' },
+  }),
+]
+
+const SCRIPT = {
+  target: { kind: 'script', id: JOB_ID, display_name: 'Nightly sync' },
+  job_id: JOB_ID,
+  parameters: [],
+  main_file: 'daily_report.ipynb',
+} satisfies Partial<Run>
+
+const SCRIPT_RUNS: Run[] = [
+  makeRun({
+    ...SCRIPT,
+    id: '01a289c9-92a9-7153-aefa-00000000d001',
+    status: 'running',
+    finished_at: null,
+    code_version: 3,
+    cause: 'schedule',
+  }),
+  makeRun({
+    ...SCRIPT,
+    id: '01a289c9-92a9-7153-aefa-00000000d002',
+    started_by: { display_name: 'Ayu Pratama', email: 'ayu@example.com', name: null },
+    code_version: 2,
+    parameters: [{ name: 'days', type: 'integer', value: 30 }],
+  }),
+  makeRun({
+    ...SCRIPT,
+    id: '01a289c9-92a9-7153-aefa-00000000d003',
+    commit: '9f8e7d6c5b4a3210',
+    result: { commit: '9f8e7d6c5b4a3210', nodes: [] },
   }),
 ]
 
@@ -139,16 +177,26 @@ export const JobRuns = meta.story({
   },
 })
 
+/** On the page of a job with a notebook of its own. */
+export const ScriptRuns = meta.story({
+  args: {
+    kind: 'script',
+    runs: SCRIPT_RUNS,
+  },
+})
+
+/** The same, to a member who may not use the account the runs run as. */
+export const ScriptRunsHidden = meta.story({
+  args: {
+    kind: 'script',
+    runs: SCRIPT_RUNS.map(hideDetails),
+  },
+})
+
 /** To a member who may not use the account the runs run as. */
 export const DetailsHidden = meta.story({
   args: {
-    runs: INGESTION_RUNS.map((run) => ({
-      ...run,
-      details_visible: false,
-      parameters: {},
-      result: null,
-      error: null,
-    })),
+    runs: INGESTION_RUNS.map(hideDetails),
   },
 })
 

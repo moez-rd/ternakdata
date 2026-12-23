@@ -10,6 +10,7 @@ import {
   AlertDialogContent,
   AlertDialogTitle,
 } from '@/components/ui/AlertDialog'
+import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
 import { Field } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
@@ -37,6 +38,8 @@ export interface DeleteProps {
   onDeleted: () => void
   /** What the delete removes, shown inside the confirmation dialog. */
   children: ReactNode
+  /** Why it cannot be deleted now, shown instead of the confirmation. */
+  blocked?: ReactNode
 }
 
 /** The confirmation dialog, opened by its caller, such as the Delete item of a detail page's menu. */
@@ -46,6 +49,7 @@ export function DeleteDialog({
   remove,
   onDeleted,
   children,
+  blocked,
   open,
   onOpenChange: setOpen,
   finalFocus,
@@ -76,6 +80,23 @@ export function DeleteDialog({
     })
   }
 
+  if (blocked) {
+    return (
+      <AlertDialog open={open} onOpenChange={onOpenChange}>
+        <AlertDialogContent finalFocus={finalFocus}>
+          <AlertDialogTitle>Delete {noun}</AlertDialogTitle>
+          <Banner tone="fail" className="mb-0">
+            {blocked}
+          </Banner>
+          <AlertDialogActions>
+            <AlertDialogClose render={<Button type="button" variant="quiet" />}>
+              Close
+            </AlertDialogClose>
+          </AlertDialogActions>
+        </AlertDialogContent>
+      </AlertDialog>
+    )
+  }
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent finalFocus={finalFocus}>

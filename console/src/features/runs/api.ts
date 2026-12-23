@@ -10,6 +10,7 @@ import {
   ApiError,
   api,
   type IngestionRunRequest,
+  type JobRunRequest,
   type Run,
   type RunLog,
   type TransformationRunRequest,
@@ -25,6 +26,7 @@ import {
   targetRunsKey,
 } from '@/features/runs/runCache'
 import type { VersionOwner } from '@/features/versions/publishedTarget'
+import { targetPath, targetRoute } from '@/features/versions/targetRoute'
 
 export { replaceRun }
 
@@ -186,22 +188,12 @@ export function useCancelListRun(project: string, listKey: QueryKey) {
   })
 }
 
-/** Starts a run of any target (ingestion or transformation) and updates the run caches. */
+/** Starts a run of a target or a job and updates the run caches. */
 export function useStartTargetRun(owner: VersionOwner) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body?: IngestionRunRequest | TransformationRunRequest) =>
-      unwrap(
-        owner.family === 'ingestions'
-          ? api.POST('/api/v1/projects/{project_id}/ingestions/{ingestion_id}/runs', {
-              params: { path: { project_id: owner.project, ingestion_id: owner.id } },
-              body: body as IngestionRunRequest | undefined,
-            })
-          : api.POST('/api/v1/projects/{project_id}/transformations/{transformation_id}/runs', {
-              params: { path: { project_id: owner.project, transformation_id: owner.id } },
-              body: body as TransformationRunRequest | undefined,
-            }),
-      ),
+    mutationFn: (body?: IngestionRunRequest | TransformationRunRequest | JobRunRequest) =>
+      unwrap(api.POST(`${targetRoute(owner)}/runs`, { params: { path: targetPath(owner) }, body })),
     onSuccess: (run) => recordStartedRun(queryClient, owner.project, targetRunsKey(owner), run),
   })
 }

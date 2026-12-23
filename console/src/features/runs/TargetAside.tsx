@@ -1,14 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { Ingestion, Run, TargetKind, Transformation } from '@/api/client'
-import { StatusBadge } from '@/components/StatusBadge'
 import { AsideSection } from '@/components/templates/DetailPage'
 import { Properties, Property } from '@/components/ui/Properties'
 import { jobsQuery } from '@/features/jobs/api'
 import { describeTrigger, nextRunAt } from '@/features/jobs/jobs'
-import { runDuration } from '@/features/runs/runs'
+import { LastRun } from '@/features/runs/LastRun'
 import { RunAsLink } from '@/features/service-accounts/RunAs'
-import { formatDateTime, formatRelativeTime } from '@/lib/format'
+import { formatDateTime } from '@/lib/format'
 
 /** The bar beside a target's overview: how its runs go, the account they run as, and its
  * dates. */
@@ -35,28 +34,12 @@ export function TargetAside({
     })
     .sort((a, b) => a.at.localeCompare(b.at))[0]
   const schedule = next?.job.triggers.find((trigger) => trigger.next_run_at === next.at)
-  const took = latestRun && runDuration(latestRun)
 
   return (
     <>
       <AsideSection title="Status">
         <Properties>
-          <Property label="Last run" note={took && `Took ${took}`}>
-            {latestRun ? (
-              <span className="flex flex-wrap items-center gap-2">
-                <StatusBadge status={latestRun.status} />
-                <Link
-                  to="/p/$project/runs/$run"
-                  params={{ project, run: latestRun.id }}
-                  title={formatDateTime(latestRun.created_at)}
-                >
-                  {formatRelativeTime(latestRun.created_at)}
-                </Link>
-              </span>
-            ) : (
-              'Not run yet'
-            )}
-          </Property>
+          <LastRun project={project} run={latestRun} />
           <Property label="Next run" note={schedule && describeTrigger(schedule)}>
             {next ? formatDateTime(next.at) : 'None scheduled'}
           </Property>

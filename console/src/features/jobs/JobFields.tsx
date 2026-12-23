@@ -12,6 +12,7 @@ import {
   newSchedule,
   type Command,
   type EachRun,
+  type ParameterDraft,
   type RunPlan,
   type TriggerDraft,
 } from '@/features/jobs/jobForm'
@@ -20,7 +21,7 @@ import type { TargetOption } from '@/features/jobs/useJobTargets'
 import { ParameterFields } from '@/features/transformations/ParameterFields'
 import { parametersOf } from '@/features/transformations/parameters'
 
-// The fields that the form creating a job and the job's Settings tab share.
+// The fields that the form creating a job, the job's settings and its dialogs share.
 
 /** What each run of an ingestion or a transformation does: its tables, its dbt command or its
  * parameter values. */
@@ -300,6 +301,36 @@ export function RemovableRow({
         </Button>
       </Tooltip>
     </div>
+  )
+}
+
+/** The value of a parameter, as its type asks. */
+export function ParameterValueInput({
+  parameter: { type, value },
+  onChange,
+}: {
+  parameter: ParameterDraft
+  onChange: (value: string) => void
+}) {
+  if (type === 'boolean') {
+    return (
+      <Select
+        value={value}
+        onValueChange={onChange}
+        options={[
+          { value: 'true', label: 'true' },
+          { value: 'false', label: 'false' },
+        ]}
+      />
+    )
+  }
+  return (
+    <Input
+      type={type === 'date' ? 'date' : 'text'}
+      inputMode={type === 'integer' ? 'numeric' : type === 'number' ? 'decimal' : undefined}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
   )
 }
 

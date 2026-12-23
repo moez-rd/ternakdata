@@ -1,4 +1,4 @@
-import type { Catalog, Ingestion, Run, Transformation, VersionChanges } from '@/api/client'
+import type { Catalog, Ingestion, Job, Run, Transformation, VersionChanges } from '@/api/client'
 import { hasVersionChanges, type VersionOwner } from '../versions/publishedTarget'
 
 /** Something of the project a person should look at: what it is, why, and how bad. */
@@ -26,6 +26,7 @@ export function workspaceOwners(
   project: string,
   transformations: readonly Transformation[],
   ingestions: readonly Ingestion[],
+  jobs: readonly Job[],
 ): Pick<WorkspaceTarget, 'owner' | 'name'>[] {
   return [
     ...ingestions
@@ -38,6 +39,12 @@ export function workspaceOwners(
       .filter((transformation) => transformation.code.kind === 'workspace')
       .map(({ id, display_name }) => ({
         owner: { project, family: 'transformations' as const, id },
+        name: display_name,
+      })),
+    ...jobs
+      .filter((job) => job.script?.code.kind === 'workspace')
+      .map(({ id, display_name }) => ({
+        owner: { project, family: 'jobs' as const, id },
         name: display_name,
       })),
   ]
@@ -71,15 +78,21 @@ function failingTargets(runs: readonly Run[]): AttentionItem[] {
     }))
 }
 
+const FAMILY_KIND = {
+  ingestions: 'ingestion',
+  transformations: 'transformation',
+  jobs: 'script',
+} as const
+
 function codeItem({ owner, name, changes }: WorkspaceTarget): AttentionItem[] {
   if (!changes) {
     return []
   }
   const item = {
-    kind: owner.family === 'ingestions' ? 'ingestion' : 'transformation',
+    kind: FAMILY_KIND[owner.family],
     id: owner.id,
     name,
-  } as const
+  }
   if (changes.version === null) {
     return [{ ...item, reason: 'No published version, so it cannot run', status: 'unpublished' }]
   }

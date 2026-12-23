@@ -11,8 +11,9 @@ the job's own.
 
 **Monitoring › Runs** lists the project's latest 100 runs of every target, with their target,
 status, start, duration and who started them; filter and sort them there. Each ingestion,
-transformation and job page also has a **Runs** tab listing its latest 20 runs, and each
-run has its own page: its status (refreshed while it goes on), target, who started it (a
+transformation and job page also has a **Runs** tab listing its latest 20 runs. For a job's
+[script](#scripts) the tab shows the version or commit that each run used, and links to the
+notebook it executed. Each run has its own page: its status (refreshed while it goes on), target, who started it (a
 person with **Run**, a job's trigger or retry, or both for **Run** on a job), the
 [service account it runs as](#run-as-account), start, duration and mode (the tables, dbt command or Python parameters it was asked for). **Cancel run** stops it while it is
 queued or running. The **Log** tab follows the log while the run goes on; **Download log**
@@ -62,7 +63,7 @@ its targets depends on **use permission** on that account:
 | **Run** a job, with the parameters its owner set; cancel a run | Yes | Yes |
 | Run a job's script with other values | `403` | Yes |
 | Publish a [transformation](./transformations.md#publishing-workspace-code) or a job's [script](#scripts) | `403` | Yes |
-| See a run's status, times, cause, who started it, attempt, code version, main file and missing grant | Yes | Yes |
+| See a run's status, times, cause, who started it, attempt, code version or commit, main file and missing grant | Yes | Yes |
 | See its [details](#run-details) | Hidden | Yes |
 
 Owners and platform admins have it on every account of the project, and an account on itself.
@@ -171,6 +172,18 @@ gets **storage keys** too:
 **Pipelines › Jobs** lists the project's jobs: what each runs, when, and its next time. Owners make
 one with **Create job**.
 
+A job's page has the tabs **Overview**, **Runs** and, for a [script](#scripts) from a workspace,
+**Versions**. Its buttons show only to those who may use them:
+
+| Button | Who | What it does |
+|---|---|---|
+| **Run** | Members | Starts it as it is, also while it is disabled |
+| **Run with other values** | [Use permission](#use-permission) | Starts a script with other values for its parameters, once |
+| **Publish** | Use permission | Shows what changed in the script's workspace folder since the latest version, and publishes it as the next. The page also says how many files changed |
+| **Edit** | Owners | Changes its triggers, its retries, its name, and what each run of an ingestion or a transformation does |
+| **Disable job**, **Enable job** | Owners | Turns `enabled` off or on |
+| **Delete job** | Owners | Asks to type its name. The runs of an ingestion or a transformation stay in its history, and those that wait are cancelled. For a script, see [Changing and deleting it](#changing-and-deleting-it) |
+
 A job runs one ingestion or transformation, or a script of its own (fixed at creation), and
 defines:
 
@@ -203,9 +216,8 @@ a notebook. **Create job** asks for:
 The folder to publish is filled in with the file's own folder. Pick the whole workspace when the
 code imports from other folders. For workspace code the button is **Create and publish**.
 
-Its page renames, pauses and deletes the job, and changes its triggers and retries. Changing its
-code, parameters, account or default, and publishing again, go through the API. Making a job
-through the API:
+Changing its code, parameters, account or default goes through the API
+([Changing and deleting it](#changing-and-deleting-it)). Making a job through the API:
 
 ```json
 {

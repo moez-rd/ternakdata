@@ -14231,6 +14231,18 @@
             "title": "Code Version",
             "description": "The version of its code the run ran, for a target whose code is published from a workspace. Set when the run starts"
           },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit",
+            "description": "The commit the run used, for a target whose code is from Git. Set when the run ends; null when it failed before the repository was checked out"
+          },
           "main_file": {
             "anyOf": [
               {
@@ -14331,6 +14343,7 @@
           "details_visible",
           "parameters",
           "code_version",
+          "commit",
           "main_file",
           "result",
           "error",

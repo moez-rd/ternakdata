@@ -15,6 +15,11 @@ describe('canPublish', () => {
     expect(canPublish('transformations', access(false), false)).toBe(false)
   })
 
+  test('so does the file of a job', () => {
+    expect(canPublish('jobs', access(true), false)).toBe(true)
+    expect(canPublish('jobs', access(false), true)).toBe(false)
+  })
+
   test('a Python ingestion stays with owners', () => {
     expect(canPublish('ingestions', access(true), false)).toBe(false)
     expect(canPublish('ingestions', access(true), true)).toBe(true)

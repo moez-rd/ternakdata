@@ -37,7 +37,7 @@ export function AccountUsers({
     <section className="flex flex-col gap-3">
       <h2 className="m-0">Who may use it</h2>
       <p className="m-0 text-muted">
-        They may publish the transformations that run as it, and start its targets with any
+        They may publish the transformations and jobs that run as it, and start its targets with any
         parameters. Project owners always may.
       </p>
       {users.length === 0 ? (

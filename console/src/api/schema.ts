@@ -4594,6 +4594,11 @@ export interface components {
              */
             code_version: number | null;
             /**
+             * Commit
+             * @description The commit the run used, for a target whose code is from Git. Set when the run ends; null when it failed before the repository was checked out
+             */
+            commit: string | null;
+            /**
              * Main File
              * @description The Python file or notebook the run ran, as a path in its target's code, whatever the target runs now. A run of a notebook (`.ipynb`) keeps an output. Set when the run starts; null for a run of anything else
              */

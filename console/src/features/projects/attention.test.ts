@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { Ingestion, Run, Transformation } from '@/api/client'
+import type { Ingestion, Job, Run, Transformation } from '@/api/client'
 import { attentionItems, workspaceOwners, type WorkspaceTarget } from './attention'
 
 function run(id: string, status: Run['status'], kind: Run['target']['kind'] = 'ingestion'): Run {
@@ -73,6 +73,12 @@ describe('attentionItems', () => {
     ])
   })
 
+  test('links the changed file of a job to its job', () => {
+    const job = { ...target('daily', { changed: ['daily.py'] }) }
+    const targets = [{ ...job, owner: { ...job.owner, family: 'jobs' as const } }]
+    expect(attentionItems({ ...NOTHING, targets })).toMatchObject([{ kind: 'script', id: 'daily' }])
+  })
+
   test('puts failures before unpublished code, and leaves out catalogs still being set up', () => {
     const items = attentionItems({
       catalogs: [
@@ -88,7 +94,7 @@ describe('attentionItems', () => {
   })
 })
 
-test('workspaceOwners finds Python ingestions and transformations with workspace code', () => {
+test('workspaceOwners finds Python ingestions, transformations and jobs with workspace code', () => {
   const transformations = [
     { id: 'marts', display_name: 'Marts', code: { kind: 'workspace' } },
     { id: 'from_git', code: { kind: 'git' } },
@@ -97,8 +103,14 @@ test('workspaceOwners finds Python ingestions and transformations with workspace
     { id: 'api', display_name: 'API', source: { kind: 'python' } },
     { id: 'orders', source: { kind: 'postgres' } },
   ] as unknown as Ingestion[]
-  expect(workspaceOwners('demo', transformations, ingestions)).toEqual([
+  const jobs = [
+    { id: 'daily', display_name: 'Daily', script: { code: { kind: 'workspace' } } },
+    { id: 'git_job', script: { code: { kind: 'git' } } },
+    { id: 'load', script: null },
+  ] as unknown as Job[]
+  expect(workspaceOwners('demo', transformations, ingestions, jobs)).toEqual([
     { owner: { project: 'demo', family: 'ingestions', id: 'api' }, name: 'API' },
     { owner: { project: 'demo', family: 'transformations', id: 'marts' }, name: 'Marts' },
+    { owner: { project: 'demo', family: 'jobs', id: 'daily' }, name: 'Daily' },
   ])
 })

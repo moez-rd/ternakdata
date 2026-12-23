@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Environment, Ingestion, PythonParameter, Transformation } from '@/api/client'
 import {
+  describeChanges,
   editorRunTitle,
   evaluatePublishedCode,
   hasVersionChanges,
@@ -325,4 +326,25 @@ describe('hasVersionChanges', () => {
     expect(hasVersionChanges({ ...empty, location_changed: true })).toBe(true)
     expect(hasVersionChanges({ ...empty, environment_failed: true })).toBe(true)
   })
+})
+
+test('describeChanges counts the files, and names another place', () => {
+  const changes = {
+    version: 3,
+    added: [] as string[],
+    changed: [] as string[],
+    removed: [] as string[],
+    location_changed: false,
+  }
+  expect(describeChanges(changes)).toBeUndefined()
+  expect(describeChanges({ ...changes, changed: ['a.py'] })).toBe('1 file changed since version 3')
+  expect(describeChanges({ ...changes, added: ['a.py'], removed: ['b.py'] })).toBe(
+    '2 files changed since version 3',
+  )
+  expect(describeChanges({ ...changes, location_changed: true })).toBe(
+    'The file or folder to run changed since version 3',
+  )
+  expect(describeChanges({ ...changes, added: ['a.py'], location_changed: true })).toBe(
+    '1 file changed since version 3, and so did the file or folder to run',
+  )
 })

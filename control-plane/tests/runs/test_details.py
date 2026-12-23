@@ -220,6 +220,7 @@ async def test_only_who_may_use_the_account_sees_the_details(
     assert read["run_as"]["name"] == "etl"
     assert read["started_at"] is not None
     assert read["finished_at"] is not None
+    assert read["commit"] == result.get("commit")
     if who in WITH:
         assert read["error"] == "customer 42 is unknown"
         assert read["result"] == result

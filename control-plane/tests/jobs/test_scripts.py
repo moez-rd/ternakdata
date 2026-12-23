@@ -1172,7 +1172,7 @@ async def test_a_run_of_git_code_records_its_commit_and_file(
     read = (await client.get(f"{PROJECT}/runs/{run['id']}")).json()
 
     assert (read["result"], read["main_file"]) == (result, "reports/daily.py")
-    assert read["code_version"] is None
+    assert (read["code_version"], read["commit"]) == (None, "4f2a9c1")
 
 
 async def test_another_repository_branch_or_file_counts_from_the_next_run(

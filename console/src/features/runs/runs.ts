@@ -37,7 +37,7 @@ export function filesSummary(run: Run): string {
 }
 
 /** A transformation run's result: its commit and nodes. */
-export function transformationResult(run: Run): TransformationResultRead | null {
+function transformationResult(run: Run): TransformationResultRead | null {
   return run.result && 'nodes' in run.result ? run.result : null
 }
 

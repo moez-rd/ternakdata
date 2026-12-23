@@ -6,6 +6,7 @@ import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
 import { catalogsQuery } from '@/features/catalogs/api'
 import { ingestionsQuery } from '@/features/ingestions/api'
+import { jobsQuery } from '@/features/jobs/api'
 import { projectQuery, useRetryProject } from '@/features/projects/api'
 import { attentionItems, workspaceOwners } from '@/features/projects/attention'
 import { NeedsAttention, OverviewShortcuts } from '@/features/projects/ProjectOverview'
@@ -32,8 +33,14 @@ function ProjectOverview() {
   const catalogs = useQuery(catalogsQuery(id))
   const ingestions = useQuery(ingestionsQuery(id))
   const transformations = useQuery(transformationsQuery(id))
+  const jobs = useQuery(jobsQuery(id))
   const runs = useQuery(projectRunsQuery(id))
-  const owners = workspaceOwners(id, transformations.data ?? [], ingestions.data ?? [])
+  const owners = workspaceOwners(
+    id,
+    transformations.data ?? [],
+    ingestions.data ?? [],
+    jobs.data ?? [],
+  )
   const changes = useQueries({ queries: owners.map(({ owner }) => changesQuery(owner)) })
 
   const items = attentionItems({
@@ -41,7 +48,7 @@ function ProjectOverview() {
     runs: runs.data ?? [],
     targets: owners.map((target, index) => ({ ...target, changes: changes[index].data ?? null })),
   })
-  const queries = [catalogs, ingestions, transformations, runs, ...changes]
+  const queries = [catalogs, ingestions, transformations, jobs, runs, ...changes]
 
   return (
     <div className="mx-auto flex w-full max-w-[49rem] flex-col gap-8 px-8 pt-20 pb-12 max-md:px-4 max-md:pt-6">

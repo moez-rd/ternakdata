@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 import type { Job } from '@/api/client'
 import {
+  draftOf,
   eachRunOf,
   hasProblems,
   newEachRun,
   planOf,
   problemsOf,
   requestOf,
+  runRequestOf,
   updateOf,
   withType,
   type CodeValues,
@@ -286,4 +288,16 @@ describe('the settings of a saved job', () => {
   test("leave out the parameters of a job with its own file, which have another form", () => {
     expect(updateOf(plan, newEachRun(), null)).not.toHaveProperty('parameters')
   })
+})
+
+test('a run with other values keeps the type of each parameter', () => {
+  const drafts = [
+    draftOf({ name: 'days', type: 'integer', value: 7 }),
+    draftOf({ name: 'full', type: 'boolean', value: false }),
+    draftOf({ name: 'region', type: 'string', value: 'all' }),
+  ]
+  expect(drafts.map(({ value }) => value)).toEqual(['7', 'false', 'all'])
+
+  const changed = drafts.map((draft) => (draft.name === 'days' ? { ...draft, value: '30' } : draft))
+  expect(runRequestOf(changed)).toEqual({ parameters: { days: 30, full: false, region: 'all' } })
 })

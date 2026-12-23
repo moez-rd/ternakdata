@@ -70,6 +70,11 @@ function RunPage() {
             {run.details_visible ? runMode(run) : <span className="text-muted">Hidden</span>}
           </Fact>
           {run.code_version !== null && <Fact label="Code">Version {run.code_version}</Fact>}
+          {run.commit && (
+            <Fact label="Code">
+              Commit <code title={run.commit}>{run.commit.slice(0, 7)}</code>
+            </Fact>
+          )}
           {filesSummary(run) && <Fact label="Files">{filesSummary(run)}</Fact>}
         </span>
       }

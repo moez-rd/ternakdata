@@ -9,7 +9,7 @@ import {
 } from '@/features/versions/publishedTarget'
 
 /**
- * Shared publish and run state for a target detail route (ingestion or transformation):
+ * Shared publish and run state for a detail route (an ingestion, a transformation or a job):
  * loads published versions when needed, evaluates environment runnability, tracks the
  * publish dialog and last started run banner, and derives Run/orchestrator flags.
  */
@@ -35,6 +35,8 @@ export function usePublishedTarget({
 
   return {
     code,
+    /** How many versions there are, once known. */
+    versionCount: versions.data?.length,
     publishing,
     setPublishing,
     startedRun,

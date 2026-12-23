@@ -1,5 +1,6 @@
 import type { Job, JobTrigger, TargetKind, TargetRef } from '@/api/client'
 import type { IconName } from '@/components/Icon'
+import { describeParameters } from '../runs/runs'
 import { baseName } from '../workspaces/workspacePaths'
 
 /** What people call a target of this kind: a script is its job to them. */
@@ -27,6 +28,27 @@ export function whatRuns({ script, target }: Pick<Job, 'script' | 'target'>): {
   return target.kind === 'ingestion'
     ? { icon: 'ingestions', kind: 'Ingestion', name: target.display_name }
     : { icon: 'transformations', kind: 'Transformation', name: target.display_name }
+}
+
+/** What each run of a job with an ingestion or a transformation does: "All its tables", "dbt build". */
+export function eachRunText({ target, parameters }: Pick<Job, 'target' | 'parameters'>): string {
+  const does = describeParameters(parameters)
+  if (target.kind !== 'ingestion' || ('tables' in parameters && parameters.tables)) {
+    return does || 'Its code as it is'
+  }
+  return does ? `All its tables · ${does}` : 'All its tables'
+}
+
+/** The jobs that run after this one, as only its own file can be run after. It cannot be deleted
+ * while there are any. */
+export function jobsAfter({ id, script }: Pick<Job, 'id' | 'script'>, jobs: readonly Job[]): Job[] {
+  return script
+    ? jobs.filter(
+        (other) =>
+          other.id !== id &&
+          other.triggers.some(({ target }) => target?.kind === 'script' && target.id === id),
+      )
+    : []
 }
 
 /** A target as a form picks it, such as "ingestion:<id>". */
@@ -67,11 +89,11 @@ export function nextRunAt(job: Job): string | null {
   return times.length > 0 ? times.reduce((a, b) => (a < b ? a : b)) : null
 }
 
-/** "2 times, 60 s apart", or "never". */
+/** "2 times, 60 s after the failure", or "Never". */
 export function describeRetries(job: Job): string {
   if (job.retries === 0) {
-    return 'never'
+    return 'Never'
   }
-  const times = job.retries === 1 ? 'once' : `${job.retries} times`
+  const times = job.retries === 1 ? 'Once' : `${job.retries} times`
   return `${times}, ${job.retry_delay_seconds} s after the failure`
 }
