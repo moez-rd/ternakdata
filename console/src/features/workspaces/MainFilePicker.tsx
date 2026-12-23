@@ -1,9 +1,10 @@
 import { useQueries } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { WorkspaceEntry } from '@/api/client'
 import { Tree, type TreeItem, type TreeStatus } from '@/components/ui/Tree'
 import { folderQuery } from '@/features/workspaces/api'
-import { fileIcon } from '@/features/workspaces/workspacePaths'
+import { fileIcon, foldersOf } from '@/features/workspaces/workspacePaths'
+import { cn } from '@/lib/cn'
 
 /**
  * Picks the main file of code from a workspace: a tree of its folder there, offering the
@@ -11,14 +12,17 @@ import { fileIcon } from '@/features/workspaces/workspacePaths'
  * as the code's `main` is.
  */
 export function MainFilePicker({
+  label = 'Main file',
   project,
   workspace,
   accepts,
   hint,
+  error,
   folder,
   value,
   onChange,
 }: {
+  label?: string
   project: string
   /** The workspace's id. */
   workspace: string
@@ -26,12 +30,15 @@ export function MainFilePicker({
   accepts: (path: string) => boolean
   /** Says what the main file is. */
   hint: string
+  /** What is wrong with the choice, in place of the hint. */
+  error?: string | null
   folder: string
   value: string
   onChange: (main: string) => void
 }) {
   const root = folder ? `${folder.replace(/\/+$/, '')}/` : ''
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const [expanded, setExpanded] = useState(() => new Set(value ? foldersOf(root + value) : []))
+  const messageId = useId()
   const open = [root, ...[...expanded].filter((id) => id.startsWith(root) && id !== root)]
   const listings = useQueries({
     queries: open.map((path) => ({
@@ -73,10 +80,18 @@ export function MainFilePicker({
   const top = listingOf.get(root)
   return (
     <div className="flex flex-col gap-1">
-      <span className="font-medium">Main file</span>
-      <div className="max-h-72 overflow-y-auto rounded-md border border-border p-1">
+      <span className="font-medium">{label}</span>
+      <div
+        data-error={error ? '' : undefined}
+        className={cn(
+          'max-h-72 overflow-y-auto rounded-md border p-1',
+          error ? 'border-danger' : 'border-border',
+        )}
+      >
         <Tree
-          label="Main file"
+          label={label}
+          aria-invalid={Boolean(error)}
+          aria-describedby={messageId}
           items={items(root) ?? []}
           expanded={expanded}
           onExpandedChange={setExpanded}
@@ -100,14 +115,20 @@ export function MainFilePicker({
           }
         />
       </div>
-      <span className="text-sm text-muted">
-        {value ? (
-          <>
-            Runs <code>{root + value}</code>.{' '}
-          </>
-        ) : null}
-        {hint}
-      </span>
+      {error ? (
+        <span id={messageId} className="text-sm text-danger">
+          {error}
+        </span>
+      ) : (
+        <span id={messageId} className="text-sm wrap-anywhere text-muted">
+          {value ? (
+            <>
+              Runs <code>{root + value}</code>.{' '}
+            </>
+          ) : null}
+          {hint}
+        </span>
+      )}
     </div>
   )
 }

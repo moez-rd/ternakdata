@@ -14,7 +14,7 @@ export function textOf({ access, object }: Pick<MissingGrant, 'access' | 'object
 }
 
 /** Whether a grant on `given` reaches all of `object`: the same one, or what holds it. */
-function covers(given: GrantObject, object: GrantObject): boolean {
+export function covers(given: GrantObject, object: GrantObject): boolean {
   if (given.catalog !== object.catalog) {
     return false
   }
@@ -38,8 +38,26 @@ function levels({ namespace }: GrantObject): string[] {
   return (namespace ?? []).map((level) => level.toLowerCase())
 }
 
-/** Whether service account `account`, an id, has the access to all of the object, by a grant
- * to it or to one of its groups. "All people" holds no service accounts. */
+/** The grants of service account `account`, an id: to it, or to one of its groups. "All people"
+ * holds no service accounts. */
+export function grantsOf(
+  account: string,
+  grants: readonly Grant[],
+  groups: readonly Group[],
+): Grant[] {
+  const inGroups = new Set(
+    groups
+      .filter((group) => group.members.some((member) => member.service_account?.id === account))
+      .map((group) => group.id),
+  )
+  return grants.filter(({ receiver }) =>
+    receiver.kind === 'service_account'
+      ? receiver.id === account
+      : receiver.kind === 'group' && inGroups.has(receiver.id),
+  )
+}
+
+/** Whether service account `account`, an id, has the access to all of the object. */
 export function reaches(
   account: string,
   access: Access,
@@ -47,18 +65,9 @@ export function reaches(
   grants: readonly Grant[],
   groups: readonly Group[],
 ): boolean {
-  const inGroups = new Set(
-    groups
-      .filter((group) => group.members.some((member) => member.service_account?.id === account))
-      .map((group) => group.id),
-  )
-  return grants.some(
-    ({ receiver, object: given, access: has }) =>
-      (receiver.kind === 'service_account'
-        ? receiver.id === account
-        : receiver.kind === 'group' && inGroups.has(receiver.id)) &&
-      (has === 'write' || access === 'read') &&
-      covers(given, object),
+  return grantsOf(account, grants, groups).some(
+    ({ object: given, access: has }) =>
+      (has === 'write' || access === 'read') && covers(given, object),
   )
 }
 

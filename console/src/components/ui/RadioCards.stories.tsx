@@ -3,9 +3,9 @@ import { useState } from 'react'
 import { ConnectorIcon } from '@/components/ConnectorIcon'
 import { RadioCards, type RadioCard } from './RadioCards'
 
-function Cards({ label, options }: { label: string; options: RadioCard<string>[] }) {
-  const [value, setValue] = useState(options[0].value)
-  return <RadioCards label={label} value={value} onValueChange={setValue} options={options} />
+function Cards(props: { label: string; options: RadioCard<string>[]; columns?: 2 | 3 }) {
+  const [value, setValue] = useState(props.options[0].value)
+  return <RadioCards {...props} value={value} onValueChange={setValue} />
 }
 
 const meta = preview.meta({
@@ -22,6 +22,19 @@ const meta = preview.meta({
 })
 
 export const WithHints = meta.story()
+
+export const TwoColumns = meta.story({
+  render: () => (
+    <Cards
+      label="Code from"
+      columns={2}
+      options={[
+        { value: 'workspace', title: 'Workspace', hint: 'Runs take the version published last.' },
+        { value: 'git', title: 'Git', hint: 'Each run takes the latest commit.' },
+      ]}
+    />
+  ),
+})
 
 export const WithIcons = meta.story({
   render: () => (

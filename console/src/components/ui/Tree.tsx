@@ -145,6 +145,8 @@ export function Tree({
   empty,
   ref,
   className,
+  'aria-invalid': invalid,
+  'aria-describedby': describedBy,
 }: {
   /** The tree's accessible name: "Catalog". */
   label: string
@@ -167,6 +169,9 @@ export function Tree({
   empty?: ReactNode
   ref?: Ref<HTMLUListElement>
   className?: string
+  /** For a tree that is a field of a form: nothing right is picked, and the id of what says so. */
+  'aria-invalid'?: boolean
+  'aria-describedby'?: string
 }) {
   const treeId = useId()
   const [focused, setFocused] = useState<string>()
@@ -474,7 +479,15 @@ export function Tree({
   }
 
   return (
-    <ul ref={ref} role="tree" aria-label={label} onKeyDown={onKeyDown} className={cn('m-0 list-none p-0', className)}>
+    <ul
+      ref={ref}
+      role="tree"
+      aria-label={label}
+      aria-invalid={invalid || undefined}
+      aria-describedby={describedBy}
+      onKeyDown={onKeyDown}
+      className={cn('m-0 list-none p-0', className)}
+    >
       {renderNodes(nodes)}
     </ul>
   )

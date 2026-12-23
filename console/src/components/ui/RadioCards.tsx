@@ -12,17 +12,19 @@ export interface RadioCard<T extends string> {
   icon?: ReactNode
 }
 
-/** One of a few kinds, each a card: three in a row, one under another on a phone. */
+/** One of a few kinds, each a card: `columns` in a row, one under another on a phone. */
 export function RadioCards<T extends string>({
   label,
   value,
   onValueChange,
   options,
+  columns = 3,
 }: {
   label: string
   value: T
   onValueChange: (value: T) => void
   options: readonly RadioCard<T>[]
+  columns?: 2 | 3
 }) {
   const id = useId()
   const title = (option: RadioCard<T>) => (
@@ -36,7 +38,7 @@ export function RadioCards<T extends string>({
       aria-label={label}
       value={value}
       onValueChange={(next) => onValueChange(next as T)}
-      className="grid gap-3 sm:grid-cols-3"
+      className={cn('grid gap-3', columns === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3')}
     >
       {options.map((option) => (
         <label

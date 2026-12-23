@@ -18,12 +18,14 @@ export function RunAsField({
   value,
   onChange,
   hint = 'The service account every run runs as, whoever or whatever starts it.',
+  error,
 }: {
   project: string
   /** The account's id; '' until picked. */
   value: string
   onChange: (id: string) => void
   hint?: string
+  error?: string | null
 }) {
   const { data: accounts } = useSuspenseQuery(serviceAccountsQuery(project))
   const [creating, setCreating] = useState(false)
@@ -31,7 +33,7 @@ export function RunAsField({
 
   return (
     <>
-      <Field label="Run as" hint={hint}>
+      <Field label="Run as" hint={hint} error={error}>
         <div className="flex flex-wrap gap-2">
           <Select
             className="min-w-0 flex-1"

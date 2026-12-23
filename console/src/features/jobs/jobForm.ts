@@ -1,0 +1,351 @@
+import type {
+  AfterTrigger,
+  DbtRunRequest,
+  IngestionRunRequest,
+  Job,
+  JobCreate,
+  JobUpdate,
+  ParameterType,
+  PythonRunRequest,
+  ScheduleTrigger,
+  ScriptCreate,
+  ScriptParameter,
+  Transformation,
+  TransformationRunRequest,
+} from '@/api/client'
+import { isIdentifier } from '../../lib/names'
+import { initialValues, parametersOf, type ParameterValues } from '../transformations/parameters'
+import { parentOf } from '../workspaces/workspacePaths'
+import {
+  BROWSER_TIMEZONE,
+  isRunnable,
+  parseTargetKey,
+  targetKeyOf,
+  type TargetKey,
+} from './jobs'
+
+export type TriggerDraft =
+  | { kind: 'schedule'; cron: string; timezone: string }
+  | { kind: 'after'; target: TargetKey }
+
+export type Command = DbtRunRequest['command']
+
+/** What each run of an ingestion or a transformation does. */
+export interface EachRun {
+  /** An ingestion's tables to copy; null: all of them, as the ingestion has them at each run. */
+  tables: string[] | null
+  command: Command
+  select: string
+  exclude: string
+  fullRefresh: boolean
+  /** The parameter values of a Python transformation. */
+  values: ParameterValues
+}
+
+/** When a job runs, and what happens when a run fails. */
+export interface RunPlan {
+  triggers: TriggerDraft[]
+  retries: number
+  retryDelay: number
+}
+
+/** A parameter as the form edits it, its value as text. */
+export interface ParameterDraft {
+  name: string
+  type: ParameterType
+  value: string
+}
+
+/** Where a job's Python file or notebook is. Both places are kept, so that looking at the other
+ * one loses nothing. */
+export interface CodeValues {
+  from: 'workspace' | 'git'
+  /** The shared workspace's id. */
+  workspace: string
+  /** The file's path in the workspace; '' until picked. */
+  file: string
+  /** Publishes the whole workspace, not only the file's folder. */
+  whole: boolean
+  url: string
+  ref: string
+  /** The file's path in the repository. */
+  gitFile: string
+  token: string
+}
+
+/** What the form that creates a job holds. */
+export interface JobFormValues extends RunPlan {
+  displayName: string
+  runs: 'script' | 'ingestion' | 'transformation'
+  code: CodeValues
+  parameters: ParameterDraft[]
+  /** The service account's id; '' until picked. */
+  runAs: string
+  /** Where tables named alone are; '' for none. */
+  catalog: string
+  namespace: string
+  ingestion: string
+  transformation: string
+  each: EachRun
+}
+
+export const MAX_PARAMETERS = 20
+export const MAX_TRIGGERS = 20
+
+export const newSchedule = (): TriggerDraft => ({
+  kind: 'schedule',
+  cron: '0 2 * * *',
+  timezone: BROWSER_TIMEZONE,
+})
+
+/** What Run does: all of an ingestion or a transformation. */
+export function newEachRun(transformation?: Transformation): EachRun {
+  return {
+    tables: null,
+    command: 'build',
+    select: '',
+    exclude: '',
+    fullRefresh: false,
+    values: transformation ? initialValues(parametersOf(transformation)) : {},
+  }
+}
+
+/** What each run of a saved job does. */
+export function eachRunOf(job: Job, transformation?: Transformation): EachRun {
+  const saved = job.parameters as Partial<IngestionRunRequest & DbtRunRequest & PythonRunRequest>
+  return {
+    tables: saved.tables ?? null,
+    command: saved.command ?? 'build',
+    select: (saved.select ?? []).join(' '),
+    exclude: (saved.exclude ?? []).join(' '),
+    fullRefresh: saved.full_refresh ?? false,
+    values: transformation
+      ? initialValues(parametersOf(transformation), saved.parameters)
+      : {},
+  }
+}
+
+export function planOf(job: Job): RunPlan {
+  return {
+    triggers: job.triggers.flatMap((trigger): TriggerDraft[] => {
+      if (trigger.kind === 'schedule') {
+        return [
+          { kind: 'schedule', cron: trigger.cron ?? '', timezone: trigger.timezone ?? 'UTC' },
+        ]
+      }
+      return trigger.target ? [{ kind: 'after', target: targetKeyOf(trigger.target) }] : []
+    }),
+    retries: job.retries,
+    retryDelay: job.retry_delay_seconds,
+  }
+}
+
+/** The run request of an ingestion, or of a transformation of this kind. */
+export function eachRunRequest(
+  each: EachRun,
+  target: 'ingestion' | Transformation['kind'],
+): IngestionRunRequest | TransformationRunRequest {
+  switch (target) {
+    case 'ingestion':
+      return { tables: each.tables, full_refresh: each.fullRefresh }
+    case 'dbt':
+      return {
+        command: each.command,
+        select: words(each.select),
+        exclude: words(each.exclude),
+        full_refresh: each.command !== 'test' && each.fullRefresh,
+      }
+    default:
+      return { parameters: each.values }
+  }
+}
+
+function planRequest({ triggers, retries, retryDelay }: RunPlan) {
+  return {
+    retries,
+    retry_delay_seconds: retryDelay,
+    triggers: triggers.map((trigger): ScheduleTrigger | AfterTrigger =>
+      trigger.kind === 'schedule'
+        ? trigger
+        : { kind: 'after', target: parseTargetKey(trigger.target) },
+    ),
+  }
+}
+
+/** The folder of the workspace that is published with the file, as the API takes it: '' for
+ * the whole workspace. */
+export function publishedFolder({ file, whole }: Pick<CodeValues, 'file' | 'whole'>): string {
+  return whole ? '' : parentOf(file).replace(/\/$/, '')
+}
+
+/** The body that creates the job. `transformation` is the kind of the picked one. */
+export function requestOf(
+  values: JobFormValues,
+  transformation: Transformation['kind'] = 'dbt',
+): JobCreate {
+  const shared = {
+    display_name: values.displayName.trim(),
+    enabled: true,
+    ...planRequest(values),
+  }
+  if (values.runs === 'script') {
+    return {
+      ...shared,
+      script: scriptOf(values),
+      parameters: values.parameters.map(parameterOf),
+    }
+  }
+  return {
+    ...shared,
+    target: { kind: values.runs, id: values[values.runs] },
+    parameters: {
+      ...eachRunRequest(values.each, values.runs === 'ingestion' ? 'ingestion' : transformation),
+    },
+  }
+}
+
+function scriptOf({ code, runAs, catalog, namespace }: JobFormValues): ScriptCreate {
+  const place = {
+    run_as_id: runAs,
+    catalog: catalog || null,
+    namespace: catalog ? namespace.trim() : null,
+  }
+  if (code.from === 'git') {
+    return {
+      code: {
+        kind: 'git',
+        url: code.url.trim(),
+        ref: code.ref.trim(),
+        main: code.gitFile.trim(),
+      },
+      code_secret: code.token || null,
+      ...place,
+    }
+  }
+  const folder = publishedFolder(code)
+  return {
+    code: {
+      kind: 'workspace',
+      workspace_id: code.workspace,
+      folder,
+      main: folder ? code.file.slice(folder.length + 1) : code.file,
+    },
+    ...place,
+  }
+}
+
+function parameterOf({ name, type, value }: ParameterDraft): ScriptParameter {
+  switch (type) {
+    case 'integer':
+    case 'number':
+      return { name, type, value: Number(value) }
+    case 'boolean':
+      return { name, type, value: value === 'true' }
+    default:
+      return { name, type, value }
+  }
+}
+
+/** The parameter with another type: a value that the new type does not take starts anew. */
+export function withType(parameter: ParameterDraft, type: ParameterType): ParameterDraft {
+  const changed = { ...parameter, type }
+  if (type === 'boolean') {
+    return { ...changed, value: 'false' }
+  }
+  return parameter.type === 'boolean' || valueProblem(changed) ? { ...changed, value: '' } : changed
+}
+
+/** The body that changes a job's settings: all but its display name and what it runs. `target`
+ * is what `eachRunRequest` takes; a job with its own file has none, as this does not change its
+ * parameters. */
+export function updateOf(
+  plan: RunPlan & { enabled: boolean },
+  each: EachRun,
+  target: 'ingestion' | Transformation['kind'] | null,
+): JobUpdate {
+  return {
+    ...(target && { parameters: { ...eachRunRequest(each, target) } }),
+    enabled: plan.enabled,
+    ...planRequest(plan),
+  }
+}
+
+/** What is wrong with each field, to show under it. Without what the fields themselves check,
+ * such as an empty repository. */
+export interface JobProblems {
+  displayName?: string
+  file?: string
+  runAs?: string
+  namespace?: string
+  target?: string
+  tables?: string
+  /** One for each parameter. */
+  parameters: { name?: string; value?: string }[]
+}
+
+/** What the API would refuse, by field. Fields of a card that is hidden do not count. */
+export function problemsOf(values: JobFormValues): JobProblems {
+  const problems: JobProblems = { parameters: [] }
+  if (values.displayName.trim() === '') {
+    problems.displayName = 'Enter a display name.'
+  }
+  if (values.runs !== 'script') {
+    if (values[values.runs] === '') {
+      problems.target = `Pick ${values.runs === 'ingestion' ? 'an ingestion' : 'a transformation'}.`
+    }
+    if (values.runs === 'ingestion' && values.each.tables?.length === 0) {
+      problems.tables = 'Pick at least one table.'
+    }
+    return problems
+  }
+  if (values.code.from === 'workspace' && !isRunnable(values.code.file)) {
+    problems.file = 'Pick the file to run.'
+  }
+  if (values.runAs === '') {
+    problems.runAs = 'Pick a service account.'
+  }
+  if (values.catalog && !isIdentifier(values.namespace.trim())) {
+    problems.namespace =
+      values.namespace.trim() === ''
+        ? 'Enter a namespace.'
+        : 'Use letters, digits and underscores, and start with a letter.'
+  }
+  const names = values.parameters.map(({ name }) => name)
+  problems.parameters = values.parameters.map((parameter, index) => ({
+    name: !/^[a-z_][a-z0-9_]*$/.test(parameter.name)
+      ? 'Use small letters, digits and _, and do not start with a digit.'
+      : names.indexOf(parameter.name) < index
+        ? 'Another parameter has this name.'
+        : undefined,
+    value: valueProblem(parameter),
+  }))
+  return problems
+}
+
+export function hasProblems({ parameters, ...fields }: JobProblems): boolean {
+  return (
+    Object.values(fields).some(Boolean) || parameters.some(({ name, value }) => name || value)
+  )
+}
+
+function valueProblem({ type, value }: ParameterDraft): string | undefined {
+  switch (type) {
+    case 'integer':
+      return /^\s*[+-]?\d+\s*$/.test(value) && Number.isSafeInteger(Number(value))
+        ? undefined
+        : 'Enter a whole number.'
+    case 'number':
+      return value.trim() !== '' && Number.isFinite(Number(value))
+        ? undefined
+        : 'Enter a number, as in 12.5.'
+    case 'date':
+      return /^\d{4}-\d{2}-\d{2}$/.test(value) ? undefined : 'Pick a date.'
+    default:
+      return undefined
+  }
+}
+
+/** "a  b c" as ["a", "b", "c"]. */
+function words(text: string): string[] {
+  return text.split(/\s+/).filter(Boolean)
+}

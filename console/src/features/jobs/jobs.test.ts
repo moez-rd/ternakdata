@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
-import type { JobTrigger } from '@/api/client'
-import { describeTrigger, toJobUpdate, type JobValues } from './jobs'
+import type { Job, JobTrigger } from '@/api/client'
+import { describeTrigger, whatRuns } from './jobs'
 
-test('describeTrigger names a script by its job', () => {
+test('describeTrigger names a job by its name when it runs a file of its own', () => {
   const after = (kind: 'ingestion' | 'script') =>
     ({ kind: 'after', target: { kind, id: 'a', display_name: 'Daily' } }) as JobTrigger
 
@@ -10,21 +10,18 @@ test('describeTrigger names a script by its job', () => {
   expect(describeTrigger(after('script'))).toBe('after job Daily')
 })
 
-test("toJobUpdate leaves out a script's parameters, which the API refuses", () => {
-  const values: JobValues = {
-    display_name: '',
-    target: 'script:a',
-    parameters: undefined,
-    retries: 1,
-    retry_delay_seconds: 60,
-    enabled: true,
-    triggers: [],
-  }
+test('whatRuns names the kind, and the file or the target', () => {
+  const file = (main: string) =>
+    ({ script: { code: { main } }, target: { kind: 'script', display_name: 'Daily' } }) as Job
+  const target = (kind: 'ingestion' | 'transformation') =>
+    ({ script: null, target: { kind, display_name: 'Shop orders' } }) as Job
 
-  expect(JSON.parse(JSON.stringify(toJobUpdate(values)))).toEqual({
-    retries: 1,
-    retry_delay_seconds: 60,
-    enabled: true,
-    triggers: [],
+  expect(whatRuns(file('reports/daily.ipynb'))).toEqual({
+    icon: 'notebook',
+    kind: 'Notebook',
+    name: 'daily.ipynb',
   })
+  expect(whatRuns(file('daily.py'))).toMatchObject({ kind: 'Python file', name: 'daily.py' })
+  expect(whatRuns(target('ingestion'))).toMatchObject({ kind: 'Ingestion', name: 'Shop orders' })
+  expect(whatRuns(target('transformation'))).toMatchObject({ kind: 'Transformation' })
 })

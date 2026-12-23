@@ -1,19 +1,32 @@
-import type {
-  AfterTrigger,
-  Job,
-  JobCreate,
-  JobTrigger,
-  JobUpdate,
-  IngestionRunRequest,
-  ScheduleTrigger,
-  TargetKind,
-  TargetRef,
-  TransformationRunRequest,
-} from '@/api/client'
+import type { Job, JobTrigger, TargetKind, TargetRef } from '@/api/client'
+import type { IconName } from '@/components/Icon'
+import { baseName } from '../workspaces/workspacePaths'
 
 /** What people call a target of this kind: a script is its job to them. */
 export function targetNoun(kind: TargetKind): string {
   return kind === 'script' ? 'job' : kind
+}
+
+/** Whether a job can run this file: a Python file or a notebook. */
+export function isRunnable(path: string): boolean {
+  return /\.(py|ipynb)$/.test(path)
+}
+
+/** What a job runs, as people read it: "Notebook daily_report.ipynb", "Ingestion Shop orders". */
+export function whatRuns({ script, target }: Pick<Job, 'script' | 'target'>): {
+  icon: IconName
+  kind: string
+  name: string
+} {
+  if (script) {
+    const { main } = script.code
+    return main.endsWith('.ipynb')
+      ? { icon: 'notebook', kind: 'Notebook', name: baseName(main) }
+      : { icon: 'file-py', kind: 'Python file', name: baseName(main) }
+  }
+  return target.kind === 'ingestion'
+    ? { icon: 'ingestions', kind: 'Ingestion', name: target.display_name }
+    : { icon: 'transformations', kind: 'Transformation', name: target.display_name }
 }
 
 /** A target as a form picks it, such as "ingestion:<id>". */
@@ -61,39 +74,4 @@ export function describeRetries(job: Job): string {
   }
   const times = job.retries === 1 ? 'once' : `${job.retries} times`
   return `${times}, ${job.retry_delay_seconds} s after the failure`
-}
-
-/** What JobForm gives: a job's settings, the target as a TargetKey. */
-export type JobValues = {
-  display_name: string
-  target: TargetKey
-  /** Undefined for a script: this form does not change its parameters. */
-  parameters: IngestionRunRequest | TransformationRunRequest | undefined
-  retries: number
-  retry_delay_seconds: number
-  enabled: boolean
-  triggers: (ScheduleTrigger | AfterTrigger)[]
-}
-
-export function toJobCreate(values: JobValues): JobCreate {
-  return {
-    display_name: values.display_name,
-    target: parseTargetKey(values.target),
-    parameters: values.parameters ?? {},
-    retries: values.retries,
-    retry_delay_seconds: values.retry_delay_seconds,
-    enabled: values.enabled,
-    triggers: values.triggers,
-  }
-}
-
-/** All but the display name and the target, which this form does not change. */
-export function toJobUpdate(values: JobValues): JobUpdate {
-  return {
-    parameters: values.parameters,
-    retries: values.retries,
-    retry_delay_seconds: values.retry_delay_seconds,
-    enabled: values.enabled,
-    triggers: values.triggers,
-  }
 }

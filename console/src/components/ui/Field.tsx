@@ -1,4 +1,4 @@
-import { useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from 'react'
+import { useId, useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from 'react'
 import { Field as BaseField } from '@base-ui/react/field'
 import { Fieldset as BaseFieldset } from '@base-ui/react/fieldset'
 import { cn } from '@/lib/cn'
@@ -71,21 +71,26 @@ export function FieldRow({ className, children }: { className?: string; children
   return <div className={cn('grid gap-4 sm:grid-cols-2', className)}>{children}</div>
 }
 
-/** Fields, or choices, under one `legend`. */
+/** Fields, or choices, under one `legend`; `error` is what is wrong with all of them. */
 export function Fieldset({
   legend,
   hint,
+  error,
   className,
   children,
   ...props
 }: Omit<ComponentPropsWithoutRef<typeof BaseFieldset.Root>, 'className'> & {
   legend: ReactNode
   hint?: ReactNode
+  error?: string | null
   className?: string
 }) {
+  const errorId = useId()
   return (
     <BaseFieldset.Root
       className={cn('m-0 flex min-w-0 flex-col gap-4 border-0 p-0 [&>button]:self-start', className)}
+      aria-describedby={error ? errorId : undefined}
+      data-error={error ? '' : undefined}
       {...props}
     >
       <div>
@@ -93,6 +98,11 @@ export function Fieldset({
         {hint && <p className="m-0 text-sm text-muted">{hint}</p>}
       </div>
       {children}
+      {error && (
+        <p id={errorId} className="m-0 text-sm text-danger">
+          {error}
+        </p>
+      )}
     </BaseFieldset.Root>
   )
 }

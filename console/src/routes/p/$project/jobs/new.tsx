@@ -1,28 +1,21 @@
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { FormPage } from '@/components/templates/FormPage'
-import { TemplateHeader } from '@/components/templates/TemplateHeader'
-import { Banner } from '@/components/ui/Banner'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { fieldError } from '@/api/client'
+import { FormNotice, FormPage } from '@/components/templates/FormPage'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
-import { ingestionsQuery } from '@/features/ingestions/api'
-import { jobsQuery, useCreateJob } from '@/features/jobs/api'
-import { JobFormSections } from '@/features/jobs/JobForm'
-import { toJobCreate } from '@/features/jobs/jobs'
-import { useJobForm } from '@/features/jobs/useJobForm'
+import { useCreateJob } from '@/features/jobs/api'
+import { JobSections } from '@/features/jobs/JobSections'
+import { loadJobForm, useJobForm } from '@/features/jobs/useJobForm'
 import { useCanManageProject } from '@/features/projects/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
-import { transformationsQuery } from '@/features/transformations/api'
+import { useDirty } from '@/lib/useDirty'
 
 export const Route = createFileRoute('/p/$project/jobs/new')({
   staticData: { template: true },
-  // What a job can run, or start after.
-  loader: ({ context, params }) =>
-    Promise.all([
-      context.queryClient.ensureQueryData(ingestionsQuery(params.project)),
-      context.queryClient.ensureQueryData(transformationsQuery(params.project)),
-      context.queryClient.ensureQueryData(jobsQuery(params.project)),
-    ]),
+  loader: ({ context, params }) => loadJobForm(context.queryClient, params.project),
   component: NewJobPage,
 })
+
+const TITLE = 'Create job'
 
 function NewJobPage() {
   const { project } = Route.useParams()
@@ -33,70 +26,52 @@ function NewJobPage() {
     { label: 'Jobs', to: '/p/$project/jobs', params: { project } },
     { label: 'Create' },
   ]
-
   if (!canManage) {
     return (
-      <div className="flex max-w-[640px] flex-col gap-5 px-8 pt-6 pb-12 max-md:px-4">
-        <TemplateHeader breadcrumb={breadcrumb} title="Create job" />
+      <FormNotice breadcrumb={breadcrumb} title={TITLE}>
         <p className="m-0 text-muted">Only the project owners create jobs.</p>
-      </div>
+      </FormNotice>
     )
   }
-
-  return <CreateJobForm project={project} breadcrumb={breadcrumb} />
+  return <CreateJob project={project} breadcrumb={breadcrumb} />
 }
 
-function CreateJobForm({
-  project,
-  breadcrumb,
-}: {
-  project: string
-  breadcrumb: BreadcrumbItem[]
-}) {
+function CreateJob({ project, breadcrumb }: { project: string; breadcrumb: BreadcrumbItem[] }) {
   const navigate = useNavigate()
-  const create = useCreateJob(project)
   const form = useJobForm(project)
-
-  if (!form.hasTargets) {
-    return (
-      <div className="flex max-w-[640px] flex-col gap-5 px-8 pt-6 pb-12 max-md:px-4">
-        <TemplateHeader breadcrumb={breadcrumb} title="Create job" />
-        <Banner tone="info" className="mb-0">
-          A job runs an{' '}
-          <Link to="/p/$project/ingestions" params={{ project }}>
-            ingestion
-          </Link>{' '}
-          or a{' '}
-          <Link to="/p/$project/transformations" params={{ project }}>
-            transformation
-          </Link>
-          . Create one of those first.
-        </Banner>
-      </div>
-    )
-  }
+  const create = useCreateJob(project)
+  const dirty = useDirty(form.values)
+  // Until its page opens.
+  const creating = create.isPending || create.isSuccess
+  const publishes = form.values.runs === 'script' && form.values.code.from === 'workspace'
+  const refusedName = fieldError(create.error, 'display_name')
+  // Not about another name typed since.
+  const isSent = create.variables?.display_name === form.request.display_name
 
   return (
     <FormPage
       breadcrumb={breadcrumb}
-      title="Create job"
-      submitLabel={create.isPending ? 'Creating…' : 'Create job'}
-      pending={create.isPending || form.submitDisabled}
-      error={create.error}
+      title={TITLE}
+      submitLabel={creating ? 'Creating…' : publishes ? 'Create and publish' : TITLE}
+      note={publishes && 'Also publishes version 1 of the code.'}
+      pending={creating}
+      check={form.check}
+      error={refusedName ? null : create.error}
       cancel={{ to: '/p/$project/jobs', params: { project } }}
-      onSubmit={(event) => {
-        event.preventDefault()
-        create.mutate(toJobCreate(form.buildValues()), {
+      dirty={dirty}
+      onSubmit={() =>
+        create.mutate(form.request, {
           onSuccess: (job) =>
             navigate({
               to: '/p/$project/jobs/$job',
               params: { project, job: job.id },
               search: { created: true },
+              ignoreBlocker: true,
             }),
         })
-      }}
+      }
     >
-      <JobFormSections form={form} />
+      <JobSections form={form} nameError={isSent ? refusedName : null} />
     </FormPage>
   )
 }

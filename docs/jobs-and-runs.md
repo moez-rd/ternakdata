@@ -26,7 +26,8 @@ The API names who started a run in `started_by`, unset for a job's trigger or re
 Every target names a [service account](./agents-and-mcp.md#service-accounts) of its project,
 its **run-as account**. All its runs run as that account, whoever or whatever starts them.
 Owners pick it in the target's form, under **Destination**, or create one there; members see
-it on the target's page. A script's is set through the API ([Scripts](#scripts)).
+it on the target's page. A script's is picked under **Access** while its job is made, and changed
+through the API ([Changing and deleting it](#changing-and-deleting-it)).
 
 | When | What happens |
 |---|---|
@@ -167,6 +168,9 @@ gets **storage keys** too:
 
 ## Jobs
 
+**Pipelines › Jobs** lists the project's jobs: what each runs, when, and its next time. Owners make
+one with **Create job**.
+
 A job runs one ingestion or transformation, or a script of its own (fixed at creation), and
 defines:
 
@@ -187,8 +191,21 @@ a run that a trigger starts then fails with that reason.
 ### Scripts
 
 A **script** is a Python file or notebook for any work: maintenance, exports, checks, tables. It
-belongs to one job, with the same id and name. For now, jobs with a script are made, changed,
-published and deleted only through the API:
+belongs to one job, with the same id and name. The console calls it by what it is: a Python file or
+a notebook. **Create job** asks for:
+
+| Card | What |
+|---|---|
+| **What it runs** | **Python file or notebook**, and its code: a file picked in a shared workspace with the **Folder to publish**, or a repository, branch or tag, file and optional token ([Workspace or Git](#workspace-or-git)) |
+| **Parameters** | Values the code reads |
+| **Access** | The [run-as account](#run-as-account), with what its grants let it read and write, and an optional default catalog and namespace |
+
+The folder to publish is filled in with the file's own folder. Pick the whole workspace when the
+code imports from other folders. For workspace code the button is **Create and publish**.
+
+Its page renames, pauses and deletes the job, and changes its triggers and retries. Changing its
+code, parameters, account or default, and publishing again, go through the API. Making a job
+through the API:
 
 ```json
 {

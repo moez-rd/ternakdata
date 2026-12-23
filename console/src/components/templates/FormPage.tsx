@@ -39,12 +39,14 @@ export function FormPage({
   breadcrumb,
   title,
   onSubmit,
+  check,
   submitLabel,
   pending,
   problem,
   error,
   cancel,
   extraActions,
+  note,
   dirty = false,
   steps,
   children,
@@ -53,6 +55,9 @@ export function FormPage({
   /** "Create connection". */
   title: string
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
+  /** The page's own checks of its fields, for what the browser does not check: shows what is
+   * wrong under them, and says whether all is right. */
+  check?: () => boolean
   /** Usually the title: "Create connection". */
   submitLabel: string
   pending?: boolean
@@ -65,6 +70,8 @@ export function FormPage({
   cancel: { to: LinkProps['to']; params?: Record<string, string> }
   /** Buttons before the submit button, such as "Check connection". */
   extraActions?: ReactNode
+  /** What submitting does besides, in the bar: "Also publishes version 1 of the code." */
+  note?: ReactNode
   /** Whether something typed would be lost: leaving then asks first. Navigate with
    * `ignoreBlocker` after saving. */
   dirty?: boolean
@@ -77,6 +84,8 @@ export function FormPage({
   const [refused, setRefused] = useState<number | null>(null)
   const content = useRef<HTMLDivElement>(null)
   const shown = useRef(current)
+  const failure = useRef<HTMLDivElement>(null)
+  const wasPending = useRef(false)
 
   useEffect(() => {
     if (shown.current !== current) {
@@ -86,12 +95,21 @@ export function FormPage({
     }
   }, [current])
 
+  // The bar's button can be far from what went wrong.
+  useEffect(() => {
+    if (wasPending.current && !pending && content.current && !focusFirstError(content.current)) {
+      failure.current?.firstElementChild?.scrollIntoView({ block: 'center' })
+    }
+    wasPending.current = Boolean(pending)
+  }, [pending])
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
     // Tells each field it is invalid; a Field then shows why.
-    if (!form.reportValidity()) {
-      form.querySelector<HTMLElement>('input:invalid, textarea:invalid')?.focus()
+    const valid = form.reportValidity()
+    if (check?.() === false || !valid) {
+      requestAnimationFrame(() => focusFirstError(form))
       return
     }
     if (problem) {
@@ -120,12 +138,18 @@ export function FormPage({
           {problem && refused === current && (
             <ErrorMessage error={`${last ? 'To save it' : 'To go on'}: ${problem}.`} />
           )}
-          <ErrorMessage error={error} />
+          <div ref={failure} className="empty:hidden">
+            <ErrorMessage error={error} />
+          </div>
         </div>
       </div>
       <div className="sticky bottom-0 z-10 border-t border-border bg-bg">
         <div className="mx-auto flex w-full max-w-[784px] flex-wrap items-center justify-end gap-3 px-8 py-3 max-md:px-4">
-          {dirty && !steps && <span className="mr-auto text-muted">Unsaved changes</span>}
+          {note ? (
+            <span className="mr-auto text-muted max-sm:w-full">{note}</span>
+          ) : (
+            dirty && !steps && <span className="mr-auto text-muted">Unsaved changes</span>
+          )}
           <Link to={cancel.to} params={cancel.params as never} className={buttonStyles('quiet')}>
             Cancel
           </Link>
@@ -143,6 +167,21 @@ export function FormPage({
       <LeaveGuard dirty={dirty} />
     </form>
   )
+}
+
+/** Moves the focus to the first field that is wrong, if there is one. */
+function focusFirstError(form: HTMLElement): boolean {
+  const field = form.querySelector<HTMLElement>(
+    'input:invalid, textarea:invalid, [aria-invalid=true]:not([aria-hidden=true]), [data-error]',
+  )
+  // A tree or a group of choices takes the focus on one of its items.
+  const target = field?.matches('input, textarea, button')
+    ? field
+    : field?.querySelector<HTMLElement>('[tabindex="0"], input, button')
+  target?.focus({ preventScroll: true })
+  // The browser would leave it behind the bar.
+  field?.scrollIntoView({ block: 'center' })
+  return field !== null
 }
 
 /** The page of a form that cannot be shown: its header, and why. */
