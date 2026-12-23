@@ -61,13 +61,7 @@ function WorkspaceExplorerPage({ project }: { project: string }) {
 
   const handleEffect = useCallback(
     (effect: ExplorerEffect) => {
-      if (effect.notice) {
-        toast.add({
-          type: effect.notice.tone === 'error' ? 'error' : undefined,
-          title: effect.notice.title,
-          description: effect.notice.description,
-        })
-      }
+      if (effect.notice) toast.add(effect.notice)
       if (effect.navigateTo) {
         void navigate(
           effect.navigateTo.kind === 'file'

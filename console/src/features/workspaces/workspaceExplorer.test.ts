@@ -341,7 +341,7 @@ describe('workspaceExplorer', () => {
     explorer.startRename({ workspace: 'shared', path: 'scratch/', folder: true })
     expect(await explorer.submitInline('wip')).toMatchObject({
       ok: true,
-      notice: { tone: 'info', title: 'Renamed scratch to wip.' },
+      notice: { type: 'ok', title: 'Renamed scratch to wip.' },
     })
     expect(mem.calls.moveItem).toBe(0)
 
@@ -349,7 +349,7 @@ describe('workspaceExplorer', () => {
     explorer.openMove({ workspace: 'shared', path: 'wip/', folder: true })
     expect(await explorer.submitMove('deep/nested')).toMatchObject({
       ok: true,
-      notice: { tone: 'info', title: 'Moved wip to deep/nested/wip.' },
+      notice: { type: 'ok', title: 'Moved wip to deep/nested/wip.' },
     })
     expect(mem.calls.moveItem).toBe(0)
     expect(findNode(explorer.getSnapshot().roots, 'shared/deep/nested/wip/')?.kind).toBe('folder')
@@ -391,7 +391,7 @@ describe('workspaceExplorer', () => {
     const moved = await explorer.submitMove('warehouse')
     expect(moved).toEqual({
       ok: true,
-      notice: { tone: 'info', title: 'Moved models to warehouse/models.' },
+      notice: { type: 'ok', title: 'Moved models to warehouse/models.' },
       navigateTo: { kind: 'file', workspace: 'shared', path: 'warehouse/models/orders.sql' },
     })
     expect(findNode(explorer.getSnapshot().roots, 'shared/warehouse/models/empty_sub/')?.kind).toBe(
@@ -403,7 +403,7 @@ describe('workspaceExplorer', () => {
     const deleted = await explorer.confirmDelete()
     expect(deleted).toEqual({
       ok: true,
-      notice: { tone: 'info', title: 'Deleted folder warehouse/models/empty_sub/.' },
+      notice: { type: 'ok', title: 'Deleted folder warehouse/models/empty_sub/.' },
     })
     expect(mem.calls.deleteItem).toBe(0)
   })
@@ -473,7 +473,7 @@ describe('workspaceExplorer', () => {
     const renamed = await explorer.submitInline('orders_v2')
     expect(renamed).toEqual({
       ok: true,
-      notice: { tone: 'info', title: 'Renamed orders.sql to orders_v2.sql.' },
+      notice: { type: 'ok', title: 'Renamed orders.sql to orders_v2.sql.' },
     })
     expect(mem.readFile('shared', 'orders_v2.sql')).toBe('select 1')
   })
@@ -557,7 +557,7 @@ describe('workspaceExplorer', () => {
     })
     expect(ok).toEqual({
       ok: true,
-      notice: { tone: 'info', title: 'Uploaded 2 files.' },
+      notice: { type: 'ok', title: 'Uploaded 2 files.' },
       navigateTo: { kind: 'file', workspace: 'shared', path: 'batch/c.sql' },
     })
     expect(explorer.getSnapshot().dialog).toBeNull()
@@ -589,7 +589,7 @@ describe('workspaceExplorer', () => {
     expect(rename).toEqual({
       ok: false,
       notice: {
-        tone: 'error',
+        type: 'error',
         title: 'Save changes first',
         description: 'Save models/orders.sql before renaming.',
       },
@@ -620,12 +620,12 @@ describe('workspaceExplorer', () => {
     const del = await explorer.confirmDelete()
     expect(del).toEqual({
       ok: true,
-      notice: { tone: 'info', title: 'Deleted folder models/.' },
+      notice: { type: 'ok', title: 'Deleted folder models/.' },
       navigateTo: { kind: 'index', ignoreBlocker: true },
     })
     expect(effects.at(-1)).toEqual({
       ok: true,
-      notice: { tone: 'info', title: 'Deleted folder models/.' },
+      notice: { type: 'ok', title: 'Deleted folder models/.' },
       navigateTo: { kind: 'index', ignoreBlocker: true },
     })
     expect(mem.filesIn('shared')).toEqual([])

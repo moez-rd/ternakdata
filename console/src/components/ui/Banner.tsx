@@ -1,17 +1,8 @@
 import type { HTMLAttributes, ReactNode } from 'react'
-import { Icon, type IconName } from '@/components/Icon'
+import { Icon } from '@/components/Icon'
 import { Button } from '@/components/ui/Button'
+import { TONES, type Tone } from '@/components/ui/tones'
 import { cn } from '@/lib/cn'
-
-/** info: worth knowing or a step to take first; ok: done; warn: needs a look; fail: went wrong. */
-export type BannerTone = 'info' | 'ok' | 'warn' | 'fail'
-
-const TONES: Record<BannerTone, { box: string; icon: IconName; mark: string }> = {
-  info: { box: 'bg-info-bg', icon: 'info', mark: 'text-info' },
-  ok: { box: 'bg-ok-bg', icon: 'success', mark: 'text-ok' },
-  warn: { box: 'bg-warn-bg', icon: 'warning', mark: 'text-warn' },
-  fail: { box: 'bg-fail-bg', icon: 'error', mark: 'text-fail' },
-}
 
 /**
  * A message about the page, in context: a tinted box with the tone's icon, an optional bold
@@ -26,7 +17,7 @@ export function Banner({
   children,
   ...props
 }: HTMLAttributes<HTMLDivElement> & {
-  tone: BannerTone
+  tone: Tone
   title?: ReactNode
   onDismiss?: () => void
   children?: ReactNode

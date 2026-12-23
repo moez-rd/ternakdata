@@ -44,7 +44,7 @@ export type ExplorerNavigation =
   | { readonly kind: 'index'; readonly ignoreBlocker: true }
 
 export interface ExplorerNotice {
-  readonly tone: 'info' | 'error'
+  readonly type: 'ok' | 'error'
   readonly title: string
   readonly description?: string
 }
@@ -1078,7 +1078,7 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
         return finish({
           ok: false,
           notice: {
-            tone: 'error',
+            type: 'error',
             title: 'Save changes first',
             description: `Save ${unsavedPath()} before renaming.`,
           },
@@ -1206,7 +1206,7 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
         emit()
         return finish({
           ok: true,
-          notice: { tone: 'info', title: `Renamed ${from} to ${to}.` },
+          notice: { type: 'ok', title: `Renamed ${from} to ${to}.` },
           navigateTo,
         })
       }
@@ -1225,7 +1225,7 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
         await loadReadableIds(toLoad)
         return finish({
           ok: true,
-          notice: { tone: 'info', title: `Renamed ${from} to ${to}.` },
+          notice: { type: 'ok', title: `Renamed ${from} to ${to}.` },
           navigateTo,
         })
       } catch (error) {
@@ -1343,7 +1343,7 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
         return finish({
           ok: true,
           notice: {
-            tone: 'info',
+            type: 'ok',
             title:
               created.length === 1 ? `Uploaded ${created[0]}.` : `Uploaded ${created.length} files.`,
           },
@@ -1400,7 +1400,7 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
         emit()
         return finish({
           ok: true,
-          notice: { tone: 'info', title: `Moved ${from} to ${to}.` },
+          notice: { type: 'ok', title: `Moved ${from} to ${to}.` },
           navigateTo,
         })
       }
@@ -1418,7 +1418,7 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
         await loadReadableIds(toLoad)
         return finish({
           ok: true,
-          notice: { tone: 'info', title: `Moved ${from} to ${to}.` },
+          notice: { type: 'ok', title: `Moved ${from} to ${to}.` },
           navigateTo,
         })
       } catch (error) {
@@ -1474,7 +1474,7 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
         emit()
         return finish({
           ok: true,
-          notice: { tone: 'info', title: `Deleted folder ${item.path}.` },
+          notice: { type: 'ok', title: `Deleted folder ${item.path}.` },
           navigateTo,
         })
       }
@@ -1489,7 +1489,7 @@ export function createWorkspaceExplorer(config: WorkspaceExplorerConfig): Worksp
         await refreshWorkspace(item.workspace)
         return finish({
           ok: true,
-          notice: { tone: 'info', title: `Deleted ${what} ${item.path}.` },
+          notice: { type: 'ok', title: `Deleted ${what} ${item.path}.` },
           navigateTo,
         })
       } catch (error) {

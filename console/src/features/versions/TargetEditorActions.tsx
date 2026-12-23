@@ -144,7 +144,7 @@ function useEditorTargetRun(target: PublishedTarget, onAsk: Ask) {
 }
 
 function toastStarted(target: PublishedTarget, run: Run) {
-  toast.add({ title: <Started target={target} run={run} /> })
+  toast.add({ type: 'info', title: <Started target={target} run={run} /> })
 }
 
 /** Asks for a transformation's parameter values, then runs it. */

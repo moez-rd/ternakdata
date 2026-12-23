@@ -68,6 +68,7 @@ Confirmations use `ui/AlertDialog`.
 |---|---|
 | A create button says what it makes | "Create ingestion", not "New" or "Add" |
 | Success after a create or a change is a `Banner` with `onDismiss` at the top of the page it lands on, not a toast | "Created ingestion shop_orders." |
+| A toast (`toast.add` from `src/lib/toast.ts`) is for what leaves the person where they are. Its type sets its look, time and announcement: `ok` for done, `info` for under way, `error` for failed | "Name saved.", "Started run 42" |
 | An empty value is `-` | Last run `-` for an ingestion that never ran |
 | No sentence under a page title that only repeats it | A detail page's one-line summary of what the object does is fine |
 

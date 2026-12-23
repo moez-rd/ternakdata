@@ -165,8 +165,15 @@ function OpenFile({
   }
 
   async function copyDraft() {
-    await navigator.clipboard.writeText(draft ?? base.content)
-    toast.add({ title: 'Copied your version.' })
+    try {
+      await navigator.clipboard.writeText(draft ?? base.content)
+      toast.add({ title: 'Copied your version.' })
+    } catch {
+      toast.add({
+        type: 'error',
+        title: 'Could not copy your version. Select it in the editor and copy it there.',
+      })
+    }
   }
 
   const fileType: FileType = findFileType(types, base.file_type) ?? {
