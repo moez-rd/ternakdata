@@ -28,6 +28,7 @@ The page body holds what to build, the acceptance criteria and a link to the spe
 - **Find it**: by its Key. Read the page, its spec and its blockers.
 - **Ready**: Status is "Not started" and every blocker is "Done".
 - **Progress**: In progress → In review → Done.
+- **On hold**: waits for a phase or a decision that has no ticket yet, as its page says. Do not start it.
 - **Who writes the code**: the owner, from a step-by-step guide, unless they ask otherwise.
 
 `/wayfinder` is not set up here. Ask before using it.
