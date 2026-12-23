@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@ta
 import { api, unwrap, type Job, type JobCreate, type JobUpdate } from '@/api/client'
 import { isActive, useCancelListRun, useStartTargetRun } from '@/features/runs/api'
 import { projectRunsKey, targetRunsKey } from '@/features/runs/runCache'
+import { changesQuery } from '@/features/versions/api'
 
 export const jobsQuery = (project: string) =>
   queryOptions({
@@ -80,23 +81,12 @@ export function useUpdateJob(project: string, id: string) {
     onSuccess: (job) => {
       // Disabling cancels the runs that wait.
       void queryClient.invalidateQueries({ queryKey: jobRunsQuery(project, id).queryKey })
+      // Its file or folder may now be another than the published one.
+      void queryClient.invalidateQueries({
+        queryKey: changesQuery({ project, family: 'jobs', id }).queryKey,
+      })
       return saved(queryClient, project, job)
     },
-  })
-}
-
-/** For DisplayNameForm: an update of the display name alone. */
-export function useRenameJob(project: string, id: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (displayName: string) =>
-      unwrap(
-        api.PATCH('/api/v1/projects/{project_id}/jobs/{job_id}', {
-          params: { path: { project_id: project, job_id: id } },
-          body: { display_name: displayName },
-        }),
-      ),
-    onSuccess: (job) => saved(queryClient, project, job),
   })
 }
 

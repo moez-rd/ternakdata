@@ -7,12 +7,13 @@ import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { Button } from '@/components/ui/Button'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { Tabs, type TabLink } from '@/components/ui/Tabs'
+import { Tooltip } from '@/components/ui/Tooltip'
 import { cn } from '@/lib/cn'
 import { buttonStyles } from '@/lib/styles'
 
 /**
  * The Detail template: one object. A header (breadcrumb, title and status badge,
- * Edit, the primary action, a ⋯ menu that ends in Delete), the object's tabs below it, each a
+ * the primary action, Edit, a ⋯ menu that ends in Delete), the object's tabs below it, each a
  * route, and the selected tab's content. On the Overview tab, `aside` is a bar on the right
  * with the object's status and what is known about it, in `AsideSection`s.
  */
@@ -57,6 +58,7 @@ export function DetailPage({
   children: ReactNode
 }) {
   const [deleting, setDeleting] = useState(false)
+  const editLabel = `Edit ${kind.toLowerCase()}`
 
   return (
     <div className="flex min-h-[calc(100dvh-var(--mobile-bar))] flex-col md:min-h-dvh">
@@ -69,22 +71,31 @@ export function DetailPage({
           actions={
             (edit || action || menu || remove) && (
               <>
-                {typeof edit === 'function' ? (
-                  <Button type="button" variant="quiet" onClick={edit}>
-                    Edit
-                  </Button>
-                ) : (
-                  edit && (
-                    <Link
-                      to={edit.to}
-                      params={edit.params as never}
-                      className={buttonStyles('quiet')}
-                    >
-                      Edit
-                    </Link>
-                  )
-                )}
                 {action}
+                {edit && (
+                  <Tooltip label={editLabel}>
+                    {typeof edit === 'function' ? (
+                      <Button
+                        type="button"
+                        variant="quiet"
+                        iconOnly
+                        aria-label={editLabel}
+                        onClick={edit}
+                      >
+                        <Icon name="rename" />
+                      </Button>
+                    ) : (
+                      <Link
+                        to={edit.to}
+                        params={edit.params as never}
+                        aria-label={editLabel}
+                        className={buttonStyles('quiet', undefined, { iconOnly: true })}
+                      >
+                        <Icon name="rename" />
+                      </Link>
+                    )}
+                  </Tooltip>
+                )}
                 {(menu || remove) && (
                   <Menu>
                     <MenuTrigger

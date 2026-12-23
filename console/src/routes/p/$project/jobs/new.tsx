@@ -38,7 +38,7 @@ function NewJobPage() {
 
 function CreateJob({ project, breadcrumb }: { project: string; breadcrumb: BreadcrumbItem[] }) {
   const navigate = useNavigate()
-  const form = useJobForm(project)
+  const form = useJobForm(project, null)
   const create = useCreateJob(project)
   const dirty = useDirty(form.values)
   // Until its page opens.

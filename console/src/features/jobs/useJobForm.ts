@@ -1,14 +1,20 @@
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import type { Job } from '@/api/client'
 import { catalogsQuery } from '@/features/catalogs/api'
 import { ingestionsQuery } from '@/features/ingestions/api'
 import { jobsQuery } from '@/features/jobs/api'
 import {
+  changesOf,
   hasProblems,
+  isCodeMoved,
+  isRepositoryMoved,
+  newCode,
   newEachRun,
   newSchedule,
   problemsOf,
   requestOf,
+  valuesOf,
   type CodeValues,
   type EachRun,
   type JobFormValues,
@@ -35,39 +41,40 @@ export function loadJobForm(queryClient: QueryClient, project: string) {
 const NO_PROBLEMS: JobProblems = { parameters: [] }
 
 /**
- * The state of the form that creates a job: its values, what they may be, what is wrong with
- * them once `check` was asked, and the request they make. The cards in JobSections.tsx show it.
+ * The state of the form that creates a job, or changes `job`: its values, what they may be, what
+ * is wrong with them once `check` was asked, and the request they make. The cards in
+ * JobSections.tsx show it.
  */
-export function useJobForm(project: string) {
-  const { ingestions, transformations, upstreams } = useJobTargets(project)
+export function useJobForm(project: string, job: Job | null) {
+  // As the form opened with it: what differs is told from that.
+  const [saved] = useState(job)
+  const { ingestions, transformations, upstreams } = useJobTargets(project, saved?.id)
   const { data: workspaces } = useSuspenseQuery(workspacesQuery(project))
   const { data: accounts } = useSuspenseQuery(serviceAccountsQuery(project))
   const { data: catalogs } = useSuspenseQuery(catalogsQuery(project))
   const [checked, setChecked] = useState(false)
-  const [values, setValues] = useState<JobFormValues>(() => ({
-    displayName: '',
-    runs: 'script',
-    code: {
-      from: 'workspace',
-      workspace: sharedWorkspaceId(workspaces),
-      file: '',
-      whole: false,
-      url: '',
-      ref: 'main',
-      gitFile: '',
-      token: '',
-    },
-    parameters: [],
-    runAs: '',
-    catalog: '',
-    namespace: '',
-    ingestion: ingestions[0]?.id ?? '',
-    transformation: transformations[0]?.id ?? '',
-    each: newEachRun(transformations[0]),
-    triggers: [newSchedule()],
-    retries: 0,
-    retryDelay: 60,
-  }))
+  const [values, setValues] = useState<JobFormValues>(() =>
+    saved
+      ? valuesOf(
+          saved,
+          transformations.find(({ id }) => id === saved.target.id),
+        )
+      : {
+          displayName: '',
+          runs: 'script',
+          code: newCode(sharedWorkspaceId(workspaces)),
+          parameters: [],
+          runAs: '',
+          catalog: '',
+          namespace: '',
+          ingestion: ingestions[0]?.id ?? '',
+          transformation: transformations[0]?.id ?? '',
+          each: newEachRun(transformations[0]),
+          triggers: [newSchedule()],
+          retries: 0,
+          retryDelay: 60,
+        },
+  )
   const transformation = transformations.find(({ id }) => id === values.transformation)
   const problems = problemsOf(values)
 
@@ -77,6 +84,8 @@ export function useJobForm(project: string) {
 
   return {
     project,
+    /** The job it changes; null while it creates one. */
+    saved,
     values,
     change,
     changeCode: (changed: Partial<CodeValues>) => change({ code: { ...values.code, ...changed } }),
@@ -94,7 +103,9 @@ export function useJobForm(project: string) {
     transformation,
     /** The service account it runs as, once picked. */
     runAs: accounts.find(({ id }) => id === values.runAs),
-    catalogs: catalogs.filter(({ status }) => status === 'active'),
+    catalogs: catalogs.filter(
+      ({ status, sql_name }) => status === 'active' || sql_name === values.catalog,
+    ),
     problems: checked ? problems : NO_PROBLEMS,
     /** Shows what is wrong from now on; whether nothing is. */
     check() {
@@ -102,6 +113,10 @@ export function useJobForm(project: string) {
       return !hasProblems(problems)
     },
     request: requestOf(values, transformation?.kind),
+    /** What differs from the saved job. */
+    changes: saved ? changesOf(saved, values, transformation) : {},
+    isCodeMoved: saved !== null && isCodeMoved(saved, values),
+    isRepositoryMoved: saved !== null && isRepositoryMoved(saved, values),
   }
 }
 

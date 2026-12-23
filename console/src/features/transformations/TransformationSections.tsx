@@ -1,8 +1,7 @@
 import { SchemaForm } from '@/components/SchemaForm'
-import { SecretField } from '@/components/SecretField'
+import { SavedSecretField } from '@/components/SavedSecretField'
 import { FormSection } from '@/components/templates/FormPage'
 import { Banner } from '@/components/ui/Banner'
-import { Checkbox } from '@/components/ui/Checkbox'
 import { Properties, Property } from '@/components/ui/Properties'
 import { RadioCards } from '@/components/ui/RadioCards'
 import { NamespaceField } from '@/features/catalogs/NamespaceField'
@@ -120,39 +119,17 @@ function CodeSecret({ form }: { form: TransformationForm }) {
   if (!secret) {
     return null
   }
-  const name = secret.label.toLowerCase()
-  const has = saved?.has_code_secret ?? false
-  // As the control plane decides for Git: a token is kept for the same repository only.
-  const moved = saved?.code.kind === 'git' && values.code.url !== saved.code.url
-  const kept = has && !moved && !values.removeSecret
   return (
-    <>
-      {(moved || !values.removeSecret) && (
-        <SecretField
-          label={kept ? `New ${name}` : secret.label}
-          required={false}
-          value={values.secret}
-          onChange={(next) => form.change({ secret: next })}
-          hint={
-            kept ? 'Leave empty to keep the saved one.' : `${secret.description}. Stored encrypted.`
-          }
-        />
-      )}
-      {has &&
-        (moved ? (
-          <Banner tone="warn" className="mb-0">
-            The saved {name} is removed with a new repository URL: enter one for the new repository
-            if it needs it.
-          </Banner>
-        ) : (
-          <Checkbox
-            checked={values.removeSecret}
-            onCheckedChange={(removeSecret) => form.change({ removeSecret, secret: '' })}
-          >
-            Remove the saved {name}
-          </Checkbox>
-        ))}
-    </>
+    <SavedSecretField
+      label={secret.label}
+      hint={`${secret.description}. Stored encrypted.`}
+      has={saved?.has_code_secret ?? false}
+      // As the control plane decides for Git: a token is kept for the same repository only.
+      isMoved={saved?.code.kind === 'git' && values.code.url !== saved.code.url}
+      value={values.secret}
+      remove={values.removeSecret}
+      onChange={(next, removeSecret) => form.change({ secret: next, removeSecret })}
+    />
   )
 }
 

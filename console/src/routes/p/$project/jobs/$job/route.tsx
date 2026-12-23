@@ -13,9 +13,7 @@ import { Icon } from '@/components/Icon'
 import { DetailPage } from '@/components/templates/DetailPage'
 import { Badge } from '@/components/ui/Badge'
 import { Banner } from '@/components/ui/Banner'
-import { EmptyState } from '@/components/ui/EmptyState'
 import { MenuItem } from '@/components/ui/Menu'
-import { ingestionsQuery } from '@/features/ingestions/api'
 import {
   jobQuery,
   jobRunsQuery,
@@ -26,11 +24,11 @@ import {
 } from '@/features/jobs/api'
 import { hasVersions, jobActions } from '@/features/jobs/jobActions'
 import { JobAside } from '@/features/jobs/JobAside'
+import { JobNotFound } from '@/features/jobs/JobNotFound'
 import { jobsAfter, whatRuns } from '@/features/jobs/jobs'
 import { RunWithValuesDialog } from '@/features/jobs/RunWithValuesDialog'
 import { useCanManageProject } from '@/features/projects/api'
 import { useProjectCrumb } from '@/features/projects/useProjectCrumb'
-import { transformationsQuery } from '@/features/transformations/api'
 import { publisherOf } from '@/features/versions/permissions'
 import { TargetRunActions, TargetRunBanners } from '@/features/versions/TargetRunControls'
 import { usePublishedTarget } from '@/features/versions/usePublishedTarget'
@@ -43,9 +41,6 @@ export const Route = createFileRoute('/p/$project/jobs/$job')({
     try {
       await Promise.all([
         context.queryClient.ensureQueryData(jobQuery(params.project, params.job)),
-        // For the settings: the targets a trigger may name.
-        context.queryClient.ensureQueryData(ingestionsQuery(params.project)),
-        context.queryClient.ensureQueryData(transformationsQuery(params.project)),
         context.queryClient.ensureQueryData(jobsQuery(params.project)),
       ])
     } catch (error) {
@@ -57,7 +52,7 @@ export const Route = createFileRoute('/p/$project/jobs/$job')({
   },
   // Jobs link to one another: the messages and dialogs of one are not the next one's.
   remountDeps: ({ params }) => params,
-  notFoundComponent: JobNotFound,
+  notFoundComponent: NotFound,
   component: JobPage,
 })
 
@@ -106,7 +101,7 @@ function JobPage() {
       ]}
       title={job.display_name}
       badge={!job.enabled && <Badge>disabled</Badge>}
-      edit={can.manage ? { to: '/p/$project/jobs/$job/settings', params } : undefined}
+      edit={can.manage ? { to: '/p/$project/jobs/$job/edit', params } : undefined}
       action={
         <TargetRunActions
           canPublish={can.publish}
@@ -274,14 +269,6 @@ function RunsBefore({ project, job, after }: { project: string; job: Job; after:
   )
 }
 
-function JobNotFound() {
-  const { job: id } = Route.useParams()
-  return (
-    <>
-      <h1 className="sr-only">Job</h1>
-      <EmptyState title="Job not found" className="m-8">
-        There is no job with the id <code>{id}</code> in this project.
-      </EmptyState>
-    </>
-  )
+function NotFound() {
+  return <JobNotFound id={Route.useParams().job} />
 }

@@ -11,11 +11,13 @@ import type {
   ScheduleTrigger,
   ScriptCreate,
   ScriptParameter,
+  ScriptUpdate,
   Transformation,
   TransformationRunRequest,
 } from '@/api/client'
 import { isIdentifier } from '../../lib/names'
 import { initialValues, parametersOf, type ParameterValues } from '../transformations/parameters'
+import { mainFilePath } from '../versions/publishedTarget'
 import { parentOf } from '../workspaces/workspacePaths'
 import {
   BROWSER_TIMEZONE,
@@ -65,16 +67,20 @@ export interface CodeValues {
   workspace: string
   /** The file's path in the workspace; '' until picked. */
   file: string
-  /** Publishes the whole workspace, not only the file's folder. */
-  whole: boolean
+  /** The folder to publish, one that the file is in: '' for the whole workspace, null for the
+   * file's own. */
+  folder: string | null
   url: string
   ref: string
   /** The file's path in the repository. */
   gitFile: string
+  /** A new access token; '' keeps the saved one. */
   token: string
+  /** Removes the saved token. */
+  removeToken: boolean
 }
 
-/** What the form that creates a job holds. */
+/** What the form that creates or changes a job holds. */
 export interface JobFormValues extends RunPlan {
   displayName: string
   runs: 'script' | 'ingestion' | 'transformation'
@@ -173,10 +179,117 @@ function planRequest({ triggers, retries, retryDelay }: RunPlan) {
   }
 }
 
+/** Code to pick yet, in the shared workspace with this id. */
+export function newCode(workspace: string): CodeValues {
+  return {
+    from: 'workspace',
+    workspace,
+    file: '',
+    folder: null,
+    url: '',
+    ref: 'main',
+    gitFile: '',
+    token: '',
+    removeToken: false,
+  }
+}
+
 /** The folder of the workspace that is published with the file, as the API takes it: '' for
  * the whole workspace. */
-export function publishedFolder({ file, whole }: Pick<CodeValues, 'file' | 'whole'>): string {
-  return whole ? '' : parentOf(file).replace(/\/$/, '')
+export function publishedFolder({ file, folder }: Pick<CodeValues, 'file' | 'folder'>): string {
+  return folder ?? parentOf(file).replace(/\/$/, '')
+}
+
+/** What picking another file changes: the folder to publish stays while the file is in it. */
+export function withFile(
+  { folder }: Pick<CodeValues, 'folder'>,
+  file: string,
+): Pick<CodeValues, 'file' | 'folder'> {
+  return { file, folder: folder && !file.startsWith(`${folder}/`) ? null : folder }
+}
+
+/** A saved job, as the form that changes it opens with it. `transformation` is the one it runs. */
+export function valuesOf(job: Job, transformation?: Transformation): JobFormValues {
+  const { script, target } = job
+  return {
+    displayName: job.display_name,
+    runs: target.kind,
+    code: script ? codeOf(script.code) : newCode(''),
+    parameters: Array.isArray(job.parameters) ? job.parameters.map(draftOf) : [],
+    runAs: script?.run_as.id ?? '',
+    catalog: script?.catalog ?? '',
+    namespace: script?.namespace ?? '',
+    ingestion: target.kind === 'ingestion' ? target.id : '',
+    transformation: target.kind === 'transformation' ? target.id : '',
+    each: script ? newEachRun() : eachRunOf(job, transformation),
+    ...planOf(job),
+  }
+}
+
+function codeOf(code: NonNullable<Job['script']>['code']): CodeValues {
+  if (code.kind === 'git') {
+    return { ...newCode(''), from: 'git', url: code.url, ref: code.ref, gitFile: code.main }
+  }
+  const file = mainFilePath(code.folder, code.main)
+  const isOwn = code.folder === publishedFolder({ file, folder: null })
+  return { ...newCode(code.workspace_id), file, folder: isOwn ? null : code.folder }
+}
+
+/** Whether the form names another file or place of the code than the saved job. */
+export function isCodeMoved(job: Job, values: JobFormValues): boolean {
+  return job.script !== null && !same(scriptOf(valuesOf(job)).code, scriptOf(values).code)
+}
+
+/** Whether the form names another repository. The control plane keeps the saved token for the
+ * same one only. */
+export function isRepositoryMoved(job: Job, { code }: JobFormValues): boolean {
+  return job.script?.code.kind === 'git' && code.url.trim() !== job.script.code.url
+}
+
+/** The body that changes the saved job to `values`: only what differs, so that what this form
+ * does not hold, or someone else changed meanwhile, stays. `transformation` is the one it runs. */
+export function changesOf(
+  job: Job,
+  values: JobFormValues,
+  transformation?: Transformation,
+): JobUpdate {
+  const kind = transformation?.kind
+  const { script: scriptBefore, ...before } = requestOf(valuesOf(job, transformation), kind)
+  const { script: scriptNow, ...now } = requestOf(values, kind)
+  const script = scriptBefore && scriptNow && scriptChanges(job, scriptBefore, scriptNow, values)
+  return { ...differing(before, now), ...(script && Object.keys(script).length > 0 && { script }) }
+}
+
+function scriptChanges(
+  job: Job,
+  before: ScriptCreate,
+  now: ScriptCreate,
+  values: JobFormValues,
+): ScriptUpdate {
+  const { code, run_as_id } = differing(before, now)
+  const { from, token, removeToken } = values.code
+  const saved = job.script?.code
+  // The form does not show the user name that goes with the token.
+  const username = saved?.kind === 'git' && !isRepositoryMoved(job, values) ? saved.username : null
+  const isPlaceMoved = before.catalog !== now.catalog || before.namespace !== now.namespace
+  return {
+    ...(code && { code: code.kind === 'git' && username ? { ...code, username } : code }),
+    ...(from === 'git' && (token || removeToken) && { code_secret: token }),
+    ...(run_as_id && { run_as_id }),
+    ...(isPlaceMoved && { catalog: now.catalog, namespace: now.namespace }),
+  }
+}
+
+/** The fields of `now` that are not as `before`. */
+function differing<T extends object>(before: T, now: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(now).filter(([name, value]) => !same(value, before[name as keyof T])),
+  ) as Partial<T>
+}
+
+/** Whether two values of plain JSON data, made by the same function, are equal. */
+function same(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
 }
 
 /** The body that creates the job. `transformation` is the kind of the picked one. */
@@ -266,21 +379,6 @@ export function withType(parameter: ParameterDraft, type: ParameterType): Parame
     return { ...changed, value: 'false' }
   }
   return parameter.type === 'boolean' || valueProblem(changed) ? { ...changed, value: '' } : changed
-}
-
-/** The body that changes a job's settings: all but its display name and what it runs. `target`
- * is what `eachRunRequest` takes; a job with its own file has none, as this does not change its
- * parameters. */
-export function updateOf(
-  plan: RunPlan & { enabled: boolean },
-  each: EachRun,
-  target: 'ingestion' | Transformation['kind'] | null,
-): JobUpdate {
-  return {
-    ...(target && { parameters: { ...eachRunRequest(each, target) } }),
-    enabled: plan.enabled,
-    ...planRequest(plan),
-  }
 }
 
 /** What is wrong with each field, to show under it. Without what the fields themselves check,

@@ -27,8 +27,7 @@ The API names who started a run in `started_by`, unset for a job's trigger or re
 Every target names a [service account](./agents-and-mcp.md#service-accounts) of its project,
 its **run-as account**. All its runs run as that account, whoever or whatever starts them.
 Owners pick it in the target's form, under **Destination**, or create one there; members see
-it on the target's page. A script's is picked under **Access** while its job is made, and changed
-through the API ([Changing and deleting it](#changing-and-deleting-it)).
+it on the target's page. A script's is picked under **Access** in the job's form.
 
 | When | What happens |
 |---|---|
@@ -180,7 +179,7 @@ A job's page has the tabs **Overview**, **Runs** and, for a [script](#scripts) f
 | **Run** | Members | Starts it as it is, also while it is disabled |
 | **Run with other values** | [Use permission](#use-permission) | Starts a script with other values for its parameters, once |
 | **Publish** | Use permission | Shows what changed in the script's workspace folder since the latest version, and publishes it as the next. The page also says how many files changed |
-| **Edit** | Owners | Changes its triggers, its retries, its name, and what each run of an ingestion or a transformation does |
+| **Edit** | Owners | Opens the form it was created with. What it runs, and whether its code comes from a workspace or Git, stay as they are |
 | **Disable job**, **Enable job** | Owners | Turns `enabled` off or on |
 | **Delete job** | Owners | Asks to type its name. The runs of an ingestion or a transformation stay in its history, and those that wait are cancelled. For a script, see [Changing and deleting it](#changing-and-deleting-it) |
 
@@ -216,8 +215,7 @@ a notebook. **Create job** asks for:
 The folder to publish is filled in with the file's own folder. Pick the whole workspace when the
 code imports from other folders. For workspace code the button is **Create and publish**.
 
-Changing its code, parameters, account or default goes through the API
-([Changing and deleting it](#changing-and-deleting-it)). Making a job through the API:
+Making a job through the API:
 
 ```json
 {
@@ -264,7 +262,7 @@ answer `400`.
 
 #### Changing and deleting it
 
-Owners change it with `PATCH …/jobs/{job}`, giving only what changes, as in
+Owners change it with **Edit**, or with `PATCH …/jobs/{job}`, giving only what changes, as in
 `{"script": {"run_as_id": "…"}}`:
 
 | Change | Counts from |

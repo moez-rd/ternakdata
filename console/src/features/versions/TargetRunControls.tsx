@@ -109,7 +109,11 @@ export function TargetRunBanners({
       )}
       {saved && (
         <Banner tone="ok" role="status" className="mb-0" onDismiss={onDismissDone}>
-          Settings saved.{code.status !== 'not-published' && ' Runs run a new main file once the folder is published.'}
+          Settings saved.
+          {/* A job's page says what changed since its version. */}
+          {noun !== 'job' &&
+            code.status !== 'not-published' &&
+            ' Runs run a new main file once the folder is published.'}
         </Banner>
       )}
       {startedRun && (

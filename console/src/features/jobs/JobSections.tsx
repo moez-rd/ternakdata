@@ -1,13 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useRef } from 'react'
+import type { Job } from '@/api/client'
 import { Icon } from '@/components/Icon'
-import { SecretField } from '@/components/SecretField'
+import { SavedSecretField } from '@/components/SavedSecretField'
 import { FormSection } from '@/components/templates/FormPage'
 import { NameSection } from '@/components/templates/FormReview'
+import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
 import { Field, FieldRow } from '@/components/ui/Field'
 import { Input } from '@/components/ui/Input'
+import { Properties, Property } from '@/components/ui/Properties'
 import { RadioCards } from '@/components/ui/RadioCards'
 import { Select } from '@/components/ui/Select'
 import { NamespaceField } from '@/features/catalogs/NamespaceField'
@@ -22,11 +25,12 @@ import {
 import {
   MAX_PARAMETERS,
   publishedFolder,
+  withFile,
   withType,
   type JobFormValues,
   type ParameterDraft,
 } from '@/features/jobs/jobForm'
-import { isRunnable, targetKey } from '@/features/jobs/jobs'
+import { fileKind, isRunnable, targetKey } from '@/features/jobs/jobs'
 import type { JobForm } from '@/features/jobs/useJobForm'
 import { RunAsField } from '@/features/service-accounts/RunAs'
 import { PARAMETER_TYPES } from '@/features/sharing/endpoints'
@@ -34,8 +38,8 @@ import { folderQuery } from '@/features/workspaces/api'
 import { MainFilePicker } from '@/features/workspaces/MainFilePicker'
 import { SharedWorkspaceField } from '@/features/workspaces/SharedWorkspaceField'
 
-/** The cards of the form that creates a job; those that do not apply to what it runs are left
- * out. `nameError` is what the API said about the display name. */
+/** The cards of the form that creates or changes a job; those that do not apply to what it runs
+ * are left out. `nameError` is what the API said about the display name. */
 export function JobSections({ form, nameError }: { form: JobForm; nameError: string | null }) {
   const { values, problems, change } = form
   const { runs } = values
@@ -46,7 +50,11 @@ export function JobSections({ form, nameError }: { form: JobForm; nameError: str
         error={problems.displayName ?? nameError}
         onChange={(displayName) => change({ displayName })}
       />
-      <RunsSection form={form} />
+      {form.saved ? (
+        <SavedRunsSection form={form} saved={form.saved} />
+      ) : (
+        <RunsSection form={form} />
+      )}
       {runs === 'script' && (
         <>
           <ParametersSection form={form} />
@@ -96,7 +104,12 @@ function RunsSection({ form }: { form: JobForm }) {
         onValueChange={form.changeRuns}
         options={RUNS}
       />
-      {values.runs === 'script' && <CodeFields form={form} />}
+      {values.runs === 'script' && (
+        <>
+          <CodeSourceField form={form} />
+          <CodeFields form={form} />
+        </>
+      )}
       {values.runs === 'ingestion' && (
         <>
           <TargetField
@@ -107,12 +120,7 @@ function RunsSection({ form }: { form: JobForm }) {
             onChange={(id) => form.changeTarget('ingestion', id)}
           />
           {ingestion ? (
-            <EachRunFields
-              target={{ ingestion }}
-              value={values.each}
-              tablesError={problems.tables}
-              onChange={form.changeEach}
-            />
+            <TargetRunFields form={form} />
           ) : (
             <p className="inline-links text-muted">
               This project has none yet.{' '}
@@ -135,11 +143,7 @@ function RunsSection({ form }: { form: JobForm }) {
             onChange={(id) => form.changeTarget('transformation', id)}
           />
           {transformation ? (
-            <EachRunFields
-              target={{ transformation }}
-              value={values.each}
-              onChange={form.changeEach}
-            />
+            <TargetRunFields form={form} />
           ) : (
             <p className="inline-links text-muted">
               This project has none yet.{' '}
@@ -152,6 +156,57 @@ function RunsSection({ form }: { form: JobForm }) {
         </>
       )}
     </FormSection>
+  )
+}
+
+/** What a saved job runs. What kind of thing that is, and where its code comes from, stay. */
+function SavedRunsSection({ form, saved }: { form: JobForm; saved: Job }) {
+  const { runs, code } = form.values
+  if (runs !== 'script') {
+    return (
+      <FormSection title="What it runs">
+        <Properties>
+          <Property label="Runs">
+            {runs === 'ingestion' ? 'Ingestion' : 'Transformation'} {saved.target.display_name}
+          </Property>
+        </Properties>
+        <TargetRunFields form={form} />
+      </FormSection>
+    )
+  }
+  const isGit = code.from === 'git'
+  return (
+    <FormSection title="What it runs">
+      <Properties columns={2}>
+        <Property label="Runs">{fileKind(isGit ? code.gitFile.trim() : code.file)}</Property>
+        <Property label="Code from">{isGit ? 'Git' : 'Workspace'}</Property>
+      </Properties>
+      <CodeFields form={form} />
+      {!isGit && code.file && form.isCodeMoved && (
+        <Banner tone="info" role="status" className="mb-0">
+          Runs use the new code once you publish it.
+        </Banner>
+      )}
+    </FormSection>
+  )
+}
+
+/** What each run of the picked ingestion or transformation does. */
+function TargetRunFields({ form }: { form: JobForm }) {
+  const { values, problems, ingestion, transformation } = form
+  const target =
+    values.runs === 'ingestion'
+      ? ingestion && { ingestion }
+      : transformation && { transformation }
+  return (
+    target && (
+      <EachRunFields
+        target={target}
+        value={values.each}
+        tablesError={problems.tables}
+        onChange={form.changeEach}
+      />
+    )
   )
 }
 
@@ -183,69 +238,77 @@ function TargetField({
   )
 }
 
+function CodeSourceField({ form }: { form: JobForm }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="font-medium">Code from</span>
+      <RadioCards
+        label="Code from"
+        columns={2}
+        value={form.values.code.from}
+        onValueChange={(from) => form.changeCode({ from })}
+        options={[
+          {
+            value: 'workspace',
+            title: 'Workspace',
+            hint: 'Runs take the version published last. Edits wait until you publish them.',
+          },
+          {
+            value: 'git',
+            title: 'Git',
+            hint: 'A branch or tag. Each run takes its latest commit.',
+          },
+        ]}
+      />
+    </div>
+  )
+}
+
 function CodeFields({ form }: { form: JobForm }) {
   const { problems, changeCode } = form
   const { code } = form.values
+  if (code.from === 'git') {
+    return <GitFields form={form} />
+  }
   return (
     <>
-      <div className="flex flex-col gap-1">
-        <span className="font-medium">Code from</span>
-        <RadioCards
-          label="Code from"
-          columns={2}
-          value={code.from}
-          onValueChange={(from) => changeCode({ from })}
-          options={[
-            {
-              value: 'workspace',
-              title: 'Workspace',
-              hint: 'Runs take the version published last. Edits wait until you publish them.',
-            },
-            {
-              value: 'git',
-              title: 'Git',
-              hint: 'A branch or tag. Each run takes its latest commit.',
-            },
-          ]}
-        />
-      </div>
-      {code.from === 'workspace' ? (
-        <>
-          <SharedWorkspaceField
-            project={form.project}
-            value={code.workspace}
-            // Another workspace has other files.
-            onChange={(workspace) => changeCode({ workspace, file: '', whole: false })}
-          />
-          <MainFilePicker
-            key={code.workspace}
-            label="File"
-            project={form.project}
-            workspace={code.workspace}
-            accepts={isRunnable}
-            hint="Python files and notebooks. A notebook runs its cells in order, and each run keeps the executed notebook."
-            error={problems.file}
-            folder=""
-            value={code.file}
-            onChange={(file) => changeCode({ file })}
-          />
-          {code.file && <FolderField form={form} />}
-        </>
-      ) : (
-        <GitFields form={form} />
-      )}
+      <SharedWorkspaceField
+        project={form.project}
+        value={code.workspace}
+        // Another workspace has other files.
+        onChange={(workspace) => changeCode({ workspace, file: '', folder: null })}
+      />
+      <MainFilePicker
+        key={code.workspace}
+        label="File"
+        project={form.project}
+        workspace={code.workspace}
+        accepts={isRunnable}
+        hint="Python files and notebooks. A notebook runs its cells in order, and each run keeps the executed notebook."
+        error={problems.file}
+        folder=""
+        value={code.file}
+        onChange={(file) => changeCode(withFile(code, file))}
+      />
+      {code.file && <FolderField form={form} />}
     </>
   )
 }
 
-const FOLDER = 'folder'
-const WHOLE = 'whole'
+// The whole workspace, in the select: '' would show as nothing picked.
+const WHOLE = '/'
 
-/** The folder that is published with the picked file: the one it is in, or all of them. */
+/** The folder that is published with the picked file: the one it is in, or all of them. A job
+ * made through the API may publish one between. */
 function FolderField({ form }: { form: JobForm }) {
   const { code } = form.values
   const folder = publishedFolder(code)
-  const own = publishedFolder({ ...code, whole: false })
+  const own = publishedFolder({ ...code, folder: null })
+  const saved = form.saved?.script?.code
+  const between =
+    saved?.kind === 'workspace' && saved.folder && own.startsWith(`${saved.folder}/`)
+      ? saved.folder
+      : null
   const { data } = useQuery(
     folderQuery({ project: form.project, id: code.workspace }, folder && `${folder}/`),
   )
@@ -269,10 +332,13 @@ function FolderField({ form }: { form: JobForm }) {
       }
     >
       <Select
-        value={own === '' || code.whole ? WHOLE : FOLDER}
-        onValueChange={(next) => form.changeCode({ whole: next === WHOLE })}
+        value={folder || WHOLE}
+        onValueChange={(next) =>
+          form.changeCode({ folder: next === own ? null : next === WHOLE ? '' : next })
+        }
         options={[
-          ...(own === '' ? [] : [{ value: FOLDER, label: `${own}/` }]),
+          ...(own ? [{ value: own, label: `${own}/` }] : []),
+          ...(between ? [{ value: between, label: `${between}/` }] : []),
           { value: WHOLE, label: 'The whole workspace' },
         ]}
       />
@@ -325,12 +391,14 @@ function GitFields({ form }: { form: JobForm }) {
           />
         </Field>
       </FieldRow>
-      <SecretField
+      <SavedSecretField
         label="Access token"
-        required={false}
         hint="Only for a private repository. Stored encrypted."
+        has={form.saved?.script?.has_code_secret ?? false}
+        isMoved={form.isRepositoryMoved}
         value={code.token}
-        onChange={(token) => changeCode({ token })}
+        remove={code.removeToken}
+        onChange={(token, removeToken) => changeCode({ token, removeToken })}
       />
     </>
   )

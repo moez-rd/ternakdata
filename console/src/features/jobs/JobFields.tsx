@@ -21,7 +21,7 @@ import type { TargetOption } from '@/features/jobs/useJobTargets'
 import { ParameterFields } from '@/features/transformations/ParameterFields'
 import { parametersOf } from '@/features/transformations/parameters'
 
-// The fields that the form creating a job, the job's settings and its dialogs share.
+// The fields that the cards of the job form and the job's dialogs share.
 
 /** What each run of an ingestion or a transformation does: its tables, its dbt command or its
  * parameter values. */

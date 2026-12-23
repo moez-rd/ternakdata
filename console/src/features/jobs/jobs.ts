@@ -13,6 +13,11 @@ export function isRunnable(path: string): boolean {
   return /\.(py|ipynb)$/.test(path)
 }
 
+/** What people call such a file; "File" while none is named. */
+export function fileKind(path: string): 'Python file' | 'Notebook' | 'File' {
+  return path.endsWith('.ipynb') ? 'Notebook' : path.endsWith('.py') ? 'Python file' : 'File'
+}
+
 /** What a job runs, as people read it: "Notebook daily_report.ipynb", "Ingestion Shop orders". */
 export function whatRuns({ script, target }: Pick<Job, 'script' | 'target'>): {
   icon: IconName
@@ -21,9 +26,8 @@ export function whatRuns({ script, target }: Pick<Job, 'script' | 'target'>): {
 } {
   if (script) {
     const { main } = script.code
-    return main.endsWith('.ipynb')
-      ? { icon: 'notebook', kind: 'Notebook', name: baseName(main) }
-      : { icon: 'file-py', kind: 'Python file', name: baseName(main) }
+    const icon = main.endsWith('.ipynb') ? 'notebook' : 'file-py'
+    return { icon, kind: fileKind(main), name: baseName(main) }
   }
   return target.kind === 'ingestion'
     ? { icon: 'ingestions', kind: 'Ingestion', name: target.display_name }
