@@ -7,7 +7,7 @@ Tests populate `app.state.runtime` with fakes or replace fields on it via
 from collections.abc import Callable
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.auth.deps import PrincipalDep
@@ -15,6 +15,7 @@ from control_plane.auth.principal import Principal
 from control_plane.catalogs.service import CatalogService
 from control_plane.connections.service import ConnectionService
 from control_plane.db import SessionDep
+from control_plane.grants.applier import AccessApplier
 from control_plane.grants.service import GrantService
 from control_plane.ingestions.service import IngestionService
 from control_plane.issuer.service import Issuer
@@ -81,6 +82,21 @@ MemberServiceDep = Annotated[MemberService, _service(Runtime.members)]
 UserServiceDep = Annotated[UserService, _service(Runtime.users)]
 ServiceAccountServiceDep = Annotated[ServiceAccountService, _service(Runtime.service_accounts)]
 SharingServiceDep = Annotated[SharingService, _service(Runtime.sharing)]
+
+
+# What a route that changes people or grants may answer besides (`say_if_waiting`).
+MAY_WAIT: dict[int | str, dict[str, Any]] = {
+    status.HTTP_202_ACCEPTED: {
+        "description": "Saved, but the catalog server does not have the change of access yet. It "
+        "is tried again until it does"
+    }
+}
+
+
+def say_if_waiting(response: Response, applier: AccessApplier) -> None:
+    """Answers 202 when the change was saved, but not applied to the catalog server yet."""
+    if applier.waiting:
+        response.status_code = status.HTTP_202_ACCEPTED
 
 
 def services_opener(app: FastAPI) -> OpenServices:

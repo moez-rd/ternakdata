@@ -9,8 +9,10 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Text,
     UniqueConstraint,
+    Uuid,
     func,
 )
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from control_plane.catalogs.models import Catalog
@@ -73,6 +75,8 @@ class Grant(Base):
     # The object that has the access on the catalog server (CatalogServer.find_object). None
     # while nothing has the name.
     applied_to: Mapped[str | None] = mapped_column(Text)
+    # Whether the catalog server has the access it gives now.
+    applied: Mapped[bool] = mapped_column(default=False)
     access: Mapped[Access] = mapped_column(
         Enum(
             Access,
@@ -113,3 +117,30 @@ class CheckedObject(Base):
         ForeignKey("catalogs.id", ondelete="CASCADE"), primary_key=True
     )
     place: Mapped[str] = mapped_column(Text, primary_key=True)
+
+
+class AccessChange(Base):
+    """A change of people or grants that the catalog server does not have yet. It is saved with
+    the change, and goes once it is applied (applier.py). It says where to look, not what to
+    give: applying brings those places in line with the rows of that moment."""
+
+    __tablename__ = "access_changes"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    # None: a change of the platform admins, who read every project.
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    # Whether the people of the project, or its owners, changed.
+    members: Mapped[bool] = mapped_column(default=False)
+    # What the changed grants are on: [catalog id, namespace, table, place it was applied to].
+    objects: Mapped[list[list[str | None]]] = mapped_column(JSONB, default=list)
+    # Whether to make the namespace in `objects`, which write was given on.
+    make_namespace: Mapped[bool] = mapped_column(default=False)
+    # The writing subject of who may write less: it also loses what it owns.
+    forget: Mapped[str | None] = mapped_column(Text)
+    # Who loses access by it, and gets no new token until it is applied (losses.py).
+    losing: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid), default=list)
+    all_people_lose: Mapped[bool] = mapped_column(default=False)
+    # Whether the catalog server failed or refused it. Until then its first try goes on.
+    failed: Mapped[bool] = mapped_column(default=False)

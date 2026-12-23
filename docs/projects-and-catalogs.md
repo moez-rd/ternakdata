@@ -110,7 +110,7 @@ they are given; **a new service account reaches nothing**.
 - A change works at once, also for people who are signed in and for running runs. Only a query
   that already reads its tables finishes, and an ingestion's
   [storage keys](./jobs-and-runs.md#storage-keys) last until they expire. While Lakekeeper is
-  unreachable or refuses it, the request fails and nothing changes.
+  down, a change [waits](#while-lakekeeper-is-down).
 - A grant goes when its catalog is deleted, when its namespace, or the one of its table, is
   deleted in the console or the API, or when its person or service account leaves the project.
   A disabled service account keeps its grants, for when it is enabled again.
@@ -119,6 +119,20 @@ What someone has no grant on is closed to their queries and runs. A query that n
 table says `not found, or you have no access`, as for a table that does not exist. Members still
 see what a catalog holds (names, columns), and open its volumes' files in the console and the
 API.
+
+### While Lakekeeper is down
+
+Grants and members can still be changed. The change is saved, and tried again until Lakekeeper
+has it, also after a restart.
+
+| | |
+|---|---|
+| The API | Answers `202` instead of `200`, `201` or `204`. `GET /api/v1/projects/{project}/grants/waiting` lists what waits, and who loses access by it |
+| The page **Access** | Counts the changes that wait, and marks a grant as **not applied yet** |
+| Who loses access by it | Runs no query, and no run starts or goes on as them past its [run token](./jobs-and-runs.md#run-tokens). For All people, that is every person in the project |
+| Everyone else | Is not held back, nor is who only gets access |
+
+Creating or deleting a project or a catalog does not wait: it fails, and can be repeated.
 
 ### Grants go by name
 

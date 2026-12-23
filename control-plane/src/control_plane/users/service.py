@@ -28,7 +28,8 @@ class UserService:
     """Registered people. Platform admins only. Service accounts are in service_accounts.
 
     A platform admin reads every catalog, and may do everything on the catalog server too:
-    that is given and taken there in the same request, which fails if the catalog server does.
+    that is given and taken there in the same request, or later if it is down
+    (grants/applier.py).
     """
 
     def __init__(
@@ -72,8 +73,9 @@ class UserService:
         if user.id == self.principal.user_id and not data.is_platform_admin:
             # Someone has to stay able to manage users.
             raise ConflictError("You cannot take away your own platform admin role")
+        losing = [user.id] if user.is_platform_admin and not data.is_platform_admin else []
         user.is_platform_admin = data.is_platform_admin
-        await self.applier.commit_platform_admins()
+        await self.applier.commit_platform_admins(losing=losing)
         return user
 
     async def delete(self, user_id: uuid.UUID) -> None:
@@ -88,7 +90,7 @@ class UserService:
         # Their memberships, grants, console sessions and connected apps go with them (CASCADE).
         await self.session.delete(user)
         if user.is_platform_admin:
-            await self.applier.commit_platform_admins(objects=objects)
+            await self.applier.commit_platform_admins(*joined, objects=objects)
         else:
             await self.applier.commit_members(*joined, objects=objects)
 

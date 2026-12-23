@@ -1030,6 +1030,56 @@
               }
             }
           },
+          "202": {
+            "description": "Saved, but the catalog server does not have the change of access yet. It is tried again until it does"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/grants/waiting": {
+      "get": {
+        "tags": [
+          "grants"
+        ],
+        "summary": "List Waiting Changes",
+        "description": "The project's changes of people and grants that the catalog server does not have yet,\noldest first. Owners only.",
+        "operationId": "list_waiting_changes_api_v1_projects__project_id__grants_waiting_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccessChangeRead"
+                  },
+                  "title": "Response List Waiting Changes Api V1 Projects  Project Id  Grants Waiting Get"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1074,6 +1124,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "202": {
+            "description": "Saved, but the catalog server does not have the change of access yet. It is tried again until it does"
           },
           "422": {
             "description": "Validation Error",
@@ -6895,6 +6948,9 @@
               }
             }
           },
+          "202": {
+            "description": "Saved, but the catalog server does not have the change of access yet. It is tried again until it does"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -6957,6 +7013,9 @@
               }
             }
           },
+          "202": {
+            "description": "Saved, but the catalog server does not have the change of access yet. It is tried again until it does"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -6999,6 +7058,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "202": {
+            "description": "Saved, but the catalog server does not have the change of access yet. It is tried again until it does"
           },
           "422": {
             "description": "Validation Error",
@@ -7064,6 +7126,9 @@
               }
             }
           },
+          "202": {
+            "description": "Saved, but the catalog server does not have the change of access yet. It is tried again until it does"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -7117,6 +7182,9 @@
               }
             }
           },
+          "202": {
+            "description": "Saved, but the catalog server does not have the change of access yet. It is tried again until it does"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -7150,6 +7218,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "202": {
+            "description": "Saved, but the catalog server does not have the change of access yet. It is tried again until it does"
           },
           "422": {
             "description": "Validation Error",
@@ -7423,6 +7494,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "202": {
+            "description": "Saved, but the catalog server does not have the change of access yet. It is tried again until it does"
           },
           "422": {
             "description": "Validation Error",
@@ -8040,6 +8114,42 @@
           "write"
         ],
         "title": "Access"
+      },
+      "AccessChangeRead": {
+        "properties": {
+          "losing": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/AllPeopleReceiver"
+                },
+                {
+                  "$ref": "#/components/schemas/PersonReceiverRead"
+                },
+                {
+                  "$ref": "#/components/schemas/ServiceAccountReceiverRead"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "kind",
+                "mapping": {
+                  "all_people": "#/components/schemas/AllPeopleReceiver",
+                  "person": "#/components/schemas/PersonReceiverRead",
+                  "service_account": "#/components/schemas/ServiceAccountReceiverRead"
+                }
+              }
+            },
+            "type": "array",
+            "title": "Losing",
+            "description": "Who loses access by it: until it is applied they run no queries, and nothing runs as them. Empty if it only gives access"
+          }
+        },
+        "type": "object",
+        "required": [
+          "losing"
+        ],
+        "title": "AccessChangeRead",
+        "description": "A change of people or grants that the catalog server does not have yet. It is tried\nagain until it does."
       },
       "AfterTrigger": {
         "properties": {
@@ -10105,7 +10215,7 @@
           },
           "state": {
             "$ref": "#/components/schemas/GrantState",
-            "description": "applied: the receiver has the access. waiting_for_object: nothing has the name yet"
+            "description": "applied: the receiver has the access. not_applied: the catalog server does not have the grant as it is now; it is tried again until it does. waiting_for_object: nothing has the name yet"
           },
           "given_by": {
             "anyOf": [
@@ -10140,6 +10250,7 @@
         "type": "string",
         "enum": [
           "applied",
+          "not_applied",
           "waiting_for_object"
         ],
         "title": "GrantState"

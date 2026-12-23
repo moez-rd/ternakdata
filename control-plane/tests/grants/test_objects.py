@@ -19,6 +19,7 @@ from control_plane.issuer.subjects import Access
 from control_plane.ports import CatalogObjectNotFoundError
 from tests.conftest import (
     SignedIn,
+    apply_waiting,
     grant_object,
     make_table,
 )
@@ -395,36 +396,34 @@ async def test_who_leaves_loses_every_object(lab: Lab) -> None:
     assert await lab.grants() == []
 
 
-async def test_a_refused_change_is_put_back(lab: Lab, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The catalog server fails after it applied a part."""
-    waiting = await lab.give("lab.ops.later", to="person")
+async def test_a_change_that_stopped_halfway_is_finished(
+    lab: Lab, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The catalog server fails after it applied a part, and the object is renamed meanwhile."""
+    await lab.give("lab.ops.later", to="person")
     lab.server.add_table(lab.id, make_table(("ops",), "later"))
-    set_access, calls = lab.server.set_access, 0
+    set_access = lab.server.set_access
 
-    async def fails_once(*args: Any) -> None:
-        nonlocal calls
-        calls += 1
+    async def fails_after(*args: Any) -> None:
         await set_access(*args)
-        if calls == 1:
-            lab.server.fail = True
-            try:
-                lab.server._check()
-            finally:
-                lab.server.fail = False
+        lab.server.fail = True
+        lab.server._check()
 
-    monkeypatch.setattr(lab.server, "set_access", fails_once)
+    monkeypatch.setattr(lab.server, "set_access", fails_after)
+    given = await lab.put("lab.ops.later", "write")
+    monkeypatch.undo()
+    lab.server.fail = False
 
-    refused = await lab.put("lab.ops.later", "write")
-
-    assert (refused.status_code, refused.json()["detail"]) == (
-        502,
-        "Nothing was changed: Catalog server is unreachable",
-    )
+    assert (given.status_code, given.json()["state"]) == (202, "not_applied")
     account, person = await lab.signed_in(), await lab.signed_in("person", Access.READ)
-    assert not allows(lambda: account.read(lab.id, ("ops",), "later"))
-    # The grant that waited is applied by the way, and says so.
-    assert await lab.grants() == [waiting | {"state": "applied"}]
-    person.read(lab.id, ("ops",), "later")
+    account.write(lab.id, ("ops",), "later")
+    lab.server.rename(lab.id, ("ops",), "later", "moved")
+
+    assert await apply_waiting(session, lab.server)
+
+    for who in (account, person):
+        assert not allows(lambda who=who: who.read(lab.id, ("ops",), "moved"))
+    assert [g["state"] for g in await lab.grants()] == ["waiting_for_object"] * 2
 
 
 # --- Deleting a namespace -----------------------------------------------------------------

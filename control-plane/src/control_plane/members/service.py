@@ -37,7 +37,7 @@ class MemberService:
     invited to a project. A service account is a member for as long as it exists.
 
     A change of who is in the project, or owns it, reaches the catalog server in the same
-    request, which fails if the catalog server does.
+    request, or later if it is down (grants/applier.py).
     """
 
     def __init__(self, session: AsyncSession, applier: AccessApplier, principal: Principal) -> None:
@@ -75,8 +75,10 @@ class MemberService:
         project, member, user = await self._get(project_id, user_id)
         if data.role != ProjectRole.OWNER:
             await self._keep_an_owner(project, member)
+        was_owner = member.role == ProjectRole.OWNER
         member.role = data.role
-        await self.applier.commit_members(project.id)
+        losing = [user.id] if was_owner and data.role != ProjectRole.OWNER else []
+        await self.applier.commit_members(project.id, losing=losing)
         return member_read(project, member, user)
 
     async def remove(self, project_id: str, user_id: uuid.UUID) -> None:
@@ -85,7 +87,7 @@ class MemberService:
         # Those on other projects' catalogs stay: applying them again changes nothing.
         objects = await self.applier.granted_to(user_id)
         await self.session.delete(member)
-        await self.applier.commit_members(project.id, objects=objects)
+        await self.applier.commit_members(project.id, objects=objects, losing=[user_id])
 
     async def _get(
         self, project_id: str, user_id: uuid.UUID

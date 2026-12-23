@@ -1,7 +1,7 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import type { Catalog, Grant, Member } from '@/api/client'
+import type { AccessChange, Catalog, Grant, Member } from '@/api/client'
 import { DialogForm } from '@/components/DialogForm'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Icon } from '@/components/Icon'
@@ -9,6 +9,7 @@ import { ListPage, type ListColumn } from '@/components/templates/ListPage'
 import { TemplateHeader } from '@/components/templates/TemplateHeader'
 import { Autocomplete } from '@/components/ui/Autocomplete'
 import { Badge } from '@/components/ui/Badge'
+import { Banner } from '@/components/ui/Banner'
 import type { BreadcrumbItem } from '@/components/ui/Breadcrumb'
 import { Button } from '@/components/ui/Button'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
@@ -18,11 +19,17 @@ import { RadioGroup, RadioItem } from '@/components/ui/RadioGroup'
 import { Select, type SelectOption } from '@/components/ui/Select'
 import { catalogsQuery, namespacesQuery, tablesQuery } from '@/features/catalogs/api'
 import { catalogLink, namespaceLink, toNamespaceParam } from '@/features/catalogs/paths'
-import { grantsQuery, useGiveGrant, useTakeGrant } from '@/features/grants/api'
+import {
+  grantsQuery,
+  useGiveGrant,
+  useTakeGrant,
+  waitingChangesQuery,
+} from '@/features/grants/api'
 import {
   ACCESS_LABELS,
   accessOf,
   ALL_PEOPLE,
+  losersOf,
   objectIcon,
   objectName,
   objectOf,
@@ -50,6 +57,12 @@ const ACCESS_OPTIONS: SelectOption<Access>[] = [
   { value: 'write', label: ACCESS_LABELS.write },
 ]
 
+const STATE_LABELS: Record<Grant['state'], string> = {
+  applied: '',
+  not_applied: 'not applied yet',
+  waiting_for_object: 'waiting for object',
+}
+
 function AccessPage() {
   const { project } = Route.useParams()
   const breadcrumb = [useProjectCrumb(project), { label: 'Access' }]
@@ -69,6 +82,7 @@ function AccessPage() {
 
 function Grants({ project, breadcrumb }: { project: string; breadcrumb: BreadcrumbItem[] }) {
   const { data: grants } = useSuspenseQuery(grantsQuery(project))
+  const { data: waiting } = useSuspenseQuery(waitingChangesQuery(project))
   const { data: catalogs } = useSuspenseQuery(catalogsQuery(project))
   const { data: members } = useSuspenseQuery(membersQuery(project))
   const change = useGiveGrant(project)
@@ -95,9 +109,11 @@ function Grants({ project, breadcrumb }: { project: string; breadcrumb: Breadcru
   function onTake(grant: Grant) {
     change.reset()
     take.mutate(grant.id, {
-      onSuccess: () =>
+      onSuccess: (applied) =>
         toast.add({
-          title: `Access of ${nameInSentence(grant)} to ${objectName(grant.object)} taken away.`,
+          title:
+            `Access of ${nameInSentence(grant)} to ${objectName(grant.object)} ` +
+            (applied ? 'taken away.' : 'is taken away once the catalog server has the change.'),
         }),
     })
   }
@@ -140,7 +156,11 @@ function Grants({ project, breadcrumb }: { project: string; breadcrumb: Breadcru
             <span>
               <ObjectName project={project} grant={grant} />
             </span>
-            {isWaiting(grant) && <Badge>waiting for object</Badge>}
+            {grant.state !== 'applied' && (
+              <Badge tone={grant.state === 'not_applied' ? 'warn' : 'neutral'}>
+                {STATE_LABELS[grant.state]}
+              </Badge>
+            )}
           </span>
         </span>
       ),
@@ -210,6 +230,7 @@ function Grants({ project, breadcrumb }: { project: string; breadcrumb: Breadcru
               only what is given here.
             </p>
             <ErrorMessage error={change.error ?? take.error} />
+            <WaitingChanges changes={waiting} />
           </div>
         }
         noun={['grant', 'grants']}
@@ -221,7 +242,7 @@ function Grants({ project, breadcrumb }: { project: string; breadcrumb: Breadcru
             receiverName(grant.receiver),
             receiverDetail(grant.receiver),
             objectName(grant.object),
-            isWaiting(grant) ? 'waiting for object' : '',
+            STATE_LABELS[grant.state],
             ACCESS_LABELS[grant.access],
             giverOf(grant),
           ].join(' ')
@@ -258,20 +279,43 @@ function nameInSentence({ receiver }: Grant): string {
 
 function givenText(name: string, grant: Grant): string {
   const may = grant.access === 'write' ? 'read and write' : 'read'
-  const when = isWaiting(grant) ? ' once it is there' : ''
+  const when = {
+    applied: '',
+    not_applied: ' once the catalog server has the change',
+    waiting_for_object: ' once it is there',
+  }[grant.state]
   return `${name} may ${may} ${objectName(grant.object)}${when}.`
 }
 
-/** Nothing has the object's name yet. */
-function isWaiting(grant: Grant): boolean {
-  return grant.state === 'waiting_for_object'
+/** Says that some changes, of grants or of people, are saved but do not work yet. */
+function WaitingChanges({ changes }: { changes: AccessChange[] }) {
+  if (changes.length === 0) {
+    return null
+  }
+  const losing = losersOf(changes)
+  return (
+    <Banner
+      tone="warn"
+      role="status"
+      className="mb-0"
+      title={
+        changes.length === 1
+          ? '1 change of access is not applied yet'
+          : `${changes.length} changes of access are not applied yet`
+      }
+    >
+      The catalog server did not take {changes.length === 1 ? 'it' : 'them'}. This is tried again
+      until it works.
+      {losing && ` Until then, nothing new runs as ${losing}: no queries, no runs.`}
+    </Banner>
+  )
 }
 
 /** The object's name, with a link to its catalog or namespace where that is there. A table has
  * none of its own: it may be a view, which has no page. */
 function ObjectName({ project, grant }: { project: string; grant: Grant }) {
   const { catalog, namespace, table } = grant.object
-  if (isWaiting(grant)) {
+  if (grant.state !== 'applied') {
     return objectName(grant.object)
   }
   if (!namespace) {

@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.auth.principal import Identity, Principal
 from control_plane.grants.applier import AccessApplier
-from control_plane.ports import CatalogServerError
 from control_plane.users.models import User
 
 logger = logging.getLogger(__name__)
@@ -55,22 +54,11 @@ async def admit(
             return None
     # PLATFORM_ADMINS only ever promotes: taking the role away is done in Ternakdata.
     if email in platform_admins and not user.is_platform_admin:
-        await _promote(db, user, applier)
+        await applier.lock()
+        user.is_platform_admin = True
+        # The first admin logs in before the catalog server is up: it gets this later.
+        await applier.commit_platform_admins()
     return user
-
-
-async def _promote(db: AsyncSession, user: User, applier: AccessApplier) -> None:
-    """Makes the user a platform admin, or leaves it to their next login: while the catalog
-    server cannot let them read every project, they still get in."""
-    await applier.lock()
-    user.is_platform_admin = True
-    try:
-        # Not an operator of the catalog server yet: the first admin logs in before it is up.
-        # They become one with their first token for it, or at the next start.
-        await applier.commit_platform_admins(operators=False)
-    except CatalogServerError as exc:
-        await db.refresh(user)
-        logger.warning("%s is not a platform admin yet: %s", user.username, exc)
 
 
 def principal_of(user: User, groups: tuple[str, ...]) -> Principal:

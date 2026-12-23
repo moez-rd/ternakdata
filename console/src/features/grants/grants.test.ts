@@ -3,6 +3,7 @@ import type { Grant, Member } from '@/api/client'
 import {
   accessOf,
   ALL_PEOPLE,
+  losersOf,
   objectName,
   objectOf,
   receiverDetail,
@@ -62,6 +63,12 @@ test('access can be given to all people, then people, then service accounts, not
     { value: 'u2', label: 'bi (service account)' },
     { value: 'u1', label: 'etl (service account)' },
   ])
+})
+
+test('losersOf names each receiver once', () => {
+  const changes = [{ losing: [max, etl] }, { losing: [] }, { losing: [{ kind: 'all_people' }, max] }]
+  expect(losersOf(changes as Parameters<typeof losersOf>[0])).toBe('Max, etl and all people')
+  expect(losersOf([{ losing: [] }])).toBe('')
 })
 
 test('receiverToGive leaves out what the API does not take', () => {

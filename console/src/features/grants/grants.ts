@@ -1,4 +1,4 @@
-import type { Grant, GrantGive, Member } from '@/api/client'
+import type { AccessChange, Grant, GrantGive, Member } from '@/api/client'
 import type { IconName } from '@/components/Icon'
 import type { SelectOption } from '@/components/ui/Select'
 import { memberLabel } from '../service-accounts/candidates'
@@ -41,6 +41,16 @@ export function receiverDetail(receiver: Grant['receiver']): string {
     case 'service_account':
       return 'Service account'
   }
+}
+
+/** Who loses access by these changes, each once, as in "all people, Max and etl". */
+export function losersOf(changes: readonly AccessChange[]): string {
+  const names = changes.flatMap(({ losing }) =>
+    losing.map((receiver) =>
+      receiver.kind === 'all_people' ? 'all people' : receiverName(receiver),
+    ),
+  )
+  return new Intl.ListFormat('en-GB').format(new Set(names))
 }
 
 /** Whom access can be given to: all people, then the project's people and its service accounts

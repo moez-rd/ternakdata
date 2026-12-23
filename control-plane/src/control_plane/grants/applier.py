@@ -10,23 +10,30 @@ A grant names its object, and the catalog server knows objects by place. So each
 is applied its object is looked up by name, and the grant remembers the place: access is taken
 away there, also when the object has another name by then.
 
+A change is saved before it is applied, with an AccessChange that says what to bring in line.
+That goes once it is applied. While the catalog server is down or refuses it, it is tried again
+(`keep_applying_changes`), and who loses access by it gets no new token (losses.py).
+
 What runs create, rename and drop, nobody tells: `check_catalog` finds it, after each run
 (after_runs.py).
 """
 
 import logging
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
+from contextlib import suppress
 from itertools import batched
 from typing import NamedTuple
 from uuid import UUID
 
 import anyio
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import and_, delete, func, insert, not_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.db import OpenDb
-from control_plane.grants.models import CheckedObject, Grant
+from control_plane.errors import AppError
+from control_plane.grants.models import AccessChange, CheckedObject, Grant
 from control_plane.issuer.subjects import (
     ADMIN_PREFIX,
     Access,
@@ -35,18 +42,34 @@ from control_plane.issuer.subjects import (
     admin_subject,
     all_people,
     owners,
+    parse_subject,
     subjects_of,
 )
 from control_plane.members.models import ProjectMember, ProjectRole
-from control_plane.ports import CatalogServer, CatalogServerError, Namespace
+from control_plane.ports import (
+    CatalogObjectNotFoundError,
+    CatalogServer,
+    CatalogServerError,
+    CatalogServerUnreachableError,
+    Namespace,
+)
 from control_plane.projects.models import Project, ProjectStatus
 from control_plane.users.models import User
+from ternakdata_connectors.types import Identifier
 
 logger = logging.getLogger(__name__)
 
 # Serializes changes of people and grants (pg_advisory_xact_lock): each one writes to the
 # catalog server what it reads here, so two at once could leave the older state there.
 LOCK_ID = 0x7464_6772_616E  # "tdgran"
+
+# What a namespace may be called that is created here, as in catalogs/schemas.py.
+NEW_NAME: TypeAdapter[str] = TypeAdapter(Identifier)
+
+# How often to look for changes that are not applied, in seconds; and while the catalog server
+# fails them, at most this long between two tries.
+INTERVAL = 1.0
+MAX_WAIT = 5.0
 
 
 class GrantedObject(NamedTuple):
@@ -61,12 +84,10 @@ class GrantedObject(NamedTuple):
 
 
 def objects_of(grants: Iterable[Grant]) -> list[GrantedObject]:
-    """What these grants are on, for a `commit_…`. Without the catalogs that the catalog server
-    does not have yet: one gets its grants when it is made (catalogs/service.py)."""
+    """What these grants are on, for a `commit_…`."""
     return [
         GrantedObject(g.project_id, g.catalog_id, g.namespace, g.table_name, g.applied_to)
         for g in grants
-        if g.catalog.status == CatalogStatus.ACTIVE
     ]
 
 
@@ -75,12 +96,22 @@ def grant_name(namespace: Namespace) -> str:
     return ".".join(namespace).lower()
 
 
+def can_be_created(name: str) -> bool:
+    """Whether a namespace of this name may be created here: its last level, the only one that
+    is new."""
+    try:
+        NEW_NAME.validate_python(name.rpartition(".")[2])
+    except ValidationError:
+        return False
+    return True
+
+
 class AccessApplier:
     """Applies the changes of one database session to the catalog server.
 
-    A change goes: `lock`, change the rows, then a `commit_…`. That applies the new state and
-    commits. If the catalog server refuses or is unreachable, nothing is kept: the rows are
-    rolled back, and what was applied already is put back.
+    A change goes: `lock`, change the rows, then a `commit_…`. That commits, and then applies.
+    It does not fail when the catalog server does: `waiting` says so, and the change is tried
+    again later.
     """
 
     def __init__(
@@ -89,6 +120,8 @@ class AccessApplier:
         self.session = session
         self.catalog_server = catalog_server
         self.login_enabled = login_enabled
+        # Whether a change that was committed here is not applied yet.
+        self.waiting = False
 
     async def lock(self) -> None:
         """Waits for other changes, until this transaction ends. Read what the change depends
@@ -104,56 +137,59 @@ class AccessApplier:
         return objects_of(grants)
 
     async def commit_members(
-        self, *project_ids: UUID, objects: Sequence[GrantedObject] = ()
+        self,
+        *project_ids: UUID,
+        objects: Sequence[GrantedObject] = (),
+        losing: Collection[UUID] = (),
     ) -> None:
         """Commits a change of who is in these projects, or owns them, and of the grants on
-        `objects`."""
-        apply_grants = self._applying(objects)
-
-        async def apply() -> None:
-            for project_id in await self._active_projects(project_ids):
-                await self.apply_members(project_id)
-            await apply_grants()
-
-        await self._commit(apply)
+        `objects` in them. `losing`: who loses access by it. Nobody who was removed from
+        Ternakdata: they get no token anyway."""
+        await self._commit(*_member_changes(project_ids, objects, losing))
 
     async def commit_platform_admins(
-        self, *, operators: bool = True, objects: Sequence[GrantedObject] = ()
+        self,
+        *project_ids: UUID,
+        objects: Sequence[GrantedObject] = (),
+        losing: Collection[UUID] = (),
     ) -> None:
-        """Commits a change of who is a platform admin: they read every project's catalogs. As
-        `operators` they may also do everything on the catalog server, with a token of their
-        own (catalog_server/router.py). And of the grants on `objects`."""
-        apply_grants = self._applying(objects)
-
-        async def apply() -> None:
-            if operators:
-                await self._apply_operators()
-            for project_id in await self._active_projects():
-                await self.apply_members(project_id)
-            await apply_grants()
-
-        await self._commit(apply)
+        """Commits a change of who is a platform admin: they read every project's catalogs, and
+        may do everything on the catalog server, with a token of their own
+        (catalog_server/router.py). And `commit_members` for these projects."""
+        await self._commit(
+            AccessChange(losing=list(losing)), *_member_changes(project_ids, objects)
+        )
 
     async def commit_grants(
-        self, objects: Sequence[GrantedObject], *, losing_write: ProjectSubject | None = None
+        self,
+        objects: Sequence[GrantedObject],
+        *,
+        losing: Collection[UUID | None] = (),
+        losing_write: ProjectSubject | None = None,
+        make_namespace: bool = False,
     ) -> None:
-        """Commits a change of the grants on `objects`.
+        """Commits a change of the grants on `objects`, all of one project. `losing`: who loses
+        access by it; None for all people. `make_namespace`: write was given on a namespace
+        that may not be there.
 
         `losing_write` is the writing subject of who may write less than before. What its runs
         created is theirs on the catalog server, and stays open to them without a grant. So it
         loses everything there, and gets back what its grants give, on other objects too: a run
         that uses one at that moment may be refused.
         """
-        if losing_write is not None and losing_write.user_id is not None:
-            objects = [*objects, *await self.granted_to(losing_write.user_id)]
-        apply_grants = self._applying(objects)
-
-        async def apply() -> None:
-            if losing_write is not None:
-                await self.catalog_server.forget_subject(losing_write)
-            await apply_grants()
-
-        await self._commit(apply)
+        if not objects:
+            await self.session.commit()
+            return
+        await self._commit(
+            AccessChange(
+                project_id=objects[0].project_id,
+                objects=_saved(objects),
+                make_namespace=make_namespace,
+                forget=None if losing_write is None else str(losing_write),
+                losing=[user_id for user_id in losing if user_id is not None],
+                all_people_lose=None in losing,
+            )
+        )
 
     async def commit_namespace(self, catalog: Catalog, namespace: Namespace) -> None:
         """Applies the grants that waited for this namespace, which was just made."""
@@ -165,8 +201,10 @@ class AccessApplier:
                 Grant.table_name.is_(None),
             )
         )
-        if objects := objects_of(waiting):
-            await self.commit_grants(objects)
+        if grants := waiting.all():
+            for grant in grants:
+                grant.applied = False
+            await self.commit_grants(objects_of(grants))
 
     async def commit_dropped_namespace(self, catalog: Catalog, namespace: Namespace) -> None:
         """Deletes the grants on a namespace that was just dropped, and on all that was in
@@ -177,9 +215,10 @@ class AccessApplier:
             or_(Grant.namespace == name, func.starts_with(Grant.namespace, f"{name}.")),
         )
         # A table may have moved to another namespace before: its access goes as well.
-        objects = objects_of(await self.session.scalars(select(Grant).where(inside)))
+        grants = (await self.session.scalars(select(Grant).where(inside))).all()
+        objects, losing = objects_of(grants), {grant.user_id for grant in grants}
         await self.session.execute(delete(Grant).where(inside))
-        await self.commit_grants(objects)
+        await self.commit_grants(objects, losing=losing)
 
     async def apply_everything(self) -> int:
         """Applies the platform admins, and every project's people and grants. Commits as it
@@ -191,15 +230,12 @@ class AccessApplier:
         for project_id in projects:
             await self.lock()
             await self.apply_members(project_id)
-            catalogs = await self.session.scalars(
-                select(Catalog.id).where(
-                    Catalog.project_id == project_id, Catalog.status == CatalogStatus.ACTIVE
-                )
-            )
+            catalogs = await self._active_catalogs(project_id)
             grants = await self.session.scalars(select(Grant).where(Grant.project_id == project_id))
             # Every catalog: the owners' role reads those without a grant too.
             objects = [GrantedObject(project_id, catalog_id) for catalog_id in catalogs]
-            await self._applying([*objects, *objects_of(grants)])()
+            granted = [o for o in objects_of(grants) if o.catalog_id in catalogs]
+            await self._apply_objects([*objects, *granted], {})
             await self.session.commit()
         return len(projects)
 
@@ -274,23 +310,94 @@ class AccessApplier:
 
     async def apply_catalog(self, project_id: UUID, catalog_id: UUID) -> None:
         """Gives everyone what they have on the catalog now, and nothing else."""
-        await self._applying([GrantedObject(project_id, catalog_id)])()
+        await self._apply_objects([GrantedObject(project_id, catalog_id)], {})
 
-    def _applying(self, objects: Iterable[GrantedObject]) -> Callable[[], Awaitable[None]]:
-        """What gives everyone what they have on these objects at that moment, and nothing
-        else. Called again, after a rollback, it also does so where only the first call found
-        them."""
-        places = {o.applied_to: o for o in objects if o.applied_to is not None}
-        names = dict.fromkeys(o._replace(applied_to=None) for o in objects)
+    async def apply_change(self, change_id: UUID) -> AppError | None:
+        """Applies a saved change, if nobody did meanwhile, and commits. Returns why it could
+        not: it stays then."""
+        await self.lock()
+        change = await self.session.get(AccessChange, change_id, populate_existing=True)
+        if change is None:
+            await self.session.commit()
+            return None
+        places: dict[str, GrantedObject] = {}
+        try:
+            # Its grants say that they are applied only if they are.
+            async with self.session.begin_nested():
+                await self._apply_change(change, places)
+        except AppError as error:
+            if not change.failed:
+                logger.warning("A change of access is not applied yet: %s", error)
+            change.failed = True
+            # Where some of it may apply by now: the next try looks there too, also when the
+            # objects have other names by then.
+            found = [name._replace(applied_to=place) for place, name in places.items()]
+            known = {o.applied_to for o in _objects_in(change)}
+            new = _saved(o for o in found if o.applied_to not in known)
+            change.objects = [*change.objects, *new]
+            await self.session.commit()
+            return error
+        await self.session.delete(change)
+        await self.session.commit()
+        return None
 
-        async def apply() -> None:
-            for name in names:
-                for place in await self._find(name):
-                    places[place] = name
-            for place, name in places.items():
-                await self._apply_at(place, name)
+    async def _apply_change(self, change: AccessChange, places: dict[str, GrantedObject]) -> None:
+        """Adds to `places` where it gives and takes access, before it does."""
+        if change.project_id is None:
+            await self._apply_operators()
+            for project_id in await self._active_projects():
+                await self.apply_members(project_id)
+            return
+        # One that is not there yet gets its roles when it is made (projects/service.py).
+        if change.project_id not in await self._active_projects(change.project_id):
+            return
+        if change.members:
+            await self.apply_members(change.project_id)
+        objects = _objects_in(change)
+        if change.forget is not None:
+            subject = parse_subject(change.forget)
+            await self.catalog_server.forget_subject(subject)
+            if subject.user_id is not None:
+                granted = await self.granted_to(subject.user_id)
+                objects += [o for o in granted if o.project_id == change.project_id]
+        # Another one gets its grants when it is made (catalogs/service.py), or is gone.
+        catalogs = await self._active_catalogs(change.project_id)
+        objects = [o for o in objects if o.catalog_id in catalogs]
+        if change.make_namespace:
+            for on in objects:
+                await self._make_namespace(on)
+        await self._apply_objects(objects, places)
 
-        return apply
+    async def _make_namespace(self, on: GrantedObject) -> None:
+        """Makes the namespace, unless it is there or nobody may write it any more. Without its
+        parent, or with a name that cannot be created, its grants wait for it."""
+        if on.namespace is None or on.table_name is not None or not can_be_created(on.namespace):
+            return
+        writable = select(Grant.id).where(
+            Grant.catalog_id == on.catalog_id,
+            Grant.namespace == on.namespace,
+            Grant.table_name.is_(None),
+            Grant.access == Access.WRITE,
+        )
+        if await self.session.scalar(writable.limit(1)) is None:
+            return
+        levels = tuple(on.namespace.split("."))
+        if await self.catalog_server.find_object(on.catalog_id, levels) is None:
+            with suppress(CatalogObjectNotFoundError):
+                await self.catalog_server.create_namespace(on.catalog_id, levels)
+
+    async def _apply_objects(
+        self, objects: Iterable[GrantedObject], places: dict[str, GrantedObject]
+    ) -> None:
+        """Gives everyone what they have on these objects now, and nothing else. Adds to
+        `places` where that is, before it does."""
+        objects = list(objects)
+        places.update({o.applied_to: o for o in objects if o.applied_to is not None})
+        for name in dict.fromkeys(o._replace(applied_to=None) for o in objects):
+            for place in await self._find(name):
+                places[place] = name
+        for place, name in places.items():
+            await self._apply_at(place, name)
 
     async def _find(self, name: GrantedObject) -> set[str]:
         """Looks up where the object of this name is now, for `_note`."""
@@ -310,7 +417,9 @@ class AccessApplier:
             select(Grant.applied_to).where(of_name, Grant.applied_to.is_not(None))
         )
         places = {p for p in before if p is not None}
-        await self.session.execute(update(Grant).where(of_name).values(applied_to=place))
+        await self.session.execute(
+            update(Grant).where(of_name).values(applied_to=place, applied=True)
+        )
         if place is not None:
             places.add(place)
             # It had another name before, whose grants do not follow it.
@@ -355,39 +464,59 @@ class AccessApplier:
         for subject in sorted(current - admins):
             await self.catalog_server.set_operator(subject, False)
 
-    async def _active_projects(self, among: tuple[UUID, ...] | None = None) -> list[UUID]:
-        """The projects the catalog server has, of these or of all. Another one gets its
-        roles when it is made (projects/service.py)."""
+    async def _active_projects(self, project_id: UUID | None = None) -> list[UUID]:
+        """The projects that the catalog server has: all, or this one if it does."""
         query = select(Project.id).where(Project.status == ProjectStatus.ACTIVE)
-        if among is not None:
-            query = query.where(Project.id.in_(among))
+        if project_id is not None:
+            query = query.where(Project.id == project_id)
         return list(await self.session.scalars(query.order_by(Project.id)))
 
-    async def _commit(self, apply: Callable[[], Awaitable[None]]) -> None:
-        await self.session.flush()
-        try:
-            await apply()
-        except CatalogServerError as exc:
-            await self.session.rollback()
-            await self._put_back(apply)
-            raise CatalogServerError(f"Nothing was changed: {exc}") from exc
-        await self.session.commit()
-
-    async def _put_back(self, apply: Callable[[], Awaitable[None]]) -> None:
-        """Applies again, after a rollback: what the rows say is the state before."""
-        try:
-            await self.lock()
-            await apply()
-            # Keeps where the grants are applied now.
-            await self.session.commit()
-        except CatalogServerError as exc:
-            logger.warning(
-                "Part of a refused change may still apply on the catalog server (%s): the next "
-                "start puts it right",
-                exc,
+    async def _active_catalogs(self, project_id: UUID) -> list[UUID]:
+        """The project's catalogs that the catalog server has."""
+        return list(
+            await self.session.scalars(
+                select(Catalog.id)
+                .where(Catalog.project_id == project_id, Catalog.status == CatalogStatus.ACTIVE)
+                .order_by(Catalog.id)
             )
-        finally:
-            await self.session.rollback()
+        )
+
+    async def _commit(self, *changes: AccessChange) -> None:
+        self.session.add_all(changes)
+        await self.session.commit()
+        for change_id in [change.id for change in changes]:
+            if await self.apply_change(change_id) is not None:
+                self.waiting = True
+
+
+def _member_changes(
+    project_ids: Iterable[UUID],
+    objects: Sequence[GrantedObject],
+    losing: Collection[UUID] = (),
+) -> list[AccessChange]:
+    return [
+        AccessChange(
+            project_id=project_id,
+            members=True,
+            objects=_saved(o for o in objects if o.project_id == project_id),
+            losing=list(losing),
+        )
+        for project_id in project_ids
+    ]
+
+
+def _saved(objects: Iterable[GrantedObject]) -> list[list[str | None]]:
+    """The objects as an AccessChange holds them."""
+    return [[str(o.catalog_id), o.namespace, o.table_name, o.applied_to] for o in objects]
+
+
+def _objects_in(change: AccessChange) -> list[GrantedObject]:
+    if change.project_id is None:
+        return []
+    return [
+        GrantedObject(change.project_id, UUID(catalog_id), namespace, table, applied_to)
+        for catalog_id, namespace, table, applied_to in change.objects
+    ]
 
 
 async def reapply(open_db: OpenDb, catalog_server: CatalogServer, *, login_enabled: bool) -> None:
@@ -416,3 +545,44 @@ async def keep_reapplying(
             logger.info("Access cannot be reapplied to the catalog server yet (%s)", exc)
         await anyio.sleep(wait)
         wait = min(wait * 2, max_wait)
+
+
+async def apply_changes(
+    open_db: OpenDb, catalog_server: CatalogServer, *, login_enabled: bool
+) -> bool:
+    """Tries every change that is not applied yet. Returns whether all of them are now: one
+    that the catalog server refuses does not hold up the others."""
+    async with open_db() as session:
+        changes = (await session.scalars(select(AccessChange.id).order_by(AccessChange.id))).all()
+    done = True
+    for change_id in changes:
+        try:
+            async with open_db() as session:
+                applier = AccessApplier(session, catalog_server, login_enabled=login_enabled)
+                error = await applier.apply_change(change_id)
+        except Exception:
+            logger.exception("Access change %s could not be applied", change_id)
+            done = False
+            continue
+        if error is None:
+            logger.info("Access change %s is applied", change_id)
+            continue
+        done = False
+        if isinstance(error, CatalogServerUnreachableError):
+            break
+    return done
+
+
+async def keep_applying_changes(
+    open_db: OpenDb, catalog_server: CatalogServer, *, login_enabled: bool
+) -> None:
+    """Runs apply_changes for as long as the control plane runs; less often while it fails."""
+    wait = INTERVAL
+    while True:
+        try:
+            done = await apply_changes(open_db, catalog_server, login_enabled=login_enabled)
+        except Exception:
+            logger.exception("Could not look for access changes")
+            done = False
+        wait = INTERVAL if done else min(wait * 2, MAX_WAIT)
+        await anyio.sleep(wait)

@@ -88,7 +88,7 @@ class IngestionExecutor:
             "kind": target.source_kind,
             "settings": connection.settings if connection is not None else {},
             "secret": secret,
-            "auth": context.auth(),
+            "auth": await context.auth(),
             "source": target.source,
             "source_volume": source_volume,
             "allow_private": context.environment.allow_private_sources,
@@ -121,7 +121,7 @@ async def _python_spec(
         if connection is None
         else {"kind": connection.kind, "settings": code_settings(connection)},
         "secret": secret,
-        "auth": context.auth(),
+        "auth": await context.auth(),
         "allow_private": context.environment.allow_private_sources,
         "target": destination,
         "full_refresh": full_refresh,

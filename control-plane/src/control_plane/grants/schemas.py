@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal, Self
@@ -5,10 +6,11 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from control_plane.catalogs.models import SQL_NAME_PATTERN
-from control_plane.grants.models import Grant
+from control_plane.catalogs.models import SQL_NAME_PATTERN, CatalogStatus
+from control_plane.grants.models import AccessChange, Grant
 from control_plane.ids import ShortId
 from control_plane.issuer.subjects import Access
+from control_plane.users.models import User
 from control_plane.users.schemas import PersonRef
 
 
@@ -92,6 +94,7 @@ class GrantObject(BaseModel):
 
 class GrantState(StrEnum):
     APPLIED = "applied"
+    NOT_APPLIED = "not_applied"
     WAITING_FOR_OBJECT = "waiting_for_object"
 
 
@@ -119,8 +122,9 @@ class GrantRead(BaseModel):
     object: GrantObject
     access: Access
     state: GrantState = Field(
-        description="applied: the receiver has the access. waiting_for_object: nothing has the "
-        "name yet"
+        description="applied: the receiver has the access. not_applied: the catalog server does "
+        "not have the grant as it is now; it is tried again until it does. waiting_for_object: "
+        "nothing has the name yet"
     )
     given_by: PersonRef | None = Field(
         description="Who gave the access it has now. Unset once that person is removed, or "
@@ -132,23 +136,45 @@ class GrantRead(BaseModel):
     def of(cls, grant: Grant) -> Self:
         return cls(
             id=grant.short_id,
-            receiver=_receiver_of(grant),
+            receiver=receiver_of(grant.user),
             object=GrantObject(
                 catalog=grant.catalog.sql_name,
                 namespace=grant.namespace.split(".") if grant.namespace else None,
                 table=grant.table_name,
             ),
             access=grant.access,
-            state=GrantState.APPLIED if grant.applied_to else GrantState.WAITING_FOR_OBJECT,
+            state=_state_of(grant),
             given_by=PersonRef.model_validate(grant.given_by) if grant.given_by else None,
             given_at=grant.given_at,
         )
 
 
-def _receiver_of(
-    grant: Grant,
+class AccessChangeRead(BaseModel):
+    """A change of people or grants that the catalog server does not have yet. It is tried
+    again until it does."""
+
+    losing: list[ReceiverRead] = Field(
+        description="Who loses access by it: until it is applied they run no queries, and "
+        "nothing runs as them. Empty if it only gives access"
+    )
+
+    @classmethod
+    def of(cls, change: AccessChange, users: Mapping[UUID, User]) -> Self:
+        """`users`: those who are still registered, by id."""
+        losing = [receiver_of(users[user_id]) for user_id in change.losing if user_id in users]
+        return cls(losing=[receiver_of(None), *losing] if change.all_people_lose else losing)
+
+
+def _state_of(grant: Grant) -> GrantState:
+    # A catalog that is not active gets its grants when it is made.
+    if not grant.applied and grant.catalog.status == CatalogStatus.ACTIVE:
+        return GrantState.NOT_APPLIED
+    return GrantState.APPLIED if grant.applied_to else GrantState.WAITING_FOR_OBJECT
+
+
+def receiver_of(
+    user: User | None,
 ) -> AllPeopleReceiver | PersonReceiverRead | ServiceAccountReceiverRead:
-    user = grant.user
     if user is None:
         return AllPeopleReceiver(kind="all_people")
     if user.email is None:

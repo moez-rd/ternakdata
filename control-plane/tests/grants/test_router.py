@@ -15,7 +15,7 @@ from control_plane.catalogs.models import Catalog
 from control_plane.grants.models import Grant
 from control_plane.issuer.subjects import Access
 from control_plane.users.models import User
-from tests.conftest import FakeCatalogServer, grant_object
+from tests.conftest import FakeCatalogServer, apply_waiting, grant_object
 
 pytestmark = pytest.mark.anyio
 
@@ -270,9 +270,14 @@ async def test_a_disabled_service_account_keeps_its_grants(
         assert ((await client.get(GRANTS)).json(), catalog_server.subject_access) == before
 
 
+@pytest.mark.parametrize("while_down", [False, True])
 @pytest.mark.parametrize("leaving", ["project", "ternakdata", "service account"])
 async def test_grants_go_with_who_leaves(
-    client: httpx.AsyncClient, catalog_server: FakeCatalogServer, leaving: str
+    client: httpx.AsyncClient,
+    session: AsyncSession,
+    catalog_server: FakeCatalogServer,
+    leaving: str,
+    while_down: bool,
 ) -> None:
     await add_catalog(client)
     person, account = await add_person(client), await add_account(client)
@@ -286,12 +291,14 @@ async def test_grants_go_with_who_leaves(
         "service account": (f"{PROJECT}/service-accounts/{account['id']}", "person"),
     }[leaving]
 
-    catalog_server.fail = True
-    refused = await client.delete(path)
-    catalog_server.fail = False
-    assert refused.status_code == 502, refused.text
-    assert len((await client.get(GRANTS)).json()) == 3
-    assert (await client.delete(path)).status_code == 204
+    if while_down:
+        catalog_server.fail = True
+        assert (await client.delete(path)).status_code == 202
+        catalog_server.fail = False
+        assert len(catalog_server.subject_access) == 4
+        assert await apply_waiting(session, catalog_server)
+    else:
+        assert (await client.delete(path)).status_code == 204
 
     left = [grant["receiver"]["kind"] for grant in (await client.get(GRANTS)).json()]
     assert left == ["all_people", stays]
@@ -349,31 +356,6 @@ async def test_a_grant_goes_with_its_catalog(
     assert {catalog_id for catalog_id, _ in catalog_server.role_access} == set(
         catalog_server.catalogs
     )
-
-
-async def test_nothing_changes_while_the_catalog_server_fails(
-    client: httpx.AsyncClient,
-    catalog_server: FakeCatalogServer,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    await add_catalog(client, "prod")
-    await add_catalog(client, "payroll", all_people_read=False)
-    before = (await client.get(GRANTS)).json()
-    caplog.set_level(logging.INFO, logger="control_plane.grants.service")
-    caplog.clear()
-
-    catalog_server.fail = True
-    given = await client.put(GRANTS, json=read_for_all("payroll"))
-    taken = await client.delete(f"{GRANTS}/{before[0]['id']}")
-    catalog_server.fail = False
-
-    for refused in (given, taken):
-        assert (refused.status_code, refused.json()["detail"]) == (
-            502,
-            "Nothing was changed: Catalog server is unreachable",
-        )
-    assert (await client.get(GRANTS)).json() == before
-    assert [r for r in caplog.records if r.name == "control_plane.grants.service"] == []
 
 
 async def test_a_failed_catalog_keeps_its_choice_for_the_retry(

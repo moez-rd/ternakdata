@@ -497,6 +497,7 @@ def upgrade() -> None:
         sa.Column("namespace", sa.Text(), nullable=True),
         sa.Column("table_name", sa.Text(), nullable=True),
         sa.Column("applied_to", sa.Text(), nullable=True),
+        sa.Column("applied", sa.Boolean(), nullable=False),
         sa.Column(
             "access",
             sa.Enum(
@@ -563,6 +564,28 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("catalog_id", "place", name=op.f("pk_checked_objects")),
+    )
+    op.create_table(
+        "access_changes",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("project_id", sa.Uuid(), nullable=True),
+        sa.Column("members", sa.Boolean(), nullable=False),
+        sa.Column("objects", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+        sa.Column("make_namespace", sa.Boolean(), nullable=False),
+        sa.Column("forget", sa.Text(), nullable=True),
+        sa.Column("losing", postgresql.ARRAY(sa.Uuid()), nullable=False),
+        sa.Column("all_people_lose", sa.Boolean(), nullable=False),
+        sa.Column("failed", sa.Boolean(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["project_id"],
+            ["projects.id"],
+            name=op.f("fk_access_changes_project_id_projects"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_access_changes")),
+    )
+    op.create_index(
+        op.f("ix_access_changes_project_id"), "access_changes", ["project_id"], unique=False
     )
     op.create_table(
         "use_permissions",
@@ -1504,6 +1527,8 @@ def downgrade() -> None:
     op.drop_table("workspace_blobs")
     op.drop_index(op.f("ix_use_permissions_user_id"), table_name="use_permissions")
     op.drop_table("use_permissions")
+    op.drop_index(op.f("ix_access_changes_project_id"), table_name="access_changes")
+    op.drop_table("access_changes")
     op.drop_table("checked_objects")
     op.drop_index(op.f("ix_grants_user_id"), table_name="grants")
     op.drop_index(op.f("ix_grants_project_id"), table_name="grants")

@@ -1,7 +1,6 @@
 import logging
 from collections.abc import Sequence
 
-from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,9 +8,15 @@ from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
-from control_plane.grants.applier import AccessApplier, grant_name, objects_of
-from control_plane.grants.models import Grant
+from control_plane.grants.applier import (
+    AccessApplier,
+    can_be_created,
+    grant_name,
+    objects_of,
+)
+from control_plane.grants.models import AccessChange, Grant
 from control_plane.grants.schemas import (
+    AccessChangeRead,
     AllPeopleReceiver,
     GrantGive,
     GrantObject,
@@ -21,15 +26,11 @@ from control_plane.grants.schemas import (
 from control_plane.ids import new_id
 from control_plane.issuer.subjects import Access, ProjectSubject, subjects_of
 from control_plane.members.models import ProjectMember
-from control_plane.ports import CatalogServer
+from control_plane.ports import CatalogServer, CatalogServerError
 from control_plane.projects.models import Project
 from control_plane.users.models import User
-from ternakdata_connectors.types import Identifier
 
 logger = logging.getLogger(__name__)
-
-# What a namespace may be called that is created here, as in catalogs/schemas.py.
-NEW_NAME: TypeAdapter[str] = TypeAdapter(Identifier)
 
 
 async def new_grant(
@@ -102,7 +103,7 @@ class GrantService:
     """The grants of a project. Only its owners, and platform admins, see and change them.
 
     A change works at once, also for tokens issued before; at most a query that already reads
-    its tables finishes. While the catalog server refuses a change, nothing is changed.
+    its tables finishes. While the catalog server is down it is kept, and applied later.
     """
 
     def __init__(
@@ -134,6 +135,21 @@ class GrantService:
             )
         ).all()
 
+    async def list_waiting(self, project_id: str) -> Sequence[AccessChangeRead]:
+        """The project's changes of people and grants that are not applied yet, oldest first."""
+        project = await find_project(self.session, self.principal, project_id, owner=True)
+        changes = (
+            await self.session.scalars(
+                select(AccessChange)
+                .where(AccessChange.project_id == project.id)
+                .order_by(AccessChange.id)
+            )
+        ).all()
+        losing = {user_id for change in changes for user_id in change.losing}
+        users = await self.session.scalars(select(User).where(User.id.in_(losing)))
+        by_id = {user.id: user for user in users}
+        return [AccessChangeRead.of(change, by_id) for change in changes]
+
     async def give(self, project_id: str, data: GrantGive) -> Grant:
         """Gives the receiver the access, in place of what it has on the object. The same
         access again only applies it again, to what has the name now."""
@@ -141,8 +157,12 @@ class GrantService:
         await self.applier.lock()
         catalog = await self._catalog(project, data.object)
         receiver = await self._receiver(project, data.receiver)
+        make_namespace = False
         if data.access is Access.WRITE:
-            await self._make_namespace(catalog, data.object)
+            try:
+                await self._make_namespace(catalog, data.object)
+            except CatalogServerError:
+                make_namespace = True  # with the grant, once it is applied
         namespace = grant_name(tuple(data.object.namespace)) if data.object.namespace else None
         table = data.object.table
         grant = await self.session.scalar(
@@ -175,7 +195,13 @@ class GrantService:
             grant.access = data.access
             grant.given_by_id = self.principal.user_id
             grant.given_at = func.now()
-        await self.applier.commit_grants(objects_of([grant]), losing_write=losing_write)
+        grant.applied = False
+        await self.applier.commit_grants(
+            objects_of([grant]),
+            losing=[] if losing_write is None else [grant.user_id],
+            losing_write=losing_write,
+            make_namespace=make_namespace,
+        )
         if changed:
             log_given(
                 self.principal, catalog, data.access, receiver, namespace=namespace, table=table
@@ -195,8 +221,9 @@ class GrantService:
         access, receiver = grant.access, grant.user
         name = _object_name(grant.catalog, grant.namespace, grant.table_name)
         objects, losing_write = objects_of([grant]), _writing(grant)
+        losing = [grant.user_id]
         await self.session.delete(grant)
-        await self.applier.commit_grants(objects, losing_write=losing_write)
+        await self.applier.commit_grants(objects, losing=losing, losing_write=losing_write)
         logger.info(
             "%s took %s on %s from %s", self.principal.username, access, name, _name(receiver)
         )
@@ -219,13 +246,11 @@ class GrantService:
         namespace = tuple(on.namespace)
         if await self.catalog_server.find_object(catalog.id, namespace) is not None:
             return
-        try:
-            NEW_NAME.validate_python(namespace[-1])
-        except ValidationError:
+        if not can_be_created(grant_name(namespace)):
             raise InvalidRequestError(
                 f"There is no namespace {'.'.join(namespace)}, and none can be created with that "
                 "name: use at most 63 letters, digits and _, and no digit first"
-            ) from None
+            )
         await self.catalog_server.create_namespace(catalog.id, namespace)
 
     async def _receiver(

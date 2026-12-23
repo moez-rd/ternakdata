@@ -232,6 +232,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/grants/waiting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Waiting Changes
+         * @description The project's changes of people and grants that the catalog server does not have yet,
+         *     oldest first. Owners only.
+         */
+        get: operations["list_waiting_changes_api_v1_projects__project_id__grants_waiting_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/grants/{grant_id}": {
         parameters: {
             query?: never;
@@ -1831,6 +1852,18 @@ export interface components {
          */
         Access: "read" | "write";
         /**
+         * AccessChangeRead
+         * @description A change of people or grants that the catalog server does not have yet. It is tried
+         *     again until it does.
+         */
+        AccessChangeRead: {
+            /**
+             * Losing
+             * @description Who loses access by it: until it is applied they run no queries, and nothing runs as them. Empty if it only gives access
+             */
+            losing: (components["schemas"]["AllPeopleReceiver"] | components["schemas"]["PersonReceiverRead"] | components["schemas"]["ServiceAccountReceiverRead"])[];
+        };
+        /**
          * AfterTrigger
          * @description Runs the job whenever a run of another target of the project succeeds: Run now, or
          *     one of a job.
@@ -2827,7 +2860,7 @@ export interface components {
             receiver: components["schemas"]["AllPeopleReceiver"] | components["schemas"]["PersonReceiverRead"] | components["schemas"]["ServiceAccountReceiverRead"];
             object: components["schemas"]["GrantObject"];
             access: components["schemas"]["Access"];
-            /** @description applied: the receiver has the access. waiting_for_object: nothing has the name yet */
+            /** @description applied: the receiver has the access. not_applied: the catalog server does not have the grant as it is now; it is tried again until it does. waiting_for_object: nothing has the name yet */
             state: components["schemas"]["GrantState"];
             /** @description Who gave the access it has now. Unset once that person is removed, or when there was no login */
             given_by: components["schemas"]["PersonRef"] | null;
@@ -2841,7 +2874,7 @@ export interface components {
          * GrantState
          * @enum {string}
          */
-        GrantState: "applied" | "waiting_for_object";
+        GrantState: "applied" | "not_applied" | "waiting_for_object";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -6168,6 +6201,44 @@ export interface operations {
                     "application/json": components["schemas"]["GrantRead"];
                 };
             };
+            /** @description Saved, but the catalog server does not have the change of access yet. It is tried again until it does */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_waiting_changes_api_v1_projects__project_id__grants_waiting_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessChangeRead"][];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -6191,6 +6262,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Saved, but the catalog server does not have the change of access yet. It is tried again until it does */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Successful Response */
             204: {
                 headers: {
@@ -9441,6 +9519,13 @@ export interface operations {
                     "application/json": components["schemas"]["MemberRead"];
                 };
             };
+            /** @description Saved, but the catalog server does not have the change of access yet. It is tried again until it does */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -9464,6 +9549,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Saved, but the catalog server does not have the change of access yet. It is tried again until it does */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Successful Response */
             204: {
                 headers: {
@@ -9506,6 +9598,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MemberRead"];
                 };
+            };
+            /** @description Saved, but the catalog server does not have the change of access yet. It is tried again until it does */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -9560,6 +9659,13 @@ export interface operations {
                     "application/json": components["schemas"]["UserRead"];
                 };
             };
+            /** @description Saved, but the catalog server does not have the change of access yet. It is tried again until it does */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -9582,6 +9688,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Saved, but the catalog server does not have the change of access yet. It is tried again until it does */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Successful Response */
             204: {
                 headers: {
@@ -9623,6 +9736,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UserRead"];
                 };
+            };
+            /** @description Saved, but the catalog server does not have the change of access yet. It is tried again until it does */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -9765,6 +9885,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Saved, but the catalog server does not have the change of access yet. It is tried again until it does */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Successful Response */
             204: {
                 headers: {

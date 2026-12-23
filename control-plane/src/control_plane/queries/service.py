@@ -20,6 +20,7 @@ from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.errors import InvalidRequestError
+from control_plane.grants.losses import LossWaitsError, loss_waits
 from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.paths import InvalidPathError
 from control_plane.ports import (
@@ -123,9 +124,12 @@ async def run_project_query(
     args: Mapping[str, QueryArg] | None = None,
 ) -> QueryResult:
     """Check `sql` against the active catalogs of `subject`'s project and run it on
-    `engine`, as `subject`: the catalog server refuses what its grants do not give."""
+    `engine`, as `subject`: the catalog server refuses what its grants do not give. Raises
+    LossWaitsError while it does not have a change that takes access from `subject`."""
     catalogs = await _active_catalogs(session, subject.project_id)
     check_query(sql, [c.name for c in catalogs])
+    if await loss_waits(session, subject):
+        raise LossWaitsError
     try:
         return await engine.run(subject, catalogs, sql, max_rows, args)
     except UnknownCatalogError as exc:

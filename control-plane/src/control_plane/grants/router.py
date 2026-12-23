@@ -1,7 +1,7 @@
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Response, status
 
-from control_plane.deps import GrantServiceDep
-from control_plane.grants.schemas import GrantGive, GrantRead
+from control_plane.deps import MAY_WAIT, GrantServiceDep, say_if_waiting
+from control_plane.grants.schemas import AccessChangeRead, GrantGive, GrantRead
 
 router = APIRouter(prefix="/projects/{project_id}/grants", tags=["grants"])
 
@@ -13,15 +13,29 @@ async def list_grants(project_id: str, service: GrantServiceDep) -> list[GrantRe
     return [GrantRead.of(grant) for grant in await service.list(project_id)]
 
 
-@router.put("")
-async def give_grant(project_id: str, data: GrantGive, service: GrantServiceDep) -> GrantRead:
+@router.get("/waiting")
+async def list_waiting_changes(project_id: str, service: GrantServiceDep) -> list[AccessChangeRead]:
+    """The project's changes of people and grants that the catalog server does not have yet,
+    oldest first. Owners only."""
+    return list(await service.list_waiting(project_id))
+
+
+@router.put("", responses=MAY_WAIT)
+async def give_grant(
+    project_id: str, data: GrantGive, service: GrantServiceDep, response: Response
+) -> GrantRead:
     """Gives a person or service account of the project, or all its people, access. Owners
     only. It replaces what the receiver has on the object, and works at once."""
-    return GrantRead.of(await service.give(project_id, data))
+    grant = await service.give(project_id, data)
+    say_if_waiting(response, service.applier)
+    return GrantRead.of(grant)
 
 
-@router.delete("/{grant_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def take_grant(project_id: str, grant_id: str, service: GrantServiceDep) -> None:
+@router.delete("/{grant_id}", status_code=status.HTTP_204_NO_CONTENT, responses=MAY_WAIT)
+async def take_grant(
+    project_id: str, grant_id: str, service: GrantServiceDep, response: Response
+) -> None:
     """Takes access away. Owners only. Works at once, also for a running run: at most
     a query that already reads its tables finishes."""
     await service.take(project_id, grant_id)
+    say_if_waiting(response, service.applier)

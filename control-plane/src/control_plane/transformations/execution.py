@@ -78,7 +78,7 @@ class TransformationExecutor:
         parts = SpecParts(
             name=target.runner_name,
             code=code.runner_spec(secret, published),
-            auth=context.auth(),
+            auth=await context.auth(),
             spark={
                 "catalogs": [
                     {

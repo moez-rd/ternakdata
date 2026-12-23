@@ -153,7 +153,8 @@ deletes the environments no version uses every 15 minutes.
   project read and write
   ([Grants](/projects-and-catalogs#grants)). PostgreSQL holds them
   (`control_plane/grants/`): `access.py` answers from there what a subject reaches, and
-  `applier.py` makes Lakekeeper match, in the request that changes a grant or a member.
+  `applier.py` makes Lakekeeper match, in the request that changes a grant or a member. While
+  Lakekeeper is down the change waits, and `losses.py` keeps new tokens from who loses by it.
   `after_runs.py` looks each second for runs that ended, and puts right the access to what
   they created, renamed and dropped.
 - Only **registered** users get in. A **person** is registered by email and logs in at

@@ -13,6 +13,7 @@ from control_plane.ports import (
     CatalogNotEmptyError,
     CatalogObjectNotFoundError,
     CatalogServerError,
+    CatalogServerUnreachableError,
     Namespace,
     NamespaceNotEmptyError,
     Table,
@@ -188,6 +189,18 @@ class LakekeeperClient:
 
     async def set_role_members(self, role: SubjectRole, members: Set[ProjectSubject]) -> None:
         role_id = await self._role_id(role)
+        for last_try in (False, True):
+            try:
+                await self._set_role_members(role, role_id, members)
+                return
+            except _AssignmentsChanged:
+                # As for access: look again, once.
+                if last_try:
+                    raise
+
+    async def _set_role_members(
+        self, role: SubjectRole, role_id: str, members: Set[ProjectSubject]
+    ) -> None:
         path = f"{ROLE_PATH}/{role_id}/members"
         in_project = _in_project(role.project_id)
         current = {
@@ -205,14 +218,12 @@ class LakekeeperClient:
                 headers=in_project,
                 json={"members": [{"type": "user", "id": user} for user in joining]},
             )
-            if not response.is_success:
-                raise _error(response)
+            _raise_for_change(response)
         for user in sorted(current - wanted.keys()):
             response = await self._send(
                 "DELETE", f"{path}/user/{quote(user, safe='')}", headers=in_project
             )
-            if not response.is_success:
-                raise _error(response)
+            _raise_for_change(response)
 
     async def find_object(
         self, catalog_id: UUID, namespace: Namespace = (), table: str | None = None
@@ -440,10 +451,7 @@ class LakekeeperClient:
             for change, a in batch:
                 update[change].append({"type": a.type, a.holder: a.id})
             response = await self._send("POST", path, json=update)
-            if response.status_code in ASSIGNMENT_CONFLICTS:
-                raise _AssignmentsChanged(str(_error(response)))
-            if not response.is_success:
-                raise _error(response)
+            _raise_for_change(response)
 
     async def create_namespace(self, catalog_id: UUID, namespace: Namespace) -> None:
         response = await self._send(
@@ -522,7 +530,9 @@ class LakekeeperClient:
         try:
             return await self._http.request(method, path, headers=headers, params=params, json=json)
         except httpx.HTTPError as exc:
-            raise CatalogServerError(f"Lakekeeper is unreachable ({type(exc).__name__})") from exc
+            raise CatalogServerUnreachableError(
+                f"Lakekeeper is unreachable ({type(exc).__name__})"
+            ) from exc
 
 
 def _in_project(project_id: UUID) -> dict[str, str]:
@@ -547,6 +557,14 @@ def _raise_for_catalog_status(response: httpx.Response) -> None:
     if response.status_code == httpx.codes.NOT_FOUND:
         raise CatalogObjectNotFoundError(_message(response))
     if response.status_code != httpx.codes.OK:
+        raise _error(response)
+
+
+def _raise_for_change(response: httpx.Response) -> None:
+    """For a change of assignments or of a role's members."""
+    if response.status_code in ASSIGNMENT_CONFLICTS:
+        raise _AssignmentsChanged(str(_error(response)))
+    if not response.is_success:
         raise _error(response)
 
 

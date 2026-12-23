@@ -133,8 +133,13 @@ warehouse, a namespace, a table or a view; an assignment also holds for all in i
 - A token reaches only the objects granted to its subject, and sees the names of the namespace
   and catalog they are in. Another object is a 404, a write with a query token a 403.
 - A change of people, owners, platform admins or grants reaches Lakekeeper in the same
-  request, and works at once, also for tokens issued before. If Lakekeeper refuses or is
-  unreachable, the request fails and nothing is kept.
+  request, and works at once, also for tokens issued before. It is saved first, with a row in
+  `access_changes` that goes once it is applied. If Lakekeeper refuses or is unreachable, the
+  control plane tries again, at most 5 seconds apart, and brings Lakekeeper in line with
+  PostgreSQL as it is then. See
+  [While Lakekeeper is down](./projects-and-catalogs.md#while-lakekeeper-is-down).
+- Until then, whoever loses access by it gets no new query or run token, and none is renewed
+  (`grants/losses.py`). One issued before works until it expires.
 - Every catalog has Lakekeeper's **managed access** on before it counts as active. Whoever
   creates a table, view or namespace owns it in Lakekeeper, but cannot give others access
   to it.
@@ -149,9 +154,7 @@ warehouse, a namespace, a table or a view; an assignment also holds for all in i
 - An assignment is on an object, a grant on a [name](./projects-and-catalogs.md#grants-go-by-name).
   The control plane looks up what has the name when it applies the grant.
 - Deleting a catalog deletes its warehouse, and all grants on it.
-- `PLATFORM_ADMINS` promotes at login. While Lakekeeper is unreachable, the person gets in
-  and is promoted at a later login. They become `operator` at the next start, or with their
-  first debugging token.
+- `PLATFORM_ADMINS` promotes at login, also while Lakekeeper is not up yet.
 - At every start the control plane makes the platform admins, the roles and the assignments of
   every grant match PostgreSQL again.
 - Giving and taking a grant is logged with who did it.

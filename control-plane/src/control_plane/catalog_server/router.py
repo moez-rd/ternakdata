@@ -46,8 +46,7 @@ async def issue_token(
             "Catalog server tokens are for platform admins who log in: configure an IdP"
         )
     subject = admin_subject(principal.user_id)
-    # Normally granted already; again here, in case the role came from PLATFORM_ADMINS
-    # at login, which does not reach the catalog server.
+    # Normally granted already; again here, in case that change is not applied yet.
     await catalog_server.set_operator(subject, True)
     token = issuer.issue(subject, CATALOG_SERVER_AUDIENCE, TOKEN_LIFETIME)
     logger.warning(

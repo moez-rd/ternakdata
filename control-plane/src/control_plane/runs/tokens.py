@@ -8,6 +8,9 @@ cancelled, and is renewed by RFC 8693 token exchange (token_endpoint.py). A quer
 only reads, lasts as long as one query may, and is never renewed. Neither is accepted once
 its service account is disabled. The volume signer (volumes/signer.py) verifies both before
 it signs any request.
+
+Who loses access by a change that the catalog server does not have yet gets no new token
+(grants/losses.py).
 """
 
 from dataclasses import dataclass
@@ -17,6 +20,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from control_plane.grants.losses import loss_waits
 from control_plane.issuer.service import InvalidTokenError, IssuedToken, Issuer
 from control_plane.issuer.subjects import (
     CATALOG_SERVER_AUDIENCE,
@@ -122,8 +126,14 @@ async def _check_enabled(session: AsyncSession, subject: ProjectSubject) -> None
 async def renew_run_token(
     session: AsyncSession, issuer: Issuer, token: str, lifetime: timedelta
 ) -> IssuedToken:
-    """A new token like `token`, while it is a valid run token for a running run."""
+    """A new token like `token`, while it is a valid run token for a running run, and no loss of
+    access of its account waits."""
     verified = await verify_catalog_token(session, issuer, token)
     if not isinstance(verified, RunToken):
         raise TokenRefused("Only run tokens are renewed")
+    if await loss_waits(session, verified.subject):
+        raise TokenRefused(
+            f"The access of the account of run {verified.run_id} was reduced, and the catalog "
+            "server does not have that yet"
+        )
     return issue_run_token(issuer, verified.run_id, verified.subject, lifetime)

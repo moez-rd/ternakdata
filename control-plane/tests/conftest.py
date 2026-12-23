@@ -20,7 +20,7 @@ from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.principal import LOCAL_PRINCIPAL, Principal
 from control_plane.db import Base
 from control_plane.errors import ConflictError, InvalidRequestError
-from control_plane.grants.applier import AccessApplier
+from control_plane.grants.applier import AccessApplier, apply_changes
 from control_plane.issuer.keys import KeyRing
 from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import CONTROL_PLANE, Access, ProjectSubject, SubjectRole
@@ -30,6 +30,7 @@ from control_plane.ports import (
     CatalogNotEmptyError,
     CatalogObjectNotFoundError,
     CatalogServerError,
+    CatalogServerUnreachableError,
     Column,
     Namespace,
     NamespaceNotEmptyError,
@@ -248,7 +249,7 @@ class FakeCatalogServer:
             raise CatalogServerError(f"Project {role.project_id} does not exist")
         if role == self.fail_once_at:
             self.fail_once_at = None
-            raise CatalogServerError("Catalog server is unreachable")
+            raise CatalogServerUnreachableError("Catalog server is unreachable")
 
     async def forget_subject(self, subject: ProjectSubject) -> None:
         self._check()
@@ -329,7 +330,7 @@ class FakeCatalogServer:
 
     def _check(self) -> None:
         if self.fail:
-            raise CatalogServerError("Catalog server is unreachable")
+            raise CatalogServerUnreachableError("Catalog server is unreachable")
 
     def signed_in(self, subject: ProjectSubject | str) -> SignedIn:
         return SignedIn(self, str(subject))
@@ -1058,6 +1059,11 @@ def grant_object(name: str) -> dict[str, Any]:
     catalog, *rest = name.split(".")
     namespace, table = (*rest, None, None)[:2]
     return {"catalog": catalog, "namespace": namespace and [namespace], "table": table}
+
+
+async def apply_waiting(session: AsyncSession, catalog_server: FakeCatalogServer) -> bool:
+    """Tries the changes of access that wait, as the control plane does every second."""
+    return await apply_changes(lambda: nullcontext(session), catalog_server, login_enabled=False)
 
 
 async def give(

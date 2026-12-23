@@ -628,6 +628,41 @@ async def test_a_role_has_exactly_its_members(
     assert len(lakekeeper.roles) == 1
 
 
+@pytest.mark.parametrize("refusal", [409, 503])
+async def test_two_changes_of_a_role_at_the_same_time_both_succeed(
+    lakekeeper: FakeManagementApi, refusal: int
+) -> None:
+    """Another request changes the members after this one read them."""
+    role, refused = all_people(PROJECT), []
+    leaving, joining = readers(2)
+    await LakekeeperClient(
+        httpx.AsyncClient(
+            base_url="http://lakekeeper:8181", transport=httpx.MockTransport(lakekeeper.handle)
+        ),
+        STORAGE,
+    ).set_role_members(role, {leaving})
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        changes = "/members" in request.url.path and request.method != "GET"
+        response = lakekeeper.handle(request)
+        if changes and request.method not in refused:
+            # It is done, by the other request.
+            refused.append(request.method)
+            return httpx.Response(refusal, json={"error": {"message": "refused"}})
+        return response
+
+    http = httpx.AsyncClient(
+        base_url="http://lakekeeper:8181", transport=httpx.MockTransport(handle)
+    )
+    client = LakekeeperClient(http, STORAGE)
+
+    await client.set_role_members(role, {leaving, joining})
+    await client.set_role_members(role, {joining})
+
+    assert refused == ["POST", "DELETE"]
+    assert lakekeeper.members == {role_of(lakekeeper, role): [f"oidc~{joining}"]}
+
+
 async def test_a_project_has_one_role_per_name(
     client: LakekeeperClient, lakekeeper: FakeManagementApi
 ) -> None:

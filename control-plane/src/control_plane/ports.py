@@ -28,6 +28,10 @@ class CatalogServerError(UpstreamError):
     """The catalog server could not complete a request. The message is safe to show to users."""
 
 
+class CatalogServerUnreachableError(CatalogServerError):
+    """The catalog server did not answer."""
+
+
 class CatalogNotEmptyError(ConflictError):
     """The catalog still holds namespaces or tables, so it cannot be deleted."""
 

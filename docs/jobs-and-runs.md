@@ -137,7 +137,9 @@ works at once, also for a running run. The spec holds no IdP secret.
   exchange) before it expires: by the dlt runner, and for transformations by Spark and the dbt or Python runner.
   A run may last much longer than one token.
 - Once the run has ended, a cancel was asked for or its account is disabled, renewal is
-  refused, and the token stops working within one lifetime.
+  refused, and the token stops working within one lifetime. So it is while its account loses
+  access that Lakekeeper [still gives](./projects-and-catalogs.md#while-lakekeeper-is-down);
+  a run that would start then fails with the reason.
 - The same token gets the run's S3 requests for files of volumes signed
   ([Volumes](./volumes.md#from-runs)), and keeps a notebook's
   [output](./transformations.md#run-outputs). Both are refused at once in those cases.

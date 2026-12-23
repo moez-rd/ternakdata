@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator, Coroutine
 from typing import Any
+from uuid import UUID
 
 import pytest
 from pydantic import TypeAdapter
@@ -24,12 +25,13 @@ from control_plane.errors import (
     NotFoundError,
 )
 from control_plane.grants.applier import AccessApplier
+from control_plane.grants.losses import LossWaitsError
 from control_plane.grants.schemas import GrantGive
 from control_plane.grants.service import GrantService
 from control_plane.ids import short_id
 from control_plane.ingestions.schemas import IngestionCreate, IngestionUpdate
 from control_plane.ingestions.service import IngestionService
-from control_plane.issuer.subjects import Access, ProjectSubject, all_people, owners
+from control_plane.issuer.subjects import Access, ProjectSubject, SubjectRole, all_people, owners
 from control_plane.jobs.schemas import JobCreate, JobUpdate
 from control_plane.jobs.service import JobService
 from control_plane.members.models import ProjectRole
@@ -37,7 +39,6 @@ from control_plane.members.schemas import MemberAdd, MemberUpdate
 from control_plane.members.service import MemberService
 from control_plane.ports import (
     CatalogObjectNotFoundError,
-    CatalogServerError,
     QueryFailedError,
     TableNotFoundError,
 )
@@ -82,6 +83,7 @@ from tests.conftest import (
     FakePostgresProbe,
     FakeQueryEngine,
     FakeVolumeStorage,
+    apply_waiting,
     make_table,
 )
 
@@ -1628,35 +1630,82 @@ async def test_only_owners_see_and_change_grants(actors: Actors, loader: str) ->
     assert await actors.grants(LOCAL_PRINCIPAL).list(actors.sales) == [grant]
 
 
-async def test_a_change_of_people_is_not_kept_when_the_catalog_server_fails(
+async def test_a_change_of_people_is_applied_later_when_the_catalog_server_fails(
     actors: Actors,
 ) -> None:
     max_ = actors.users["max"]
     assert max_.user_id is not None
     user_id = max_.user_id
     server = actors.catalog_server
-    before = dict(server.role_members)
     members = actors.members(LOCAL_PRINCIPAL)
-    (project,) = {
-        role.project_id for role in before if role == all_people(role.project_id) and before[role]
-    }
+    project = await actors.session.scalar(
+        select(Project.id).where(Project.short_id == actors.sales)
+    )
+    assert project is not None
+    await close_prod(actors)
 
-    for change in (
-        lambda: members.add(actors.sales, MemberAdd(email="new@example.com")),
-        lambda: members.update(actors.sales, user_id, MemberUpdate(role=ProjectRole.OWNER)),
-        lambda: members.remove(actors.sales, user_id),
-        lambda: actors.users_of(LOCAL_PRINCIPAL).delete(user_id),
-    ):
-        # The first role is changed by then, and has to be put back.
+    async def fails(change: Coroutine[Any, Any, object]) -> None:
+        # The first role is changed by then.
         server.fail_once_at = owners(project)
-        with pytest.raises(CatalogServerError, match="Nothing was changed: .* is unreachable"):
-            await change()
-        assert server.role_members == before
-        listed = {m.email: m.role for m in await members.list(actors.sales)}
-        assert listed == {
-            "olivia@example.com": ProjectRole.OWNER,
-            "max@example.com": ProjectRole.MEMBER,
-        }
+        before = server.role_members[owners(project)]
+        await change
+        assert server.role_members[owners(project)] == before
+
+    def of(role: SubjectRole) -> set[UUID | None]:
+        return {subject.user_id for subject in server.role_members[role]}
+
+    await fails(members.add(actors.sales, MemberAdd(email="new@example.com")))
+    # Nobody waits for access that is only given.
+    assert not await reads_prod(actors, max_)
+    assert await apply_waiting(actors.session, server)
+    assert len(of(all_people(project))) == 3
+
+    await fails(members.update(actors.sales, user_id, MemberUpdate(role=ProjectRole.OWNER)))
+    assert not await reads_prod(actors, max_)
+    assert await apply_waiting(actors.session, server)
+    assert await reads_prod(actors, max_)
+
+    # They still read it on the catalog server, so they get no token.
+    await fails(members.update(actors.sales, user_id, MemberUpdate(role=ProjectRole.MEMBER)))
+    with pytest.raises(LossWaitsError, match="Your access was reduced"):
+        await reads_prod(actors, max_)
+    assert await reads_prod(actors, actors.users["olivia"])
+    assert await apply_waiting(actors.session, server)
+    assert not await reads_prod(actors, max_)
+
+    # Also not when they come back before.
+    await fails(members.remove(actors.sales, user_id))
+    await fails(members.add(actors.sales, MemberAdd(email="max@example.com")))
+    with pytest.raises(LossWaitsError):
+        await reads_prod(actors, max_)
+    assert await apply_waiting(actors.session, server)
+    assert not await reads_prod(actors, max_)
+
+    await fails(actors.users_of(LOCAL_PRINCIPAL).delete(user_id))
+    assert await apply_waiting(actors.session, server)
+    assert user_id not in of(all_people(project)) | of(owners(project))
+
+
+async def test_everyone_in_all_people_waits_for_what_it_loses(actors: Actors) -> None:
+    nina = actors.users["nina"]
+    assert nina.user_id is not None
+    # A platform admin outside the project is not in the group.
+    await actors.users_of(LOCAL_PRINCIPAL).update(nina.user_id, UserUpdate(is_platform_admin=True))
+    admin = await actors.log_in("nina")
+    assert admin is not None
+    actors.catalog_server.fail = True
+    await close_prod(actors)
+    actors.catalog_server.fail = False
+
+    for name in ("max", "olivia"):
+        with pytest.raises(LossWaitsError):
+            await reads_prod(actors, actors.users[name])
+    for principal in (LOCAL_PRINCIPAL, principal_of(admin, ())):
+        assert await reads_prod(actors, principal)
+
+    assert await apply_waiting(actors.session, actors.catalog_server)
+    assert not await reads_prod(actors, actors.users["max"])
+    assert await reads_prod(actors, actors.users["olivia"])
 
 
 async def test_platform_admins_are_operators_of_the_catalog_server_while_admin(
@@ -1675,18 +1724,33 @@ async def test_platform_admins_are_operators_of_the_catalog_server_while_admin(
     assert actors.catalog_server.operator_subjects == set()
 
 
-async def test_admin_role_is_not_changed_when_the_catalog_server_fails(actors: Actors) -> None:
+async def test_the_admin_role_is_applied_later_when_the_catalog_server_fails(
+    actors: Actors,
+) -> None:
     users = actors.users_of(LOCAL_PRINCIPAL)
     nina = actors.users["nina"]
     assert nina.user_id is not None
-    actors.catalog_server.fail = True
+    await actors.members(LOCAL_PRINCIPAL).add(actors.sales, MemberAdd(email="nina@example.com"))
+    server, subject = actors.catalog_server, f"user:{nina.user_id}"
 
-    with pytest.raises(CatalogServerError):
-        await users.update(nina.user_id, UserUpdate(is_platform_admin=True))
+    server.fail = True
+    await users.update(nina.user_id, UserUpdate(is_platform_admin=True))
+    server.fail = False
+    # They lose nothing by it.
+    assert await reads_prod(actors, nina)
+    assert await apply_waiting(actors.session, server)
+    assert server.operator_subjects == {subject}
 
-    await actors.session.rollback()
-    actors.catalog_server.fail = False
-    assert not any(u.is_platform_admin for u in await users.list() if u.id == nina.user_id)
+    server.fail = True
+    await users.update(nina.user_id, UserUpdate(is_platform_admin=False))
+    server.fail = False
+    # They read every project until it is applied, so no token in any.
+    with pytest.raises(LossWaitsError):
+        await reads_prod(actors, nina)
+    assert await reads_prod(actors, actors.users["max"])
+    assert await apply_waiting(actors.session, server)
+    assert server.operator_subjects == set()
+    assert await reads_prod(actors, nina)
 
 
 async def test_admins_cannot_lock_themselves_out(actors: Actors) -> None:
@@ -1756,15 +1820,16 @@ async def test_admission_promotes_but_never_demotes(
     assert again.is_platform_admin
 
 
-async def test_a_promoted_admin_reads_every_project_or_is_promoted_later(actors: Actors) -> None:
+async def test_a_promoted_admin_reads_every_project_once_the_catalog_server_is_up(
+    actors: Actors,
+) -> None:
     actors.catalog_server.fail = True
     ada = await actors.log_in("ada", ADMINS)
 
-    # They are in, though not as a platform admin.
-    assert ada is not None and not ada.is_platform_admin
+    # They are in: the first admin logs in before it is up.
+    assert ada is not None and ada.is_platform_admin
 
     actors.catalog_server.fail = False
-    ada = await actors.log_in("ada", ADMINS)
-
-    assert ada is not None and ada.is_platform_admin
+    assert not await reads_prod(actors, principal_of(ada, ()))
+    assert await apply_waiting(actors.session, actors.catalog_server)
     assert await reads_prod(actors, principal_of(ada, ()))

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.access import find_project
 from control_plane.auth.principal import Principal
 from control_plane.errors import ConflictError, InvalidRequestError, NotFoundError
+from control_plane.grants.losses import LossWaitsError
 from control_plane.ids import NamedRef, new_id, short_id
 from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.names import Names, commit_named
@@ -391,6 +392,9 @@ class SharingService:
         except QueryNotAllowedError as error:
             # A catalog it reads was deleted or is not active.
             reason = f"The endpoint's query cannot run now: {error}"
+            raise _cannot_run(endpoint, member, reason) from None
+        except LossWaitsError:
+            reason = str(LossWaitsError.of_account(endpoint.run_as.name or ""))
             raise _cannot_run(endpoint, member, reason) from None
         except UnreadableError as error:
             reason = (

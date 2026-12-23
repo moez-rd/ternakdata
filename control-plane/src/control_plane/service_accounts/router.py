@@ -1,8 +1,8 @@
 from uuid import UUID
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Response, status
 
-from control_plane.deps import ServiceAccountServiceDep
+from control_plane.deps import MAY_WAIT, ServiceAccountServiceDep, say_if_waiting
 from control_plane.members.schemas import MemberRead
 from control_plane.service_accounts.schemas import (
     ServiceAccountCreate,
@@ -50,13 +50,14 @@ async def update_service_account(
     return ServiceAccountRead.model_validate(await service.update(project_id, account_id, data))
 
 
-@router.delete("/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{account_id}", status_code=status.HTTP_204_NO_CONTENT, responses=MAY_WAIT)
 async def delete_service_account(
-    project_id: str, account_id: str, service: ServiceAccountServiceDep
+    project_id: str, account_id: str, service: ServiceAccountServiceDep, response: Response
 ) -> None:
     """Deletes it, with its tokens and all it may reach. Refused with 409 while a target or
     a query endpoint runs as it. Owners only."""
     await service.delete(project_id, account_id)
+    say_if_waiting(response, service.applier)
 
 
 @router.get("/{account_id}/users")

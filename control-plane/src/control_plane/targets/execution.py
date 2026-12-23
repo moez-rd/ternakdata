@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_plane.catalogs.models import Catalog, CatalogStatus
 from control_plane.errors import ConflictError, InvalidRequestError
 from control_plane.grants.access import reachable_by
+from control_plane.grants.losses import LossWaitsError, loss_waits
 from control_plane.issuer.service import Issuer
 from control_plane.issuer.subjects import Access, ProjectSubject
 from control_plane.jobs.models import Job, JobTrigger
@@ -92,9 +93,14 @@ class RunContext:
         )
         return found.all()
 
-    def auth(self) -> dict[str, Any]:
+    async def auth(self) -> dict[str, Any]:
         """The spec's `auth`: the run's one token, which reaches what the grants of its
-        account give, and where to renew it."""
+        account give, and where to renew it. Raises RunCannotStart while a loss of access of
+        the account waits."""
+        if await loss_waits(self.session, self.subject):
+            account = self.run.run_as
+            assert account is not None
+            raise RunCannotStart(str(LossWaitsError.of_account(account.name or "")))
         token = issue_run_token(
             self.issuer, self.run.id, self.subject, self.environment.run_token_lifetime
         )
