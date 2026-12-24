@@ -359,9 +359,9 @@ services:
       control-plane:
         condition: service_healthy
 
-  # Copies the whole platform, encrypted, to BACKUP_FOLDER (docs/backup.md). Without one it
-  # does nothing. It reads everything, so nothing may reach it: it publishes no port and is
-  # not on the runs' networks. No other service waits for it.
+  # Copies the whole platform, encrypted, to BACKUP_FOLDER or S3 storage (docs/backup.md).
+  # Without either it does nothing. It reads everything, so nothing may reach it: it publishes
+  # no port and is not on the runs' networks. No other service waits for it.
   backup:
     build:
       context: .
@@ -372,7 +372,12 @@ services:
     restart: unless-stopped
     environment:
       BACKUP_FOLDER: ${BACKUP_FOLDER:-}
-      # Read by restic. No other service gets the recovery password.
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_FOLDER: ${BACKUP_S3_FOLDER:-}
+      # Read by restic. No other service gets this key or the recovery password.
+      AWS_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY:-}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_KEY:-}
       RESTIC_PASSWORD: ${BACKUP_RECOVERY_PASSWORD:?create .env with scripts/setup-env.sh or .ps1}
       # Read by PostgreSQL's tools.
       PGHOST: postgres

@@ -94,7 +94,12 @@ See [Backup](./backup.md).
 
 | Variable | Default | Description |
 |---|---|---|
-| `BACKUP_FOLDER` | *(unset)* | The backup destination: a folder of this machine, empty at first. Unset, backups are off |
+| `BACKUP_FOLDER` | *(unset)* | The backup destination: a folder of this machine, empty at first. Backups are off without this and without the S3 settings, and refused with both |
+| `BACKUP_S3_ENDPOINT` | *(unset)* | Or [S3 storage](./backup.md#s3-storage): its address, with `https://` or `http://` |
+| `BACKUP_S3_BUCKET` | *(unset)* | A bucket that exists |
+| `BACKUP_S3_FOLDER` | *(unset)* | A folder in it, empty at first. Unset, the whole bucket |
+| `BACKUP_S3_ACCESS_KEY` | *(unset)* | The key. Only the backup service gets it. [The rights it needs](./backup.md#s3-storage) |
+| `BACKUP_S3_SECRET_KEY` | *(unset)* | Its secret |
 | `BACKUP_RECOVERY_PASSWORD` | *(generated)* | Opens every backup in the destination. Only the backup service gets it. [Save it outside the server](./backup.md#what-to-keep-outside-the-server) |
 
 ## Authentication (OIDC)

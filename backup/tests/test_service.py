@@ -9,7 +9,7 @@ import pytest
 from backup.settings import DESTINATION
 from tests.conftest import Platform, psql
 
-OFF = "Backups are off: BACKUP_FOLDER is not set in .env."
+OFF = "Backups are off: neither BACKUP_FOLDER nor BACKUP_S3_ENDPOINT is set in .env."
 
 
 def test_without_a_destination_the_service_stays_up_and_says_that_it_does_nothing(

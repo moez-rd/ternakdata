@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -26,12 +27,25 @@ class Platform:
     shims: Path
     restored: Path
     env: dict[str, str] = field(default_factory=dict)
+    # As messages name it, and as restic does.
+    destination: str = os.environ["BACKUP_FOLDER"]
+    repository: str = str(DESTINATION)
+    # Seconds that a command waits for a destination that fails. None: as in the service.
+    patience: int | None = None
 
     # --- The commands ---
 
     def start(self, *command: str, **options) -> subprocess.Popen[str]:
+        program = ["backup"]
+        if self.patience is not None:
+            hurry = (
+                "from backup import main, restic; "
+                f"restic.QUESTION = restic.BACKUP = restic.Patience(10, {self.patience}); "
+                "raise SystemExit(main.main())"
+            )
+            program = [sys.executable, "-c", hurry]
         return subprocess.Popen(
-            ["backup", *command],
+            [*program, *command],
             env=os.environ | self.env,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -57,7 +71,7 @@ class Platform:
         code, output = self.run("list", **options)
         assert code == 0, output
         lines = output.splitlines()
-        if lines == [f"No backups in {os.environ['BACKUP_FOLDER']} yet"]:
+        if lines == [f"No backups in {self.destination} yet"]:
             return []
         assert lines[0].split() == ["TIME", "VERSION", "SIZE"]
         return [line.split("  ") for line in lines[1:]]
@@ -68,12 +82,14 @@ class Platform:
         """Runs shell commands before and after a program of the service, each time its
         arguments match `when`."""
         path = self.shims / program
+        # In its place when nothing comes after, so that a signal reaches it.
+        run = shutil.which(program) if after else f"exec {shutil.which(program)}"
         path.write_text(
             f"""#!/bin/sh
 case "$*" in {when}) match=1 ;; *) match= ;; esac
 if [ "$match" ]; then :; {before}
 fi
-{shutil.which(program)} "$@"
+{run} "$@"
 code=$?
 if [ "$match" ]; then :; {after}
 fi
@@ -102,24 +118,23 @@ exit $code
         shutil.rmtree(self.restored, ignore_errors=True)
         parts: dict[str, dict[str, str]] = {}
         newest = ""
-        for snapshot in json.loads(restic("snapshots", "--json")):
+        for snapshot in json.loads(self._restic("snapshots", "--json")):
             tags = dict(tag.split(":", 1) for tag in snapshot["tags"])
             parts.setdefault(tags["backup"], {})[tags["part"]] = snapshot["id"]
             if tags["part"] == "settings":
                 newest = tags["backup"]
         for part in ("files-1", "files-2", "files-3", "postgres", "settings"):
-            restic("restore", parts[newest][part], "--target", str(self.restored))
+            self._restic("restore", parts[newest][part], "--target", str(self.restored))
         return self.restored
 
-
-def restic(*command: str) -> str:
-    return subprocess.run(
-        ["restic", "--repo", str(DESTINATION), "--quiet", *command],
-        env=os.environ | {"RESTIC_PASSWORD": RECOVERY_PASSWORD},
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
+    def _restic(self, *command: str) -> str:
+        return subprocess.run(
+            ["restic", "--repo", self.repository, "--quiet", *command],
+            env=os.environ | self.env | {"RESTIC_PASSWORD": RECOVERY_PASSWORD},
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
 
 
 def sql(statement: str, database: str = "ternakdata") -> str:

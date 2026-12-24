@@ -71,7 +71,7 @@ Which work goes in an ingestion, a transformation or a job: [Where work belongs]
 | Term | Meaning |
 | --- | --- |
 | Backup | An encrypted copy of the whole platform at one moment, kept outside the server |
-| Backup destination | Where backups are kept: a folder |
+| Backup destination | Where backups are kept: S3 storage or a folder |
 | Recovery password | The password that opens every backup. Without it none can be restored |
 | Restore | Building the whole platform again from one backup, on an empty server |
 

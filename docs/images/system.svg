@@ -92,7 +92,7 @@
   <!-- Backup -->
   <rect class="own" x="340" y="490" width="250" height="60" rx="10"/>
   <text class="t" x="465" y="515" text-anchor="middle">Backup</text>
-  <text class="s" x="465" y="535" text-anchor="middle">PostgreSQL and all files, to a folder</text>
+  <text class="s" x="465" y="535" text-anchor="middle">All data, to S3 storage or a folder</text>
 
   <!-- Source databases -->
   <rect class="ext" x="680" y="490" width="240" height="60" rx="10"/>

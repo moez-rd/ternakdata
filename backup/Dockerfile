@@ -70,5 +70,7 @@ COPY backup/pyproject.toml backup/uv.lock backup/README.md ./
 COPY backup/src ./src
 RUN UV_PYTHON_DOWNLOADS=never uv sync --frozen --no-cache --no-install-package ruff --no-install-package ty
 COPY backup/tests ./tests
+# Holds the policy with the least rights of an S3 key, which the tests use.
+COPY docs/backup.md /docs/backup.md
 ENTRYPOINT ["/usr/bin/tini", "-g", "--", "pytest"]
 CMD []

@@ -1,5 +1,6 @@
 # Where the tests of the backups run: `bun run backup:test`. An overlay on the stack's own
 # compose.yaml, so that they use its PostgreSQL, with the role `backup`, and its backup service.
+# `s3` is S3 storage to back up to.
 # Apart from the running stack, with the secrets of .env.example, and in memory only.
 name: ternakdata-backup-tests
 
@@ -15,6 +16,19 @@ services:
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
+      interval: 1s
+      retries: 60
+
+  s3:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_ACCESS_KEY: test-root
+      RUSTFS_SECRET_KEY: test-root-secret
+      RUSTFS_OBS_LOG_DIRECTORY: ""
+    tmpfs:
+      - /data:mode=1777
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
       interval: 1s
       retries: 60
 
@@ -37,4 +51,6 @@ services:
       - /var/lib/backup
     depends_on: !override
       postgres:
+        condition: service_healthy
+      s3:
         condition: service_healthy

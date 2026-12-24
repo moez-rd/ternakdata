@@ -5,15 +5,17 @@ data that no earlier snapshot has."""
 
 import json
 import os
+import re
 import subprocess
-import tempfile
-from collections.abc import Iterable, Iterator, Sequence
+import threading
+from collections.abc import Generator, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from backup.output import say, size
-from backup.settings import WORK, BackupError
+from backup.settings import DOCS, WORK, BackupError
 
 # restic's exit codes (https://restic.readthedocs.io/en/v0.20.0/075_scripting.html#exit-codes).
 SOME_FILES_NOT_READ = 3
@@ -25,10 +27,35 @@ WRONG_PASSWORD = 12
 HOST = "ternakdata"
 
 
+@dataclass(frozen=True)
+class Patience:
+    """How long restic may wait for a destination that fails. Both in seconds."""
+
+    # For one request on which nothing moves, before it is sent again.
+    request: int
+    # From the first failure on, while requests are sent again.
+    failing: int
+
+
+# A question is asked while someone waits. A backup survives a short loss of the connection.
+QUESTION = Patience(request=30, failing=30)
+BACKUP = Patience(request=120, failing=300)
+
+# What restic says of a request that it sends again, and then of how that ended.
+REQUEST = re.compile(
+    r"(?P<request>\w+\(.*?\)) "
+    r"(?:(?P<again>returned error, retrying after [^:]+: )|operation successful after|failed: )"
+)
+
+
 class ResticError(BackupError):
     def __init__(self, code: int, message: str) -> None:
         super().__init__(message)
         self.code = code
+
+
+class DestinationLost(ResticError):
+    """The destination failed for longer than a command waits."""
 
 
 @dataclass(frozen=True)
@@ -48,6 +75,8 @@ class Snapshot:
 @dataclass(frozen=True)
 class Restic:
     repository: str
+    # Of S3 storage only.
+    region: str = ""
 
     def exists(self) -> bool:
         """Whether there is a repository. A wrong password is a ResticError."""
@@ -96,32 +125,14 @@ class Restic:
             command += ["--exclude", str(exclude)]
 
         summary = None
-        with (
-            tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as stderr,
-            subprocess.Popen(
-                ["restic", "--json", *command],
-                env=self._environment(),
-                cwd=folder,
-                stdout=subprocess.PIPE,
-                stderr=stderr,
-                encoding="utf-8",
-                errors="replace",
-            ) as process,
-        ):
-            assert process.stdout is not None
-            try:
-                for message in _messages(process.stdout):
-                    if message["message_type"] == "status" and message.get("total_bytes"):
-                        done = message.get("bytes_done", 0)
-                        say(f"  {size(done)} of {size(message['total_bytes'])}")
-                    elif message["message_type"] == "summary":
-                        summary = message
-            except BaseException:
-                process.terminate()
-                raise
-            code = process.wait()
-            stderr.seek(0)
-            errors = stderr.read()
+        with self._start(command, BACKUP, folder) as running:
+            for message in _messages(running.output):
+                if message["message_type"] == "status" and message.get("total_bytes"):
+                    done = message.get("bytes_done", 0)
+                    say(f"  {size(done)} of {size(message['total_bytes'])}")
+                elif message["message_type"] == "summary":
+                    summary = message
+            code, errors = running.finish()
 
         if code == SOME_FILES_NOT_READ:
             _check_unread(errors, in_use=in_use)
@@ -132,17 +143,36 @@ class Restic:
         return Stored(bytes=summary["total_bytes_processed"], sent=summary["data_added_packed"])
 
     def _run(self, *command: str) -> str:
-        done = subprocess.run(
-            ["restic", "--json", *command],
+        with self._start(command, QUESTION) as running:
+            output = running.output.read()
+            code, errors = running.finish()
+        if code != 0:
+            raise ResticError(code, _reason(errors))
+        return output
+
+    @contextmanager
+    def _start(
+        self, command: Sequence[str], patience: Patience, folder: Path | None = None
+    ) -> Generator[_Running]:
+        options = ["--stuck-request-timeout", f"{patience.request}s"]
+        if self.region:
+            # Else the S3 client tries each request ten times before restic says that it fails.
+            options += ["-o", "s3.retries=1"]
+        with subprocess.Popen(
+            ["restic", "--json", *options, *command],
             env=self._environment(),
-            capture_output=True,
+            cwd=folder,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             encoding="utf-8",
             errors="replace",
-            check=False,
-        )
-        if done.returncode != 0:
-            raise ResticError(done.returncode, _reason(done.stderr))
-        return done.stdout
+        ) as process:
+            running = _Running(process, patience)
+            try:
+                yield running
+            except BaseException:
+                running.stop()
+                raise
 
     def _environment(self) -> dict[str, str]:
         return os.environ | {
@@ -152,7 +182,81 @@ class Restic:
             "RESTIC_PROGRESS_FPS": "0.1",
             # --time is in the local time zone.
             "TZ": "UTC",
+            "AWS_DEFAULT_REGION": self.region,
         }
+
+
+class _Running:
+    """A restic that runs. Ends it when the destination has failed for too long: restic itself
+    sends a request again for 15 minutes, whatever the failure, and has no setting for it."""
+
+    def __init__(self, process: subprocess.Popen[str], patience: Patience) -> None:
+        assert process.stdout is not None
+        self.output = process.stdout
+        self._process = process
+        self._patience = patience
+        self._errors: list[str] = []
+        # The requests that failed last time, and why the latest of them did.
+        self._failing: set[str] = set()
+        self._failure = ""
+        self._timer: threading.Timer | None = None
+        self._gave_up = False
+        self._reader = threading.Thread(target=self._read, daemon=True)
+        self._reader.start()
+
+    def finish(self) -> tuple[int, str]:
+        """restic's exit code, and what it said of errors."""
+        code = self._process.wait()
+        self._reader.join()
+        if self._gave_up and code != 0:
+            raise DestinationLost(
+                code,
+                "The connection to the backup destination was lost, or the destination failed, "
+                f"for {self._patience.failing} seconds. The last error: {self._failure}.",
+            )
+        return code, "".join(self._errors)
+
+    def stop(self) -> None:
+        _end(self._process)
+        self._reader.join()
+
+    def _read(self) -> None:
+        assert self._process.stderr is not None
+        for line in self._process.stderr:
+            match = REQUEST.match(line)
+            if match is None:
+                self._errors.append(line)
+            elif match["again"]:
+                self._failing.add(match["request"])
+                self._failure = line[match.end() :].strip()
+                if self._timer is None:
+                    self._timer = threading.Timer(self._patience.failing, self._give_up)
+                    self._timer.daemon = True
+                    self._timer.start()
+            else:
+                self._failing.discard(match["request"])
+                if not self._failing:
+                    self._stop_timer()
+        self._stop_timer()
+
+    def _stop_timer(self) -> None:
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+
+    def _give_up(self) -> None:
+        self._gave_up = True
+        _end(self._process)
+
+
+def _end(process: subprocess.Popen[str]) -> None:
+    """Lets restic remove its lock from the repository, but not for long: without a connection
+    it cannot."""
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
 
 
 def _messages(lines: Iterable[str]) -> Iterator[dict]:
@@ -173,7 +277,12 @@ def _reason(errors: str) -> str:
         for message in _messages(errors.splitlines())
         if message["message_type"] == "exit_error"
     ]
-    return (reasons[-1] if reasons else errors).strip().removeprefix("Fatal: ")
+    reason = (reasons[-1] if reasons else errors).strip().removeprefix("Fatal: ")
+    if "access denied" in reason.lower():
+        return (
+            f"The key may not read or store files there. Give it the rights in {DOCS}. ({reason})"
+        )
+    return reason
 
 
 def _check_unread(errors: str, *, in_use: bool) -> None:

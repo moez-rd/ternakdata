@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from backup import install, postgres
-from backup.destination import Folder
+from backup.destination import Destination
 from backup.output import say, size
 from backup.restic import Snapshot, Stored
 from backup.settings import RUSTFS, WORK, BackupError, Settings
@@ -49,7 +49,7 @@ class Backup:
     bytes: int
 
 
-def make(folder: Folder, settings: Settings) -> None:
+def make(destination: Destination, settings: Settings) -> None:
     """Copies the whole platform while it runs.
 
     Tables in PostgreSQL point at files of RustFS, which runs make and delete meanwhile. So
@@ -58,12 +58,12 @@ def make(folder: Folder, settings: Settings) -> None:
     a table can break only when its files are both made and deleted between the second copy and
     the last. So nothing may come between those, and whatever can fail is tried before."""
     with _alone(), _empty_folder(WORK / "copy") as work:
-        say(f"Backing up to {folder.name}")
+        say(f"Backing up to {destination.name}")
         if not (RUSTFS / ".rustfs.sys").is_dir():
             raise BackupError("RustFS has no files yet. Start Ternakdata first.")
         install.copy(settings, work / "install")
         postgres_version = postgres.version()
-        restic = folder.open()
+        restic = destination.open()
 
         backup = f"backup:{uuid.uuid7()}"
         stored: dict[str, Stored] = {}

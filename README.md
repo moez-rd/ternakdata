@@ -18,7 +18,7 @@ shares the results with people, apps and AI agents.
 - **Data sharing** gives others collections of query endpoints with parameters to call (JSON or CSV).
 - **MCP server** lets AI agents explore, query and call query endpoints.
 - **Logins** come from your own OIDC identity provider. Only registered users get in.
-- **Backups** copy the whole platform, encrypted, to a folder of yours while work goes on.
+- **Backups** copy the whole platform, encrypted, to S3 storage or a folder of yours while work goes on.
 - **Service accounts** are what ingestions, transformations and query endpoints run as, and let apps call the API and MCP server with their own tokens.
 
 Status: unstable, with breaking changes at any time. See [CONTRIBUTING.md](CONTRIBUTING.md).
