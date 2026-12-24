@@ -5,21 +5,22 @@ namespace, table and view, on the projects and the server, in the roles, and in 
 there. What a change that stopped halfway left behind goes the same way.
 
 It holds up nobody for long: it takes the lock of changes (applier.py) for a few objects at a
-time, and reads what belongs there after that. So a change made meanwhile counts.
+time, and reads what belongs there after that. So a change made meanwhile counts. And it rests
+between them, as it keeps OpenFGA and PostgreSQL busy, which queries need too.
 """
 
 import logging
 import time
 from collections.abc import AsyncGenerator, Iterable
 from contextlib import asynccontextmanager
-from itertools import batched
 from uuid import UUID
 
 import anyio
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.db import OpenDb
-from control_plane.grants.applier import AccessApplier, GrantedObject
+from control_plane.grants.applier import AccessApplier, describe
 from control_plane.ports import (
     AccessFix,
     CatalogServer,
@@ -34,9 +35,9 @@ CHECK_LOCK_ID = 0x7464_6368_6563  # "tdchec"
 
 INTERVAL = 3600.0
 MAX_WAIT = 300.0
-# How many namespaces, tables and views to check before changes of access get their turn.
-# Lakekeeper takes 10 to 30 ms for each.
-BATCH = 25
+# After each batch of objects it rests this many times as long as that took: it works a quarter
+# of the time.
+REST = 3
 
 
 class FullCheck:
@@ -48,10 +49,11 @@ class FullCheck:
         self._login_enabled = login_enabled
         self._objects = 0
         self._repairs = 0
+        self._done = True
 
     async def run(self) -> bool:
-        """Returns whether all of it worked: a project that the catalog server refuses does
-        not hold up the others. Raises CatalogServerUnreachableError."""
+        """Returns whether all of it worked: a project or an object that the catalog server
+        refuses does not hold up the others. Raises CatalogServerUnreachableError."""
         async with self._open_db() as session:
             lock = select(func.pg_try_advisory_xact_lock(CHECK_LOCK_ID))
             if not await session.scalar(lock):
@@ -64,7 +66,6 @@ class FullCheck:
         async with self._locked() as applier:
             self._report("the catalog server", await applier.apply_operators())
             projects = await applier.active_projects()
-        done = True
         for project_id in projects:
             try:
                 await self._check_project(project_id)
@@ -72,10 +73,10 @@ class FullCheck:
                 raise
             except CatalogServerError as exc:
                 logger.warning("Access to project %s could not be checked: %s", project_id, exc)
-                done = False
+                self._done = False
             except Exception:
                 logger.exception("Access to project %s could not be checked", project_id)
-                done = False
+                self._done = False
         # Last: what they had is reported with its object before.
         async with self._locked() as applier:
             known = await applier.known_subjects()
@@ -89,7 +90,7 @@ class FullCheck:
             self._objects,
             self._repairs,
         )
-        return done
+        return self._done
 
     async def _check_project(self, project_id: UUID) -> None:
         async with self._locked() as applier:
@@ -111,37 +112,36 @@ class FullCheck:
                 self._repairs += 1
                 logger.warning("Access repaired on catalog %s: managed access is on", catalog_id)
             for on, fix in await applier.apply_catalog(project_id, catalog_id):
-                self._report(_describe(on), [fix])
-            found = await applier.check_catalog(project_id, catalog_id)
-            # New, or under another name: runs do that as well, so it says nothing is wrong.
-            for on, fix in found.fixes:
-                logger.info("Access set on %s: %s", _describe(on), fix)
-        self._objects += 1 + found.objects
-        for batch in batched(found.unchanged.items(), BATCH, strict=False):
-            async with self._locked() as applier:
-                for place, on in batch:
-                    self._report(_describe(on), await applier.apply_at(place, on))
+                self._report(describe(on), [fix])
+        self._objects += 1
+        async with self._open_db() as session:
+            applier = self._applier(session)
+            async for batch in applier.check_catalog(project_id, catalog_id, everything=True):
+                self._objects += batch.objects
+                for on, fix in batch.fixes:
+                    logger.info("Access set on %s: %s", describe(on), fix)
+                for on, fix in batch.repairs:
+                    self._report(describe(on), [fix])
+                if batch.failed:
+                    self._done = False
+                await anyio.sleep(REST * batch.seconds)
 
     @asynccontextmanager
     async def _locked(self) -> AsyncGenerator[AccessApplier]:
         """One step: no access changes during it."""
         async with self._open_db() as session:
-            applier = AccessApplier(
-                session, self._catalog_server, login_enabled=self._login_enabled
-            )
+            applier = self._applier(session)
             await applier.lock()
             yield applier
             await session.commit()
+
+    def _applier(self, session: AsyncSession) -> AccessApplier:
+        return AccessApplier(session, self._catalog_server, login_enabled=self._login_enabled)
 
     def _report(self, on: str, fixes: Iterable[AccessFix]) -> None:
         for fix in fixes:
             self._repairs += 1
             logger.warning("Access repaired on %s: %s", on, fix)
-
-
-def _describe(on: GrantedObject) -> str:
-    name = ".".join(part for part in (on.namespace, on.table_name) if part)
-    return f"catalog {on.catalog_id}" + (f", {name}" if name else "")
 
 
 async def check_everything(

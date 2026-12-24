@@ -32,10 +32,12 @@ START_TIMEOUT = 30.0
 
 async def check_project(applier: AccessApplier, project_id: UUID) -> int:
     """Checks the catalogs that the project's ended runs may have changed, and commits.
-    Returns how many runs."""
-    await applier.lock()
+    Returns how many runs. It does not rest between objects, as the full check does: until its
+    turn, what a run created is the run's, and closed to those who were given it.
+
+    Two at once share the work: each leaves out what the other did."""
     session = applier.session
-    # Read after the lock: another check may have done them meanwhile.
+    # Before the catalogs are listed: a run that ends later is for the next check.
     ended = (
         await session.execute(
             select(Run.id, Run.run_as_id, Target.catalog_id)
@@ -68,8 +70,13 @@ async def check_project(applier: AccessApplier, project_id: UUID) -> int:
         )
         .order_by(Catalog.id)
     )
+    failed = False
     for catalog_id in catalogs.all():
-        await applier.check_catalog(project_id, catalog_id)
+        async for batch in applier.check_catalog(project_id, catalog_id):
+            failed = failed or batch.failed
+    if failed:
+        raise CatalogServerError("Some objects were refused")
+    await applier.lock()
     await session.execute(
         update(Run).where(Run.id.in_([run.id for run in ended])).values(access_checked=True)
     )

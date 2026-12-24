@@ -3,6 +3,7 @@
 import logging
 import uuid
 from contextlib import nullcontext
+from functools import partial
 from typing import Any
 
 import anyio
@@ -11,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.db import OpenDb
-from control_plane.grants import full_check
+from control_plane.grants import applier, full_check
 from control_plane.grants.applier import AccessApplier, objects_of
 from control_plane.grants.full_check import check_everything, keep_checking_everything
 from control_plane.grants.models import Grant
@@ -23,11 +24,11 @@ from control_plane.issuer.subjects import (
     owners,
 )
 from control_plane.members.models import ProjectMember
-from control_plane.ports import AccessFix
+from control_plane.ports import AccessFix, CatalogServerError
 from control_plane.projects.models import Project, ProjectStatus
 from control_plane.users.models import User
 from tests.conftest import FakeCatalogServer, make_table
-from tests.grants.conftest import Lab, Sales, allows
+from tests.grants.conftest import PROJECT, Lab, Sales, allows
 
 pytestmark = pytest.mark.anyio
 
@@ -278,8 +279,12 @@ async def test_it_ends_while_the_catalog_server_is_down_and_is_tried_again(
     assert (sales.prod.id, all_people(sales.project.id)) in catalog_server.role_access
 
 
+@pytest.mark.parametrize("new", [False, True])
 async def test_changes_go_on_during_a_check_and_stay(
-    open_db: OpenDb, catalog_server: FakeCatalogServer, monkeypatch: pytest.MonkeyPatch
+    open_db: OpenDb,
+    catalog_server: FakeCatalogServer,
+    monkeypatch: pytest.MonkeyPatch,
+    new: bool,
 ) -> None:
     """With a session for each, as in the control plane: between two objects of a check, a
     member leaves and another gets a grant."""
@@ -289,21 +294,22 @@ async def test_changes_go_on_during_a_check_and_stay(
         for name in ("a", "b", "c"):
             catalog_server.add_table(sales.prod.id, make_table(("ops",), name))
         await session.commit()
-        await check_everything(open_db, catalog_server, login_enabled=True)
-        monkeypatch.setattr(full_check, "BATCH", 1)
+        if not new:
+            await check_everything(open_db, catalog_server, login_enabled=True)
+        monkeypatch.setattr(applier, "BATCH", 1)
         (max_,) = sales.readers(sales.max)
         reader = sales.account(sales.reader, Access.READ)
         set_access, seen = catalog_server.set_access, 0
 
         async def change() -> None:
-            applier = AccessApplier(session, catalog_server, login_enabled=True)
+            changes = AccessApplier(session, catalog_server, login_enabled=True)
             with anyio.fail_after(10):
-                await applier.lock()
+                await changes.lock()
             await session.delete(
                 await session.get_one(ProjectMember, (sales.project.id, sales.max.id))
             )
-            await applier.commit_members(sales.project.id, leaving=sales.max)
-            await applier.lock()
+            await changes.commit_members(sales.project.id, leaving=sales.max)
+            await changes.lock()
             grant = Grant(
                 project_id=sales.project.id,
                 user_id=sales.reader.id,
@@ -314,7 +320,7 @@ async def test_changes_go_on_during_a_check_and_stay(
             )
             session.add(grant)
             await session.flush()
-            await applier.commit_grants(objects_of([grant]))
+            await changes.commit_grants(objects_of([grant]))
             changed.set()
 
         changed = anyio.Event()
@@ -337,6 +343,78 @@ async def test_changes_go_on_during_a_check_and_stay(
         assert catalog_server.subject_access[place, reader] is Access.READ
         assert str(max_) not in catalog_server.subjects
         assert max_ not in catalog_server.role_members[all_people(sales.project.id)]
+
+
+async def test_it_rests_between_batches(lab: Lab, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(applier, "BATCH", 3)
+    set_access = lab.server.set_access
+
+    async def slowly(*args: Any) -> list[AccessFix]:
+        await wait(0.02)
+        return await set_access(*args)
+
+    rests: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        rests.append(seconds)
+        # The lock is free, and what it did is kept.
+        assert not lab.session.in_transaction()
+
+    wait = anyio.sleep
+    monkeypatch.setattr(lab.server, "set_access", slowly)
+    monkeypatch.setattr(full_check.anyio, "sleep", sleep)
+
+    assert await check(lab)
+
+    # 2 namespaces, 3 tables and a view, 3 at a time.
+    assert len(rests) == 2
+    assert min(rests) >= 3 * 3 * 0.02
+
+
+async def test_a_refused_object_does_not_hold_up_the_others(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert await check(lab)
+    account = await lab.signed_in()
+    names = ("orders", "items")
+    for name in names:
+        lab.server.owners[lab.id, ("ops",), name] = account.subject
+    bad = await lab.server.find_object(lab.id, ("ops",), "orders")
+    set_access = lab.server.set_access
+
+    async def refuses(place: str, *args: Any) -> list[AccessFix]:
+        if place == bad:
+            raise CatalogServerError("Lakekeeper returned 500")
+        return await set_access(place, *args)
+
+    monkeypatch.setattr(lab.server, "set_access", refuses)
+    caplog.clear()
+
+    assert not await check(lab)
+
+    assert [allows(partial(account.read, lab.id, ("ops",), n)) for n in names] == [True, False]
+    assert repairs(caplog)[0] == (
+        f"Access to catalog {lab.id}, ops.orders could not be checked: Lakekeeper returned 500"
+    )
+
+
+async def test_a_catalog_deleted_during_a_check_ends_it(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(applier, "BATCH", 1)
+
+    async def delete_it(_: float) -> None:
+        lab.server.contents.clear()
+        lab.server.views.clear()
+        url = f"{PROJECT}/catalogs/lab?confirm_sql_name=lab"
+        assert (await lab.client.delete(url)).status_code == 204
+
+    monkeypatch.setattr(full_check.anyio, "sleep", delete_it)
+    lab.server.access_changes.clear()
+
+    assert await check(lab)
+
+    assert len(lab.server.access_changes) == 2  # the catalog, and one object in it
 
 
 async def test_one_control_plane_checks_at_a_time(

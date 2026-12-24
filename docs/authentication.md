@@ -149,7 +149,9 @@ warehouse, a namespace, a table or a view; an assignment also holds for all in i
 - An owner in Lakekeeper reaches what they own without a grant. So after each run the control
   plane takes ownership away from what is new in the catalogs the run may have changed
   (`grants/after_runs.py`). It lists their objects with ids, and reads the assignments only of
-  those not checked before (`checked_objects`) or that have another name now.
+  those not checked before (`checked_objects`) or that have another name now. It does ten at a
+  time, each ten under a lock of their own: a change of access gets its turn between them, and a
+  check that stops goes on with the rest next time.
 - What a run that still goes on created is still owned. So when `write` is taken away or lowered
   to `read`, or a service account leaves a group that has it, the control plane deletes the Lakekeeper user of the `:write` subject,
   which removes all it owns, and makes it again with what its other grants and groups give. A run of the
@@ -187,10 +189,12 @@ Finds what was changed in Lakekeeper itself, and makes it match PostgreSQL again
   Access checked in 12.4 s: 3 project(s), 214 object(s) read, 1 repair(s)
   ```
 
-- Queries and runs go on meanwhile. A change of access waits for 25 objects at most, less than a
-  second.
-- If Lakekeeper is unreachable the check ends, and starts again after 2 seconds, then after
-  twice as long each time, up to 5 minutes.
+- It checks ten objects at a time, and then rests three times as long as those took, so that
+  queries hardly notice it. 5,000 tables take about 5 minutes. A change of access waits for
+  twenty objects at most: once to be saved, and once to be applied.
+- An object that Lakekeeper refuses is a warning too, and does not hold up the others.
+- If Lakekeeper is unreachable the check ends. It starts again after 2 seconds, as it does after
+  a refused object, then after twice as long each time, up to 5 minutes.
 - With several control planes, one checks at a time.
 
 ## Debugging Lakekeeper

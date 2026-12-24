@@ -190,9 +190,10 @@ catalogs its service account may write, and those of its target:
 | Dropped a table and created it again | Its grants work on the new one |
 | Renamed a table | The table loses the grants on its old name, and gets those on its new one |
 
-The check takes a moment, and the project's next run starts after it. Until then a table that was
-created again is closed to its readers, and a renamed one still open to those of its old name. A
-waiting grant also starts to work when its namespace is created in the console or the API.
+The check takes a moment, and minutes for thousands of new tables. The project's next run starts
+after it, or after 30 seconds. Until its turn, a table that was created again is closed to its
+readers, and a renamed one still open to those of its old name. A waiting grant also starts to
+work when its namespace is created in the console or the API.
 
 Creating a table, view or namespace gives no lasting access to it: after the check, the run's
 service account reaches it by its grants only.

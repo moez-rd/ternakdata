@@ -21,7 +21,8 @@ finds, at every start and every hour (full_check.py).
 """
 
 import logging
-from collections.abc import Collection, Iterable, Sequence
+import time
+from collections.abc import AsyncGenerator, Collection, Iterable, Mapping, Sequence, Set
 from contextlib import suppress
 from itertools import batched
 from typing import Any, NamedTuple
@@ -29,7 +30,8 @@ from uuid import UUID
 
 import anyio
 from pydantic import TypeAdapter, ValidationError
-from sqlalchemy import and_, delete, func, insert, not_, or_, select, tuple_, update
+from sqlalchemy import and_, delete, func, not_, or_, select, tuple_, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.catalogs.models import Catalog, CatalogStatus
@@ -54,6 +56,7 @@ from control_plane.ports import (
     AccessFix,
     CatalogObjectNotFoundError,
     CatalogServer,
+    CatalogServerError,
     CatalogServerUnreachableError,
     Namespace,
 )
@@ -74,6 +77,10 @@ NEW_NAME: TypeAdapter[str] = TypeAdapter(Identifier)
 # fails them, at most this long between two tries.
 INTERVAL = 1.0
 MAX_WAIT = 5.0
+
+# How many namespaces, tables and views to check before changes of access get their turn.
+# Lakekeeper takes 20 to 50 ms for each.
+BATCH = 10
 
 
 class GrantedObject(NamedTuple):
@@ -104,14 +111,19 @@ class Loss(NamedTuple):
 NO_LOSS = Loss()
 
 
-class CheckedCatalog(NamedTuple):
-    """What `check_catalog` found."""
+class CheckedBatch(NamedTuple):
+    """What `check_catalog` did under one lock."""
 
-    # What it left as it was, by its place: neither new nor under another name.
-    unchanged: dict[str, GrantedObject]
-    # Namespaces, tables and views, with those that it changed.
+    # Namespaces, tables and views.
     objects: int
+    # On what was new, or under another name: runs do that as well, so it says nothing is wrong.
     fixes: list[tuple[GrantedObject, AccessFix]]
+    # On the rest.
+    repairs: list[tuple[GrantedObject, AccessFix]]
+    # Whether the catalog server refused an object, which is left for the next check.
+    failed: bool
+    # How long it took, without the wait for the lock.
+    seconds: float
 
 
 def objects_of(grants: Iterable[Grant]) -> list[GrantedObject]:
@@ -147,6 +159,12 @@ def _writing(project_id: UUID, users: Iterable[User]) -> frozenset[str]:
 def grant_name(namespace: Namespace) -> str:
     """A namespace as grants name it."""
     return ".".join(namespace).lower()
+
+
+def describe(on: GrantedObject) -> str:
+    """The object as the log names it."""
+    name = ".".join(part for part in (on.namespace, on.table_name) if part)
+    return f"catalog {on.catalog_id}" + (f", {name}" if name else "")
 
 
 def can_be_created(name: str) -> bool:
@@ -316,12 +334,34 @@ class AccessApplier:
         # Nothing is left in it that anyone could own.
         await self.commit_grants(objects, loss=loss._replace(writing=frozenset()))
 
-    async def check_catalog(self, project_id: UUID, catalog_id: UUID) -> CheckedCatalog:
+    async def check_catalog(
+        self, project_id: UUID, catalog_id: UUID, *, everything: bool = False
+    ) -> AsyncGenerator[CheckedBatch]:
         """Puts right what changed in the catalog without us, as runs do. Whoever created a
         namespace, table or view has no more access to it than the grants give, and each grant
         works on what has its name now. Looks only at what is new since the last check, and at
-        what has another name. Neither locks nor commits."""
-        found = await self.catalog_server.list_objects(catalog_id)
+        what has another name; with `everything` at the rest too.
+
+        Locks and commits for a few objects at a time, and yields after that: other changes get
+        their turn, and what is done stays done if the check stops. One object that the catalog
+        server refuses is left for the next check. Another check may go on meanwhile."""
+        of_catalog = CheckedObject.catalog_id == catalog_id
+        # Before the listing: what another check adds since is then not taken for gone.
+        checked = set(await self.session.scalars(select(CheckedObject.place).where(of_catalog)))
+        await self.session.commit()
+        found: dict[str, tuple[Namespace, str | None]] = {}
+        refused: AppError | None = None
+        try:
+            # Without the lock: it takes seconds for thousands of tables.
+            found = await self.catalog_server.list_objects(catalog_id)
+        except (CatalogServerError, CatalogObjectNotFoundError) as error:
+            refused = error
+        await self.lock()
+        if catalog_id not in await self.active_catalogs(project_id):
+            await self.session.commit()
+            return
+        if refused is not None:
+            raise refused
         names = {
             place: GrantedObject(
                 project_id, catalog_id, grant_name(namespace), table and table.lower()
@@ -329,13 +369,6 @@ class AccessApplier:
             for place, (namespace, table) in found.items()
         }
         places = {name: place for place, name in names.items()}
-        checked = set(
-            await self.session.scalars(
-                select(CheckedObject.place).where(CheckedObject.catalog_id == catalog_id)
-            )
-        )
-        new = names.keys() - checked
-        to_apply = {place: names[place] for place in new}
         granted = await self.session.execute(
             select(Grant.namespace, Grant.table_name, Grant.applied_to).where(
                 Grant.catalog_id == catalog_id, Grant.namespace.is_not(None)
@@ -347,23 +380,84 @@ class AccessApplier:
             if places.get(name := GrantedObject(project_id, catalog_id, namespace, table))
             != applied_to
         }
-        for name in moved:
-            for place in await self._note(name, places.get(name)):
-                to_apply[place] = name
-        fixes = [
-            (on, fix) for place, on in to_apply.items() for fix in await self.apply_at(place, on)
-        ]
-        of_catalog = CheckedObject.catalog_id == catalog_id
         for gone in batched(checked - names.keys(), 1000, strict=False):
             await self.session.execute(
                 delete(CheckedObject).where(of_catalog, CheckedObject.place.in_(gone))
             )
-        if new:
-            await self.session.execute(
-                insert(CheckedObject), [{"catalog_id": catalog_id, "place": p} for p in new]
+        await self.session.commit()
+
+        # First what is open to those of its old name.
+        of_moved = {places.get(name) for name in moved}
+        others = [(place, name) for place, name in names.items() if place not in of_moved]
+        to_check: list[tuple[str | None, GrantedObject]] = [
+            *((None, name) for name in moved),
+            *((place, name) for place, name in others if place not in checked),
+        ]
+        if everything:
+            to_check += [(place, name) for place, name in others if place in checked]
+        for batch in batched(to_check, BATCH, strict=False):
+            await self.lock()
+            if catalog_id not in await self.active_catalogs(project_id):
+                await self.session.commit()
+                return
+            done = await self._check_batch(catalog_id, batch, places, checked)
+            await self.session.commit()
+            yield done
+
+    async def _check_batch(
+        self,
+        catalog_id: UUID,
+        batch: Sequence[tuple[str | None, GrantedObject]],
+        places: Mapping[GrantedObject, str],
+        checked: Set[str],
+    ) -> CheckedBatch:
+        """Checks these objects: each by its place, or by its name if that has moved, which is
+        looked up again. `places` and `checked` are of when the check began."""
+        started = time.monotonic()
+        new = {place for place, _ in batch if place is not None} - checked
+        done_since = set(
+            await self.session.scalars(
+                select(CheckedObject.place).where(
+                    CheckedObject.catalog_id == catalog_id, CheckedObject.place.in_(new)
+                )
             )
-        return CheckedCatalog(
-            {p: name for p, name in names.items() if p not in to_apply}, len(names), fixes
+        )
+        fixes: list[tuple[GrantedObject, AccessFix]] = []
+        repairs: list[tuple[GrantedObject, AccessFix]] = []
+        done: set[str] = set()
+        failed = False
+        for place, name in batch:
+            if place in done_since:
+                continue
+            applied: dict[str, GrantedObject] = {}
+            try:
+                if place is None:
+                    async with self.session.begin_nested():
+                        fixes += await self._apply_objects([name], applied)
+                else:
+                    applied[place] = name
+                    changed = repairs if place in checked else fixes
+                    changed += [(name, fix) for fix in await self.apply_at(place, name)]
+            except CatalogServerUnreachableError:
+                raise
+            except CatalogServerError as error:
+                logger.warning("Access to %s could not be checked: %s", describe(name), error)
+                failed = True
+                continue
+            done |= applied.keys()
+        # Not what a grant was applied to before, if that is gone.
+        if done := done.intersection(places.values()):
+            await self.session.execute(
+                insert(CheckedObject)
+                .values([{"catalog_id": catalog_id, "place": place} for place in done])
+                .on_conflict_do_nothing()
+            )
+        return CheckedBatch(
+            objects=sum(name in places for _, name in batch),
+            fixes=fixes,
+            repairs=repairs,
+            failed=failed,
+            seconds=time.monotonic() - started,
         )
 
     async def apply_members(self, project_id: UUID) -> None:
