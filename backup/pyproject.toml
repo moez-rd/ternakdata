@@ -1,0 +1,28 @@
+[project]
+name = "backup"
+version = "0.1.0"
+description = "Ternakdata's backups: copies the whole platform, encrypted, with restic and PostgreSQL's tools"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.15"
+dependencies = []
+
+[project.scripts]
+backup = "backup.main:main"
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Lets tests import shared helpers as `tests.conftest` without __init__.py files.
+pythonpath = ["."]
+addopts = ["--import-mode=importlib"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+    "ty>=1.2.0",
+]

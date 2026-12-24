@@ -66,6 +66,15 @@ Which work goes in an ingestion, a transformation or a job: [Where work belongs]
 | Volume signer | The control plane signing the S3 requests of runs and Spark sessions for the files of the volumes their grants reach, checked at every request, so neither holds a storage key for them |
 | Volume file system | Spark's `volume://` paths: a Hadoop `FileSystem` whose every S3 request the volume signer signs |
 
+## Backup
+
+| Term | Meaning |
+| --- | --- |
+| Backup | An encrypted copy of the whole platform at one moment, kept outside the server |
+| Backup destination | Where backups are kept: a folder |
+| Recovery password | The password that opens every backup. Without it none can be restored |
+| Restore | Building the whole platform again from one backup, on an empty server |
+
 ## Sharing
 
 | Term | Meaning |

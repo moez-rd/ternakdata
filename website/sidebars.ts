@@ -32,7 +32,7 @@ const sidebars: SidebarsConfig = {
       type: "category",
       label: "Administration",
       collapsible: false,
-      items: [doc("authentication", "Authentication & Users"), doc("configuration", "Configuration"), doc("development", "Development")],
+      items: [doc("authentication", "Authentication & Users"), doc("configuration", "Configuration"), doc("backup", "Backup"), doc("development", "Development")],
     },
     {
       type: "category",

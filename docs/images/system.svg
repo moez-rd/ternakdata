@@ -89,6 +89,11 @@
   <text class="s" x="475" y="429" text-anchor="middle">Iceberg REST catalog</text>
   <text class="s" x="305" y="459" text-anchor="middle" style="font-size:11px">tables are reached through Lakekeeper; their files live in RustFS</text>
 
+  <!-- Backup -->
+  <rect class="own" x="340" y="490" width="250" height="60" rx="10"/>
+  <text class="t" x="465" y="515" text-anchor="middle">Backup</text>
+  <text class="s" x="465" y="535" text-anchor="middle">PostgreSQL and all files, to a folder</text>
+
   <!-- Source databases -->
   <rect class="ext" x="680" y="490" width="240" height="60" rx="10"/>
   <text class="t" x="800" y="515" text-anchor="middle">Source databases</text>
@@ -103,6 +108,7 @@
   <text class="s" x="64" y="549">outside: yours, or in examples/</text>
 
   <!-- Connections -->
+  <path class="ln" d="M465,490 V472"/>
   <path class="ln" d="M140,100 V168"/>
   <text class="l" x="148" y="126">session cookie</text>
   <path class="ln" d="M330,100 V168"/>

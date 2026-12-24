@@ -19,6 +19,7 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 | [Python runner](https://github.com/moez-rd/ternakdata/tree/main/runners/python) | PySpark (Spark Connect client), fsspec, nbclient | One run of a Python file or a notebook, in a process of its own, with a Spark it starts in its run container on first use |
 | [Volume file system](https://github.com/moez-rd/ternakdata/tree/main/runners/volume-fs) | Java, Hadoop `FileSystem` | Spark's `volume://` paths, in the Spark image: each S3 request signed by the control plane's volume signer |
 | [Catalog without tables](https://github.com/moez-rd/ternakdata/tree/main/runners/spark-catalog) | Java, Spark `TableCatalog` | In the runner image: refuses tables in `spark_catalog`, and tables named without a catalog in a Python run without a default one, saying what to write |
+| [Backup](https://github.com/moez-rd/ternakdata/tree/main/backup) | Python, restic, PostgreSQL's tools | Copies the whole platform, encrypted, to a folder ([Backup](./backup.md)). Does nothing until one is set |
 | PostgreSQL 17 | | Three databases: `ternakdata` (control plane and orchestrator), `lakekeeper` and `openfga` |
 | Lakekeeper | | Iceberg REST catalog. Trusts only the control plane's issuer |
 | OpenFGA | | Lakekeeper's authorization: which subject may do what on which catalog |
@@ -27,8 +28,8 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 
 The whole stack runs from [compose.yaml](https://github.com/moez-rd/ternakdata/blob/main/compose.yaml):
 the backing services, the control plane (with the built console bundled into its image),
-the orchestrator, and the runner image it makes run containers from (every runner, with
-Java and Spark). Published ports bind to `127.0.0.1` by default. The control plane reaches the other parts through
+the orchestrator, the runner image it makes run containers from (every runner, with
+Java and Spark), and the backup service. Published ports bind to `127.0.0.1` by default. The control plane reaches the other parts through
 ports in `control_plane/ports.py` (`CatalogServer`, `ObjectStorage`, `QueryEngine`),
 implemented in `lakekeeper/`, `s3/` and `spark/`, and reaches a connection's system through
 its [connector](#connectors).
@@ -197,16 +198,18 @@ To anyone who is not a member, a project does not exist (404).
 | RustFS, `rustfs-setup` | Root (`RUSTFS_ACCESS_KEY`) | Everything. `rustfs-setup` (`control_plane/s3/setup.py`) creates the control plane's user at every start |
 | Control plane, Lakekeeper | The control plane's own user (`CONTROL_PLANE_S3_ACCESS_KEY`) | Buckets `ternakdata-*` only, catalogs' and `ternakdata-run-outputs`: create, empty and delete them, read and write their objects. No other bucket, no bucket policy or setting, no user or policy change |
 | Ingestion runs | Temporary keys made from that user | Their namespace's prefix ([Storage keys](/jobs-and-runs#storage-keys)) |
+| Backup service | None | Every file, read-only, in RustFS's data volume |
 | Runs, Spark | None | Table files through Lakekeeper's remote signing, volume files through the control plane's [volume signer](/volumes#from-runs), run outputs through the control plane |
 
 ## Repository
 
 ```text
-compose.yaml       PostgreSQL, OpenFGA, Lakekeeper, RustFS, Spark Connect, control plane (+ console), orchestrator, runner image
+compose.yaml       PostgreSQL, OpenFGA, Lakekeeper, RustFS, Spark Connect, control plane (+ console), orchestrator, runner image, backup
 control-plane/     src/control_plane/<feature>/ (models, schemas, service, router), migrations/, tests/, Dockerfile (bundles the console)
 console/           src/routes/ (pages), src/features/<feature>/ (its queries, components, helpers), src/components/ and src/lib/ (shared)
 orchestrator/      the Rust orchestrator and its Dockerfile
 runners/           dlt/, dbt/, python/, volume-fs/ (Spark's volume:// file system, Java), spark-catalog/ (the catalog without tables of a Python run's Spark, Java), and the Dockerfile of the runner image and the Spark image
+backup/            the backup service and its Dockerfile
 packages/          connectors/: one folder per kind of connection, shared by the control plane and the dlt runner; _template/ to copy; tests/contract/
 examples/          an IdP (Keycloak), a source for each connector (PostgreSQL, MySQL, REST API, S3), a dbt project, a Python file and a notebook for jobs, and a Python ingestion
 scripts/           install.sh and install.ps1: the installer; setup-env.sh and setup-env.ps1: create .env
@@ -343,6 +346,7 @@ project need no collection. `GET /api/v1/sharing-protocols` lists them for the c
   user code, and run and build containers get no socket.
 - **Builds reach the whole internet**, not only PyPI: there is no egress allowlist.
 - **No alerts** when a run fails.
+- **Backups are made only by hand**, and there is no command to restore one yet.
 - **No Iceberg maintenance**: snapshots, small files and orphan files pile up.
 - **Three connectors**: PostgreSQL, MySQL / MariaDB (no binlog CDC: changes come from a cursor column), and REST APIs that answer JSON to GET.
 

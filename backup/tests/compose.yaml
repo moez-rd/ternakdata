@@ -1,0 +1,40 @@
+# Where the tests of the backups run: `bun run backup:test`. An overlay on the stack's own
+# compose.yaml, so that they use its PostgreSQL, with the role `backup`, and its backup service.
+# Apart from the running stack, with the secrets of .env.example, and in memory only.
+name: ternakdata-backup-tests
+
+services:
+  postgres:
+    restart: "no"
+    command: [postgres, -c, fsync=off, -c, synchronous_commit=off]
+    ports: !reset []
+    # A locale that the test image has too, to start restored copies there.
+    environment:
+      LANG: C.UTF-8
+    volumes: !reset []
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      interval: 1s
+      retries: 60
+
+  backup:
+    build:
+      target: test
+    image: ternakdata-backup-tests
+    restart: "no"
+    environment:
+      BACKUP_FOLDER: /mnt/disk/backups
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    # As in the stack, and what the tests themselves need: to start PostgreSQL and to give
+    # files to users that are not root.
+    cap_add: [CHOWN, KILL, SETGID, SETUID]
+    volumes: !reset []
+    tmpfs:
+      - /rustfs
+      - /install
+      - /destination
+      - /var/lib/backup
+    depends_on: !override
+      postgres:
+        condition: service_healthy

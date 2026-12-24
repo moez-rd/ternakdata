@@ -191,6 +191,21 @@ jobs:
       - run: uv --directory runners/${{ matrix.runner }} run ty check --config-file ../../ty.toml
       - run: uv --directory runners/${{ matrix.runner }} run pytest
 
+  backup:
+    name: Backup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backup/uv.lock
+      - uses: oven-sh/setup-bun@v2
+      - run: uv --directory backup sync --frozen
+      - run: bun run backup:check
+      # In the service's image, with the stack's PostgreSQL.
+      - run: bun run backup:test
+
   spark-jars:
     name: Spark jar (${{ matrix.jar }})
     runs-on: ubuntu-latest

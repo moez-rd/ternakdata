@@ -1,0 +1,167 @@
+"""Makes a backup, and finds those that are complete.
+
+A backup is several snapshots of one repository. Their tags say which backup they belong to
+(`backup:<id>`) and which part of it they are (`part:<part>`):
+
+files-1, files-2, files-3
+    `/rustfs`, copied three times. A restore puts them together, in this order.
+postgres
+    `/postgres`, a data folder.
+settings
+    `/install` (.env and the compose files) and `/manifest.json`. Also tagged
+    `version:<version>`. Its time is the moment the data is from.
+
+The settings are stored last: a backup without them stopped halfway, and does not count."""
+
+import fcntl
+import json
+import platform
+import shutil
+import uuid
+from collections import defaultdict
+from collections.abc import Generator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+from backup import install, postgres
+from backup.destination import Folder
+from backup.output import say, size
+from backup.restic import Snapshot, Stored
+from backup.settings import RUSTFS, WORK, BackupError, Settings
+
+FILES = ("files-1", "files-2", "files-3")
+POSTGRES = "postgres"
+SETTINGS = "settings"
+PARTS = {*FILES, POSTGRES, SETTINGS}
+
+# Docker's names for the kinds of processor.
+ARCHITECTURES = {"x86_64": "amd64", "aarch64": "arm64"}
+
+
+@dataclass(frozen=True)
+class Backup:
+    # The moment the data is from: what was changed later may be missing.
+    time: datetime
+    version: str
+    # What a restore brings back.
+    bytes: int
+
+
+def make(folder: Folder, settings: Settings) -> None:
+    """Copies the whole platform while it runs.
+
+    Tables in PostgreSQL point at files of RustFS, which runs make and delete meanwhile. So
+    the files are copied before PostgreSQL, for those deleted since, and after it, for those
+    made since. The first copy may take hours. The second makes the time that matters short:
+    a table can break only when its files are both made and deleted between the second copy and
+    the last. So nothing may come between those, and whatever can fail is tried before."""
+    with _alone(), _empty_folder(WORK / "copy") as work:
+        say(f"Backing up to {folder.name}")
+        if not (RUSTFS / ".rustfs.sys").is_dir():
+            raise BackupError("RustFS has no files yet. Start Ternakdata first.")
+        install.copy(settings, work / "install")
+        postgres_version = postgres.version()
+        restic = folder.open()
+
+        backup = f"backup:{uuid.uuid7()}"
+        stored: dict[str, Stored] = {}
+
+        def copy_files(part: str) -> None:
+            stored[part] = restic.backup(
+                [RUSTFS.name],
+                folder=RUSTFS.parent,
+                tags=[backup, f"part:{part}"],
+                # What RustFS deleted or did not finish.
+                exclude=RUSTFS / ".rustfs.sys" / "tmp",
+                in_use=True,
+            )
+
+        say("Copying the files (1 of 3)")
+        copy_files(FILES[0])
+        say("Copying the files again (2 of 3)")
+        copy_files(FILES[1])
+        time = datetime.now(UTC).replace(microsecond=0)
+        say("Copying PostgreSQL")
+        postgres.copy(work / "postgres")
+        say("Copying the files again (3 of 3)")
+        copy_files(FILES[2])
+
+        say("Checking and storing the copy of PostgreSQL")
+        postgres.verify(work / "postgres")
+        stored[POSTGRES] = restic.backup(
+            ["postgres"], folder=work, tags=[backup, f"part:{POSTGRES}"]
+        )
+
+        say("Storing .env, the compose files and the manifest")
+        manifest = {
+            "time": time.isoformat(),
+            "ternakdata_version": settings.version,
+            "architecture": ARCHITECTURES.get(platform.machine(), platform.machine()),
+            "postgres_version": postgres_version,
+            "rustfs_version": settings.rustfs_image.rpartition(":")[2],
+        }
+        (work / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        stored[SETTINGS] = restic.backup(
+            ["install", "manifest.json"],
+            folder=work,
+            tags=[backup, f"part:{SETTINGS}", f"version:{settings.version}"],
+            time=time,
+        )
+
+        total = sum(stored[part].bytes for part in (FILES[-1], POSTGRES, SETTINGS))
+        sent = sum(part.sent for part in stored.values())
+        say(f"The backup of {show(time)} is complete: {size(total)}, of which {size(sent)} was new")
+
+
+def complete(snapshots: list[Snapshot]) -> list[Backup]:
+    """The backups that have all their parts, the newest first."""
+    backups: dict[str, dict[str, Snapshot]] = defaultdict(dict)
+    for snapshot in snapshots:
+        tags = _tags(snapshot)
+        if "backup" in tags and "part" in tags:
+            backups[tags["backup"]][tags["part"]] = snapshot
+    found = [
+        Backup(
+            time=parts[SETTINGS].time,
+            version=_tags(parts[SETTINGS])["version"],
+            bytes=sum(parts[part].bytes for part in (FILES[-1], POSTGRES, SETTINGS)),
+        )
+        for parts in backups.values()
+        if parts.keys() >= PARTS
+    ]
+    return sorted(found, key=lambda backup: backup.time, reverse=True)
+
+
+def show(time: datetime) -> str:
+    return time.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def _tags(snapshot: Snapshot) -> dict[str, str]:
+    """{"part": "postgres"} for the tag part:postgres."""
+    return {key: value for key, _, value in (tag.partition(":") for tag in snapshot.tags)}
+
+
+@contextmanager
+def _alone() -> Generator[None]:
+    """One backup at a time, in any container. The kernel drops the lock when its process
+    ends, however it ends."""
+    with (WORK / "lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise BackupError("Another backup is running. Try again when it is done.") from None
+        yield
+
+
+@contextmanager
+def _empty_folder(path: Path) -> Generator[Path]:
+    """What a backup copies is not encrypted yet: it is removed at the end, and what a killed
+    backup left is removed by the next one."""
+    shutil.rmtree(path, ignore_errors=True)
+    path.mkdir(mode=0o700)
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path, ignore_errors=True)

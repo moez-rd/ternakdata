@@ -36,6 +36,9 @@ jobs:
           - name: runner
             dockerfile: runners/Dockerfile
             target: runner
+          - name: backup
+            dockerfile: backup/Dockerfile
+            target: backup
         platform:
           - arch: amd64
             runner: ubuntu-latest
@@ -94,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [control-plane, orchestrator, spark, runner]
+        name: [control-plane, orchestrator, spark, runner, backup]
     env:
       IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.name }}
 

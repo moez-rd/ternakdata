@@ -49,6 +49,7 @@ version's. A `local` version is not in the registry: check out its commit and bu
 | `LAKEKEEPER_DB_PASSWORD` | *(generated)* | Password for PostgreSQL role `lakekeeper` |
 | `CONTROL_PLANE_DB_PASSWORD` | *(generated)* | Password for PostgreSQL role `ternakdata` |
 | `OPENFGA_DB_PASSWORD` | *(generated)* | Password for PostgreSQL role `openfga`: OpenFGA, which keeps Lakekeeper's [grants](./authentication.md#catalog-grants). OpenFGA publishes no port |
+| `BACKUP_DB_PASSWORD` | *(generated)* | Password for PostgreSQL role `backup`, which may copy the whole server and connect to none of the databases above |
 | `LAKEKEEPER_PORT` | `8181` | Host port bound on `127.0.0.1` for Lakekeeper, for [debugging](./authentication.md#debugging-lakekeeper) |
 | `LAKEKEEPER_ENCRYPTION_KEY` | *(generated)* | Encrypts storage credentials in Lakekeeper's database |
 | `RUSTFS_PORT` | `9000` | Host port bound on `127.0.0.1` for RustFS S3 API |
@@ -86,6 +87,15 @@ version's. A `local` version is not in the registry: check out its commit and bu
 | `RUN_CPUS` | `2` | CPUs each [run container](./architecture.md#run-containers) or build container may use |
 | `RUN_MEMORY` | `4g` | Memory each run or build container may use (`k`, `m`, `g`; at least `512m`), its Spark included, without swap. A dbt run's Spark gets half |
 | `ORCHESTRATOR_LOG` | `info` | `tracing` log filter (`RUST_LOG`) for the orchestrator |
+
+## Backup
+
+See [Backup](./backup.md).
+
+| Variable | Default | Description |
+|---|---|---|
+| `BACKUP_FOLDER` | *(unset)* | The backup destination: a folder of this machine, empty at first. Unset, backups are off |
+| `BACKUP_RECOVERY_PASSWORD` | *(generated)* | Opens every backup in the destination. Only the backup service gets it. [Save it outside the server](./backup.md#what-to-keep-outside-the-server) |
 
 ## Authentication (OIDC)
 
