@@ -1110,6 +1110,7 @@ def runtime(
         clients=ClientResolver(
             httpx.AsyncClient(transport=client_documents.transport), allow_private=True
         ),
+        version="sha-0123abc",
         internal_token=INTERNAL_TOKEN,
     )
 

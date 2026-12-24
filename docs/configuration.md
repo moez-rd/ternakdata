@@ -17,11 +17,32 @@ PostgreSQL applies `*_PASSWORD` values only when the `postgres-data` volume is f
 initialized. After `--force`, wipe volumes with `docker compose down -v`.
 :::
 
+## Ternakdata version
+
+Each image knows the **Ternakdata version** it was built as, in its environment variable
+`TERNAKDATA_VERSION`:
+
+| Version | The image was |
+|---|---|
+| `sha-<commit>` | Published: this is also its tag in the registry |
+| `local-<commit>` | Built locally with `bun run build`. Ends in `-dirty` when the clone had uncommitted changes |
+| `local` | Built locally, commit not known |
+
+A platform admin sees the running control plane's at `GET /api/v1/version`. For any service:
+
+```sh
+docker compose exec control-plane printenv TERNAKDATA_VERSION
+```
+
+`latest` moves with every new version. To stay on one, set `TERNAKDATA_IMAGE_TAG` in `.env` to
+its `sha-<commit>`, then run `docker compose up -d`: every Ternakdata image is then that
+version's. A `local` version is not in the registry: check out its commit and build it.
+
 ## Services and network
 
 | Variable | Default | Description |
 |---|---|---|
-| `TERNAKDATA_IMAGE_TAG` | `latest` | Tag for prebuilt images pulled from `ghcr.io/moez-rd/ternakdata/*` |
+| `TERNAKDATA_IMAGE_TAG` | `latest` | Tag for prebuilt images pulled from `ghcr.io/moez-rd/ternakdata/*`. Set it to [stay on one version](#ternakdata-version) |
 | `POSTGRES_USER` | `postgres` | PostgreSQL superuser for container initialization only |
 | `POSTGRES_PASSWORD` | *(generated)* | PostgreSQL superuser password |
 | `POSTGRES_PORT` | `5432` | Host port bound on `127.0.0.1` for PostgreSQL |

@@ -15,6 +15,9 @@ sh scripts/setup-env.sh          # Windows: powershell -File scripts/setup-env.p
 docker compose up -d --build     # the stack, built from this clone
 ```
 
+`bun run build`, then `bun run up`, does the same and puts the commit in the images'
+[version](./configuration.md#ternakdata-version).
+
 ## A service on the host
 
 Stop its container, then run it from its folder. Both read the root `.env` and build the

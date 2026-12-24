@@ -22,3 +22,7 @@ COPY --from=orchestrator-build /build/target/release/ternakdata-orchestrator /us
 # differs per host). The socket gives root on the host anyway; the orchestrator never
 # runs user code: runs run in their own containers.
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/ternakdata-orchestrator"]
+
+# The Ternakdata version (docs/configuration.md). Last: a new commit keeps every layer above.
+ARG TERNAKDATA_VERSION=local
+ENV TERNAKDATA_VERSION=$TERNAKDATA_VERSION

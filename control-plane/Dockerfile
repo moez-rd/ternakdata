@@ -50,3 +50,7 @@ USER ternakdata
 WORKDIR /opt/ternakdata/control-plane
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["uvicorn", "--factory", "control_plane.main:create_app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+
+# The Ternakdata version (docs/configuration.md). Last: a new commit keeps every layer above.
+ARG TERNAKDATA_VERSION=local
+ENV TERNAKDATA_VERSION=$TERNAKDATA_VERSION

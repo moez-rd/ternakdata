@@ -71,3 +71,13 @@ def test_upload_sizes_take_units_and_fit_in_parts(monkeypatch: pytest.MonkeyPatc
         with pytest.raises(ValueError, match="(?i)volume"):
             Settings(_env_file=None)
         monkeypatch.setenv(name, {"VOLUME_PART_SIZE": "8MiB"}.get(name, "1GiB"))
+
+
+def test_the_version_is_the_images_or_local(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CONTROL_PLANE_S3_ACCESS_KEY", "key")
+    monkeypatch.setenv("CONTROL_PLANE_S3_SECRET_KEY", "secret")
+    monkeypatch.delenv("TERNAKDATA_VERSION", raising=False)
+    assert Settings(_env_file=None).ternakdata_version == "local"
+
+    monkeypatch.setenv("TERNAKDATA_VERSION", "sha-b0ec1a0")
+    assert Settings(_env_file=None).ternakdata_version == "sha-b0ec1a0"

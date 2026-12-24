@@ -75,6 +75,8 @@ class Runtime:
     run_outputs: RunOutputStorage
     # MCP clients that sign people in, for the authorization server.
     clients: ClientResolver
+    # The Ternakdata version of the image this runs from.
+    version: str
     # Secret shared with the orchestrator for internal endpoints.
     internal_token: str | None = field(default=None, repr=False)
 

@@ -37,9 +37,15 @@ x-openfga-env: &openfga-env
   OPENFGA_DATASTORE_ENGINE: postgres
   OPENFGA_DATASTORE_URI: postgres://openfga:${OPENFGA_DB_PASSWORD:?create .env with scripts/setup-env.sh or .ps1}@postgres:5432/openfga?sslmode=disable
 
+# The version of images built here: `local`, or `local-<commit>` with TERNAKDATA_COMMIT set,
+# as `bun run build` does. Published images have their `sha-<commit>` tag instead.
+x-version-args: &version-args
+  TERNAKDATA_VERSION: local${TERNAKDATA_COMMIT:+-${TERNAKDATA_COMMIT}}
+
 x-control-plane-build: &control-plane-build
   context: .
   dockerfile: control-plane/Dockerfile
+  args: *version-args
 
 x-control-plane-env: &control-plane-env
   DATABASE_URL: postgresql+asyncpg://ternakdata:${CONTROL_PLANE_DB_PASSWORD:?create .env with scripts/setup-env.sh or .ps1}@postgres:5432/ternakdata
@@ -231,6 +237,7 @@ services:
       context: .
       dockerfile: runners/Dockerfile
       target: spark
+      args: *version-args
     image: ghcr.io/moez-rd/ternakdata/spark:${TERNAKDATA_IMAGE_TAG:-latest}
     # Back up on its own after it stops, as after the host slept: it keeps no state.
     restart: unless-stopped
@@ -309,6 +316,7 @@ services:
       context: .
       dockerfile: runners/Dockerfile
       target: runner
+      args: *version-args
     image: ghcr.io/moez-rd/ternakdata/runner:${TERNAKDATA_IMAGE_TAG:-latest}
     scale: 0
 
@@ -318,6 +326,7 @@ services:
     build:
       context: .
       dockerfile: orchestrator/Dockerfile
+      args: *version-args
     image: ghcr.io/moez-rd/ternakdata/orchestrator:${TERNAKDATA_IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:

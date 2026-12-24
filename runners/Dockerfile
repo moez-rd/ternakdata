@@ -59,6 +59,10 @@ ADD --chown=spark:spark --chmod=644 \
     ${JACKSON}/module/jackson-module-scala_2.13/${JACKSON_VERSION}/jackson-module-scala_2.13-${JACKSON_VERSION}.jar \
     /opt/spark/jars/
 
+# The Ternakdata version (docs/configuration.md). Last: a new commit keeps every layer above.
+ARG TERNAKDATA_VERSION=local
+ENV TERNAKDATA_VERSION=$TERNAKDATA_VERSION
+
 FROM python:3.15-slim-trixie AS runners-build
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential \
@@ -127,3 +131,7 @@ USER ternakdata
 WORKDIR /home/ternakdata
 # -g: stopping the container stops the runner's whole process group, Spark included.
 ENTRYPOINT ["/usr/bin/tini", "-g", "--"]
+
+# The Ternakdata version (docs/configuration.md). Last: a new commit keeps every layer above.
+ARG TERNAKDATA_VERSION=local
+ENV TERNAKDATA_VERSION=$TERNAKDATA_VERSION

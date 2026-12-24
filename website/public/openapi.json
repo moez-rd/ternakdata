@@ -8564,6 +8564,28 @@
           }
         }
       }
+    },
+    "/api/v1/version": {
+      "get": {
+        "tags": [
+          "version"
+        ],
+        "summary": "Get Version",
+        "description": "The version of Ternakdata that runs. Platform admins only.",
+        "operationId": "get_version_api_v1_version_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TernakdataVersionRead"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -15023,6 +15045,20 @@
         ],
         "title": "TargetRef",
         "description": "Identifies a runnable target within a project by its kind and id."
+      },
+      "TernakdataVersionRead": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "A published image: its tag in the registry, `sha-<commit>`. Built locally: `local-<commit>`, or `local` when the commit is not known"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "TernakdataVersionRead"
       },
       "TokenCreate": {
         "properties": {

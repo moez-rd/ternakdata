@@ -209,8 +209,9 @@ async def test_session_cookie_from_before_logout_is_dead(
     assert (await client.get("/api/v1/me")).status_code == 401
 
 
-async def test_api_needs_a_login(client: httpx.AsyncClient) -> None:
-    response = await client.get("/api/v1/projects")
+@pytest.mark.parametrize("path", ["projects", "version"])
+async def test_api_needs_a_login(client: httpx.AsyncClient, path: str) -> None:
+    response = await client.get(f"/api/v1/{path}")
 
     assert response.status_code == 401
     assert response.headers["www-authenticate"] == "Bearer"

@@ -8,7 +8,7 @@
     "up": "docker compose up -d",
     "down": "docker compose down",
     "reset": "docker compose down -v",
-    "build": "docker compose build",
+    "build": "TERNAKDATA_COMMIT=$(git describe --always --dirty --abbrev=7 --exclude='*') docker compose build",
     "ps": "docker compose ps",
     "logs": "docker compose logs -f",
 

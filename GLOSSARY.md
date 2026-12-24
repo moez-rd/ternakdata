@@ -47,6 +47,7 @@ Which work goes in an ingestion, a transformation or a job: [Where work belongs]
 | Main file | The file a target runs: a dbt project's `dbt_project.yml`, a `.py` file, or a notebook's `.ipynb` |
 | Run parameters | What one run is asked to do, by its target: an ingestion's tables, a dbt command, or the typed parameters of a script |
 | Version | A target's workspace code as it was published (a transformation's, a Python ingestion's or a script's): what its runs run, never the live files |
+| Ternakdata version | Which build of Ternakdata an image is: `sha-<commit>` when published, `local…` when built locally ([Configuration](docs/configuration.md#ternakdata-version)) |
 | Lockfile | What a version's `requirements.txt` resolved to at publish: every package pinned, with its hashes |
 | Environment | The packages of one lockfile, installed once and mounted read-only into the runs of every version with that lockfile |
 | Target | What a job or run runs: an ingestion, a transformation or a script |

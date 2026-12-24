@@ -14,6 +14,10 @@ concurrency:
   group: images-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # The tag of a commit's images, and the version built into them (TERNAKDATA_VERSION).
+  VERSION_TAG: type=sha,prefix=sha-
+
 jobs:
   build:
     name: build (${{ matrix.image.name }}, ${{ matrix.platform.arch }})
@@ -55,6 +59,7 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
+          tags: ${{ env.VERSION_TAG }}
 
       - id: build
         uses: docker/build-push-action@v6
@@ -62,6 +67,7 @@ jobs:
           context: .
           file: ${{ matrix.image.dockerfile }}
           target: ${{ matrix.image.target }}
+          build-args: TERNAKDATA_VERSION=${{ steps.meta.outputs.version }}
           platforms: linux/${{ matrix.platform.arch }}
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
@@ -115,7 +121,7 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=sha,prefix=sha-
+            ${{ env.VERSION_TAG }}
 
       - name: Tag both platforms
         working-directory: ${{ runner.temp }}/digests

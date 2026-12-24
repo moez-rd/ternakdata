@@ -8,7 +8,7 @@ import anyio
 import httpx
 from fastapi import Depends, FastAPI
 
-from control_plane import health
+from control_plane import health, version
 from control_plane.auth import router as auth
 from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.deps import get_principal
@@ -219,6 +219,7 @@ def create_app(
                     ),
                     run_outputs=run_outputs,
                     clients=clients,
+                    version=resolved_settings.ternakdata_version,
                     internal_token=(
                         resolved_settings.internal_token.get_secret_value()
                         if resolved_settings.internal_token is not None
@@ -287,6 +288,7 @@ def create_app(
     app.include_router(catalog_server_tokens.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(service_accounts.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(oauth_api.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(version.router, prefix="/api/v1", dependencies=signed_in)
     if resolved_auth.enabled:
         app.include_router(auth.router)
         # The MCP server's authorization server: signing in needs the IdP.
