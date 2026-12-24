@@ -84,6 +84,43 @@ def test_the_main_file_runs_as_python_runs_it(spec: dict[str, Any]) -> None:
     assert "42" in done.stderr
 
 
+@pytest.mark.parametrize(
+    ("message", "says"),
+    [
+        # A table that is there: only the Spark task that writes its files is refused.
+        (
+            "Job aborted: java.io.UncheckedIOException: Failed to close current writer\n"
+            "\tat org.apache.iceberg.io.RollingFileWriter.closeCurrentWriter\n"
+            "Caused by: java.io.IOException: org.apache.iceberg.exceptions.ForbiddenException: "
+            "Forbidden: Table action `can_write_data` forbidden on table 'ops.pay' in warehouse "
+            "`01a2`\n\t... 21 more",
+            "The run's service account has no write access to table 'ops.pay' in warehouse `01a2`",
+        ),
+        (
+            "(org.apache.iceberg.exceptions.ForbiddenException) Forbidden: Namespace action "
+            "`can_create_table` forbidden on namespace with name 'ops' in warehouse `01a2`",
+            "(org.apache.iceberg.exceptions.ForbiddenException) The run's service account has no "
+            "write access to namespace with name 'ops' in warehouse `01a2`",
+        ),
+        (
+            "Forbidden: Warehouse action `can_create_namespace` forbidden on warehouse `01a2`",
+            "The run's service account has no write access to warehouse `01a2`",
+        ),
+        (
+            "Forbidden: Table action `can_read_data` forbidden on table 'ops.pay' in warehouse "
+            "`01a2`",
+            "The run's service account has no read access to table 'ops.pay' in warehouse `01a2`",
+        ),
+    ],
+)
+def test_a_refused_access_names_the_grant_and_the_object(
+    spec: dict[str, Any], message: str, says: str
+) -> None:
+    done = run_cli(with_main(spec, f"raise ValueError({message!r})\n"))
+
+    assert json.loads(done.stdout)["error"] == f"daily.py failed: ValueError: {says}"
+
+
 def test_a_table_that_is_not_found_may_be_one_without_access(spec: dict[str, Any]) -> None:
     code = (
         "raise ValueError('[TABLE_OR_VIEW_NOT_FOUND] The table or view `lab`.`ops`.`pay` cannot "

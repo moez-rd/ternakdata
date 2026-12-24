@@ -47,7 +47,9 @@ volume it copies into, or a transformation's default namespace. For an ingestion
 of a volume, so is `read` on that volume. A grant on what holds the place counts too. A target
 saved without [warns](./projects-and-catalogs.md#missing-grants). Nothing is checked for a script.
 What else the code reads or writes is known only as it runs: there the run fails, and says of a
-table it does not find `not found, or the run's service account has no access`.
+table it does not find `not found, or the run's service account has no access`. A script's run names
+what it was refused: `The run's service account has no write access to table 'shop.orders' in
+warehouse …`, with the catalog's id, or the namespace for a new table.
 
 ### Use permission
 

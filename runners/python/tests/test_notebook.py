@@ -128,6 +128,22 @@ def test_a_catalog_that_is_not_found_may_be_one_without_access(
     )
 
 
+def test_a_refused_write_names_the_grant_and_the_table(
+    spec: dict[str, Any], outputs: Outputs
+) -> None:
+    message = (
+        "Job aborted\n\tat writer\nCaused by: Forbidden: Table action `can_write_data` forbidden "
+        "on table 'ops.pay' in warehouse `01a2`"
+    )
+    notebook_spec(spec, outputs, code(f"raise ValueError({message!r})"))
+    spec["parameters"] = []
+
+    assert json.loads(run_cli(spec).stdout)["error"] == (
+        "Cell [1] of daily.ipynb failed: ValueError: The run's service account has no write "
+        "access to table 'ops.pay' in warehouse `01a2`"
+    )
+
+
 def test_a_failing_cell_fails_the_run_and_keeps_the_notebook_up_to_it(
     spec: dict[str, Any], outputs: Outputs
 ) -> None:

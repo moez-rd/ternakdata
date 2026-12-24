@@ -19,7 +19,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from python_runner.context import Run
-from python_runner.spark_errors import with_access
+from python_runner.spark_errors import reason
 from python_runner.spec import Parameter
 from python_runner.tables import spark_bundle
 
@@ -83,8 +83,7 @@ def run_notebook(main: Path, run: Run, error_file: Path) -> int:
     except CellExecutionError as failure:
         print(ANSI.sub("", str(failure)), file=sys.stderr)
         cell = f"Cell [{failed['count']}]" if "count" in failed else "A cell"
-        reason = with_access(_first_line(failure.evalue))
-        error = f"{cell} of {main.name} failed: {failure.ename}: {reason}"
+        error = f"{cell} of {main.name} failed: {failure.ename}: {reason(failure.evalue)}"
     except DeadKernelError:
         error = f"The kernel of {main.name} stopped: it may have run out of memory"
     not_kept = keep_output(notebook, run)
@@ -240,8 +239,3 @@ def _detail(refused: HTTPError) -> str:
     except OSError:
         text = ""
     return f"{refused.code} {text[:300]}".strip()
-
-
-def _first_line(text: str) -> str:
-    lines = str(text).strip().splitlines()
-    return lines[0] if lines else ""
