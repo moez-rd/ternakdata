@@ -40,15 +40,16 @@ services:
     environment:
       BACKUP_FOLDER: /mnt/disk/backups
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    # As in the stack, and what the tests themselves need: to start PostgreSQL and to give
-    # files to users that are not root.
-    cap_add: [CHOWN, KILL, SETGID, SETUID]
+    # As in the stack, with those of its service `restore`, and what the tests themselves need
+    # to start PostgreSQL.
+    cap_add: [CHOWN, FOWNER, FSETID, KILL, SETGID, SETUID]
     volumes: !reset []
     tmpfs:
       - /rustfs
       - /install
       - /destination
       - /var/lib/backup
+      - /postgres
     depends_on: !override
       postgres:
         condition: service_healthy

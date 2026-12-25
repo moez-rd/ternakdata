@@ -92,10 +92,68 @@ does not help when that disk or the server is lost.
 | Command | Does |
 |---|---|
 | `docker compose run --rm backup now` | Makes a backup and shows how it goes |
-| `docker compose run --rm backup list` | Lists the backups, the newest first: the moment their data is from, their [Ternakdata version](./configuration.md#ternakdata-version), and how much a restore would bring back |
+| `docker compose run --rm backup list` | Lists the backups, the newest first: the moment their data is from, their [Ternakdata version](./configuration.md#ternakdata-version), the installation that made them, and how much a restore would bring back |
 
-A backup is made only when you ask for one. There is no command to **restore** yet, to build the
-platform again from a backup on an empty server.
+A backup is made only when you ask for one.
+
+## Restore
+
+A **restore** builds the whole platform again from one backup, on a server with Docker and without
+Ternakdata. So far it takes a backup from a folder, not from S3 storage, and needs Linux or macOS.
+
+1. **Turn the old server off** if it still runs: `docker compose stop` in its install folder. Else
+   both run the same jobs.
+2. Have the backup folder, or a copy of it, on the new server, and the recovery password at hand.
+3. Run this on the new server, and answer its questions:
+
+   ```sh
+   curl -fsSL https://moez-rd.github.io/ternakdata/restore.sh | sh
+   ```
+
+   It shows the backups and takes the newest unless you choose another. Then it puts everything
+   back and starts it, but for the orchestrator: no job runs yet, also after a restart of the
+   server.
+4. Look at the platform at the address that it prints. **Access that was taken away since the
+   backup is back**: take it away again, from people, members, groups and service accounts.
+5. When people reach the new server at another address, change `ALLOWED_HOSTS` in `.env`, and the
+   redirect URI at your [IdP](./authentication.md). The IdP itself must keep its address
+   (`OIDC_ISSUER`; with the example Keycloak, `KEYCLOAK_PORT`): it is part of who a person is.
+6. Start the orchestrator, from the install folder:
+
+   ```sh
+   docker compose up -d
+   ```
+
+| What | After the restore |
+|---|---|
+| Data, settings, saved secrets and logs | As in the backup. Later changes are gone |
+| Runs that waited or ran | Cancelled, without a retry |
+| Schedules | Go on with their next time. What they missed is not made up for |
+| People and AI agents | Must log in again. Agents ask for permission again |
+| Service account tokens (`tdk_…`) | Keep working, those revoked since the backup too. Or answer that all are to be revoked, such as when the old server may be in other hands |
+| Ternakdata version | The backup's, as `TERNAKDATA_IMAGE_TAG` in `.env`. To go on to newer ones, set it to `latest` and run `docker compose pull && docker compose up -d` |
+| New backups | Go to the folder that you restored from, with the same recovery password. `list` shows them as another installation's |
+| [What a backup does not hold](#what-is-in-a-backup) | Not back. Environments are built again when a run needs them |
+
+It checks first, and changes nothing when the install folder is not empty, Docker holds volumes or
+containers of Ternakdata, the processor is of another kind (Intel and AMD, or ARM), the password is
+wrong, the disk is too small, a port is taken and you choose no other, or an image is missing. One
+that fails later, or that you stop, removes what it put back. After a power failure, run it again:
+it says what to remove.
+
+To run it without a terminal, or on other ports, give the answers beforehand. The top of
+[`restore.sh`](https://github.com/moez-rd/ternakdata/blob/main/scripts/restore.sh) lists them all:
+
+```sh
+export BACKUP_FOLDER=/mnt/disk/ternakdata-backups BACKUP_RECOVERY_PASSWORD=...
+curl -fsSL https://moez-rd.github.io/ternakdata/restore.sh | TERNAKDATA_YES=1 CONTROL_PLANE_PORT=8001 sh
+```
+
+### Images built locally
+
+A backup of a `local-<commit>` version needs images of that commit, which no registry has. The
+restore looks for them on the new server, and otherwise says how to build them. Of a `local` version
+the commit is not known: build with `bun run build`, so that your backups know it.
 
 ## What is in a backup
 

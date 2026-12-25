@@ -199,6 +199,7 @@ To anyone who is not a member, a project does not exist (404).
 | Control plane, Lakekeeper | The control plane's own user (`CONTROL_PLANE_S3_ACCESS_KEY`) | Buckets `ternakdata-*` only, catalogs' and `ternakdata-run-outputs`: create, empty and delete them, read and write their objects. No other bucket, no bucket policy or setting, no user or policy change |
 | Ingestion runs | Temporary keys made from that user | Their namespace's prefix ([Storage keys](/jobs-and-runs#storage-keys)) |
 | Backup service | None | Every file, read-only, in RustFS's data volume |
+| [Restore](./backup.md#restore) | None | Fills RustFS's data volume while it is empty |
 | Runs, Spark | None | Table files through Lakekeeper's remote signing, volume files through the control plane's [volume signer](/volumes#from-runs), run outputs through the control plane |
 
 ## Repository
@@ -212,7 +213,7 @@ runners/           dlt/, dbt/, python/, volume-fs/ (Spark's volume:// file syste
 backup/            the backup service and its Dockerfile
 packages/          connectors/: one folder per kind of connection, shared by the control plane and the dlt runner; _template/ to copy; tests/contract/
 examples/          an IdP (Keycloak), a source for each connector (PostgreSQL, MySQL, REST API, S3), a dbt project, a Python file and a notebook for jobs, and a Python ingestion
-scripts/           install.sh and install.ps1: the installer; setup-env.sh and setup-env.ps1: create .env
+scripts/           install.sh and install.ps1: the installer; restore.sh: restores a backup; setup-env.sh and setup-env.ps1: create .env
 docs/              these pages (Markdown), connectors/ (one page per connector), examples/, images/, and agents/ (for coding agents, not on the site)
 website/           the Docusaurus site that shows docs/: docusaurus.config.ts, sidebars.ts, src/ (home page, theme), public/ (logo, openapi.json)
 ```
@@ -346,7 +347,7 @@ project need no collection. `GET /api/v1/sharing-protocols` lists them for the c
   user code, and run and build containers get no socket.
 - **Builds reach the whole internet**, not only PyPI: there is no egress allowlist.
 - **No alerts** when a run fails.
-- **Backups are made only by hand**, and there is no command to restore one yet.
+- **Backups are made only by hand**, and restored only from a folder, on Linux and macOS.
 - **No Iceberg maintenance**: snapshots, small files and orphan files pile up.
 - **Three connectors**: PostgreSQL, MySQL / MariaDB (no binlog CDC: changes come from a cursor column), and REST APIs that answer JSON to GET.
 

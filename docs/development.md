@@ -34,7 +34,8 @@ env file is needed.
 ## Checks
 
 `bun run check` runs every lint, type check, test and build that CI runs.
-`bun run scripts:test` tests the setup-env scripts with each shell installed.
+`bun run scripts:test` tests the setup-env scripts with each shell installed, and what `restore.sh`
+refuses and leaves behind.
 
 ## The installer
 
@@ -46,3 +47,16 @@ TERNAKDATA_SOURCE=/path/to/clone sh /path/to/clone/scripts/install.sh
 ```
 
 `TERNAKDATA_YES=1` takes every default. CI runs it this way, then again as an upgrade.
+
+## The restore
+
+`scripts/restore.test.sh` proves a [restore](./backup.md#restore) with this clone's images: it
+installs, loads a table, backs up, removes everything, restores, and looks at what came back. It
+takes about two minutes, and CI runs it. It refuses to run where Docker holds a Ternakdata, so give
+it a Docker of its own, such as a virtual machine's:
+
+```sh
+export TERNAKDATA_IMAGE_TAG=test
+bun run build
+sh scripts/restore.test.sh
+```

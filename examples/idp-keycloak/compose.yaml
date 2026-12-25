@@ -4,7 +4,8 @@
 #
 #   docker compose -f compose.yaml -f examples/idp-keycloak/compose.yaml up -d
 #
-# Keycloak keeps no volume: every new container imports the realm below from scratch.
+# Keycloak keeps no volume: every new container imports the realm below from scratch. Its users
+# have fixed ids, so Ternakdata knows them again, also after a restore from a backup.
 # The login redirects follow CONTROL_PLANE_PORT.
 #
 # Example only: the admin password, client secrets and user passwords are public,
@@ -118,6 +119,7 @@ configs:
         ],
         "users": [
           {
+            "id": "a11ce000-0000-4000-8000-000000000001",
             "username": "alice",
             "enabled": true,
             "email": "alice@example.com",
@@ -136,6 +138,7 @@ configs:
             ]
           },
           {
+            "id": "b0b00000-0000-4000-8000-000000000002",
             "username": "bob",
             "enabled": true,
             "email": "bob@example.com",

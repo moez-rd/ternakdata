@@ -18,8 +18,8 @@ use uuid::Uuid;
 use crate::db::{self, Schedule};
 
 const EVERY: Duration = Duration::from_secs(5);
-/// A time missed by more than this (the orchestrator was not running) is skipped: the
-/// schedule goes on from now.
+/// A time missed by more than this (the orchestrator was not running, or the platform was
+/// restored from a backup) is skipped: the schedule goes on from now.
 const MISSED_AFTER: TimeDelta = TimeDelta::minutes(5);
 
 /// Fires schedules until `stop` turns true.
@@ -59,7 +59,7 @@ async fn fire(pool: &PgPool, broken: &mut HashSet<Uuid>) -> sqlx::Result<()> {
     let now = Utc::now();
     for due in db::due_schedules(&mut tx).await? {
         let trigger = due.schedule.trigger_id;
-        if now - due.at > MISSED_AFTER {
+        if missed(due.at, now) {
             info!(%trigger, at = %due.at, "skipped a schedule's time that passed long ago");
         } else {
             match db::queue(&mut tx, &due.run).await? {
@@ -70,6 +70,11 @@ async fn fire(pool: &PgPool, broken: &mut HashSet<Uuid>) -> sqlx::Result<()> {
         db::replan(&mut tx, trigger, next_time(&due.schedule, now, broken)).await?;
     }
     tx.commit().await
+}
+
+/// Whether a due time passed too long ago to run for it now.
+fn missed(due: DateTime<Utc>, now: DateTime<Utc>) -> bool {
+    now - due > MISSED_AFTER
 }
 
 /// When the schedule fires next after `after`; None, told once, when that cannot be
@@ -138,6 +143,19 @@ mod tests {
         assert_eq!(
             next_after("*/15 * * * *", "UTC", "2026-12-07T10:15:00Z"),
             "2026-12-07T10:30:00+00:00"
+        );
+    }
+
+    #[test]
+    fn what_passed_while_nothing_ran_is_not_made_up_for() {
+        // As after a restore from a backup of three days ago.
+        let now = "2026-12-07T10:05:00Z";
+        assert!(missed(at("2026-12-04T10:15:00Z"), at(now)));
+        assert!(missed(at("2026-12-07T09:59:59Z"), at(now)));
+        assert!(!missed(at("2026-12-07T10:00:00Z"), at(now)));
+        assert_eq!(
+            next_after("*/15 * * * *", "UTC", now),
+            "2026-12-07T10:15:00+00:00"
         );
     }
 

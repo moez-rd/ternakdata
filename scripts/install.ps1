@@ -8,7 +8,9 @@
 # Linux and macOS. Runs on Windows PowerShell 5.1 and PowerShell 7.
 #
 #   $env:TERNAKDATA_YES = '1'        take every default, ask nothing (as without a console)
-#   $env:TERNAKDATA_SOURCE = 'dir'   copy the files from a clone of the repository instead (tests)
+#   $env:TERNAKDATA_SOURCE = 'dir'   copy the files from a clone of the repository instead (tests).
+#                                    Images with another tag than latest are then pulled only
+#                                    when not here
 #
 # Run through `iex`, this script shares the caller's session: it never calls `exit`, which
 # would close the window, and keeps its variables inside the script block below.
@@ -231,7 +233,8 @@ try { & {
     # --- Start ------------------------------------------------------------------------------
 
     Write-Output 'Pulling the images (the first time takes a few minutes)...'
-    $started = Invoke-Compose pull
+    $policy = @(if ($env:TERNAKDATA_SOURCE) { '--policy', 'missing' })
+    $started = Invoke-Compose pull @policy
     if ($started) {
         Write-Output 'Starting Ternakdata...'
         $started = Invoke-Compose up -d --wait

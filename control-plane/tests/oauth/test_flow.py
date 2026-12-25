@@ -15,6 +15,7 @@ from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.oidc import OidcClient
 from control_plane.oauth.models import OAuthToken
 from control_plane.oauth.tokens import code_challenge
+from control_plane.restore import end_what_ran
 from tests.auth.test_login import log_in, query
 from tests.conftest import FakeClientDocuments
 from tests.fake_idp import BOB, CONFIG, FakeIdp
@@ -473,6 +474,29 @@ async def test_removed_user_loses_their_agents(
         await browser.delete(f"/api/v1/users/{bob['id']}")
 
         assert (await list_projects(bobs, access)).status_code == 401
+
+
+async def test_a_restore_signs_people_and_their_agents_out(
+    browser: httpx.AsyncClient, idp: FakeIdp, session: AsyncSession, mcp: None
+) -> None:
+    tokens = await sign_in(browser, idp)
+    code = (await start(browser, idp)).headers["location"]
+    request = (await start(browser, idp, prompt="consent")).headers["location"]
+    assert (await browser.get("/api/v1/me")).status_code == 200
+
+    await end_what_ran(session, revoke_tokens=False)
+    session.expunge_all()
+
+    assert (await browser.get("/api/v1/me")).status_code == 401
+    assert (await list_projects(browser, tokens["access_token"])).status_code == 401
+    assert (await refresh(browser, tokens["refresh_token"])).json()["error"] == "invalid_grant"
+    assert (await trade_code(browser, code)).json()["error"] == "invalid_grant"
+    await log_in(browser, idp)
+    asked = f"/api/v1/authorizations/{query(request)['request']}"
+    assert (await browser.post(asked, json={"allow": True})).status_code == 404
+    # The agent's next sign-in asks again: the consent may have been withdrawn since the backup.
+    again = await start(browser, idp)
+    assert again.headers["location"].startswith("/console/authorize?request=")
 
 
 # --- Clients a platform admin registers ---------------------------------------------------

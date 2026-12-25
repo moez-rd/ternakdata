@@ -3,7 +3,7 @@ name: ternakdata
 # PostgreSQL (control plane, Lakekeeper and OpenFGA databases), Lakekeeper (catalog
 # server), OpenFGA (Lakekeeper's authorization), RustFS (object storage), Spark Connect
 # (SQL engine), the control plane (with the bundled web console), the orchestrator, the
-# runner image it starts each run from, and the backup service.
+# runner image it starts each run from, the backup service, and what restores a backup.
 #
 # Each run runs in a container of its own, on the `runs-internet` network: ingestions for
 # the whole run, transformations and scripts only to fetch their code, before they are moved to
@@ -40,7 +40,7 @@ x-openfga-env: &openfga-env
 # The version of images built here: `local`, or `local-<commit>` with TERNAKDATA_COMMIT set,
 # as `bun run build` does. Published images have their `sha-<commit>` tag instead.
 x-version-args: &version-args
-  TERNAKDATA_VERSION: local${TERNAKDATA_COMMIT:+-${TERNAKDATA_COMMIT}}
+  TERNAKDATA_VERSION: local${TERNAKDATA_COMMIT:+-${TERNAKDATA_COMMIT:-}}
 
 x-control-plane-build: &control-plane-build
   context: .
@@ -363,12 +363,12 @@ services:
   # Without either it does nothing. It reads everything, so nothing may reach it: it publishes
   # no port and is not on the runs' networks. No other service waits for it.
   backup:
-    build:
+    build: &backup-build
       context: .
       dockerfile: backup/Dockerfile
       target: backup
       args: *version-args
-    image: ghcr.io/moez-rd/ternakdata/backup:${TERNAKDATA_IMAGE_TAG:-latest}
+    image: &backup-image ghcr.io/moez-rd/ternakdata/backup:${TERNAKDATA_IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
       BACKUP_FOLDER: ${BACKUP_FOLDER:-}
@@ -407,6 +407,28 @@ services:
         condition: service_healthy
       rustfs:
         condition: service_healthy
+
+  # Puts the data of a backup back into the empty volumes of a new server. Never part of the
+  # stack: only scripts/restore.sh runs it, once.
+  restore:
+    profiles: [restore]
+    build: *backup-build
+    image: *backup-image
+    restart: "no"
+    environment:
+      BACKUP_FOLDER: ${BACKUP_FOLDER:-}
+      RESTIC_PASSWORD: ${BACKUP_RECOVERY_PASSWORD:?create .env with scripts/setup-env.sh or .ps1}
+    # More rights than the backup service: to give files their owners, rights and times.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, FSETID]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - rustfs-data:/rustfs
+      - postgres-data:/postgres
+      - type: bind
+        source: ${BACKUP_FOLDER:-/dev/null}
+        target: /destination
+        read_only: true
 
 configs:
   init-databases:

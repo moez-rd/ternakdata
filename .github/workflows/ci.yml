@@ -47,6 +47,33 @@ jobs:
         if: always()
         run: cd "$RUNNER_TEMP/try/ternakdata" && docker compose down -v
 
+  # With this commit's images: installs, loads a table, backs up, removes everything, restores,
+  # and reads the table.
+  restore:
+    name: Restore
+    runs-on: ubuntu-latest
+    env:
+      # A version that is not in the registry, so that only the images built here can be used.
+      TERNAKDATA_IMAGE_TAG: sha-0000000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - run: sh scripts/setup-env.sh
+      - name: Build the images
+        env:
+          # What images.yml built last. Only what changed since is built again.
+          CACHE: type=registry,ref=ghcr.io/moez-rd/ternakdata
+        run: |
+          docker buildx bake -f compose.yaml --load \
+            control-plane orchestrator spark-connect runner backup \
+            --set "*.args.TERNAKDATA_VERSION=$TERNAKDATA_IMAGE_TAG" \
+            --set "control-plane.cache-from=$CACHE/control-plane:cache-amd64" \
+            --set "orchestrator.cache-from=$CACHE/orchestrator:cache-amd64" \
+            --set "spark-connect.cache-from=$CACHE/spark:cache-amd64" \
+            --set "runner.cache-from=$CACHE/runner:cache-amd64" \
+            --set "backup.cache-from=$CACHE/backup:cache-amd64"
+      - run: sh scripts/restore.test.sh
+
   # Windows runners cannot run Linux containers: lint the PowerShell scripts and test setup-env.ps1.
   powershell:
     name: PowerShell scripts

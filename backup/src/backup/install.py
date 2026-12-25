@@ -3,10 +3,10 @@
 import shutil
 from pathlib import Path, PurePosixPath
 
-from backup.settings import INSTALL, BackupError, Settings
+from backup.settings import INSTALL, BackupError, PlatformSettings
 
 
-def copy(settings: Settings, target: Path) -> None:
+def copy(settings: PlatformSettings, target: Path) -> None:
     """Copies them into a new folder, at the same paths. Of a link, copies the file."""
     for name in [".env", *_compose_files(settings)]:
         # A path from Windows works here too.
@@ -21,7 +21,7 @@ def copy(settings: Settings, target: Path) -> None:
         shutil.copyfile(source, target / path)
 
 
-def _compose_files(settings: Settings) -> list[str]:
+def _compose_files(settings: PlatformSettings) -> list[str]:
     if settings.compose_file:
         return settings.compose_file.split(settings.compose_path_separator)
     # Without COMPOSE_FILE, compose reads an override too when there is one.

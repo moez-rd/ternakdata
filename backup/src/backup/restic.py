@@ -37,9 +37,10 @@ class Patience:
     failing: int
 
 
-# A question is asked while someone waits. A backup survives a short loss of the connection.
+# A question is asked while someone waits. A backup or a restore survives a short loss of the
+# connection.
 QUESTION = Patience(request=30, failing=30)
-BACKUP = Patience(request=120, failing=300)
+TRANSFER = Patience(request=120, failing=300)
 
 # What restic says of a request that it sends again, and then of how that ended.
 REQUEST = re.compile(
@@ -67,6 +68,7 @@ class Stored:
 
 @dataclass(frozen=True)
 class Snapshot:
+    id: str
     time: datetime
     tags: list[str]
     bytes: int
@@ -95,6 +97,7 @@ class Restic:
         found = json.loads(self._run("snapshots", "--no-lock"))
         return [
             Snapshot(
+                id=snapshot["id"],
                 time=datetime.fromisoformat(snapshot["time"]),
                 tags=snapshot.get("tags") or [],
                 bytes=snapshot.get("summary", {}).get("total_bytes_processed", 0),
@@ -125,11 +128,10 @@ class Restic:
             command += ["--exclude", str(exclude)]
 
         summary = None
-        with self._start(command, BACKUP, folder) as running:
+        with self._start(command, TRANSFER, folder) as running:
             for message in _messages(running.output):
-                if message["message_type"] == "status" and message.get("total_bytes"):
-                    done = message.get("bytes_done", 0)
-                    say(f"  {size(done)} of {size(message['total_bytes'])}")
+                if message["message_type"] == "status":
+                    _say_progress(message, "bytes_done")
                 elif message["message_type"] == "summary":
                     summary = message
             code, errors = running.finish()
@@ -141,6 +143,18 @@ class Restic:
         if summary is None:
             raise ResticError(code, "restic did not say what it stored")
         return Stored(bytes=summary["total_bytes_processed"], sent=summary["data_added_packed"])
+
+    def restore(self, snapshot: str, target: Path) -> None:
+        """Puts all of a snapshot into a folder, with owners and rights. Leaves files that are
+        there already, unless they differ in size or time: then the snapshot's replace them."""
+        command = ["restore", snapshot, "--no-lock", "--target", str(target)]
+        with self._start([*command, "--overwrite", "if-changed"], TRANSFER) as running:
+            for message in _messages(running.output):
+                if message["message_type"] == "status":
+                    _say_progress(message, "bytes_restored")
+            code, errors = running.finish()
+        if code != 0:
+            raise ResticError(code, _reason(errors))
 
     def _run(self, *command: str) -> str:
         with self._start(command, QUESTION) as running:
@@ -178,7 +192,7 @@ class Restic:
         return os.environ | {
             "RESTIC_REPOSITORY": self.repository,
             "RESTIC_CACHE_DIR": str(WORK / "cache"),
-            # How often `backup` says how far it is: every ten seconds.
+            # How often it says how far a backup or a restore is: every ten seconds.
             "RESTIC_PROGRESS_FPS": "0.1",
             # --time is in the local time zone.
             "TZ": "UTC",
@@ -268,6 +282,11 @@ def _messages(lines: Iterable[str]) -> Iterator[dict]:
             continue
         if isinstance(message, dict) and "message_type" in message:
             yield message
+
+
+def _say_progress(status: dict, done: str) -> None:
+    if status.get("total_bytes"):
+        say(f"  {size(status.get(done, 0))} of {size(status['total_bytes'])}")
 
 
 def _reason(errors: str) -> str:

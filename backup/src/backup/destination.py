@@ -13,6 +13,14 @@ from backup.settings import DESTINATION, WORK, BackupError
 LAST_USED = WORK / "destination"
 
 
+class WrongPassword(BackupError):
+    """The recovery password is another than the one that the backups were made with."""
+
+
+class NoBackups(BackupError):
+    """The destination holds nothing, or something else."""
+
+
 class Destination(ABC):
     # For messages: as .env names it.
     name: str
@@ -45,27 +53,44 @@ class Destination(ABC):
         LAST_USED.write_text(self.name, encoding="utf-8")
         return restic
 
-    def _find(self) -> tuple[Restic, bool]:
-        """The repository, and whether it is still to be made. Refuses a destination that holds
-        anything else, or that may be the wrong one."""
+    def existing(self) -> Restic:
+        """The backups kept here, for a restore: there must be some."""
+        restic, empty = self._look_inside()
+        if empty:
+            raise NoBackups(f"{self.name} is empty: it holds no backups.")
+        return restic
+
+    def _look_inside(self) -> tuple[Restic, bool]:
+        """As `look`. Refuses a destination that holds anything but backups that the recovery
+        password opens."""
         restic, empty = self.look()
-        if not empty:
-            try:
-                if restic.exists():
-                    return restic, False
-            except ResticError as error:
-                if error.code != WRONG_PASSWORD:
-                    raise BackupError(
-                        f"The backups in {self.name} cannot be opened: {error}"
-                    ) from error
+        try:
+            if empty or restic.exists():
+                return restic, empty
+        except ResticError as error:
+            if error.code != WRONG_PASSWORD:
                 raise BackupError(
-                    f"The backups in {self.name} were made with another recovery password. "
-                    "Nothing was changed. Set BACKUP_RECOVERY_PASSWORD in .env to that password, "
-                    f"or {self.new_start}."
+                    f"The backups in {self.name} cannot be opened: {error}"
                 ) from error
+            raise WrongPassword(
+                f"The backups in {self.name} were made with another recovery password."
+            ) from error
+        raise NoBackups(f"{self.name} holds other files, and no backups.")
+
+    def _find(self) -> tuple[Restic, bool]:
+        """The repository, and whether it is still to be made. Refuses a destination that may be
+        the wrong one."""
+        try:
+            restic, empty = self._look_inside()
+        except WrongPassword as error:
             raise BackupError(
-                f"{self.name} holds other files, and no backups. In .env, set {self.new_start}."
-            )
+                f"{error} Nothing was changed. Set BACKUP_RECOVERY_PASSWORD in .env to that "
+                f"password, or {self.new_start}."
+            ) from error
+        except NoBackups as error:
+            raise BackupError(f"{error} In .env, set {self.new_start}.") from error
+        if not empty:
+            return restic, False
         if LAST_USED.is_file() and LAST_USED.read_text(encoding="utf-8") == self.name:
             raise BackupError(
                 f"{self.name} is empty, but held backups before. {self.if_emptied} To start "

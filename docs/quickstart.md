@@ -50,6 +50,7 @@ Later, from the install folder, use plain `docker compose`:
 | Upgrade | run the installer again and choose upgrade (keeps your data) |
 | Stay on one version | set its tag in `.env` ([Ternakdata version](./configuration.md#ternakdata-version)) |
 | Back up | set S3 storage or a folder in `.env`, then `docker compose run --rm backup now` ([Backup](./backup.md)) |
+| Restore a backup | on another server, [`restore.sh`](./backup.md#restore) |
 | Uninstall | `docker compose down -v`, then delete the folder |
 
 The installer is for trying Ternakdata, not for production.

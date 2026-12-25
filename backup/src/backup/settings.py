@@ -10,8 +10,10 @@ from pathlib import Path
 
 DOCS = "https://moez-rd.github.io/ternakdata/backup"
 
-# RustFS's data volume, read-only.
+# RustFS's data volume. Read-only, but for a restore.
 RUSTFS = Path("/rustfs")
+# PostgreSQL's data volume, which only a restore gets.
+POSTGRES = Path("/postgres")
 # The install folder, with .env and the compose files, read-only.
 INSTALL = Path("/install")
 # BACKUP_FOLDER.
@@ -35,21 +37,14 @@ class S3Settings:
 
 
 @dataclass(frozen=True)
-class Settings:
-    # The destination as .env names it: a folder of the host, or S3 storage. Backups are off
-    # when neither is set.
+class DestinationSettings:
+    # As .env names it: a folder of the host, or S3 storage. Backups are off when neither is
+    # set.
     folder: str
     s3: S3Settings
-    # As compose reads them. An empty compose_file means compose's default files.
-    compose_file: str
-    compose_path_separator: str
-    # RustFS's image, whose tag is its version.
-    rustfs_image: str
-    # The Ternakdata version, from the image.
-    version: str
 
     @classmethod
-    def from_environment(cls) -> Settings:
+    def from_environment(cls) -> DestinationSettings:
         return cls(
             folder=os.environ.get("BACKUP_FOLDER", ""),
             s3=S3Settings(
@@ -59,6 +54,24 @@ class Settings:
                 access_key=os.environ.get("AWS_ACCESS_KEY_ID", ""),
                 secret_key=os.environ.get("AWS_SECRET_ACCESS_KEY", ""),
             ),
+        )
+
+
+@dataclass(frozen=True)
+class PlatformSettings:
+    """What a backup must know of the platform it copies."""
+
+    # As compose reads them. An empty compose_file means compose's default files.
+    compose_file: str
+    compose_path_separator: str
+    # RustFS's image, whose tag is its version.
+    rustfs_image: str
+    # The Ternakdata version, from the image.
+    version: str
+
+    @classmethod
+    def from_environment(cls) -> PlatformSettings:
+        return cls(
             compose_file=os.environ.get("COMPOSE_FILE", ""),
             compose_path_separator=os.environ["COMPOSE_PATH_SEPARATOR"],
             rustfs_image=os.environ["RUSTFS_IMAGE"],

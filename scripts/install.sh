@@ -9,7 +9,8 @@
 # Windows.
 #
 #   TERNAKDATA_YES=1        take every default, ask nothing (as when there is no terminal)
-#   TERNAKDATA_SOURCE=dir   copy the files from a clone of the repository instead (tests)
+#   TERNAKDATA_SOURCE=dir   copy the files from a clone of the repository instead (tests). Images
+#                           with another tag than latest are then pulled only when not here
 set -eu
 # .env holds secrets: only its owner may read the files made here.
 umask 077
@@ -245,7 +246,8 @@ port=${port:-8000}
 
 say "Pulling the images (the first time takes a few minutes)..."
 started=1
-docker compose pull || started=0
+# shellcheck disable=SC2086
+docker compose pull ${TERNAKDATA_SOURCE:+--policy missing} || started=0
 if [ "$started" = 1 ]; then
   say "Starting Ternakdata..."
   docker compose up -d --wait || started=0

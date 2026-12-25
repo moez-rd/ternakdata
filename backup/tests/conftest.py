@@ -3,17 +3,20 @@ there, against a PostgreSQL made by the stack's init script (compose.yaml)."""
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
 
-from backup.settings import DESTINATION, INSTALL, RUSTFS, WORK
+from backup.restore import RESTORED
+from backup.settings import DESTINATION, INSTALL, POSTGRES, RUSTFS, WORK
 
 RECOVERY_PASSWORD = "the-recovery-password"
 SERVER = Path("/usr/lib/postgresql/17/bin")
@@ -40,7 +43,7 @@ class Platform:
         if self.patience is not None:
             hurry = (
                 "from backup import main, restic; "
-                f"restic.QUESTION = restic.BACKUP = restic.Patience(10, {self.patience}); "
+                f"restic.QUESTION = restic.TRANSFER = restic.Patience(10, {self.patience}); "
                 "raise SystemExit(main.main())"
             )
             program = [sys.executable, "-c", hurry]
@@ -67,14 +70,14 @@ class Platform:
         return output
 
     def listed(self, **options) -> list[list[str]]:
-        """The rows of `list`: time, version and size."""
+        """The rows of `list`: time, version, installation and size."""
         code, output = self.run("list", **options)
         assert code == 0, output
         lines = output.splitlines()
         if lines == [f"No backups in {self.destination} yet"]:
             return []
-        assert lines[0].split() == ["TIME", "VERSION", "SIZE"]
-        return [line.split("  ") for line in lines[1:]]
+        assert lines[0].split() == ["TIME", "VERSION", "INSTALLATION", "SIZE"]
+        return [re.split("  +", line) for line in lines[1:]]
 
     # --- What happens while a backup runs ---
 
@@ -110,11 +113,11 @@ exit $code
     def resume(self, name: str) -> None:
         (self.shims / f"{name}.go").touch()
 
-    # --- What a restore finds ---
+    # --- What a backup holds ---
 
     def restore(self) -> Path:
-        """Restores the newest backup as a restore does: the first copy of the files, then the
-        others over it."""
+        """Takes the newest backup out of the destination without the service, into a folder:
+        the first copy of the files, then the others over it."""
         shutil.rmtree(self.restored, ignore_errors=True)
         parts: dict[str, dict[str, str]] = {}
         newest = ""
@@ -169,6 +172,12 @@ def write(path: Path, content: str | bytes) -> None:
     path.write_bytes(content.encode() if isinstance(content, str) else content)
 
 
+def empty(*folders: Path) -> None:
+    for folder in folders:
+        for entry in folder.iterdir():
+            shutil.rmtree(entry) if entry.is_dir() else entry.unlink()
+
+
 def folder_size(path: Path) -> int:
     return sum(file.stat().st_size for file in path.rglob("*") if file.is_file())
 
@@ -176,13 +185,12 @@ def folder_size(path: Path) -> int:
 @pytest.fixture
 def platform(tmp_path: Path) -> Iterator[Platform]:
     """A small platform, with nothing at the destination."""
-    for folder in (RUSTFS, INSTALL, DESTINATION, WORK):
-        for entry in folder.iterdir():
-            shutil.rmtree(entry) if entry.is_dir() else entry.unlink()
+    empty(RUSTFS, INSTALL, DESTINATION, WORK, POSTGRES)
+    shutil.rmtree(RESTORED, ignore_errors=True)
     write(RUSTFS / ".rustfs.sys" / "format.json", "{}")
     write(RUSTFS / "bucket" / "orders.parquet", "the orders")
     write(INSTALL / ".env", "SECRETS_ENCRYPTION_KEY=the-encryption-key\n")
-    write(INSTALL / "compose.yaml", "services: {}\n")
+    write(INSTALL / "compose.yaml", "name: ternakdata\n")
 
     shims = tmp_path / "shims"
     shims.mkdir()
@@ -194,27 +202,40 @@ def platform(tmp_path: Path) -> Iterator[Platform]:
     yield Platform(shims, tmp_path / "restored", env)
 
 
-@pytest.fixture
-def restored_postgres(platform: Platform) -> Iterator[Callable[[str], str]]:
-    """Runs SQL on a PostgreSQL started from the copy in the newest backup."""
-    data = platform.restored / "postgres"
+@contextmanager
+def postgres_on(data: Path) -> Generator[Callable[[str], str]]:
+    """Starts a PostgreSQL on a data folder, as the postgres image does: it first gives the
+    files to its own user. Runs SQL there."""
 
     def pg_ctl(*command: str) -> None:
         subprocess.run(
             [SERVER / "pg_ctl", "-D", data, *command], user="postgres", cwd="/tmp", check=True
         )
 
-    def run(statement: str) -> str:
-        if not data.exists():
-            platform.restore()
-            data.chmod(0o700)
-            subprocess.run(["chown", "-R", "postgres:postgres", str(data)], check=True)
-            for folder in data.parents:
-                folder.chmod(folder.stat().st_mode | 0o111)
-            options = "-c port=5433 -c listen_addresses='' -c unix_socket_directories=/tmp"
-            pg_ctl("-o", options, "-l", "/tmp/postgres.log", "-w", "start")
-        return psql(statement, "host=/tmp port=5433 user=postgres dbname=ternakdata", "")
-
-    yield run
-    if data.exists():
+    subprocess.run(["chown", "-R", "postgres", str(data)], check=True)
+    for folder in data.parents:
+        folder.chmod(folder.stat().st_mode | 0o111)
+    options = "-c port=5433 -c listen_addresses='' -c unix_socket_directories=/tmp"
+    pg_ctl("-o", options, "-l", "/tmp/postgres.log", "-w", "start")
+    try:
+        yield lambda statement: psql(
+            statement, "host=/tmp port=5433 user=postgres dbname=ternakdata", ""
+        )
+    finally:
         pg_ctl("-m", "immediate", "stop")
+
+
+@pytest.fixture
+def restored_postgres(platform: Platform) -> Iterator[Callable[[str], str]]:
+    """Runs SQL on a PostgreSQL started from the copy in the newest backup, which is taken out
+    at the first call."""
+    with ExitStack() as started:
+        run: Callable[[str], str] | None = None
+
+        def first(statement: str) -> str:
+            nonlocal run
+            if run is None:
+                run = started.enter_context(postgres_on(platform.restore() / "postgres"))
+            return run(statement)
+
+        yield first
