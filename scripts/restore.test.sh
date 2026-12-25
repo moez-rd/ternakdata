@@ -13,6 +13,7 @@ api=http://127.0.0.1:8000/api/v1
 # Without a login, a caller without a token is the local admin.
 authorization=
 export TERNAKDATA_YES=1 TERNAKDATA_SOURCE="$repo"
+backup_image=ghcr.io/moez-rd/ternakdata/backup:${TERNAKDATA_IMAGE_TAG:-latest}
 
 step() { printf '\n--- %s (%s s)\n' "$*" "$(($(date +%s) - started))"; }
 fail() { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
@@ -41,6 +42,8 @@ finish() {
     docker compose down -v --remove-orphans > /dev/null 2>&1
   done
   cd /
+  # The files in backups belong to root, as the container that wrote them ran as root.
+  docker run --rm -v "$work:/work" --entrypoint find "$backup_image" /work -mindepth 1 -delete
   rm -rf "$work"
   exit "$status"
 }
