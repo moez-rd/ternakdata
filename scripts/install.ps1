@@ -4,24 +4,32 @@
 #
 # Asks a few questions (every one has a default), downloads the compose files into a folder,
 # creates .env with random secrets and starts the stack. Run it again to upgrade, keeping the
-# data, or to reinstall, wiping it. Not for production. scripts/install.sh does the same on
-# Linux and macOS. Runs on Windows PowerShell 5.1 and PowerShell 7.
+# data, or to reinstall, wiping it. An upgrade first makes a backup, when backups are on. Not for
+# production. scripts/install.sh does the same on Linux and macOS. Runs on Windows PowerShell 5.1
+# and PowerShell 7.
 #
 #   $env:TERNAKDATA_YES = '1'        take every default, ask nothing (as without a console)
 #   $env:TERNAKDATA_SOURCE = 'dir'   copy the files from a clone of the repository instead (tests).
 #                                    Images with another tag than latest are then pulled only
 #                                    when not here
 #
-# Run through `iex`, this script shares the caller's session: it never calls `exit`, which
+# Run through `iex`, this script shares the caller's session: it never calls `exit` then, which
 # would close the window, and keeps its variables inside the script block below.
 
+# Invoke-Compose and Read-Compose take what docker takes, so their arguments have no names.
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPositionalParameters', '')]
+param()
+
+# $end: what is said however the block in it ends, after an error or Ctrl+C too.
+& { $end = @{ Site = 'https://moez-rd.github.io/ternakdata'; Dir = ''; Tagged = ''; NewPassword = ''; BackedUp = $false; BackupTime = ''; Starting = $false; Finished = $false }
 try { & {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'  # Invoke-WebRequest is slow with a progress bar
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-    $site = 'https://moez-rd.github.io/ternakdata'
+    $site = $end.Site
     $files = "$site/install"
+    $images = 'ghcr.io/moez-rd/ternakdata'
     $composeMin = [version]'2.23.1'
 
     $interactive = $env:TERNAKDATA_YES -ne '1' -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected
@@ -91,15 +99,18 @@ try { & {
     Write-Output 'Ternakdata installer (for trying it, not for production)'
     $dir = Read-Answer 'Install folder' '.\ternakdata'
     $dir = (New-Item -ItemType Directory -Force -Path $dir).FullName
+    $end.Dir = $dir
     $envFile = Join-Path $dir '.env'
 
+    # The value of KEY in .env, as compose reads it: without quotes or a comment.
     function Get-EnvValue([string]$Key) {
         if (-not (Test-Path -LiteralPath $envFile)) { return '' }
         $value = ''
         foreach ($line in [IO.File]::ReadAllLines($envFile)) {
-            if ($line.StartsWith("$Key=")) { $value = $line.Substring($Key.Length + 1).Trim("'", '"') }
+            if ($line -cmatch "^\s*(?:export\s+)?$Key\s*=\s*(.*?)\s*$") { $value = $Matches[1] }
         }
-        $value
+        if ($value -match '^([''"])(.*?)\1') { return $Matches[2] }
+        ($value -replace '(^|\s)#.*$', '').TrimEnd()
     }
 
     # Replaces or adds KEY in .env, single-quoted so Compose takes it as is.
@@ -120,8 +131,20 @@ try { & {
         $saved = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
         Push-Location $dir
-        try { & docker compose @args 2>&1 | ForEach-Object { "$_" } | Out-Host; $LASTEXITCODE -eq 0 }
+        try {
+            # An empty line on stderr would otherwise read as the name of the error's type.
+            $null | & docker compose @args 2>&1 |
+                ForEach-Object { "$_" -replace '^System\.Management\.Automation\.RemoteException$' } | Out-Host
+            $LASTEXITCODE -eq 0
+        }
         finally { Pop-Location; $ErrorActionPreference = $saved }
+    }
+
+    # docker compose in the install folder, what it says given back. $LASTEXITCODE says how it went.
+    function Read-Compose {
+        $ErrorActionPreference = 'Continue'
+        Push-Location $dir
+        try { $null | & docker compose @args 2>$null } finally { Pop-Location }
     }
 
     $mode = 'new'
@@ -170,6 +193,64 @@ try { & {
         }
     }
 
+    # --- Before an upgrade: a backup --------------------------------------------------------
+
+    # Whether .env names a backup destination, as the backup service decides it.
+    function Test-Destination {
+        [bool]('FOLDER', 'S3_ENDPOINT', 'S3_BUCKET', 'S3_FOLDER', 'S3_ACCESS_KEY', 'S3_SECRET_KEY' |
+                Where-Object { Get-EnvValue "BACKUP_$_" })
+    }
+
+    # With the version that runs, so before anything is downloaded: the installed compose.yaml,
+    # and the images that are here. A version from before the backup service cannot make one.
+    if ($mode -eq 'upgrade') {
+        $without = 'To upgrade without a backup, first remove the backup destination from .env.'
+        $services = @()
+        if (Test-Destination) {
+            $services = @(Read-Compose config --services)
+            if ($LASTEXITCODE -ne 0) {
+                throw "Docker Compose cannot read the installed version, so there is no backup and nothing was upgraded. See why: cd `"$dir`"; docker compose config --quiet"
+            }
+        }
+        if ($services -contains 'backup') {
+            $container = "$(Read-Compose ps --all --quiet backup | Select-Object -First 1)"
+            $tag = $env:TERNAKDATA_IMAGE_TAG
+            try {
+                if ($container) {
+                    # The container's image, whatever its tag names by now.
+                    $installed = "$(& docker inspect --format '{{.Image}}' $container)"
+                    if (-not (Test-Native { docker tag $installed "$images/backup:installed" })) {
+                        throw "The installed version's backup image cannot be found, so there is no backup and nothing was upgraded. $without"
+                    }
+                    $end.Tagged = "$images/backup:installed"
+                    $env:TERNAKDATA_IMAGE_TAG = 'installed'
+                } else {
+                    # Without it, compose would download another version.
+                    $image = "$(Read-Compose config --images backup | Where-Object { $_ -like '*/backup:*' })"
+                    if (-not (Test-Native { docker image inspect $image })) {
+                        throw "The installed version's backup image $image is not on this server, so there is no backup and nothing was upgraded. $without"
+                    }
+                }
+                Write-Output 'Making a backup before the upgrade, with the installed version...'
+                if (-not (Invoke-Compose run --rm -T backup now)) {
+                    throw "The backup failed, as said above, so nothing was upgraded. Fix that and run this again. $without"
+                }
+                $end.BackedUp = $true
+                # The newest first, after the line of titles: its time.
+                $rows = @(Read-Compose run --rm -T backup list)
+                if ($rows.Count -gt 1 -and $rows[1].Length -ge 23) { $end.BackupTime = $rows[1].Substring(0, 23) }
+            } finally {
+                # Set to $null, PowerShell 7.5 and later leave an empty variable, which compose
+                # takes before .env.
+                if ($null -eq $tag) { [Environment]::SetEnvironmentVariable('TERNAKDATA_IMAGE_TAG', [NullString]::Value) }
+                else { $env:TERNAKDATA_IMAGE_TAG = $tag }
+            }
+        } else {
+            Write-Output 'Warning: backups are off, so there is no backup before this upgrade: what it breaks is lost.'
+            Write-Output "To turn them on: $site/backup"
+        }
+    }
+
     # --- Files ------------------------------------------------------------------------------
 
     # A file of the install set, from the docs site or a clone.
@@ -208,8 +289,10 @@ try { & {
         Save-File 'env.example' (Join-Path $dir '.env.example')
         Save-File 'setup-env.ps1' (Join-Path $tmp 'setup-env.ps1')
         $powershell = (Get-Process -Id $PID).Path
+        $hadPassword = Get-EnvValue 'BACKUP_RECOVERY_PASSWORD'
         $null = & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tmp 'setup-env.ps1') $dir
         if ($LASTEXITCODE -ne 0) { throw 'Creating .env failed.' }
+        if ($mode -eq 'new' -or -not $hadPassword) { $end.NewPassword = Get-EnvValue 'BACKUP_RECOVERY_PASSWORD' }
     } finally {
         Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath (Join-Path $dir '.env.example') -ErrorAction SilentlyContinue
@@ -237,15 +320,18 @@ try { & {
     $started = Invoke-Compose pull @policy
     if ($started) {
         Write-Output 'Starting Ternakdata...'
+        $end.Starting = $true
         $started = Invoke-Compose up -d --wait
     }
     if (-not $started) {
         $message = "Ternakdata did not start. See what failed: cd `"$dir`"; docker compose logs"
-        if ($mode -eq 'upgrade') {
+        # With a backup, what is said at the end is the way back.
+        if ($mode -eq 'upgrade' -and -not $end.BackedUp) {
             $message += "`nAn upgrade can meet data from an older version: run this installer again and choose reinstall (r), which wipes the data."
         }
         throw $message
     }
+    $end.Finished = $true
 
     Write-Output ''
     Write-Output "Ternakdata is running: http://127.0.0.1:$port/console/"
@@ -275,4 +361,39 @@ try { & {
     }
 } } catch {
     Write-Host "Error: $($_.Exception.Message)" -ForegroundColor Red
+} finally {
+    $site = $end.Site
+    $dir = $end.Dir
+    if ($end.Tagged) { & docker image rm $end.Tagged *> $null }
+    # The way back from an upgrade that failed: a restore, which takes a server without the
+    # platform.
+    if ($end.BackedUp -and -not $end.Finished) {
+        Write-Host ''
+        if (-not $end.Starting) {
+            Write-Host 'Nothing new was started, so the data is as it was: fix the cause and run this installer again.'
+        }
+        Write-Host "To go back to how it was, restore the backup made before this upgrade$(if ($end.BackupTime) { ", of $($end.BackupTime)" }):"
+        Write-Host '  1. The restore asks where the backups are and for the recovery password. Both are in'
+        Write-Host "     $(Join-Path $dir '.env'): keep that file, and save the password outside this server."
+        Write-Host '  2. Remove what is here, with its data:'
+        Write-Host "       cd `"$dir`"; docker compose down -v --remove-orphans"
+        Write-Host '  3. Restore into a new folder:'
+        Write-Host "       cd ..; irm $site/restore.ps1 | iex"
+        if ($end.Starting) {
+            Write-Host 'Do not run this installer again first: another backup of the same day replaces this one.'
+        }
+        Write-Host "Step by step: $site/backup#after-a-failed-upgrade"
+    }
+    # After a failure too: the next run finds it in .env, and would not show it.
+    if ($end.NewPassword) {
+        Write-Host ''
+        Write-Host 'Recovery password, which opens every backup. Save it outside this server now:'
+        Write-Host ''
+        Write-Host "  $($end.NewPassword)"
+        Write-Host ''
+        Write-Host "Without it no backup can be restored. A copy is in $(Join-Path $dir '.env')."
+    }
 }
+# Run as a file, it says so to what ran it. Through `iex` there is no file, and no `exit`,
+# which would close the window.
+if (-not $end.Finished -and $PSCommandPath) { exit 1 } }

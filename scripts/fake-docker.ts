@@ -1,5 +1,6 @@
-// A Docker that only says what a test wants and notes what it was asked, for restore.test.ts,
-// which compiles it: a program, as PowerShell starts it. What it says is in the environment.
+// A Docker that only says what a test wants and notes what it was asked, for install.test.ts and
+// restore.test.ts, which compile it: a program, as PowerShell starts it. What it says is in the
+// environment.
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -52,7 +53,28 @@ else if (has(" restore data ")) {
   const set = ["BACKUP_FOLDER", "BACKUP_S3_ENDPOINT", "BACKUP_S3_SECRET_KEY", "BACKUP_RECOVERY_PASSWORD"];
   if (set.some((name) => env[name])) stop(1, "Error: set in the shell");
   process.exit(Number(env.DATA_STATUS));
-} else if (call === "compose config --services") say("postgres\norchestrator\ncontrol-plane");
+} else if (call === "compose pull --policy missing") process.exit(Number(env.PULL_STATUS ?? 0));
+else if (call === "compose config --services") say(env.SERVICES ?? "postgres\norchestrator\ncontrol-plane");
+// What the installer asks before an upgrade.
+else if (call === "compose ps --all --quiet backup") {
+  if (env.CONTAINER) say(env.CONTAINER);
+} else if (call.startsWith("inspect --format {{.Image}} ")) say("sha256:installed");
+else if (call === "compose config --images backup") {
+  say("postgres:17\nghcr.io/moez-rd/ternakdata/backup:latest");
+} else if (call === "compose run --rm -T backup now") {
+  // What it could read of a script that is piped into its shell, the tag it got, and the compose
+  // file that was there.
+  let read = "";
+  try {
+    read = readFileSync(0, "utf8");
+  } catch {}
+  const file = readFileSync("compose.yaml", "utf8").trim();
+  appendFileSync(env.GIVEN, `stdin=${read.length} tag=${env.TERNAKDATA_IMAGE_TAG ?? ""} compose=${file}\n`);
+  process.exit(Number(env.NOW_STATUS));
+} else if (call === "compose run --rm -T backup list") {
+  say("TIME                     VERSION      INSTALLATION  SIZE");
+  say("2026-12-24 11:00:00 UTC  sha-abc1234  0123abcd      1.0 GiB");
+}
 else if (call.startsWith("compose up ")) {
   // Even an empty one would come before .env.
   const names = ["COMPOSE_FILE", "COMPOSE_PROJECT_NAME", "CONTROL_PLANE_PORT", "TERNAKDATA_IMAGE_TAG"];

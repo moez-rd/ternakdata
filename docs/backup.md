@@ -7,8 +7,9 @@ One **recovery password** opens every backup.
 ## Set up
 
 1. Set one destination in `.env`, [S3 storage](#s3-storage) or [a folder](#a-folder).
-2. Save the value of `BACKUP_RECOVERY_PASSWORD` in `.env` [outside the server](#what-to-keep-outside-the-server).
-   setup-env made it, a random one.
+2. Save the value of `BACKUP_RECOVERY_PASSWORD` in `.env` [outside the server](#what-to-keep-outside-the-server),
+   if you have not yet. setup-env made it, a random one. The [installer](./quickstart.md#1-install)
+   shows it when it makes it.
 3. From the folder with `compose.yaml`, let the service read `.env` again, and make the first
    backup:
 
@@ -178,6 +179,42 @@ until `check --read-all` finds none. That needs one of these:
 
 New backups in a damaged destination use the files that are there, so they may be damaged too.
 
+## Before an upgrade
+
+Run again to upgrade, the [installer](./quickstart.md#1-install) first makes a backup, with the
+version that is installed:
+
+| Backups | The installer |
+|---|---|
+| On: `.env` names a destination | Makes a backup. When `backup now` fails, on [damage](#damage) too, it stops and changes no file |
+| Off, or the installed version is from before backups | Warns, and upgrades without one |
+
+It also stops when the installed version's backup image is gone from the server. To upgrade
+without a backup, remove the destination from `.env`, and set it again afterwards.
+
+### After a failed upgrade
+
+The installer says when the backup it made was taken. When the new version did not start, go back
+like this:
+
+1. Keep `.env` of the install folder: it has the recovery password and where the backups are. Save
+   the password outside the server, if you have not yet.
+2. Do not run the installer or `backup now` again before the restore: another backup of the same
+   day [takes this one's place](#which-are-kept).
+3. From the install folder, remove the platform and its data, which the backup holds:
+
+   ```sh
+   docker compose down -v --remove-orphans
+   ```
+
+4. [Restore](#restore) that backup on this server, into a new folder.
+
+The restore brings back the old version, and stays on it. To try the upgrade again, once its cause
+is gone: remove `TERNAKDATA_IMAGE_TAG` from `.env`, and run the installer on the new folder.
+
+When the upgrade stopped before anything new was started, such as at a download, the data is as it
+was: fix the cause and run the installer again.
+
 ## Restore
 
 A **restore** builds the whole platform again from one backup, on a server with Docker and without
@@ -309,7 +346,11 @@ Not in it:
 | The backup folder, or the S3 settings and a way into the storage | It holds the backups. The settings are in `.env` only |
 | The recovery password | Nobody can open a backup without it. A copy is in `.env`, which is lost with the server |
 
-Keep them apart: who has both can read everything, saved secrets too.
+- Keep the password where you keep other passwords, such as a password manager, not on the server.
+- Keep the two apart: who has both can read everything, saved secrets too.
+- **Reinstalling** with the installer removes `.env`, and makes another password. Backups made
+  before stay in their destination, and open only with the old one. To go on using that
+  destination, set the old password in the new `.env`, or start in another, empty folder.
 
 ## How a backup is made
 

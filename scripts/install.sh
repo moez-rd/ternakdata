@@ -5,8 +5,8 @@
 #
 # Asks a few questions (every one has a default), downloads the compose files into a folder,
 # creates .env with random secrets and starts the stack. Run it again to upgrade, keeping the
-# data, or to reinstall, wiping it. Not for production. scripts/install.ps1 does the same on
-# Windows.
+# data, or to reinstall, wiping it. An upgrade first makes a backup, when backups are on. Not for
+# production. scripts/install.ps1 does the same on Windows.
 #
 #   TERNAKDATA_YES=1        take every default, ask nothing (as when there is no terminal)
 #   TERNAKDATA_SOURCE=dir   copy the files from a clone of the repository instead (tests). Images
@@ -17,6 +17,7 @@ umask 077
 
 SITE=https://moez-rd.github.io/ternakdata
 FILES=$SITE/install
+IMAGES=ghcr.io/moez-rd/ternakdata
 COMPOSE_MIN=2.23.1
 
 say() { printf '%s\n' "$*"; }
@@ -116,9 +117,17 @@ mkdir -p "$dir"
 dir=$(cd "$dir" && pwd)
 cd "$dir"
 
-# env_get KEY: the value of KEY in .env, without quotes.
+# env_get KEY: the value of KEY in .env, as compose reads it: without quotes or a comment.
 env_get() {
-  sed -n "s/^$1=//p" .env 2> /dev/null | tail -n 1 | sed "s/^['\"]//; s/['\"]\$//"
+  value=$(sed -n "s/^[[:space:]]*\(export[[:space:]]\{1,\}\)\{0,1\}$1[[:space:]]*=[[:space:]]*//p" \
+    .env 2> /dev/null | tail -n 1 | tr -d '\r')
+  case $value in
+    \"*) value=${value#?}; value=${value%%\"*} ;;
+    \'*) value=${value#?}; value=${value%%\'*} ;;
+    '#'*) value= ;;
+    *) value=${value%%[[:space:]]#*}; value=${value%"${value##*[![:space:]]}"} ;;
+  esac
+  printf '%s' "$value"
 }
 
 # env_set KEY VALUE: replaces or adds KEY in .env, single-quoted so Compose takes it as is.
@@ -133,6 +142,55 @@ env_set() {
   cat .env.tmp > .env
   rm -f .env.tmp
 }
+
+# --- However this ends ------------------------------------------------------------------------
+
+tmp=
+tagged= # set when the installed backup image got a tag of its own
+new_password= # the recovery password, when this run made it
+backed_up=    # set once the backup before an upgrade is made
+backup_time=
+starting= # set once the new version is started, which may change the data
+finished=0
+
+# The way back from an upgrade that failed: a restore, which takes a server without the platform.
+restore_advice() {
+  say ""
+  if [ -z "$starting" ]; then
+    say "Nothing new was started, so the data is as it was: fix the cause and run this installer again."
+  fi
+  say "To go back to how it was, restore the backup made before this upgrade${backup_time:+, of $backup_time}:"
+  say "  1. The restore asks where the backups are and for the recovery password. Both are in"
+  say "     $dir/.env: keep that file, and save the password outside this server."
+  say "  2. Remove what is here, with its data:"
+  say "       cd \"$dir\" && docker compose down -v --remove-orphans"
+  say "  3. Restore into a new folder:"
+  say "       cd .. && curl -fsSL $SITE/restore.sh | sh"
+  if [ -n "$starting" ]; then
+    say "Do not run this installer again first: another backup of the same day replaces this one."
+  fi
+  say "Step by step: $SITE/backup#after-a-failed-upgrade"
+}
+
+finish() {
+  set +e
+  # Before the download, a .env.example is not of this script.
+  [ -z "$tmp" ] || rm -rf "$tmp" "$dir/.env.example"
+  [ -z "$tagged" ] || docker image rm "$IMAGES/backup:installed" > /dev/null 2>&1
+  if [ "$finished" = 0 ] && [ -n "$backed_up" ]; then restore_advice; fi
+  # After a failure too: the next run finds it in .env, and would not show it.
+  if [ -n "$new_password" ]; then
+    say ""
+    say "Recovery password, which opens every backup. Save it outside this server now:"
+    say ""
+    say "  $new_password"
+    say ""
+    say "Without it no backup can be restored. A copy is in $dir/.env."
+  fi
+}
+trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 mode=new
 if [ -f .env ] && [ -f compose.yaml ]; then
@@ -189,6 +247,58 @@ else
   fi
 fi
 
+# --- Before an upgrade: a backup ------------------------------------------------------------
+
+# Whether .env names a backup destination, as the backup service decides it.
+backups_on() {
+  for key in FOLDER S3_ENDPOINT S3_BUCKET S3_FOLDER S3_ACCESS_KEY S3_SECRET_KEY; do
+    [ -z "$(env_get "BACKUP_$key")" ] || return 0
+  done
+  return 1
+}
+
+# backup_run COMMAND: of the backup service, in the image that is installed.
+backup_run() {
+  if [ -n "$container" ]; then
+    TERNAKDATA_IMAGE_TAG=installed docker compose run --rm -T backup "$@" < /dev/null
+  else
+    docker compose run --rm -T backup "$@" < /dev/null
+  fi
+}
+
+# With the version that runs, so before anything is downloaded: the installed compose.yaml, and
+# the images that are here. A version from before the backup service cannot make one.
+if [ "$mode" = upgrade ]; then
+  services=
+  without="To upgrade without a backup, first remove the backup destination from .env."
+  if backups_on; then
+    services=$(docker compose config --services) ||
+      fail "Docker Compose cannot read the installed version, so there is no backup and nothing was upgraded."
+  fi
+  if printf '%s\n' "$services" | grep -qx backup; then
+    container=$(docker compose ps --all --quiet backup)
+    if [ -n "$container" ]; then
+      # The container's image, whatever its tag names by now.
+      docker tag "$(docker inspect --format '{{.Image}}' "$container")" "$IMAGES/backup:installed" ||
+        fail "The installed version's backup image cannot be found, so there is no backup and nothing was upgraded. $without"
+      tagged=1
+    else
+      # Without it, compose would download another version.
+      image=$(docker compose config --images backup | grep '/backup:' || true)
+      docker image inspect "$image" > /dev/null 2>&1 ||
+        fail "The installed version's backup image $image is not on this server, so there is no backup and nothing was upgraded. $without"
+    fi
+    say "Making a backup before the upgrade, with the installed version..."
+    backup_run now ||
+      fail "The backup failed, as said above, so nothing was upgraded. Fix that and run this again. $without"
+    backed_up=1
+    backup_time=$(backup_run list 2> /dev/null | sed -n 2p | cut -c 1-23)
+  else
+    say "Warning: backups are off, so there is no backup before this upgrade: what it breaks is lost."
+    say "To turn them on: $SITE/backup"
+  fi
+fi
+
 # --- Files ----------------------------------------------------------------------------------
 
 # download NAME TARGET: a file of the install set, from the docs site or a clone.
@@ -209,7 +319,6 @@ download() {
 
 say "Downloading the compose files..."
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"; rm -f "$dir/.env.example"' EXIT
 download compose.yaml compose.yaml
 compose_file=compose.yaml
 if [ "$shop" = 1 ]; then
@@ -224,7 +333,11 @@ fi
 # .env: setup-env completes it from .env.example, never touching a secret already there.
 download env.example .env.example
 download setup-env.sh "$tmp/setup-env.sh"
+had_password=$(env_get BACKUP_RECOVERY_PASSWORD)
 sh "$tmp/setup-env.sh" . > /dev/null
+if [ "$mode" = new ] || [ -z "$had_password" ]; then
+  new_password=$(env_get BACKUP_RECOVERY_PASSWORD)
+fi
 rm -f .env.example
 
 env_set COMPOSE_PATH_SEPARATOR ,
@@ -250,15 +363,18 @@ started=1
 docker compose pull ${TERNAKDATA_SOURCE:+--policy missing} || started=0
 if [ "$started" = 1 ]; then
   say "Starting Ternakdata..."
+  starting=1
   docker compose up -d --wait || started=0
 fi
 if [ "$started" = 0 ]; then
   say ""
   say "Ternakdata did not start. See what failed: cd \"$dir\" && docker compose logs"
-  [ "$mode" = upgrade ] &&
+  # With a backup, what is said at the end is the way back.
+  [ "$mode" = upgrade ] && [ -z "$backed_up" ] &&
     say "An upgrade can meet data from an older version: run this installer again and choose reinstall (r), which wipes the data."
   exit 1
 fi
+finished=1
 
 console=http://127.0.0.1:$port/console/
 say ""

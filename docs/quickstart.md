@@ -34,7 +34,9 @@ login**:
 | Control plane and Keycloak ports | asked only when 8000 or 8180 is taken |
 
 It downloads the compose files into the folder, creates `.env` with random secrets, pulls
-the images and starts everything. When it ends it prints the console address.
+the images and starts everything. When it ends it prints the console address and the
+**recovery password**, which opens every [backup](./backup.md). Save the password outside this
+server now, such as in a password manager: the copy in `.env` is lost with the server.
 
 Open `http://localhost:8000/console/`. Without an identity provider, login is off and you
 act as the local platform admin. With the example Keycloak, log in as `alice` / `alice`
@@ -47,7 +49,7 @@ Later, from the install folder, use plain `docker compose`:
 | Stop | `docker compose stop` |
 | Start again | `docker compose up -d` |
 | Read the logs | `docker compose logs -f` |
-| Upgrade | run the installer again and choose upgrade (keeps your data) |
+| Upgrade | run the installer again and choose upgrade (keeps your data). With backups on, it [makes one first](./backup.md#before-an-upgrade) |
 | Stay on one version | set its tag in `.env` ([Ternakdata version](./configuration.md#ternakdata-version)) |
 | Back up | set S3 storage or a folder in `.env`, then `docker compose up -d`: every day from then on ([Backup](./backup.md)) |
 | Restore a backup | on another server, [`restore.sh` or `restore.ps1`](./backup.md#restore) |

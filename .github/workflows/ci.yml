@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      # setup-env and restore, with sh and with pwsh (both on the runner).
+      # setup-env, install and restore, with sh and with pwsh (both on the runner).
       - run: bun test scripts
       - run: sh scripts/setup-env.sh
       - run: sh scripts/setup-env.sh --check
@@ -38,11 +38,23 @@ jobs:
           mkdir -p "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
           TERNAKDATA_SOURCE="$GITHUB_WORKSPACE" sh "$GITHUB_WORKSPACE/scripts/install.sh"
           curl -fsS http://127.0.0.1:8000/api/v1/health
-      - name: Upgrade (a second run)
+      - name: Upgrade (a second run), with backups off
         run: |
+          set -o pipefail
           cd "$RUNNER_TEMP/try"
-          TERNAKDATA_SOURCE="$GITHUB_WORKSPACE" sh "$GITHUB_WORKSPACE/scripts/install.sh"
+          TERNAKDATA_SOURCE="$GITHUB_WORKSPACE" sh "$GITHUB_WORKSPACE/scripts/install.sh" | tee upgrade.log
+          grep "Warning: backups are off" upgrade.log
           curl -fsS http://127.0.0.1:8000/api/v1/health
+      - name: Upgrade with backups on
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP/try"
+          mkdir backups
+          echo "BACKUP_FOLDER='$PWD/backups'" >> ternakdata/.env
+          TERNAKDATA_SOURCE="$GITHUB_WORKSPACE" sh "$GITHUB_WORKSPACE/scripts/install.sh" | tee upgrade.log
+          grep "Making a backup before the upgrade" upgrade.log
+          curl -fsS http://127.0.0.1:8000/api/v1/health
+          cd ternakdata && docker compose run --rm -T backup list | grep " UTC "
       - name: Remove
         if: always()
         run: cd "$RUNNER_TEMP/try/ternakdata" && docker compose down -v
@@ -75,7 +87,7 @@ jobs:
       - run: sh scripts/restore.test.sh
 
   # Windows runners cannot run Linux containers: lint the PowerShell scripts, and test setup-env.ps1
-  # and, with a fake Docker, restore.ps1.
+  # and, with a fake Docker, install.ps1 and restore.ps1.
   powershell:
     name: PowerShell scripts
     runs-on: windows-latest

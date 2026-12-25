@@ -35,7 +35,7 @@ env file is needed.
 
 `bun run check` runs every lint, type check, test and build that CI runs.
 `bun run scripts:test` tests the setup-env scripts with each shell installed, and, with a fake
-Docker, what `restore.sh` and `restore.ps1` ask of it, refuse and leave behind.
+Docker, what the installers and the restore scripts ask of it, refuse and leave behind.
 
 ## The installer
 
@@ -46,7 +46,8 @@ them or to the compose files, install from this clone instead, into an empty fol
 TERNAKDATA_SOURCE=/path/to/clone sh /path/to/clone/scripts/install.sh
 ```
 
-`TERNAKDATA_YES=1` takes every default. CI runs it this way, then again as an upgrade.
+`TERNAKDATA_YES=1` takes every default. CI runs it this way, then again as an upgrade, with
+backups off and on.
 
 ## The restore
 
