@@ -36,7 +36,7 @@ Errors return standard HTTP status codes with a JSON `detail` message:
 | `401` | Missing, expired or invalid token / session |
 | `403` | Caller lacks permission for the operation (or user is not registered) |
 | `404` | Resource does not exist, the caller is not a member of the project, or [may not read](./projects-and-catalogs.md#grants) the catalog, namespace, table or volume |
-| `409` | Name already taken (`field` says which one), non-empty catalog/project deletion, target state conflict, or a disabled run-as account |
+| `409` | Name already taken (`field` says which one), non-empty catalog/project deletion, target state conflict, a disabled run-as account, or a backup asked for while [none can start](./backup.md#in-the-api) |
 | `422` | Request body failed schema validation |
 | `502` / `504` | Upstream service (Lakekeeper, RustFS, Spark Connect or data source) failed or timed out |
 
@@ -51,7 +51,7 @@ The [API reference](/api) lists every endpoint; this is who may call it.
 | Uploading and deleting files of a volume; creating, renaming and deleting volumes; creating and deleting namespaces | Member with a `write` grant on the volume; on its namespace; on what holds the namespace |
 | Queueing a target's runs with other parameters, or a job's with other values for its script, publishing a transformation or a job's script, a run's log, output and other [details](./jobs-and-runs.md#run-details) | Member with [use permission](./jobs-and-runs.md#use-permission) on the run-as account |
 | A project's own: creating, changing and deleting anything in it; publishing a Python ingestion; its service accounts' tokens and who may use them; reading and changing its grants and groups; testing a connection and reading its source's objects or a sample | Owner |
-| Projects (create, delete), users, MCP clients, Lakekeeper tokens, the [version](./configuration.md#ternakdata-version) | Platform admin |
+| Projects (create, delete), users, MCP clients, Lakekeeper tokens, [backups](./backup.md#in-the-api), the [version](./configuration.md#ternakdata-version) | Platform admin |
 | Renaming and deleting an added shared workspace | Who added it, or an owner |
 | The caller's private workspaces and their files | Their member alone, not even a platform admin |
 | `me`, the projects and collections of the caller, connected apps, connectors, sharing protocols, workspace file types, orchestrators | Any signed-in |

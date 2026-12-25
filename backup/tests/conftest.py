@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import time
+import uuid
 from collections.abc import Callable, Generator, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
@@ -22,6 +23,10 @@ from backup.restore import RESTORED
 from backup.settings import DESTINATION, INSTALL, POSTGRES, RUSTFS, WORK
 
 RECOVERY_PASSWORD = "the-recovery-password"
+# The control plane's database, with only the tables of the backup history. One for each run of the
+# tests: several at once do not meet.
+DATABASE = f"history_{uuid.uuid4().hex}"
+TABLES = Path(__file__).parent / "tables.sql"
 SERVER = Path("/usr/lib/postgresql/17/bin")
 
 
@@ -74,7 +79,7 @@ class Platform:
             lines = [
                 "from datetime import datetime",
                 "from pathlib import Path",
-                "from backup import clock, main, restic, service",
+                "from backup import clock, history, main, restic, service",
                 *(f"{name} = {value}" for name, value in changes.items()),
                 "raise SystemExit(main.main())",
             ]
@@ -140,6 +145,33 @@ class Platform:
                 if process.poll() is None:
                     os.killpg(process.pid, signal.SIGTERM)
                 process.wait(timeout=10)
+
+    # --- The backup history, as the control plane reads and writes it ---
+
+    def history(self, run: Callable[..., str] | None = None) -> list[dict]:
+        """The items, the newest first. `run`: runs SQL on another PostgreSQL."""
+        rows = (run or sql)(
+            "SELECT coalesce(json_agg(item ORDER BY created_at DESC, id DESC), '[]') "
+            "FROM backup_history AS item",
+            database=DATABASE,
+        )
+        return json.loads(rows)
+
+    def state(self) -> dict:
+        """What the service says of itself."""
+        return json.loads(
+            sql("SELECT coalesce((SELECT to_json(s) FROM backup_service AS s), '{}')", DATABASE)
+        )
+
+    def ask(self, kind: str, reads: str | None = None) -> str:
+        """Adds a request, as the control plane does. Gives its id."""
+        id = str(uuid.uuid7())
+        sql(
+            "INSERT INTO backup_history (id, kind, reads, status, cause) VALUES "
+            f"('{id}', '{kind}', {f"'{reads}'" if reads else 'NULL'}, 'queued', 'person')",
+            DATABASE,
+        )
+        return id
 
     # --- What happens while a backup runs ---
 
@@ -244,9 +276,22 @@ def folder_size(path: Path) -> int:
     return sum(file.stat().st_size for file in path.rglob("*") if file.is_file())
 
 
+@pytest.fixture(scope="session")
+def tables() -> Iterator[None]:
+    sql(f"CREATE DATABASE {DATABASE}")
+    try:
+        # Whom the history names.
+        sql("CREATE TABLE users (id uuid PRIMARY KEY)", DATABASE)
+        sql(TABLES.read_text(encoding="utf-8"), DATABASE)
+        yield
+    finally:
+        sql(f"DROP DATABASE {DATABASE} WITH (FORCE)")
+
+
 @pytest.fixture
-def platform(tmp_path: Path) -> Iterator[Platform]:
+def platform(tmp_path: Path, tables: None) -> Iterator[Platform]:
     """A small platform, with nothing at the destination."""
+    sql("TRUNCATE backup_history, backup_service", DATABASE)
     empty(RUSTFS, INSTALL, DESTINATION, WORK, POSTGRES)
     shutil.rmtree(RESTORED, ignore_errors=True)
     write(RUSTFS / ".rustfs.sys" / "format.json", "{}")
@@ -260,12 +305,13 @@ def platform(tmp_path: Path) -> Iterator[Platform]:
         "PATH": f"{shims}:{os.environ['PATH']}",
         "RESTIC_PASSWORD": RECOVERY_PASSWORD,
         "TERNAKDATA_VERSION": "local",
+        "PGDATABASE": DATABASE,
     }
     yield Platform(shims, tmp_path / "restored", env)
 
 
 @contextmanager
-def postgres_on(data: Path) -> Generator[Callable[[str], str]]:
+def postgres_on(data: Path) -> Generator[Callable[..., str]]:
     """Starts a PostgreSQL on a data folder, as the postgres image does: it first gives the
     files to its own user. Runs SQL there."""
 
@@ -280,8 +326,8 @@ def postgres_on(data: Path) -> Generator[Callable[[str], str]]:
     options = "-c port=5433 -c listen_addresses='' -c unix_socket_directories=/tmp"
     pg_ctl("-o", options, "-l", "/tmp/postgres.log", "-w", "start")
     try:
-        yield lambda statement: psql(
-            statement, "host=/tmp port=5433 user=postgres dbname=ternakdata", ""
+        yield lambda statement, database="ternakdata": psql(
+            statement, f"host=/tmp port=5433 user=postgres dbname={database}", ""
         )
     finally:
         pg_ctl("-m", "immediate", "stop")

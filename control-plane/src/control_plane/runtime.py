@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.principal import Principal
+from control_plane.backups.service import BackupService
 from control_plane.catalogs.service import CatalogService
 from control_plane.connections.service import ConnectionService
 from control_plane.db import OpenDb
@@ -151,6 +152,9 @@ class Runtime:
 
     def sharing(self, session: AsyncSession, principal: Principal) -> SharingService:
         return SharingService(session, self.query_engine, principal)
+
+    def backups(self, session: AsyncSession, principal: Principal) -> BackupService:
+        return BackupService(session, principal)
 
     def mcp_services(self, session: AsyncSession, principal: Principal) -> Services:
         return Services(

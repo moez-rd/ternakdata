@@ -49,7 +49,7 @@ version's. A `local` version is not in the registry: check out its commit and bu
 | `LAKEKEEPER_DB_PASSWORD` | *(generated)* | Password for PostgreSQL role `lakekeeper` |
 | `CONTROL_PLANE_DB_PASSWORD` | *(generated)* | Password for PostgreSQL role `ternakdata` |
 | `OPENFGA_DB_PASSWORD` | *(generated)* | Password for PostgreSQL role `openfga`: OpenFGA, which keeps Lakekeeper's [grants](./authentication.md#catalog-grants). OpenFGA publishes no port |
-| `BACKUP_DB_PASSWORD` | *(generated)* | Password for PostgreSQL role `backup`, which may copy the whole server and connect to none of the databases above |
+| `BACKUP_DB_PASSWORD` | *(generated)* | Password for PostgreSQL role `backup`, which may copy the whole server, and reach the two tables of the [backup history](./backup.md#in-the-api) and no other |
 | `LAKEKEEPER_PORT` | `8181` | Host port bound on `127.0.0.1` for Lakekeeper, for [debugging](./authentication.md#debugging-lakekeeper) |
 | `LAKEKEEPER_ENCRYPTION_KEY` | *(generated)* | Encrypts storage credentials in Lakekeeper's database |
 | `RUSTFS_PORT` | `9000` | Host port bound on `127.0.0.1` for RustFS S3 API |

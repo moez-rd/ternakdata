@@ -110,7 +110,7 @@ def test_changed_content_is_found_by_reading_and_old_ones_stay_until_all_reads_w
     # A check without reading cannot say that it is gone.
     code, output = platform.run("check")
     assert code == 1, output
-    assert "Run it with --read-all" in output
+    assert "Only one that reads all data, with --read-all" in output
     platform.set_clock("2026-03-03T02:00")
     code, output = platform.run("now")
     assert (code, "old ones are kept" in output) == (1, True), output
@@ -177,7 +177,7 @@ def test_a_part_that_could_not_be_read_is_read_by_the_next_backup(platform: Plat
     with platform.service() as service:
         service.wait_for("The next backup is made at 2026-03-02 02:00")
         platform.set_clock("2026-03-02T02:00")
-        service.wait_for("that part could not be read. The next backup reads it. no connection")
+        service.wait_for("a part could not be read again. The next backup reads it. no connection")
         service.wait_for("The next backup is made at 2026-03-03 02:00")
         broken.unlink()
         platform.set_clock("2026-03-03T02:00")

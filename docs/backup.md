@@ -103,6 +103,39 @@ does not help when that disk or the server is lost.
 | `docker compose run --rm backup list` | Lists the backups, the newest first: the moment their data is from, their [Ternakdata version](./configuration.md#ternakdata-version), the installation that made them, and how much a restore would bring back |
 | `docker compose logs backup` | Shows when the next one is made, and how the last ones went |
 
+## In the API
+
+[Platform admins](./rest-api.md#who-may-call-what) see how backups go, and ask for one, without a
+way into the server:
+
+| Request | Does |
+|---|---|
+| `GET /api/v1/backups` | Shows the state, the destination, the schedule, and the latest 100 backups and checks: the **backup history** |
+| `POST /api/v1/backups` | Asks for a backup, as `now` makes it |
+| `POST /api/v1/backups/checks` | Asks for a [check](#checks): with `{"reads": "all"}`, of all data |
+
+The service takes a request within seconds. It is refused (`409`) while a backup or a check waits
+or runs, and while the service is not running, backups are off or a setting is wrong.
+
+| State | Means |
+|---|---|
+| `off` | No destination is set |
+| `waiting` | For the first backup of this installation, also after a [restore](#restore) |
+| `fine` | The last backup succeeded |
+| `running` | A backup or a check runs. `problem` says what was wrong before |
+| `failed` | The last backup failed, or a setting is wrong. `reason` says why |
+| `late` | None succeeded for twice the time between two of the schedule |
+| `not_running` | The backup service was not seen for 30 seconds |
+
+- Backups and checks of the schedule and of the [commands](#commands) are in the history too.
+  Tries of the schedule that fail one after another are one item.
+- When the service starts, it brings the history in line with the destination. Of a backup that it
+  finds only there, the cause is not known.
+- Nothing in the API deletes a backup, or changes the destination, the schedule or how many are
+  kept: who takes over an admin's account cannot do so either. AI agents have no tool for backups.
+- No key or password of the backups is in the API: the control plane does not get them.
+- Backups need neither the control plane nor the history: without them they go on.
+
 ## Every day
 
 A backup is made at 02:00 UTC. To change that, set these in `.env`, then run
@@ -257,7 +290,7 @@ Ternakdata. The backup comes from S3 storage or a folder.
 | What | After the restore |
 |---|---|
 | Data, settings, saved secrets and logs | As in the backup. Later changes are gone |
-| Runs that waited or ran | Cancelled, without a retry |
+| Runs that waited or ran | Cancelled, without a retry. A backup or check that was asked for and waited is not made either |
 | Schedules | Go on with their next time. What they missed is not made up for |
 | People and AI agents | Must log in again. Agents ask for permission again |
 | Service account tokens (`tdk_…`) | Keep working, those revoked since the backup too. Or answer that all are to be revoked, such as when the old server may be in other hands |
@@ -374,4 +407,6 @@ Not in it:
 - Files deleted while a backup is made can be back after a restore.
 
 The service `backup` does this with [restic](https://restic.net) and PostgreSQL's own tools. It
-may read everything, so it publishes no port, and runs cannot reach it.
+may read everything, so it publishes no port, and runs cannot reach it. It and the control plane
+meet only in two tables of PostgreSQL, with the history and the service's state. Its role `backup`
+reaches no other table.

@@ -13,6 +13,7 @@ from control_plane.auth import router as auth
 from control_plane.auth.authenticator import Authenticator
 from control_plane.auth.deps import get_principal
 from control_plane.auth.oidc import OidcClient
+from control_plane.backups import router as backups
 from control_plane.catalog_server import router as catalog_server_tokens
 from control_plane.catalogs import router as catalogs
 from control_plane.connections import router as connections
@@ -288,6 +289,7 @@ def create_app(
     app.include_router(catalog_server_tokens.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(service_accounts.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(oauth_api.router, prefix="/api/v1", dependencies=signed_in)
+    app.include_router(backups.router, prefix="/api/v1", dependencies=signed_in)
     app.include_router(version.router, prefix="/api/v1", dependencies=signed_in)
     if resolved_auth.enabled:
         app.include_router(auth.router)

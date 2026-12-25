@@ -68,6 +68,13 @@ class Schedule:
             day += timedelta(days=1)
         raise ValueError(f"{self.cron} never comes")
 
+    def time_between(self, moment: datetime) -> timedelta:
+        """From the last time before a moment, or at it, to the first one after."""
+        day = moment.astimezone(self.timezone).date()
+        while not (times := [at for at in self._times(day) if at <= moment]):
+            day -= timedelta(days=1)
+        return self.next(moment) - max(times)
+
     def show(self, moment: datetime) -> str:
         return f"{moment.astimezone(self.timezone):%Y-%m-%d %H:%M} ({self.timezone.key})"
 

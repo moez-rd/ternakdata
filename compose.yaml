@@ -392,6 +392,8 @@ services:
       # Read by PostgreSQL's tools.
       PGHOST: postgres
       PGUSER: backup
+      # The backup history is in the control plane's database.
+      PGDATABASE: ternakdata
       PGPASSWORD: ${BACKUP_DB_PASSWORD:?create .env with scripts/setup-env.sh or .ps1}
       # Which compose files a backup holds, and the RustFS version its manifest names.
       COMPOSE_FILE: ${COMPOSE_FILE:-}
@@ -444,8 +446,9 @@ configs:
       #!/bin/sh
       # Creates one role and one database per application. Each role owns its own
       # database and cannot connect to the others. The superuser (POSTGRES_USER) is
-      # kept for administration only. The role `backup` may copy the whole server, and
-      # connect to none of these databases.
+      # kept for administration only. The role `backup` may copy the whole server. It
+      # connects to `ternakdata` only, where the control plane gives it the tables of the
+      # backup history and no other.
       #   lakekeeper → Lakekeeper metadata (the catalog server)
       #   ternakdata → console metadata (control plane)
       #   openfga    → grants on catalogs (Lakekeeper's authorization)
@@ -471,6 +474,7 @@ configs:
       REVOKE CONNECT, TEMPORARY ON DATABASE openfga FROM PUBLIC;
 
       CREATE ROLE backup LOGIN REPLICATION PASSWORD :'backup_password';
+      GRANT CONNECT ON DATABASE ternakdata TO backup;
       SQL
 
       # The image lets no other container open the connections that copy a server.

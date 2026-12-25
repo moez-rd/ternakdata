@@ -7,7 +7,7 @@ import time
 import pytest
 
 from backup.settings import DESTINATION
-from tests.conftest import Platform, psql
+from tests.conftest import DATABASE, Platform, psql
 
 OFF = "Backups are off: neither BACKUP_FOLDER nor BACKUP_S3_ENDPOINT is set in .env."
 
@@ -50,8 +50,8 @@ def test_a_postgresql_that_refuses_is_named_before_anything_is_stored(platform: 
     assert list(DESTINATION.iterdir()) == []
 
 
-@pytest.mark.parametrize("database", ["ternakdata", "lakekeeper", "openfga"])
-def test_the_role_reads_no_application_database(database: str) -> None:
+@pytest.mark.parametrize("database", ["lakekeeper", "openfga"])
+def test_the_role_reads_no_database_of_another_application(database: str) -> None:
     with pytest.raises(AssertionError, match="permission denied for database"):
         psql(
             "SELECT 1",
@@ -69,3 +69,26 @@ def test_the_role_may_replicate_and_no_more() -> None:
         os.environ["PGPASSWORD"],
     )
     assert rights == "t|f|f|f|f|0"
+
+
+def test_in_the_control_planes_database_the_role_reaches_the_backup_history_only(
+    platform: Platform,
+) -> None:
+    def ask(statement: str, database: str) -> str:
+        return psql(
+            statement,
+            f"host={os.environ['PGHOST']} user=backup dbname={database}",
+            os.environ["PGPASSWORD"],
+        )
+
+    # The stack's init script lets it in there.
+    assert ask("SELECT 1", "ternakdata") == "1"
+    assert ask("SELECT count(*) FROM backup_history", DATABASE) == "0"
+    for statement in (
+        "SELECT 1 FROM users",
+        "INSERT INTO users VALUES (gen_random_uuid())",
+        "TRUNCATE backup_history",
+        "CREATE TABLE mine ()",
+    ):
+        with pytest.raises(AssertionError, match="permission denied"):
+            ask(statement, DATABASE)

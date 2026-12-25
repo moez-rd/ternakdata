@@ -2,7 +2,7 @@
 
 restic and PostgreSQL's tools read their own variables, so no secret is ever an argument:
 RESTIC_PASSWORD (the recovery password), AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (the key
-of the S3 storage), PGHOST, PGUSER and PGPASSWORD."""
+of the S3 storage), PGHOST, PGDATABASE, PGUSER and PGPASSWORD."""
 
 import os
 import re
@@ -58,10 +58,11 @@ class DestinationSettings:
             ),
         )
 
-    def without_key(self, message: str) -> str:
+    def without_secrets(self, message: str) -> str:
         """What the storage says may hold the key it was given."""
-        for key in filter(None, [self.s3.access_key, self.s3.secret_key]):
-            message = re.sub(rf"(?<![\w-]){re.escape(key)}(?![\w-])", "***", message)
+        passwords = (os.environ.get(name) for name in ("RESTIC_PASSWORD", "PGPASSWORD"))
+        for secret in filter(None, [self.s3.access_key, self.s3.secret_key, *passwords]):
+            message = re.sub(rf"(?<![\w-]){re.escape(secret)}(?![\w-])", "***", message)
         return message
 
 

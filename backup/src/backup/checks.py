@@ -10,8 +10,11 @@ none: another part, or the structure, may well be fine."""
 
 import json
 import shutil
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
+from backup import clock
 from backup.destination import Destination
 from backup.output import say
 from backup.settings import DOCS, WORK, BackupError
@@ -20,12 +23,23 @@ ALL = "all"
 
 # The damage that was found, and in which destination.
 DAMAGE = WORK / "damage"
+# The last check that came to an end, and of which destination.
+LAST = WORK / "check"
 # The number of the part that was read last.
 PART = WORK / "part"
 
 
 class Damaged(BackupError):
     """Something in the backups is missing or changed."""
+
+
+@dataclass(frozen=True)
+class Damage:
+    # For people, with where it is and what to do.
+    message: str
+    # The first thing that was found, and when a check first found any.
+    found: str
+    found_at: str
 
 
 def check(destination: Destination, read: str = "") -> None:
@@ -43,12 +57,16 @@ def check(destination: Destination, read: str = "") -> None:
     except BackupError:
         lock = False
     found = destination.existing().check(read, lock=lock)
+    now = clock.now().isoformat()
+    _write(LAST, json.dumps({"destination": destination.name, "read": read, "finished_at": now}))
     if found:
+        before = damage(destination)
         message = (
             f"The check found damage in the backups in {destination.name}: {found}. See "
             f"{DOCS}#damage"
         )
-        _write(DAMAGE, json.dumps({"destination": destination.name, "message": message}))
+        noted = Damage(message, found, before.found_at if before else now)
+        _write(DAMAGE, json.dumps({"destination": destination.name, **vars(noted)}))
         raise Damaged(message)
     if read == ALL:
         DAMAGE.unlink(missing_ok=True)
@@ -71,13 +89,32 @@ def read_part(destination: Destination, parts: int) -> None:
     _write(PART, str(part))
 
 
-def damage(destination: Destination) -> str:
-    """What a check found before and none has cleared, or "" for nothing."""
+def damage(destination: Destination) -> Damage | None:
+    """What a check found before and none has cleared."""
+    noted = _read(DAMAGE, destination)
+    return Damage(**noted) if noted else None
+
+
+def last(destination: Destination) -> dict[str, Any] | None:
+    """The last check that came to an end, as the control plane shows it."""
+    noted = _read(LAST, destination)
+    if noted is None:
+        return None
+    part, _, parts = noted["read"].partition("/")
+    if parts:
+        reads = {"reads": "part", "part": int(part), "parts": int(parts)}
+    else:
+        reads = {"reads": part or "structure", "part": None, "parts": None}
+    return {"finished_at": noted["finished_at"], **reads}
+
+
+def _read(file: Path, destination: Destination) -> dict[str, Any] | None:
+    """What was noted, if it is of this destination."""
     try:
-        noted = json.loads(DAMAGE.read_text(encoding="utf-8"))
+        noted = json.loads(file.read_text(encoding="utf-8"))
     except FileNotFoundError, ValueError:
-        return ""
-    return noted["message"] if noted["destination"] == destination.name else ""
+        return None
+    return noted if noted.pop("destination") == destination.name else None
 
 
 def _write(file: Path, text: str) -> None:

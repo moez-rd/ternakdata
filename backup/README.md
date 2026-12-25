@@ -27,7 +27,8 @@ service's own volume, which no backup holds, so a restored installation makes a 
 
 | Module | What |
 |---|---|
-| `service.py` | What the service does by itself: when the next backup is due, and what happens after one that fails |
+| `service.py` | What the service does: when the next backup is due, what happens after one that fails, and what is asked for in the control plane |
+| `history.py` | The backup history and the service's state: two tables of the control plane, which no backup depends on |
 | `schedule.py`, `clock.py` | When the schedule comes, and what time it is |
 | `backups.py` | The steps of a backup, and which backups are complete |
 | `retention.py` | Which backups are old, and their removal |
@@ -43,12 +44,15 @@ service's own volume, which no backup holds, so a restored installation makes a 
 bun run backup:test                      # all tests
 bun run backup:test tests/test_now.py    # one file
 bun run backup:check                     # ruff and ty
+bun run backup:tables                    # tests/tables.sql again, after a change of the migration
 ```
 
 The tests run in the image, with a PostgreSQL made as the stack's is and an S3 storage, apart from
 a running stack ([`tests/compose.yaml`](tests/compose.yaml)). They make backups, restore them and
-look at what came back. For the schedule they set the service's clock. Both servers stay up for
-the next run.
+look at what came back. For the schedule they set the service's clock. The control plane is not
+there, only its two tables. Both servers stay up for the next run. After a change of the init
+script in `compose.yaml`, remove them first, with
+`docker compose -p ternakdata-backup-tests down`.
 
 To move to another version of restic, change it and the checksums in the `Dockerfile` (from the
 release's `SHA256SUMS`), then check that its exit codes, JSON messages, the last message of a check

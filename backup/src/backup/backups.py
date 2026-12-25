@@ -21,13 +21,14 @@ import json
 import platform
 import secrets
 import shutil
-import uuid
+import time
 from collections import defaultdict
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import IO
 
 from backup import clock, install, postgres
 from backup.destination import Destination
@@ -58,8 +59,9 @@ class AnotherRuns(BackupError):
     """Another backup or check of this installation is running."""
 
 
-def make(destination: Destination, settings: PlatformSettings) -> str:
-    """Copies the whole platform while it runs. Gives the backup's id. Call it `alone`.
+def make(destination: Destination, settings: PlatformSettings, id: str) -> int:
+    """Copies the whole platform while it runs. Gives the bytes that a restore brings back. `id`: a
+    new one, for the backup. Call it `alone`.
 
     Tables in PostgreSQL point at files of RustFS, which runs make and delete meanwhile. So
     the files are copied before PostgreSQL, for those deleted since, and after it, for those
@@ -74,7 +76,6 @@ def make(destination: Destination, settings: PlatformSettings) -> str:
         postgres_version = postgres.version()
         restic = destination.open()
 
-        id = str(uuid.uuid7())
         tags = [f"backup:{id}", f"installation:{installation()}"]
         stored: dict[str, Stored] = {}
 
@@ -92,7 +93,7 @@ def make(destination: Destination, settings: PlatformSettings) -> str:
         copy_files(FILES[0])
         say("Copying the files again (2 of 3)")
         copy_files(FILES[1])
-        time = clock.now().replace(microsecond=0)
+        moment = clock.now().replace(microsecond=0)
         say("Copying PostgreSQL")
         postgres.copy(work / "postgres")
         say("Copying the files again (3 of 3)")
@@ -106,7 +107,7 @@ def make(destination: Destination, settings: PlatformSettings) -> str:
 
         say("Storing .env, the compose files and the manifest")
         manifest = {
-            "time": time.isoformat(),
+            "time": moment.isoformat(),
             "ternakdata_version": settings.version,
             "architecture": architecture(),
             "postgres_version": postgres_version,
@@ -117,13 +118,14 @@ def make(destination: Destination, settings: PlatformSettings) -> str:
             ["install", "manifest.json"],
             folder=work,
             tags=[*tags, f"part:{SETTINGS}", f"version:{settings.version}"],
-            time=time,
+            time=moment,
         )
 
         total = sum(stored[part].bytes for part in (FILES[-1], POSTGRES, SETTINGS))
         sent = sum(part.sent for part in stored.values())
-        say(f"The backup of {show(time)} is complete: {size(total)}, of which {size(sent)} was new")
-        return id
+        amount = f"{size(total)}, of which {size(sent)} was new"
+        say(f"The backup of {show(moment)} is complete: {amount}")
+        return total
 
 
 def complete(snapshots: list[Snapshot]) -> list[Backup]:
@@ -191,12 +193,26 @@ def alone() -> Generator[None]:
     """One backup or check at a time, in any container of this installation. The kernel drops the
     lock when its process ends, however it ends."""
     with (WORK / "lock").open("w") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            busy = "A backup or a check is running. Try again when it is done."
-            raise AnotherRuns(busy) from None
+        # Once more after a moment: `one_runs` may just be looking.
+        if not _locks(lock):
+            time.sleep(0.1)
+            if not _locks(lock):
+                raise AnotherRuns("A backup or a check is running. Try again when it is done.")
         yield
+
+
+def one_runs() -> bool:
+    """Whether a backup or a check of this installation runs, in any container."""
+    with (WORK / "lock").open("w") as lock:
+        return not _locks(lock)
+
+
+def _locks(lock: IO[str]) -> bool:
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
 
 
 @contextmanager

@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_plane.auth.deps import PrincipalDep
 from control_plane.auth.principal import Principal
+from control_plane.backups.service import BackupService
 from control_plane.catalogs.service import CatalogService
 from control_plane.connections.service import ConnectionService
 from control_plane.db import SessionDep
@@ -84,6 +85,7 @@ MemberServiceDep = Annotated[MemberService, _service(Runtime.members)]
 UserServiceDep = Annotated[UserService, _service(Runtime.users)]
 ServiceAccountServiceDep = Annotated[ServiceAccountService, _service(Runtime.service_accounts)]
 SharingServiceDep = Annotated[SharingService, _service(Runtime.sharing)]
+BackupServiceDep = Annotated[BackupService, _service(Runtime.backups)]
 
 
 # What a route that changes people, groups or grants may answer besides (`say_if_waiting`).

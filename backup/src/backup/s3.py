@@ -92,6 +92,14 @@ class S3(Destination):
         self._path = "/".join(filter(None, [s3.bucket, folder]))
         self.name = f"{self._endpoint}/{self._path}"
 
+    def place(self) -> dict[str, str]:
+        return {
+            "kind": "s3",
+            "endpoint": self._endpoint,
+            "bucket": self._settings.bucket,
+            "folder": self._folder,
+        }
+
     def look(self) -> tuple[Restic, bool]:
         try:
             region = self._region()

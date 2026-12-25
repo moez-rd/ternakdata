@@ -1,6 +1,6 @@
 """When the schedule in .env comes: as jobs' schedules do (orchestrator/src/scheduler.rs)."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -72,3 +72,21 @@ def test_a_wrong_pattern_says_why(cron: str, said: str) -> None:
     with pytest.raises(BackupError) as error:
         Schedule(cron, "UTC")
     assert str(error.value).startswith(f"BACKUP_SCHEDULE in .env is wrong: {said}")
+
+
+@pytest.mark.parametrize(
+    ("cron", "moment", "days"),
+    [
+        ("0 2 * * *", "2026-03-02T01:59", 1),
+        ("0 2 * * *", "2026-03-02T02:00", 1),
+        ("0 2 * * *", "2026-03-02T14:00", 1),
+        # From Friday to Monday.
+        ("0 2 * * MON-FRI", "2026-03-06T02:10", 3),
+        ("0 2 * * MON-FRI", "2026-03-05T02:10", 1),
+        ("0 2 1 * *", "2026-02-10T00:00", 28),
+        ("0 2 29 2 *", "2026-01-01T00:00", 4 * 365 + 1),
+    ],
+)
+def test_the_time_between_two(cron: str, moment: str, days: int) -> None:
+    between = Schedule(cron, "UTC").time_between(datetime.fromisoformat(f"{moment}+00:00"))
+    assert between == timedelta(days=days)

@@ -34,6 +34,7 @@
     "python-runner:check": "uv --directory runners/python run ruff check && uv --directory runners/python run ruff format --check && uv --directory runners/python run ty check --config-file ../../ty.toml",
 
     "backup:test": "docker compose --env-file .env.example -f compose.yaml -f backup/tests/compose.yaml run --rm --build backup",
+    "backup:tables": "uv --directory control-plane run python -m tests.backups.tables",
     "backup:check": "uv --directory backup run ruff check && uv --directory backup run ruff format --check && uv --directory backup run ty check --config-file ../ty.toml --python-platform linux",
 
     "volume-fs:test": "docker build -f runners/Dockerfile --target volume-fs .",

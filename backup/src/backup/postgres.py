@@ -1,7 +1,10 @@
-"""Copies PostgreSQL whole, all databases at one moment, as the role `backup`."""
+"""Copies PostgreSQL whole, all databases at one moment, and asks it for the backup history, as
+the role `backup`."""
 
+import os
 import subprocess
 from pathlib import Path
+from typing import Any
 
 from backup.settings import BackupError
 
@@ -40,8 +43,34 @@ def verify(copy: Path) -> None:
     _run("The copy of PostgreSQL is damaged", ["pg_verifybackup", "-q", str(copy)])
 
 
-def _run(failure: str, command: list[str]) -> str:
-    done = subprocess.run(command, capture_output=True, encoding="utf-8", check=False)
+# How long PostgreSQL may take to answer a statement of the history, in seconds: a backup waits.
+ANSWER = 10
+
+
+def query(statement: str) -> str:
+    """Runs a statement in the control plane's database (PGDATABASE)."""
+    return _run(
+        "PostgreSQL did not take it",
+        ["psql", "-wXAtq", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=terse", "-f", "-"],
+        input=statement,
+        env=os.environ
+        | {
+            "PGCLIENTENCODING": "UTF8",
+            "PGCONNECT_TIMEOUT": "5",
+            "PGOPTIONS": f"-c statement_timeout={ANSWER}s",
+        },
+        # Also when the server is gone without a word.
+        timeout=2 * ANSWER,
+    )
+
+
+def _run(failure: str, command: list[str], **options: Any) -> str:
+    try:
+        done = subprocess.run(
+            command, capture_output=True, encoding="utf-8", check=False, **options
+        )
+    except subprocess.TimeoutExpired as error:
+        raise BackupError(f"{failure} in {error.timeout} seconds.") from error
     if done.returncode != 0:
         raise BackupError(f"{failure}. {done.stderr.strip()}")
     return done.stdout.strip()

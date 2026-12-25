@@ -8565,6 +8565,90 @@
         }
       }
     },
+    "/api/v1/backups": {
+      "get": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Read Backups",
+        "description": "How backups go, and the latest backups and checks. Platform admins only.",
+        "operationId": "read_backups_api_v1_backups_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupsRead"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Start Backup",
+        "description": "Asks the backup service for a backup now. Refused while a backup or a check waits or\nruns, and while none can be made. Platform admins only.",
+        "operationId": "start_backup_api_v1_backups_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupItemRead"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backups/checks": {
+      "post": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Start Check",
+        "description": "Asks the backup service to look for damage in the backups now. Refused as a backup is.\nPlatform admins only.",
+        "operationId": "start_check_api_v1_backups_checks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupItemRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/version": {
       "get": {
         "tags": [
@@ -8760,6 +8844,407 @@
         "type": "object",
         "title": "AutoPaginator",
         "description": "The runner finds out how the API pages, from its first answer."
+      },
+      "BackupCause": {
+        "type": "string",
+        "enum": [
+          "person",
+          "schedule",
+          "command"
+        ],
+        "title": "BackupCause"
+      },
+      "BackupItemRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BackupKind"
+          },
+          "reads": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckReads"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a check reads. Unset for a backup"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BackupStatus",
+            "description": "queued: the backup service takes it in seconds"
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupCause"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "person: asked for in the console or the API. command: on the server. Unset when only the backup itself is known, as after a restore"
+          },
+          "asked_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who asked. Unset when nobody is known"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size",
+            "description": "What a restore of the backup brings back, in bytes"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why it failed. Of a check, also the damage it found"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning",
+            "description": "What went wrong after the backup was made: its check, or the removal of old ones. The backup counts"
+          },
+          "tries": {
+            "type": "integer",
+            "title": "Tries",
+            "description": "Of a failed backup of the schedule: how many tries failed one after another. They are one item, with the times of the first and the error of the last"
+          },
+          "last_try_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Try At",
+            "description": "When the last of several tries started"
+          },
+          "removed": {
+            "type": "boolean",
+            "title": "Removed",
+            "description": "The backup is no longer at the destination"
+          },
+          "other_installation": {
+            "type": "boolean",
+            "title": "Other Installation",
+            "description": "Another installation made it, such as the server that this one was restored from. It says nothing about the state of this one's backups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "reads",
+          "status",
+          "cause",
+          "asked_by",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "size",
+          "error",
+          "warning",
+          "tries",
+          "last_try_at",
+          "removed",
+          "other_installation"
+        ],
+        "title": "BackupItemRead",
+        "description": "A backup or a check: asked for, running, or how it went."
+      },
+      "BackupKind": {
+        "type": "string",
+        "enum": [
+          "backup",
+          "check"
+        ],
+        "title": "BackupKind"
+      },
+      "BackupProblem": {
+        "type": "string",
+        "enum": [
+          "failed",
+          "late",
+          "not_running"
+        ],
+        "title": "BackupProblem"
+      },
+      "BackupState": {
+        "type": "string",
+        "enum": [
+          "off",
+          "waiting",
+          "fine",
+          "running",
+          "failed",
+          "late",
+          "not_running"
+        ],
+        "title": "BackupState"
+      },
+      "BackupStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "succeeded",
+          "failed"
+        ],
+        "title": "BackupStatus"
+      },
+      "BackupsRead": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/BackupState",
+            "description": "off: no destination is set. waiting: for the first backup. fine: the last one succeeded. running: a backup or a check runs. The others are the problem"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupProblem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is wrong, also while a new try runs. failed: the last backup, or the settings in .env are wrong. late: none succeeded for twice the time between two. not_running: the backup service"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Why, for failed and late, when it is known"
+          },
+          "off_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Off Since",
+            "description": "Set while backups are off"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/S3Destination"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FolderDestination"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "folder": "#/components/schemas/FolderDestination",
+                    "s3": "#/components/schemas/S3Destination"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination",
+            "description": "Where backups go. Never with a key. Unset when off or not known"
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule",
+            "description": "A cron pattern. Like the three below, unset while .env is wrong"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "keep_daily": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Daily",
+            "description": "Of how many days the newest backup is kept"
+          },
+          "keep_weekly": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Weekly",
+            "description": "Of how many weeks the newest backup is kept"
+          },
+          "next_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next At",
+            "description": "When the next backup of the schedule is made, or tried again. Unset while the service is not running"
+          },
+          "last_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "damage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Damage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "service_seen_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Seen At",
+            "description": "When the backup service was last seen. Unset: never"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BackupItemRead"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "The latest 100, the newest first"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "problem",
+          "reason",
+          "off_since",
+          "destination",
+          "schedule",
+          "timezone",
+          "keep_daily",
+          "keep_weekly",
+          "next_at",
+          "last_check",
+          "damage",
+          "service_seen_at",
+          "items"
+        ],
+        "title": "BackupsRead"
       },
       "BasicAuth": {
         "properties": {
@@ -8990,6 +9475,27 @@
         "type": "object",
         "title": "CatalogUpdate",
         "description": "Only what is given changes."
+      },
+      "CheckReads": {
+        "type": "string",
+        "enum": [
+          "structure",
+          "all"
+        ],
+        "title": "CheckReads"
+      },
+      "CheckRequest": {
+        "properties": {
+          "reads": {
+            "$ref": "#/components/schemas/CheckReads",
+            "description": "structure: every file that a backup needs is there, in its size. all: also reads all data again, which some providers charge for",
+            "default": "structure"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CheckRequest",
+        "description": "What the check reads."
       },
       "CodeSecretRead": {
         "properties": {
@@ -9676,6 +10182,27 @@
         "type": "object",
         "title": "CustomSettings",
         "description": "What a Python ingestion's code gets as `settings`: names and values, such as a base\nURL. Not secret: every member of the project sees them."
+      },
+      "Damage": {
+        "properties": {
+          "found_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Found At",
+            "description": "When it was found first"
+          },
+          "found": {
+            "type": "string",
+            "title": "Found"
+          }
+        },
+        "type": "object",
+        "required": [
+          "found_at",
+          "found"
+        ],
+        "title": "Damage",
+        "description": "Damage in the backups. It stands until a check of all data finds none."
       },
       "DbtRunRequest": {
         "properties": {
@@ -10536,6 +11063,25 @@
           "deleted_files"
         ],
         "title": "FolderDeleted"
+      },
+      "FolderDestination": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "folder",
+            "title": "Kind"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "path"
+        ],
+        "title": "FolderDestination"
       },
       "FolderListing": {
         "properties": {
@@ -11825,6 +12371,56 @@
         "type": "object",
         "title": "JsonLinkPaginator",
         "description": "The next page's URL is in the body."
+      },
+      "LastCheck": {
+        "properties": {
+          "finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Finished At"
+          },
+          "reads": {
+            "type": "string",
+            "enum": [
+              "structure",
+              "part",
+              "all"
+            ],
+            "title": "Reads"
+          },
+          "part": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part",
+            "description": "Which part of the data it read, for part"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "finished_at",
+          "reads",
+          "part",
+          "parts"
+        ],
+        "title": "LastCheck",
+        "description": "The last check that came to an end, also one that belongs to a backup."
       },
       "McpClientCreate": {
         "properties": {
@@ -13906,6 +14502,36 @@
           "address"
         ],
         "title": "S3ConnectionRead"
+      },
+      "S3Destination": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "s3",
+            "title": "Kind"
+          },
+          "endpoint": {
+            "type": "string",
+            "title": "Endpoint"
+          },
+          "bucket": {
+            "type": "string",
+            "title": "Bucket"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder",
+            "description": "Empty: the whole bucket"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "endpoint",
+          "bucket",
+          "folder"
+        ],
+        "title": "S3Destination"
       },
       "S3Files": {
         "properties": {

@@ -48,18 +48,18 @@ class Retention:
         return [backup for backup in found if backup.id not in kept]
 
 
-def remove_old(destination: Destination, retention: Retention, made: str) -> None:
-    """Call it after a backup succeeded, `made`, and still `alone`."""
+def remove_old(destination: Destination, retention: Retention, made: str) -> list[Backup]:
+    """Call it after a backup succeeded, `made`, and still `alone`. Gives all backups that are left
+    at the destination."""
     say("Removing old backups")
     destination.check_removable()
     restic = destination.existing()
     snapshots = restic.snapshots()
     ours = backups.installation()
+    found = backups.complete(snapshots)
     old = [
         backup
-        for backup in retention.old(
-            [backup for backup in backups.complete(snapshots) if backup.installation == ours]
-        )
+        for backup in retention.old([backup for backup in found if backup.installation == ours])
         # With a clock that was set back, the new one is not the newest.
         if backup.id != made
     ]
@@ -73,3 +73,4 @@ def remove_old(destination: Destination, retention: Retention, made: str) -> Non
     for backup in old:
         say(f"  Removed the backup of {backups.show(backup.time)}")
     say(f"{size(freed)} freed")
+    return [backup for backup in found if backup not in old]

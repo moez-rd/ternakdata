@@ -4,15 +4,16 @@ and restore.ps1 run those of `restore`."""
 import argparse
 import signal
 import sys
-from typing import NoReturn
+from typing import Any, NoReturn
 
-from backup import backups, checks, restore, service
+from backup import backups, checks, history, restore, service
 from backup.backups import Backup
-from backup.destination import Destination, Folder, WrongPassword
+from backup.destination import Destination, Folder, NoBackups, WrongPassword
+from backup.history import History
 from backup.output import say, size
 from backup.restic import DestinationLost
 from backup.s3 import S3
-from backup.service import Plan, Routine
+from backup.service import Plan, Routine, Service
 from backup.settings import DOCS, BackupError, DestinationSettings, RoutineSettings
 
 OFF = f"Backups are off: neither BACKUP_FOLDER nor BACKUP_S3_ENDPOINT is set in .env. See {DOCS}"
@@ -25,20 +26,24 @@ WRONG_PASSWORD = 3
 def main() -> int:
     arguments = _parser().parse_args()
     settings = DestinationSettings.from_environment()
+    noted = History(settings.without_secrets)
     # A stopped container: ends as Ctrl+C does.
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         if arguments.command == "serve":
-            serve(settings)
+            serve(settings, noted)
         destination = choose(settings)
         if destination is None:
             raise BackupError(OFF)
         if arguments.command == "now":
             routine = Routine(RoutineSettings.from_environment())
-            if damage := routine.back_up(destination, settings):
+            if damage := routine.back_up(destination, settings, noted, history.COMMAND):
                 raise checks.Damaged(damage)
         elif arguments.command == "check":
-            check(destination, read_all=arguments.read_all)
+            try:
+                service.check(destination, noted, history.COMMAND, read_all=arguments.read_all)
+            except NoBackups as error:
+                say(str(error))
         elif arguments.command == "list":
             repository = destination.repository()
             found = backups.complete(repository.snapshots()) if repository else []
@@ -56,7 +61,7 @@ def main() -> int:
             restore.data(destination, arguments.backup)
     # An OSError is a full disk, most likely.
     except (BackupError, OSError) as error:
-        print(f"Error: {settings.without_key(str(error))}", file=sys.stderr)
+        print(f"Error: {settings.without_secrets(str(error))}", file=sys.stderr)
         if arguments.command == "now" and isinstance(error, DestinationLost):
             print(KEPT, file=sys.stderr)
         return WRONG_PASSWORD if isinstance(error, WrongPassword) else 1
@@ -112,38 +117,30 @@ def choose(settings: DestinationSettings) -> Destination | None:
     return Folder(settings.folder) if settings.folder else None
 
 
-def serve(settings: DestinationSettings) -> NoReturn:
+def serve(settings: DestinationSettings, noted: History) -> NoReturn:
+    reason = OFF
+    # What the control plane shows when no backup can be made.
+    state: dict[str, Any] = {"is_off": False}
     try:
         destination = choose(settings)
         if destination is None:
             say(OFF)
+            state["is_off"] = True
             # Else those of the time without one would count as missed when it is set again.
             Plan.forget()
         else:
+            state |= service.shown(destination, settings)
             routine = Routine(RoutineSettings.from_environment())
             say(
                 f"Backups go to {destination.name}, by the schedule {routine.schedule}. Make one "
                 "now with: docker compose run --rm backup now"
             )
-            service.run(destination, settings, routine)
+            Service(destination, settings, routine, noted).run()
     except BackupError as error:
-        say(f"Backups cannot be made: {error}")
-    service.stay_up()
-
-
-def check(destination: Destination, *, read_all: bool) -> None:
-    with backups.alone():
-        if destination.repository() is None:
-            say(f"No backups in {destination.name} yet")
-            return
-        read = "and reading all their data" if read_all else "without reading their data"
-        say(f"Checking the backups in {destination.name}, {read}")
-        checks.check(destination, checks.ALL if read_all else "")
-        if found := checks.damage(destination):
-            raise checks.Damaged(
-                f"{found}\nThis check did not see it again. Run it with --read-all."
-            )
-        say("No damage found")
+        reason = f"Backups cannot be made: {error}"
+        say(reason)
+        state["settings_error"] = str(error)
+    service.stay_up(noted, state, reason)
 
 
 def show_list(found: list[Backup]) -> None:

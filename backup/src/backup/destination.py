@@ -30,6 +30,10 @@ class Destination(ABC):
     if_emptied: ClassVar[str]
 
     @abstractmethod
+    def place(self) -> dict[str, str]:
+        """Where it is, for the control plane: never with a key."""
+
+    @abstractmethod
     def look(self) -> tuple[Restic, bool]:
         """The repository that is or would be here, and whether the destination is empty.
         Raises when it cannot be reached or used."""
@@ -112,6 +116,9 @@ class Folder(Destination):
     def __init__(self, name: str) -> None:
         # In the container it is DESTINATION.
         self.name = name
+
+    def place(self) -> dict[str, str]:
+        return {"kind": "folder", "path": self.name}
 
     def look(self) -> tuple[Restic, bool]:
         if not DESTINATION.is_dir():

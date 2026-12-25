@@ -1,6 +1,7 @@
 """Backups in S3 storage. Its key has only the least rights that the docs give, but where a test
 says otherwise."""
 
+import json
 import os
 import signal
 import socket
@@ -17,7 +18,7 @@ import pytest
 
 from backup.s3 import S3
 from backup.settings import RUSTFS, BackupError, S3Settings
-from tests.conftest import RECOVERY_PASSWORD, Platform, write
+from tests.conftest import RECOVERY_PASSWORD, Platform, wait_until, write
 from tests.s3 import ENDPOINT, FOLDER, ROOT, Bucket, Line, buckets, policy
 
 LARGE = 40_000_000
@@ -77,6 +78,29 @@ def test_backups_go_to_a_folder_of_a_bucket_and_come_back(
     for secret in (*bucket.key, RECOVERY_PASSWORD):
         assert secret not in output
         assert secret not in arguments
+
+
+def test_the_history_says_where_backups_go_without_a_secret(
+    platform: Platform, bucket: Bucket
+) -> None:
+    platform.back_up()
+    with platform.service():
+        wait_until(lambda: platform.state() != {})
+    # The key's secret is wrong, which S3 storage answers with the key.
+    platform.env["AWS_SECRET_ACCESS_KEY"] = "wrong"
+    assert platform.run("now")[0] == 1
+
+    state = platform.state()
+    assert state["destination"] == {
+        "kind": "s3",
+        "endpoint": ENDPOINT,
+        "bucket": bucket.name,
+        "folder": FOLDER,
+    }
+    assert platform.history()[0]["status"] == "failed"
+    told = json.dumps([state, platform.history()])
+    for secret in (*bucket.key, RECOVERY_PASSWORD, os.environ["PGPASSWORD"]):
+        assert secret not in told
 
 
 def test_a_whole_bucket_can_be_the_destination(platform: Platform) -> None:

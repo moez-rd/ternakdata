@@ -1995,6 +1995,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Backups
+         * @description How backups go, and the latest backups and checks. Platform admins only.
+         */
+        get: operations["read_backups_api_v1_backups_get"];
+        put?: never;
+        /**
+         * Start Backup
+         * @description Asks the backup service for a backup now. Refused while a backup or a check waits or
+         *     runs, and while none can be made. Platform admins only.
+         */
+        post: operations["start_backup_api_v1_backups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backups/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Check
+         * @description Asks the backup service to look for damage in the backups now. Refused as a backup is.
+         *     Platform admins only.
+         */
+        post: operations["start_check_api_v1_backups_checks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/version": {
         parameters: {
             query?: never;
@@ -2122,6 +2168,151 @@ export interface components {
             type: "auto";
         };
         /**
+         * BackupCause
+         * @enum {string}
+         */
+        BackupCause: "person" | "schedule" | "command";
+        /**
+         * BackupItemRead
+         * @description A backup or a check: asked for, running, or how it went.
+         */
+        BackupItemRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["BackupKind"];
+            /** @description What a check reads. Unset for a backup */
+            reads: components["schemas"]["CheckReads"] | null;
+            /** @description queued: the backup service takes it in seconds */
+            status: components["schemas"]["BackupStatus"];
+            /** @description person: asked for in the console or the API. command: on the server. Unset when only the backup itself is known, as after a restore */
+            cause: components["schemas"]["BackupCause"] | null;
+            /** @description Who asked. Unset when nobody is known */
+            asked_by: components["schemas"]["PersonRef"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Size
+             * @description What a restore of the backup brings back, in bytes
+             */
+            size: number | null;
+            /**
+             * Error
+             * @description Why it failed. Of a check, also the damage it found
+             */
+            error: string | null;
+            /**
+             * Warning
+             * @description What went wrong after the backup was made: its check, or the removal of old ones. The backup counts
+             */
+            warning: string | null;
+            /**
+             * Tries
+             * @description Of a failed backup of the schedule: how many tries failed one after another. They are one item, with the times of the first and the error of the last
+             */
+            tries: number;
+            /**
+             * Last Try At
+             * @description When the last of several tries started
+             */
+            last_try_at: string | null;
+            /**
+             * Removed
+             * @description The backup is no longer at the destination
+             */
+            removed: boolean;
+            /**
+             * Other Installation
+             * @description Another installation made it, such as the server that this one was restored from. It says nothing about the state of this one's backups
+             */
+            other_installation: boolean;
+        };
+        /**
+         * BackupKind
+         * @enum {string}
+         */
+        BackupKind: "backup" | "check";
+        /**
+         * BackupProblem
+         * @enum {string}
+         */
+        BackupProblem: "failed" | "late" | "not_running";
+        /**
+         * BackupState
+         * @enum {string}
+         */
+        BackupState: "off" | "waiting" | "fine" | "running" | "failed" | "late" | "not_running";
+        /**
+         * BackupStatus
+         * @enum {string}
+         */
+        BackupStatus: "queued" | "running" | "succeeded" | "failed";
+        /** BackupsRead */
+        BackupsRead: {
+            /** @description off: no destination is set. waiting: for the first backup. fine: the last one succeeded. running: a backup or a check runs. The others are the problem */
+            state: components["schemas"]["BackupState"];
+            /** @description What is wrong, also while a new try runs. failed: the last backup, or the settings in .env are wrong. late: none succeeded for twice the time between two. not_running: the backup service */
+            problem: components["schemas"]["BackupProblem"] | null;
+            /**
+             * Reason
+             * @description Why, for failed and late, when it is known
+             */
+            reason: string | null;
+            /**
+             * Off Since
+             * @description Set while backups are off
+             */
+            off_since: string | null;
+            /**
+             * Destination
+             * @description Where backups go. Never with a key. Unset when off or not known
+             */
+            destination: (components["schemas"]["S3Destination"] | components["schemas"]["FolderDestination"]) | null;
+            /**
+             * Schedule
+             * @description A cron pattern. Like the three below, unset while .env is wrong
+             */
+            schedule: string | null;
+            /** Timezone */
+            timezone: string | null;
+            /**
+             * Keep Daily
+             * @description Of how many days the newest backup is kept
+             */
+            keep_daily: number | null;
+            /**
+             * Keep Weekly
+             * @description Of how many weeks the newest backup is kept
+             */
+            keep_weekly: number | null;
+            /**
+             * Next At
+             * @description When the next backup of the schedule is made, or tried again. Unset while the service is not running
+             */
+            next_at: string | null;
+            last_check: components["schemas"]["LastCheck"] | null;
+            damage: components["schemas"]["Damage"] | null;
+            /**
+             * Service Seen At
+             * @description When the backup service was last seen. Unset: never
+             */
+            service_seen_at: string | null;
+            /**
+             * Items
+             * @description The latest 100, the newest first
+             */
+            items: components["schemas"]["BackupItemRead"][];
+        };
+        /**
          * BasicAuth
          * @description HTTP basic: this user, and the secret as the password.
          */
@@ -2241,6 +2432,22 @@ export interface components {
             display_name?: string | null;
             /** Description */
             description?: string | null;
+        };
+        /**
+         * CheckReads
+         * @enum {string}
+         */
+        CheckReads: "structure" | "all";
+        /**
+         * CheckRequest
+         * @description What the check reads.
+         */
+        CheckRequest: {
+            /**
+             * @description structure: every file that a backup needs is there, in its size. all: also reads all data again, which some providers charge for
+             * @default structure
+             */
+            reads: components["schemas"]["CheckReads"];
         };
         /** CodeSecretRead */
         CodeSecretRead: {
@@ -2555,6 +2762,20 @@ export interface components {
              * @default true
              */
             has_secret: boolean;
+        };
+        /**
+         * Damage
+         * @description Damage in the backups. It stands until a check of all data finds none.
+         */
+        Damage: {
+            /**
+             * Found At
+             * Format: date-time
+             * @description When it was found first
+             */
+            found_at: string;
+            /** Found */
+            found: string;
         };
         /**
          * DbtRunRequest
@@ -2978,6 +3199,16 @@ export interface components {
         FolderDeleted: {
             /** Deleted Files */
             deleted_files: number;
+        };
+        /** FolderDestination */
+        FolderDestination: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "folder";
+            /** Path */
+            path: string;
         };
         /** FolderListing */
         FolderListing: {
@@ -3488,6 +3719,29 @@ export interface components {
              * @default next
              */
             next_url_path: string;
+        };
+        /**
+         * LastCheck
+         * @description The last check that came to an end, also one that belongs to a backup.
+         */
+        LastCheck: {
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+            /**
+             * Reads
+             * @enum {string}
+             */
+            reads: "structure" | "part" | "all";
+            /**
+             * Part
+             * @description Which part of the data it read, for part
+             */
+            part: number | null;
+            /** Parts */
+            parts: number | null;
         };
         /** McpClientCreate */
         McpClientCreate: {
@@ -4461,6 +4715,23 @@ export interface components {
              * @description Where the system is: host:port/database, a base URL
              */
             readonly address: string;
+        };
+        /** S3Destination */
+        S3Destination: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "s3";
+            /** Endpoint */
+            endpoint: string;
+            /** Bucket */
+            bucket: string;
+            /**
+             * Folder
+             * @description Empty: the whole bucket
+             */
+            folder: string;
         };
         /**
          * S3Files
@@ -10905,6 +11176,79 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_backups_api_v1_backups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupsRead"];
+                };
+            };
+        };
+    };
+    start_backup_api_v1_backups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupItemRead"];
+                };
+            };
+        };
+    };
+    start_check_api_v1_backups_checks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupItemRead"];
+                };
             };
             /** @description Validation Error */
             422: {
