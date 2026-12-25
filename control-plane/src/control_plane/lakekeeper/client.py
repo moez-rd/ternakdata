@@ -1,7 +1,7 @@
 import itertools
 from collections.abc import AsyncGenerator, Mapping, Set
 from dataclasses import dataclass
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 from urllib.parse import quote
 from uuid import UUID
 
@@ -16,7 +16,7 @@ from control_plane.issuer.subjects import (
     parse_subject,
     subject_prefix,
 )
-from control_plane.lakekeeper.iceberg import table_from_metadata
+from control_plane.lakekeeper.iceberg import stored_table, table_from_metadata
 from control_plane.ports import (
     AccessFix,
     CatalogNotEmptyError,
@@ -25,6 +25,7 @@ from control_plane.ports import (
     CatalogServerUnreachableError,
     Namespace,
     NamespaceNotEmptyError,
+    StoredObject,
     Table,
 )
 
@@ -287,14 +288,25 @@ class LakekeeperClient:
         catalog = f"warehouse/{catalog_id}"
         if not namespace:
             return catalog
-        path = f"{CATALOG_PATH}/{catalog_id}/namespaces/{_namespace_path(namespace)}"
         if table is None:
+            path = f"{CATALOG_PATH}/{catalog_id}/namespaces/{_namespace_path(namespace)}"
             found = await self._find(path)
             return f"namespace/{found['properties']['namespace_id']}" if found else None
+        if (loaded := await self._load(catalog_id, namespace, table)) is None:
+            return None
+        kind, found = loaded
+        return f"{catalog}/{kind}/{found['metadata'][f'{kind}-uuid']}"
+
+    async def _load(
+        self, catalog_id: UUID, namespace: Namespace, name: str
+    ) -> tuple[Literal["table", "view"], dict[str, Any]] | None:
+        """The table or view of that name, as the Iceberg REST API gives it."""
+        path = f"{CATALOG_PATH}/{catalog_id}/namespaces/{_namespace_path(namespace)}"
         # A view and a table cannot share a name.
-        for kind in ("table", "view"):
-            if found := await self._find(f"{path}/{kind}s/{quote(table, safe='')}"):
-                return f"{catalog}/{kind}/{found['metadata'][f'{kind}-uuid']}"
+        if found := await self._find(f"{path}/tables/{quote(name, safe='')}"):
+            return "table", found
+        if found := await self._find(f"{path}/views/{quote(name, safe='')}"):
+            return "view", found
         return None
 
     async def list_objects(self, catalog_id: UUID) -> dict[str, tuple[Namespace, str | None]]:
@@ -554,6 +566,18 @@ class LakekeeperClient:
         response = await self._send("GET", path)
         _raise_for_catalog_status(response)
         return table_from_metadata(namespace, name, response.json()["metadata"])
+
+    async def find_stored(
+        self, catalog_id: UUID, namespace: Namespace, name: str
+    ) -> StoredObject | None:
+        if (loaded := await self._load(catalog_id, namespace, name)) is None:
+            return None
+        kind, found = loaded
+        return (
+            stored_table(found)
+            if kind == "table"
+            else StoredObject(kind, found["metadata-location"])
+        )
 
     async def _pages(
         self, path: str, params: dict[str, str], key: str, headers: dict[str, str] | None = None

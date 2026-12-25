@@ -5,8 +5,9 @@
 #   curl -fsSL https://moez-rd.github.io/ternakdata/restore.sh | sh
 #
 # Asks for the folder of the backups, the recovery password and which backup, puts everything
-# back, and starts it without the orchestrator: no job runs until you say so. Turn the old server
-# off first. Step by step: https://moez-rd.github.io/ternakdata/backup#restore
+# back, starts it without the orchestrator, so that no job runs until you say so, and names what
+# is broken. Turn the old server off first. Step by step:
+# https://moez-rd.github.io/ternakdata/backup#restore
 #
 # Without a terminal, or to be asked less, give the answers beforehand:
 #
@@ -29,6 +30,7 @@ umask 077
 IMAGES=ghcr.io/moez-rd/ternakdata
 DOCS=https://moez-rd.github.io/ternakdata/backup#restore
 COMPOSE_MIN=2.23.1
+CHECK="docker compose exec -T control-plane python -m control_plane.restore_check"
 # What .env is called until all data is back: compose starts nothing from a folder without .env.
 UNFINISHED=.env.restoring
 
@@ -153,6 +155,15 @@ finish() {
       say "  cd \"$dir\" && docker compose logs" >&2
       say "Then start it without the orchestrator, and go on as in $DOCS:" >&2
       say "  docker compose up -d $services" >&2
+      say "And look for broken tables:" >&2
+      say "  $CHECK" >&2
+      ;;
+    checking)
+      say "" >&2
+      say "All data is back, and Ternakdata runs without the orchestrator: http://$console/console/" >&2
+      say "Only the look for broken tables was stopped. Start it again:" >&2
+      say "  cd \"$dir\" && $CHECK" >&2
+      say "Then go on as in $DOCS" >&2
       ;;
   esac
   exit "$status"
@@ -387,6 +398,12 @@ EOF
   # Not every service: one that ends when its work is done, as an example has, fails a --wait.
   docker compose up -d --wait control-plane lakekeeper spark-connect < /dev/null
 
+  stage=checking
+  say "Looking for broken tables, views and volumes..."
+  # What is broken, a line each. Whatever comes of it, all that the backup held is back.
+  checked=1
+  broken=$($CHECK < /dev/null) || checked=0
+
   # --- The report ---
 
   if [ -n "$revoke" ]; then
@@ -418,6 +435,18 @@ New backups go to $backups too, when you make them:
 
 What a backup does not hold, and more: $DOCS
 EOF
+  if [ "$checked" = 0 ]; then
+    say ""
+    say "Whether tables are broken is not known: the check failed, as said above. Run it again:"
+    say "  cd \"$dir\" && $CHECK"
+  elif [ -n "$broken" ]; then
+    say ""
+    say "These are broken. What to do: ${DOCS%#*}#broken-tables"
+    printf '%s\n' "$broken" | sed 's/^/  /'
+  else
+    say ""
+    say "Every table and view has its files, and every volume can be listed."
+  fi
 }
 
 main

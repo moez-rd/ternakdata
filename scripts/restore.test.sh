@@ -1,6 +1,6 @@
 #!/bin/sh
-# Proves a restore with a real stack, as CI does: installs this checkout, loads a table, makes a
-# backup, removes everything, restores, and looks at what came back.
+# Proves a restore with a real stack, as CI does: installs this checkout, loads tables, breaks one,
+# makes a backup, removes everything, restores, and looks at what came back.
 #
 #   TERNAKDATA_IMAGE_TAG=<tag> sh scripts/restore.test.sh
 #
@@ -78,7 +78,7 @@ ended() {
 step "Install"
 sh "$repo/scripts/install.sh"
 
-step "Load a table"
+step "Load tables"
 project=$(create /projects '{"display_name": "sales"}')
 etl=$(create "/projects/$project/service-accounts" '{"name": "etl"}')
 token=$(call POST "/projects/$project/service-accounts/$etl/tokens" '{"name": "test"}' | jq -er .token)
@@ -100,11 +100,16 @@ ingestion=$(create "/projects/$project/ingestions" '{
   "catalog": "lab",
   "namespace": "shop_raw",
   "run_as_id": "'"$etl"'",
-  "source": {"kind": "postgres", "tables": [{"name": "orders", "mode": "replace"}]}
+  "source": {"kind": "postgres", "tables": [
+    {"name": "orders", "mode": "replace"}, {"name": "customers", "mode": "replace"}
+  ]}
 }')
 run=$(create "/projects/$project/ingestions/$ingestion/runs" '{}')
 expect "the run" "$(ended "$run")" succeeded
 before=$(orders)
+# A backup holds a table without a file when that is made and deleted while the backup is made.
+customers=$(call GET "/projects/$project/catalogs/lab/tables/customers?namespace=shop_raw" | jq -er .location)
+(cd ternakdata && docker compose exec -T rustfs rm -r "/data/${customers#s3://}/data")
 
 step "Back up"
 mkdir backups
@@ -124,7 +129,11 @@ fi
 expect "what it left" "$(held; ls)" backups
 
 step "Restore"
-BACKUP_RECOVERY_PASSWORD=$password sh "$repo/scripts/restore.sh"
+BACKUP_RECOVERY_PASSWORD=$password sh "$repo/scripts/restore.sh" > report
+cat report
+# Of the two tables, the one without its file.
+expect "what is broken" "$(sed -n 's/^  \(project .*\): data file .* is missing$/\1/p' report)" \
+  "project sales, table lab.shop_raw.customers"
 
 step "Look at what came back"
 cd restored
@@ -137,10 +146,11 @@ expect "the table, with a token from before" "$(orders)" "$before"
 authorization=
 
 step "Go on"
-run=$(create "/projects/$project/ingestions/$ingestion/runs" '{}')
+run=$(create "/projects/$project/ingestions/$ingestion/runs" '{"full_refresh": true}')
 docker compose up -d --wait
 expect "a new run, with the connection's saved password" "$(ended "$run")" succeeded
 expect "the table" "$(orders)" "$before"
+expect "what is broken after it" "$(docker compose exec -T control-plane python -m control_plane.restore_check)" ""
 docker compose run --rm -T backup now
 expect "installations that made backups there" \
   "$(docker compose run --rm -T backup list | awk 'NR > 1 { print $5 }' | sort -u | wc -l | tr -d ' ')" 2

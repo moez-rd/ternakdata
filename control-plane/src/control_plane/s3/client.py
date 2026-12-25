@@ -1,5 +1,5 @@
 import json
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
@@ -10,7 +10,13 @@ from anyio import to_thread
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
-from control_plane.ports import ObjectStorageError, RunOutputNotFoundError, StorageKeys
+from control_plane.ports import (
+    ObjectStorageError,
+    ObjectStorageUnreachableError,
+    RunOutputNotFoundError,
+    StorageKeys,
+    StoredFileError,
+)
 
 if TYPE_CHECKING:
     # Types only, from the types-boto3[s3] dev dependency.
@@ -135,6 +141,41 @@ class S3ObjectStorage:
             expires_at=credentials["Expiration"],
         )
 
+    async def read_file(self, location: str) -> bytes:
+        return await to_thread.run_sync(self._read_file, location)
+
+    async def check_files(self, locations: Sequence[str]) -> None:
+        await to_thread.run_sync(self._check_files, locations)
+
+    def _read_file(self, location: str, byte_range: str = "bytes=0-") -> bytes:
+        # As Iceberg writes locations: the key is not encoded.
+        scheme, _, path = location.partition("://")
+        bucket, _, key = path.partition("/")
+        if scheme not in ("s3", "s3a") or not key:
+            raise StoredFileError(location, "is not in the object storage")
+        with _errors():
+            try:
+                body = self._client.get_object(Bucket=bucket, Key=key, Range=byte_range)["Body"]
+            except ClientError as exc:
+                code = exc.response.get("Error", {}).get("Code")
+                if code == "InvalidRange":  # it is there, and empty
+                    return b""
+                if code in ("NoSuchKey", "NoSuchBucket"):
+                    raise StoredFileError(location, "is missing") from None
+                raise StoredFileError(
+                    location, f"cannot be read (object storage returned {code})"
+                ) from exc
+            try:
+                return body.read()
+            except BotoCoreError as exc:  # it broke off
+                raise StoredFileError(location, f"cannot be read ({type(exc).__name__})") from exc
+
+    def _check_files(self, locations: Sequence[str]) -> None:
+        for location in locations:
+            # Its first byte: RustFS lists a file, and answers a HEAD request for it, also when
+            # only its description is left on the disk.
+            self._read_file(location, "bytes=0-0")
+
     def _create_bucket(self, name: str) -> None:
         with _errors():
             if not self._bucket_exists(name):
@@ -257,4 +298,6 @@ def _errors() -> Generator[None]:
         message = error.get("Message", "no message")
         raise ObjectStorageError(f"Object storage returned {code}: {message}") from exc
     except BotoCoreError as exc:
-        raise ObjectStorageError(f"Object storage is unreachable ({type(exc).__name__})") from exc
+        raise ObjectStorageUnreachableError(
+            f"Object storage is unreachable ({type(exc).__name__})"
+        ) from exc

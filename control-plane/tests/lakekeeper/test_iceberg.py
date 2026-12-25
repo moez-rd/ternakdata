@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
-from control_plane.lakekeeper.iceberg import table_from_metadata, type_name
+from control_plane.lakekeeper.iceberg import stored_table, table_from_metadata, type_name
+from control_plane.ports import StoredObject
 
 # Trimmed from a real loadTable response: two schema versions, a partition spec that
 # was changed, and two snapshots.
@@ -70,10 +71,16 @@ METADATA = {
     ],
     "current-snapshot-id": 22,
     "snapshots": [
-        {"snapshot-id": 11, "timestamp-ms": 1764576000000, "summary": {"operation": "append"}},
+        {
+            "snapshot-id": 11,
+            "timestamp-ms": 1764576000000,
+            "manifest-list": "s3://ternakdata-1/0193/orders/metadata/snap-11.avro",
+            "summary": {"operation": "append"},
+        },
         {
             "snapshot-id": 22,
             "timestamp-ms": 1764579600000,
+            "manifest-list": "s3://ternakdata-1/0193/orders/metadata/snap-22.avro",
             "summary": {"operation": "overwrite", "total-records": "1200"},
         },
     ],
@@ -113,3 +120,14 @@ def test_empty_table_has_no_snapshot() -> None:
 
 def test_primitive_types_pass_through() -> None:
     assert type_name("decimal(10, 2)") == "decimal(10, 2)"
+
+
+def test_how_a_table_is_stored() -> None:
+    location = "s3://ternakdata-1/0193/orders/metadata/2.json"
+    loaded = {"metadata-location": location, "metadata": METADATA}
+
+    assert stored_table(loaded) == StoredObject(
+        "table", location, "s3://ternakdata-1/0193/orders/metadata/snap-22.avro"
+    )
+    empty = stored_table({**loaded, "metadata": {**METADATA, "current-snapshot-id": -1}})
+    assert empty.manifest_list is None

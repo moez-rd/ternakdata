@@ -1,12 +1,20 @@
-"""Reads Iceberg table metadata (the REST catalog's loadTable response) into port types.
+"""Reads Iceberg table metadata into port types: the REST catalog's loadTable response, and the
+manifests in the object storage, which name a table's files.
 
 Field names follow the Iceberg table spec: https://iceberg.apache.org/spec/
 """
 
+from collections.abc import Iterator
 from datetime import UTC, datetime
+from io import BytesIO
 from typing import Any
 
-from control_plane.ports import Column, Namespace, Snapshot, Table
+import fastavro
+
+from control_plane.ports import Column, Namespace, Snapshot, StoredObject, Table
+
+# The status of a manifest's entry for a file that its snapshot removed.
+DELETED = 2
 
 
 def table_from_metadata(namespace: Namespace, name: str, metadata: dict[str, Any]) -> Table:
@@ -24,9 +32,7 @@ def table_from_metadata(namespace: Namespace, name: str, metadata: dict[str, Any
     spec = _current(metadata["partition-specs"], "spec-id", metadata.get("default-spec-id"))
     partitioning = [_partition_field(field, names) for field in spec["fields"]]
 
-    snapshots = metadata.get("snapshots") or []
-    current_id = metadata.get("current-snapshot-id")
-    current = next((s for s in snapshots if s["snapshot-id"] == current_id), None)
+    current = _current_snapshot(metadata)
 
     return Table(
         namespace=namespace,
@@ -36,9 +42,36 @@ def table_from_metadata(namespace: Namespace, name: str, metadata: dict[str, Any
         columns=columns,
         partitioning=partitioning,
         current_snapshot=_snapshot(current) if current else None,
-        snapshot_count=len(snapshots),
+        snapshot_count=len(metadata.get("snapshots") or []),
         properties=metadata.get("properties") or {},
     )
+
+
+def stored_table(loaded: dict[str, Any]) -> StoredObject:
+    current = _current_snapshot(loaded["metadata"])
+    return StoredObject(
+        "table", loaded["metadata-location"], current["manifest-list"] if current else None
+    )
+
+
+def manifests(manifest_list: bytes) -> list[str]:
+    """The manifests that a snapshot's manifest list names."""
+    return [str(entry["manifest_path"]) for entry in _records(manifest_list)]
+
+
+def files(manifest: bytes) -> list[str]:
+    """The files that a manifest says the table has: of rows, and of deleted rows."""
+    return [
+        str(entry["data_file"]["file_path"])
+        for entry in _records(manifest)
+        if entry["status"] != DELETED
+    ]
+
+
+def _records(avro: bytes) -> Iterator[dict[str, Any]]:
+    for record in fastavro.reader(BytesIO(avro)):
+        assert isinstance(record, dict)
+        yield record
 
 
 def type_name(iceberg_type: str | dict[str, Any]) -> str:
@@ -62,6 +95,12 @@ def type_name(iceberg_type: str | dict[str, Any]) -> str:
 def _current(items: list[dict[str, Any]], key: str, current_id: int | None) -> dict[str, Any]:
     # Format v1 metadata may lack the "current" id; its only schema or spec is then current.
     return next((item for item in items if item[key] == current_id), items[-1])
+
+
+def _current_snapshot(metadata: dict[str, Any]) -> dict[str, Any] | None:
+    current_id = metadata.get("current-snapshot-id")
+    snapshots = metadata.get("snapshots") or []
+    return next((s for s in snapshots if s["snapshot-id"] == current_id), None)
 
 
 def _partition_field(field: dict[str, Any], names: dict[int, str]) -> str:

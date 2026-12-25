@@ -47,8 +47,8 @@ jobs:
         if: always()
         run: cd "$RUNNER_TEMP/try/ternakdata" && docker compose down -v
 
-  # With this commit's images: installs, loads a table, backs up, removes everything, restores,
-  # and reads the table.
+  # With this commit's images: installs, loads tables, breaks one, backs up, removes everything,
+  # restores, and looks at what came back and what is named as broken.
   restore:
     name: Restore
     runs-on: ubuntu-latest

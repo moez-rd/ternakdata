@@ -40,6 +40,7 @@ case "$*" in
     exit "$DATA_STATUS" ;;
   "compose config --services") printf 'postgres\\norchestrator\\ncontrol-plane\\n' ;;
   "compose up "*) exit "$UP_STATUS" ;;
+  *" control_plane.restore_check") printf "$BROKEN"; exit "$CHECK_STATUS" ;;
 esac
 `;
 
@@ -71,6 +72,8 @@ describe.skipIf(!Bun.which("sh"))("restore.sh", () => {
             MISSING: "none",
             DATA_STATUS: "0",
             UP_STATUS: "0",
+            BROKEN: "",
+            CHECK_STATUS: "0",
             ...docker,
             TERNAKDATA_YES: "1",
             BACKUP_FOLDER: "backups",
@@ -94,12 +97,42 @@ describe.skipIf(!Bun.which("sh"))("restore.sh", () => {
     expect(output).toContain("access that was taken\n     away since then is back");
     expect(output).toContain("Service account tokens (tdk_...) keep working");
     expect(output).toContain("docker compose up -d\n");
+    expect(output).toEndWith("Every table and view has its files, and every volume can be listed.\n");
     // Its data is all there before anything but PostgreSQL starts, and .env comes last.
-    const order = [" restore data the-id", " python -m control_plane.restore\n", "compose up -d postgres control-plane\n"];
+    const order = [
+      " restore data the-id",
+      " python -m control_plane.restore\n",
+      "compose up -d postgres control-plane\n",
+      "compose exec -T control-plane python -m control_plane.restore_check\n",
+    ];
     const at = order.map((call) => calls().indexOf(call));
     expect(at).toEqual([...at].sort((a, b) => a - b));
     expect(at).not.toContain(-1);
     expect(calls() + output).not.toContain(PASSWORD);
+  });
+
+  test("names what is broken, and still ends well", () => {
+    const orders = "project sales, table lab.shop_raw.orders: data file s3://a/b.parquet is missing";
+    const daily = "project sales, view lab.mart.daily: metadata file s3://a/c.json is missing";
+    const { restore } = server({ BROKEN: `${orders}\\n${daily}\\n` });
+
+    const { code, output } = restore();
+
+    expect({ code, output }).toMatchObject({ code: 0 });
+    expect(output).toContain("Ternakdata is back as it was at");
+    expect(output).toEndWith(`backup#broken-tables\n  ${orders}\n  ${daily}\n`);
+  });
+
+  test("ends well when the check fails, and says that nothing is known of the tables", () => {
+    const { restore } = server({ CHECK_STATUS: "1" });
+
+    const { code, output } = restore();
+
+    expect({ code, output }).toMatchObject({ code: 0 });
+    expect(output).toContain("Ternakdata is back as it was at");
+    expect(output).toContain("Whether tables are broken is not known");
+    expect(output).not.toContain("Every table and view has its files");
+    expect(output).toEndWith("docker compose exec -T control-plane python -m control_plane.restore_check\n");
   });
 
   test("revokes the service account tokens only when asked", () => {

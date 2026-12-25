@@ -51,9 +51,9 @@ TERNAKDATA_SOURCE=/path/to/clone sh /path/to/clone/scripts/install.sh
 ## The restore
 
 `scripts/restore.test.sh` proves a [restore](./backup.md#restore) with this clone's images: it
-installs, loads a table, backs up, removes everything, restores, and looks at what came back. It
-takes about two minutes, and CI runs it. It refuses to run where Docker holds a Ternakdata, so give
-it a Docker of its own, such as a virtual machine's:
+installs, loads tables, breaks one, backs up, removes everything, restores, and looks at what came
+back. It takes about two minutes, and CI runs it. It refuses to run where Docker holds a Ternakdata,
+so give it a Docker of its own, such as a virtual machine's:
 
 ```sh
 export TERNAKDATA_IMAGE_TAG=test

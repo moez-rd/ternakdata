@@ -115,6 +115,7 @@ Ternakdata. So far it takes a backup from a folder, not from S3 storage, and nee
    server.
 4. Look at the platform at the address that it prints. **Access that was taken away since the
    backup is back**: take it away again, from people, members, groups and service accounts.
+   The restore ends with [what is broken](#broken-tables), if anything is.
 5. When people reach the new server at another address, change `ALLOWED_HOSTS` in `.env`, and the
    redirect URI at your [IdP](./authentication.md). The IdP itself must keep its address
    (`OIDC_ISSUER`; with the example Keycloak, `KEYCLOAK_PORT`): it is part of who a person is.
@@ -147,6 +148,35 @@ To run it without a terminal, or on other ports, give the answers beforehand. Th
 ```sh
 export BACKUP_FOLDER=/mnt/disk/ternakdata-backups BACKUP_RECOVERY_PASSWORD=...
 curl -fsSL https://moez-rd.github.io/ternakdata/restore.sh | TERNAKDATA_YES=1 CONTROL_PLANE_PORT=8001 sh
+```
+
+### Broken tables
+
+A restore looks for every file that a table or view needs now, without reading its rows, and lists
+every volume. It names what is broken with its project and catalog, and the file that is missing.
+A table breaks when a file of it is made and deleted while
+[the backup copies](#how-a-backup-is-made). To make it whole again, start the orchestrator, then:
+
+| Broken | Do |
+|---|---|
+| A table that an ingestion loads | Run a [full refresh](./ingestion.md#running-an-ingestion) of this table. Another run may succeed and leave it broken |
+| A table that a transformation builds | Run the transformation, with [full refresh](./transformations.md#run-parameters) if the model is incremental |
+| A table that a job's Python file writes | Run the job, if it replaces the table. Otherwise drop the table first |
+| A table whose `….metadata.json` is missing | Nothing, or any of the above. It can still be read, and the next change of it writes a new one |
+| A view | Make it again, as with a table |
+| A volume or a catalog | See `docker compose logs lakekeeper rustfs` for why it did not answer, then check again. If its storage is gone, load it again into a new catalog |
+
+- When a run fails on a missing file, drop the table from a [Python file](./scripts.md):
+  `spark.sql("DROP TABLE lab.shop_raw.orders")`. Wait a minute, until its last files are gone, and
+  run the full refresh again.
+- Files missing from a volume are not named: nothing but the files says which it had.
+- What nothing can load again may be whole in another backup. Restore that one on another server to
+  look.
+
+To check again, at any time, from the install folder:
+
+```sh
+docker compose exec control-plane python -m control_plane.restore_check
 ```
 
 ### Images built locally
@@ -193,7 +223,8 @@ Keep them apart: who has both can read everything, saved secrets too.
 - One runs at a time.
 - One that loses its connection to the destination waits a few minutes for it, then fails.
 - PostgreSQL's copy needs its size in free space on Docker's disk until it is stored.
-- A table whose files are both made and deleted during step 2 can be broken in that backup.
+- A table whose files are both made and deleted during step 2 can be broken in that backup. A
+  restore [names it](#broken-tables).
 - Files deleted while a backup is made can be back after a restore.
 - What you delete stays in the backups made before.
 

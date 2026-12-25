@@ -11,7 +11,7 @@ from collections.abc import AsyncIterator, Mapping, Sequence, Set
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import NamedTuple, Protocol
+from typing import Literal, NamedTuple, Protocol
 from uuid import UUID
 
 from control_plane.errors import (
@@ -81,8 +81,31 @@ class Table:
     properties: Mapping[str, str]
 
 
+@dataclass(frozen=True)
+class StoredObject:
+    """A table or view as it is stored now: the files that say what it is."""
+
+    kind: Literal["table", "view"]
+    metadata_file: str
+    # The files that a table's current snapshot is made of are named there, by manifests that it
+    # names. None for a view, and for a table that never held anything.
+    manifest_list: str | None = None
+
+
 class ObjectStorageError(UpstreamError):
     """The object storage could not complete a request. The message is safe to show to users."""
+
+
+class ObjectStorageUnreachableError(ObjectStorageError):
+    """The object storage did not answer."""
+
+
+class StoredFileError(AppError):
+    """The file at `location` is missing, or the object storage cannot read it."""
+
+    def __init__(self, location: str, problem: str) -> None:
+        super().__init__(f"{location} {problem}")
+        self.location = location
 
 
 class AccessFix(NamedTuple):
@@ -233,6 +256,12 @@ class CatalogServer(Protocol):
         """The table's current metadata. Raises CatalogObjectNotFoundError when it is missing."""
         ...
 
+    async def find_stored(
+        self, catalog_id: UUID, namespace: Namespace, name: str
+    ) -> StoredObject | None:
+        """How the table or view is stored. None if there is none of that name."""
+        ...
+
 
 @dataclass(frozen=True)
 class StorageKeys:
@@ -256,6 +285,14 @@ class ObjectStorage(Protocol):
     async def keys_for(self, bucket: str, prefix: str, lifetime: timedelta) -> StorageKeys:
         """Keys that reach only the objects under `prefix` in `bucket`, for `lifetime`.
         They cannot be revoked: they expire."""
+        ...
+
+    async def read_file(self, location: str) -> bytes:
+        """The file at `location` (s3://bucket/key), whole. Raises StoredFileError."""
+        ...
+
+    async def check_files(self, locations: Sequence[str]) -> None:
+        """Raises StoredFileError for the first of these files that is not there."""
         ...
 
 

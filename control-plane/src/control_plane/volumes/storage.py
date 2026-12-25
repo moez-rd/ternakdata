@@ -26,6 +26,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from control_plane.errors import InvalidRequestError
 from control_plane.ports import (
     ObjectStorageError,
+    ObjectStorageUnreachableError,
     VolumeDownload,
     VolumeEntry,
     VolumeListing,
@@ -312,7 +313,9 @@ def _errors(path: str | None = None, *, upload: bool = False) -> Generator[None]
             raise VolumeUploadNotFoundError("The upload is gone") from exc
         raise ObjectStorageError(f"Object storage returned {code}") from exc
     except BotoCoreError as exc:
-        raise ObjectStorageError(f"Object storage is unreachable ({type(exc).__name__})") from exc
+        raise ObjectStorageUnreachableError(
+            f"Object storage is unreachable ({type(exc).__name__})"
+        ) from exc
 
 
 @contextmanager

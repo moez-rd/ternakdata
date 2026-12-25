@@ -36,7 +36,7 @@ from control_plane.ports import (
     Column,
     Namespace,
     NamespaceNotEmptyError,
-    ObjectStorageError,
+    ObjectStorageUnreachableError,
     QueryArg,
     QueryCatalog,
     QueryFailedError,
@@ -45,6 +45,8 @@ from control_plane.ports import (
     RunOutputNotFoundError,
     Snapshot,
     StorageKeys,
+    StoredFileError,
+    StoredObject,
     Table,
     TableNotFoundError,
     UnknownCatalogError,
@@ -118,6 +120,8 @@ class FakeCatalogServer:
         self.contents: dict[UUID, dict[Namespace, dict[str, Table]]] = {}
         # (catalog id, namespace) → the names of its views.
         self.views: dict[tuple[UUID, Namespace], set[str]] = {}
+        # How tables and views are stored, for those where a test says so.
+        self.stored: dict[tuple[UUID, Namespace, str], StoredObject] = {}
         # Who created each namespace (its name is None), table and view, and so owns it.
         # What add_namespace and add_table put there has no owner.
         self.owners: dict[tuple[UUID, Namespace, str | None], str] = {}
@@ -378,6 +382,12 @@ class FakeCatalogServer:
             raise CatalogObjectNotFoundError(f"Table {name} does not exist")
         return tables[name]
 
+    async def find_stored(
+        self, catalog_id: UUID, namespace: Namespace, name: str
+    ) -> StoredObject | None:
+        self._check()
+        return self.stored.get((catalog_id, namespace, name))
+
     def _namespace(self, catalog_id: UUID, namespace: Namespace) -> dict[str, Table]:
         self._check()
         tables = self.contents.get(catalog_id, {}).get(namespace)
@@ -525,6 +535,8 @@ class FakeObjectStorage:
         self.fail = False
         # The (bucket, prefix, lifetime) of every keys_for call.
         self.keys: list[tuple[str, str, timedelta]] = []
+        # The files of tables, by location.
+        self.files: dict[str, bytes] = {}
 
     async def create_bucket(self, name: str) -> None:
         self._check()
@@ -544,9 +556,19 @@ class FakeObjectStorage:
             expires_at=datetime.now(UTC) + lifetime,
         )
 
+    async def read_file(self, location: str) -> bytes:
+        await self.check_files([location])
+        return self.files[location]
+
+    async def check_files(self, locations: Sequence[str]) -> None:
+        self._check()
+        for location in locations:
+            if location not in self.files:
+                raise StoredFileError(location, "is missing")
+
     def _check(self) -> None:
         if self.fail:
-            raise ObjectStorageError("Object storage is unreachable")
+            raise ObjectStorageUnreachableError("Object storage is unreachable")
 
 
 class FakeRunOutputStorage:
@@ -679,7 +701,7 @@ class FakeVolumeStorage:
             data += chunk
             if self.fail_part == number:
                 self.fail_part = None
-                raise ObjectStorageError("Object storage is unreachable")
+                raise ObjectStorageUnreachableError("Object storage is unreachable")
         if len(data) != length:
             raise InvalidRequestError(f"Part {number} is not {length} bytes long")
         parts[number] = data
@@ -726,7 +748,7 @@ class FakeVolumeStorage:
 
     def _check(self) -> None:
         if self.fail:
-            raise ObjectStorageError("Object storage is unreachable")
+            raise ObjectStorageUnreachableError("Object storage is unreachable")
 
 
 class FakeQueryEngine:
