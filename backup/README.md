@@ -14,7 +14,7 @@ stores, and PostgreSQL 17's `pg_basebackup` and `pg_verifybackup`. It runs only 
 | `serve` | What the service runs: stays up and says whether backups are on |
 | `now` | Makes a backup |
 | `list` | Lists the complete ones |
-| `restore …` | The steps of a restore, for [`scripts/restore.sh`](../scripts/restore.sh), which starts them and does all that needs Docker. What it must know, the steps tell it |
+| `restore …` | The steps of a restore, for [`scripts/restore.sh`](../scripts/restore.sh) and [`restore.ps1`](../scripts/restore.ps1), which start them and do all that needs Docker. What they must know, the steps tell them |
 
 ## In the repository
 

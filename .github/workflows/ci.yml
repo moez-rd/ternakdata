@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      # setup-env.sh with sh, setup-env.ps1 with pwsh (both on the runner).
+      # setup-env and restore, with sh and with pwsh (both on the runner).
       - run: bun test scripts
       - run: sh scripts/setup-env.sh
       - run: sh scripts/setup-env.sh --check
@@ -74,7 +74,8 @@ jobs:
             --set "backup.cache-from=$CACHE/backup:cache-amd64"
       - run: sh scripts/restore.test.sh
 
-  # Windows runners cannot run Linux containers: lint the PowerShell scripts and test setup-env.ps1.
+  # Windows runners cannot run Linux containers: lint the PowerShell scripts, and test setup-env.ps1
+  # and, with a fake Docker, restore.ps1.
   powershell:
     name: PowerShell scripts
     runs-on: windows-latest

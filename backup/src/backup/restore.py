@@ -1,5 +1,5 @@
-"""Puts a backup back, on a server without Ternakdata. What scripts/restore.sh does with Docker,
-it decides from what these commands say:
+"""Puts a backup back, on a server without Ternakdata. What scripts/restore.sh and restore.ps1
+do with Docker, they decide from what these commands say:
 
 1. `list` shows the backups.
 2. `look` says of one of them what the script needs to know, when it can be restored here.

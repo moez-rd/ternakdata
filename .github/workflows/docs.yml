@@ -9,10 +9,11 @@ on:
       - "package.json"
       - "bun.lock"
       - ".github/workflows/docs.yml"
-      # The installer, the files it downloads and the restore are published with the site.
+      # The installer, the files it downloads and the restore scripts are published with the site.
       - "scripts/install.sh"
       - "scripts/install.ps1"
       - "scripts/restore.sh"
+      - "scripts/restore.ps1"
       - "scripts/setup-env.sh"
       - "scripts/setup-env.ps1"
       - "compose.yaml"

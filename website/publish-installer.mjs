@@ -1,4 +1,5 @@
-// Copies the installer, the files it downloads and the restore into the built site (website/build).
+// Copies the installer, the files it downloads and the restore scripts into the built site
+// (website/build).
 // scripts/install.sh and install.ps1 fetch the second group from <site>/install/, by these names.
 import { copyFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -11,6 +12,7 @@ const files = {
   "install.sh": "scripts/install.sh",
   "install.ps1": "scripts/install.ps1",
   "restore.sh": "scripts/restore.sh",
+  "restore.ps1": "scripts/restore.ps1",
   "install/compose.yaml": "compose.yaml",
   "install/example-shop.yaml": "examples/source-postgres/compose.yaml",
   "install/example-keycloak.yaml": "examples/idp-keycloak/compose.yaml",

@@ -34,8 +34,8 @@ env file is needed.
 ## Checks
 
 `bun run check` runs every lint, type check, test and build that CI runs.
-`bun run scripts:test` tests the setup-env scripts with each shell installed, and what `restore.sh`
-refuses and leaves behind.
+`bun run scripts:test` tests the setup-env scripts with each shell installed, and, with a fake
+Docker, what `restore.sh` and `restore.ps1` ask of it, refuse and leave behind.
 
 ## The installer
 
@@ -60,3 +60,6 @@ export TERNAKDATA_IMAGE_TAG=test
 bun run build
 sh scripts/restore.test.sh
 ```
+
+`restore.ps1` has no such test: restore a backup with it by hand when you change what it asks of
+Docker.

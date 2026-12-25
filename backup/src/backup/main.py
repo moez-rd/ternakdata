@@ -1,5 +1,5 @@
 """The commands of the service: `docker compose run --rm backup <command>`. scripts/restore.sh
-runs those of `restore`."""
+and restore.ps1 run those of `restore`."""
 
 import argparse
 import re
@@ -69,7 +69,7 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("list", help="list the complete backups, the newest first")
     commands.add_parser("serve", help="stay up, as the service does")
     steps = commands.add_parser(
-        "restore", help="the steps of a restore, for scripts/restore.sh"
+        "restore", help="the steps of a restore, for scripts/restore.sh and restore.ps1"
     ).add_subparsers(dest="step", required=True)
     steps.add_parser("list", help="list the complete backups, of which there must be one")
     look = steps.add_parser("look", help="say what a restore needs to know of a backup")

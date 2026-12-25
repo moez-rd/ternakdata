@@ -1,13 +1,15 @@
 #!/bin/sh
-# Restores Ternakdata from a backup in a folder, on a server without Ternakdata. Needs Docker
-# only:
+# Restores Ternakdata from a backup in a folder or in S3 storage, on a server without
+# Ternakdata. Needs Docker only:
 #
 #   curl -fsSL https://moez-rd.github.io/ternakdata/restore.sh | sh
 #
-# Asks for the folder of the backups, the recovery password and which backup, puts everything
-# back, starts it without the orchestrator, so that no job runs until you say so, and names what
-# is broken. Turn the old server off first. Step by step:
+# Asks where the backups are, the recovery password and which backup, puts everything back,
+# starts it without the orchestrator, so that no job runs until you say so, and names what is
+# broken. Turn the old server off first. Step by step:
 # https://moez-rd.github.io/ternakdata/backup#restore
+#
+# scripts/restore.ps1 does the same on Windows.
 #
 # Without a terminal, or to be asked less, give the answers beforehand:
 #
@@ -17,6 +19,14 @@
 #   TERNAKDATA_BACKUP=time         which backup, by its time in the list (the newest)
 #   TERNAKDATA_REVOKE_TOKENS=1     revoke every service account token (they keep working)
 #   TERNAKDATA_YES=1               ask nothing: what is not given is as in brackets above
+#
+# For backups in S3 storage, instead of BACKUP_FOLDER, under their names in .env:
+#
+#   BACKUP_S3_ENDPOINT=url         the address of the storage, without the bucket
+#   BACKUP_S3_BUCKET=name
+#   BACKUP_S3_FOLDER=folder        the folder in the bucket (none)
+#   BACKUP_S3_ACCESS_KEY=...
+#   BACKUP_S3_SECRET_KEY=...
 #
 # And when this server differs from the old one:
 #
@@ -66,6 +76,16 @@ ask_secret() {
   printf '\n' > /dev/tty
 }
 
+# s3_setting NAME "Question" ask|ask_secret -> $answer: given beforehand under its name in .env,
+# or asked for.
+s3_setting() {
+  eval "answer=\${$1:-}"
+  [ -z "$answer" ] || return 0
+  [ "$interactive" = 1 ] || fail "There is no terminal to ask on: set $1."
+  $3 "$2" ""
+  [ -n "$answer" ] || fail "Without $1 no backup in S3 storage can be read."
+}
+
 yes_no() { # yes_no "Question" y|n -> status 0 for yes
   ask "$1 (y/n)" "$2"
   case $answer in [Yy]*) return 0 ;; *) return 1 ;; esac
@@ -82,15 +102,23 @@ version_at_least() {
 }
 
 # program "run --rm"|create STEP...: a step of a restore, in the backup image. It reads the
-# backups and changes nothing on this server. The password is never an argument.
+# backups and changes nothing on this server. The password and the key go to it through the
+# environment, never as an argument.
 program() {
   how=$1
   shift
+  if [ -n "$s3" ]; then
+    set -- -e BACKUP_S3_ENDPOINT -e BACKUP_S3_BUCKET -e BACKUP_S3_FOLDER \
+      -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY "$image" restore "$@"
+  else
+    set -- -e BACKUP_FOLDER --mount "type=bind,\"source=$backups\",target=/destination,readonly" \
+      "$image" restore "$@"
+  fi
   # shellcheck disable=SC2086
-  BACKUP_FOLDER=$backups RESTIC_PASSWORD=$password docker $how -e BACKUP_FOLDER -e RESTIC_PASSWORD \
-    --mount "type=bind,\"source=$backups\",target=/destination,readonly" \
-    --cap-drop ALL --cap-add DAC_OVERRIDE --security-opt no-new-privileges:true \
-    "$image" restore "$@" < /dev/null
+  BACKUP_FOLDER=$backups BACKUP_S3_ENDPOINT=$s3_endpoint BACKUP_S3_BUCKET=$s3_bucket \
+    BACKUP_S3_FOLDER=$s3_folder AWS_ACCESS_KEY_ID=$s3_key AWS_SECRET_ACCESS_KEY=$s3_secret \
+    RESTIC_PASSWORD=$password docker $how -e RESTIC_PASSWORD \
+    --cap-drop ALL --cap-add DAC_OVERRIDE --security-opt no-new-privileges:true "$@" < /dev/null
 }
 
 # Compose while the data is not back, in the install folder.
@@ -234,13 +262,47 @@ main() {
   fi
 
   backups=${BACKUP_FOLDER:-}
-  if [ -z "$backups" ]; then
-    [ "$interactive" = 1 ] || fail "There is no terminal to ask on: set BACKUP_FOLDER to the folder of the backups."
-    ask "Folder of the backups" ""
-    backups=$answer
+  # Not empty: the backups are in S3 storage.
+  s3=${BACKUP_S3_ENDPOINT:-}${BACKUP_S3_BUCKET:-}${BACKUP_S3_FOLDER:-}${BACKUP_S3_ACCESS_KEY:-}${BACKUP_S3_SECRET_KEY:-}
+  [ -z "$backups" ] || [ -z "$s3" ] ||
+    fail "BACKUP_FOLDER and BACKUP_S3_ variables are both set. Backups are in one place: unset the others."
+  if [ -z "$backups$s3" ]; then
+    [ "$interactive" = 1 ] ||
+      fail "There is no terminal to ask on: set BACKUP_FOLDER to the folder of the backups, or the BACKUP_S3_ variables for S3 storage."
+    say "The backups are in: 1) a folder  2) S3 storage"
+    while :; do
+      ask "Where" 1
+      case $answer in 1) break ;; 2) s3=2; break ;; esac
+    done
   fi
-  [ -d "$backups" ] || fail "There is no folder $backups. If it is on another disk, attach it."
-  backups=$(full_path "$backups")
+  # What the program in the backup image gets. $place: where the backups are, for the report.
+  s3_endpoint='' s3_bucket='' s3_folder='' s3_key='' s3_secret=''
+  if [ -z "$s3" ]; then
+    if [ -z "$backups" ]; then
+      ask "Folder of the backups" ""
+      backups=$answer
+    fi
+    [ -d "$backups" ] || fail "There is no folder $backups. If it is on another disk, attach it."
+    backups=$(full_path "$backups")
+    place=$backups
+  else
+    s3_setting BACKUP_S3_ENDPOINT "Address of the S3 storage, such as https://s3.eu-central-1.amazonaws.com" ask
+    s3_endpoint=$answer
+    s3_setting BACKUP_S3_BUCKET "Bucket" ask
+    s3_bucket=$answer
+    s3_folder=${BACKUP_S3_FOLDER:-}
+    if [ -z "$s3_folder" ]; then
+      ask "Folder in the bucket (empty for none)" ""
+      s3_folder=$answer
+    fi
+    s3_setting BACKUP_S3_ACCESS_KEY "Access key (not shown)" ask_secret
+    s3_key=$answer
+    s3_setting BACKUP_S3_SECRET_KEY "Secret key (not shown)" ask_secret
+    s3_secret=$answer
+    folder=${s3_folder#/}
+    folder=${folder%/}
+    place=${s3_endpoint%/}/$s3_bucket${folder:+/$folder}
+  fi
 
   image=$IMAGES/backup:${TERNAKDATA_IMAGE_TAG:-latest}
   case $(version_of "$image") in
@@ -264,7 +326,11 @@ main() {
     list=$(program "run --rm" list) || status=$?
     [ "$status" -ne 0 ] || break
     # 3: another password, which the program has said.
-    [ "$status" -eq 3 ] && [ -z "${BACKUP_RECOVERY_PASSWORD:-}" ] || exit 1
+    if [ "$status" -ne 3 ] || [ -n "${BACKUP_RECOVERY_PASSWORD:-}" ]; then
+      [ -z "$s3" ] || [ "$status" -eq 3 ] ||
+        say "In a restore, those settings are the answers above, or the variables of these names." >&2
+      exit 1
+    fi
   done
 
   # --- The backup ---
@@ -430,7 +496,7 @@ it:
 
 People and AI agents must log in again.
 $tokens
-New backups go to $backups too, when you make them:
+New backups go to $place too, when you make them:
   cd "$dir" && docker compose run --rm backup now
 
 What a backup does not hold, and more: $DOCS

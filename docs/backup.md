@@ -99,15 +99,25 @@ A backup is made only when you ask for one.
 ## Restore
 
 A **restore** builds the whole platform again from one backup, on a server with Docker and without
-Ternakdata. So far it takes a backup from a folder, not from S3 storage, and needs Linux or macOS.
+Ternakdata. The backup comes from S3 storage or a folder.
 
 1. **Turn the old server off** if it still runs: `docker compose stop` in its install folder. Else
    both run the same jobs.
-2. Have the backup folder, or a copy of it, on the new server, and the recovery password at hand.
-3. Run this on the new server, and answer its questions:
+2. Have the recovery password at hand, and where the backups are: the settings of the
+   [S3 storage](#s3-storage), or the backup folder, or a copy of it, on the new server.
+3. Run this on the new server, and answer its questions. Passwords and keys do not show as you
+   type them.
+
+   Linux and macOS:
 
    ```sh
    curl -fsSL https://moez-rd.github.io/ternakdata/restore.sh | sh
+   ```
+
+   Windows PowerShell:
+
+   ```powershell
+   irm https://moez-rd.github.io/ternakdata/restore.ps1 | iex
    ```
 
    It shows the backups and takes the newest unless you choose another. Then it puts everything
@@ -133,7 +143,7 @@ Ternakdata. So far it takes a backup from a folder, not from S3 storage, and nee
 | People and AI agents | Must log in again. Agents ask for permission again |
 | Service account tokens (`tdk_…`) | Keep working, those revoked since the backup too. Or answer that all are to be revoked, such as when the old server may be in other hands |
 | Ternakdata version | The backup's, as `TERNAKDATA_IMAGE_TAG` in `.env`. To go on to newer ones, set it to `latest` and run `docker compose pull && docker compose up -d` |
-| New backups | Go to the folder that you restored from, with the same recovery password. `list` shows them as another installation's |
+| New backups | Go to the folder or S3 storage that you restored from, with the same recovery password. `list` shows them as another installation's |
 | [What a backup does not hold](#what-is-in-a-backup) | Not back. Environments are built again when a run needs them |
 
 It checks first, and changes nothing when the install folder is not empty, Docker holds volumes or
@@ -142,12 +152,20 @@ wrong, the disk is too small, a port is taken and you choose no other, or an ima
 that fails later, or that you stop, removes what it put back. After a power failure, run it again:
 it says what to remove.
 
-To run it without a terminal, or on other ports, give the answers beforehand. The top of
-[`restore.sh`](https://github.com/moez-rd/ternakdata/blob/main/scripts/restore.sh) lists them all:
+To run it without a terminal, or on other ports, give the answers beforehand. For S3 storage, set
+the `BACKUP_S3_` settings under their names in `.env`, instead of `BACKUP_FOLDER`. The top of
+[`restore.sh`](https://github.com/moez-rd/ternakdata/blob/main/scripts/restore.sh) and
+[`restore.ps1`](https://github.com/moez-rd/ternakdata/blob/main/scripts/restore.ps1) lists them all:
 
 ```sh
 export BACKUP_FOLDER=/mnt/disk/ternakdata-backups BACKUP_RECOVERY_PASSWORD=...
 curl -fsSL https://moez-rd.github.io/ternakdata/restore.sh | TERNAKDATA_YES=1 CONTROL_PLANE_PORT=8001 sh
+```
+
+```powershell
+$env:BACKUP_FOLDER = 'D:/ternakdata-backups'; $env:BACKUP_RECOVERY_PASSWORD = '...'
+$env:TERNAKDATA_YES = '1'; $env:CONTROL_PLANE_PORT = '8001'
+irm https://moez-rd.github.io/ternakdata/restore.ps1 | iex
 ```
 
 ### Broken tables

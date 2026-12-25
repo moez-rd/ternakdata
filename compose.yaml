@@ -42,6 +42,17 @@ x-openfga-env: &openfga-env
 x-version-args: &version-args
   TERNAKDATA_VERSION: local${TERNAKDATA_COMMIT:+-${TERNAKDATA_COMMIT:-}}
 
+# The backup destination and what opens it, for the backup service and for a restore. restic
+# reads the key and the password; no other service gets them.
+x-backup-destination-env: &backup-destination-env
+  BACKUP_FOLDER: ${BACKUP_FOLDER:-}
+  BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+  BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+  BACKUP_S3_FOLDER: ${BACKUP_S3_FOLDER:-}
+  AWS_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY:-}
+  AWS_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_KEY:-}
+  RESTIC_PASSWORD: ${BACKUP_RECOVERY_PASSWORD:?create .env with scripts/setup-env.sh or .ps1}
+
 x-control-plane-build: &control-plane-build
   context: .
   dockerfile: control-plane/Dockerfile
@@ -371,14 +382,7 @@ services:
     image: &backup-image ghcr.io/moez-rd/ternakdata/backup:${TERNAKDATA_IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
-      BACKUP_FOLDER: ${BACKUP_FOLDER:-}
-      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
-      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
-      BACKUP_S3_FOLDER: ${BACKUP_S3_FOLDER:-}
-      # Read by restic. No other service gets this key or the recovery password.
-      AWS_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY:-}
-      AWS_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_KEY:-}
-      RESTIC_PASSWORD: ${BACKUP_RECOVERY_PASSWORD:?create .env with scripts/setup-env.sh or .ps1}
+      <<: *backup-destination-env
       # Read by PostgreSQL's tools.
       PGHOST: postgres
       PGUSER: backup
@@ -409,15 +413,13 @@ services:
         condition: service_healthy
 
   # Puts the data of a backup back into the empty volumes of a new server. Never part of the
-  # stack: only scripts/restore.sh runs it, once.
+  # stack: only scripts/restore.sh (or restore.ps1) runs it, once.
   restore:
     profiles: [restore]
     build: *backup-build
     image: *backup-image
     restart: "no"
-    environment:
-      BACKUP_FOLDER: ${BACKUP_FOLDER:-}
-      RESTIC_PASSWORD: ${BACKUP_RECOVERY_PASSWORD:?create .env with scripts/setup-env.sh or .ps1}
+    environment: *backup-destination-env
     # More rights than the backup service: to give files their owners, rights and times.
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, FSETID]
