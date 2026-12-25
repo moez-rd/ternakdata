@@ -26,6 +26,8 @@ def test_session_conf_has_every_catalog_and_the_default_namespace(spec: dict[str
         assert conf[f"{prefix}.type"] == "rest"
         assert conf[f"{prefix}.warehouse"].endswith(f"/{name}")
         assert conf[f"{prefix}.header.X-Iceberg-Access-Delegation"] == "remote-signing"
+        # Lakekeeper purges a dropped table: Spark could no longer read it to find its files.
+        assert conf[f"{prefix}.rest-catalog-purge"] == "true"
         # The run token, and where Spark exchanges it for a new one.
         assert conf[token_setting(name)] == spec["auth"]["token"]
         assert conf[f"{prefix}.oauth2-server-uri"] == spec["auth"]["exchange_url"]

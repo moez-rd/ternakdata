@@ -43,6 +43,19 @@ orders.writeTo("mart.sales.daily_orders").createOrReplace()
 - **Network**: the control plane, Lakekeeper and RustFS; never the internet
   ([Run containers](./architecture.md#run-containers)).
 
+### Dropping a table
+
+`DROP TABLE lab.sales.orders` removes the table at once. Lakekeeper then deletes its files, all
+that is under the table's location: it looks for dropped tables every 10 seconds, and a large
+table takes longer. Nothing brings the table back but a [backup](./backup.md).
+
+| Statement | What it does |
+|---|---|
+| `DROP TABLE … PURGE` | The same as without `PURGE` |
+| `DROP TABLE` of a table with `gc.enabled=false` | The same: its files are deleted too. With `PURGE` it is refused, and the table stays |
+
+This holds in a Python file, a notebook and a [transformation](./transformations.md).
+
 ### Parameters
 
 Each has a value in the job, of its type:

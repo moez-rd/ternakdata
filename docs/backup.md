@@ -355,8 +355,8 @@ A table breaks when a file of it is made and deleted while
 | A volume or a catalog | See `docker compose logs lakekeeper rustfs` for why it did not answer, then check again. If its storage is gone, load it again into a new catalog |
 
 - When a run fails on a missing file, drop the table from a [Python file](./scripts.md):
-  `spark.sql("DROP TABLE lab.shop_raw.orders")`. Wait a minute, until its last files are gone, and
-  run the full refresh again.
+  `spark.sql("DROP TABLE lab.shop_raw.orders")`. Wait a minute, until
+  [its files are gone](./scripts.md#dropping-a-table), and run the full refresh again.
 - Files missing from a volume are not named: nothing but the files says which it had.
 - What nothing can load again may be whole in another backup. Restore that one on another server to
   look.

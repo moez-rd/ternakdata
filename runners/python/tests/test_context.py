@@ -60,6 +60,8 @@ def test_the_session_has_every_catalog_and_the_default_namespace(spec: dict[str,
         assert conf[f"spark.sql.catalog.{catalog}.token"] == "token-now"
         exchange = conf[f"spark.sql.catalog.{catalog}.oauth2-server-uri"]
         assert exchange == spec["auth"]["exchange_url"]
+        # Lakekeeper purges a dropped table: Spark could no longer read it to find its files.
+        assert conf[f"spark.sql.catalog.{catalog}.rest-catalog-purge"] == "true"
     assert conf["spark.ternakdata.volume-signer.uri"] == spec["spark"]["volume_signer_uri"]
 
 

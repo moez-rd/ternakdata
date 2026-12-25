@@ -116,6 +116,8 @@ support Iceberg `MERGE INTO` upserts:
 }}
 ```
 
+A macro or hook that drops a table does what it does [in a script](./scripts.md#dropping-a-table).
+
 ### 3. Reading sources across catalogs
 
 `dbt-spark` has no `database` field: models always write into the transformation's target

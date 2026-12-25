@@ -128,6 +128,9 @@ def session_conf(context: RunContext, token: str) -> dict[str, str]:
             f"{prefix}.warehouse": catalog.warehouse,
             # The object storage has no STS: Lakekeeper signs each file request.
             f"{prefix}.header.X-Iceberg-Access-Delegation": "remote-signing",
+            # DROP TABLE … PURGE: Lakekeeper deletes the files. Spark would drop the table first,
+            # and Lakekeeper signs nothing for a table that is gone.
+            f"{prefix}.rest-catalog-purge": "true",
             # The run token. Iceberg renews it before it expires by exchanging it (RFC 8693)
             # at the control plane, for the catalog and for the requests Lakekeeper signs.
             token_setting(catalog.name): token,
