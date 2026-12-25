@@ -5,13 +5,16 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
 from collections.abc import Callable, Generator, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
+from typing import IO
 
 import pytest
 
@@ -20,6 +23,24 @@ from backup.settings import DESTINATION, INSTALL, POSTGRES, RUSTFS, WORK
 
 RECOVERY_PASSWORD = "the-recovery-password"
 SERVER = Path("/usr/lib/postgresql/17/bin")
+
+
+@dataclass
+class Service:
+    process: subprocess.Popen[str]
+    _log: Path
+    # How much of the log `wait_for` has passed.
+    _read: int = 0
+
+    def log(self) -> str:
+        return self._log.read_text(encoding="utf-8")
+
+    def wait_for(self, text: str) -> None:
+        """Until it says this, after what was waited for before."""
+        wait_until(lambda: text in self.log()[self._read :] or self.process.poll() is not None)
+        found = self.log().find(text, self._read)
+        assert found >= 0, self.log()
+        self._read = found + len(text)
 
 
 @dataclass
@@ -35,22 +56,33 @@ class Platform:
     repository: str = str(DESTINATION)
     # Seconds that a command waits for a destination that fails. None: as in the service.
     patience: int | None = None
+    # What the service does otherwise than in the stack: its constants, such as
+    # {"restic.LOOK_AGAIN": "0.1"}.
+    changes: dict[str, str] = field(default_factory=dict)
 
     # --- The commands ---
 
-    def start(self, *command: str, **options) -> subprocess.Popen[str]:
-        program = ["backup"]
+    def start(
+        self, *command: str, stdout: int | IO[str] = subprocess.PIPE, **options
+    ) -> subprocess.Popen[str]:
+        changes = dict(self.changes)
         if self.patience is not None:
-            hurry = (
-                "from backup import main, restic; "
-                f"restic.QUESTION = restic.TRANSFER = restic.Patience(10, {self.patience}); "
-                "raise SystemExit(main.main())"
-            )
-            program = [sys.executable, "-c", hurry]
+            patience = f"restic.Patience(10, {self.patience})"
+            changes |= {"restic.QUESTION": patience, "restic.TRANSFER": patience}
+        program = ["backup"]
+        if changes:
+            lines = [
+                "from datetime import datetime",
+                "from pathlib import Path",
+                "from backup import clock, main, restic, service",
+                *(f"{name} = {value}" for name, value in changes.items()),
+                "raise SystemExit(main.main())",
+            ]
+            program = [sys.executable, "-c", "\n".join(lines)]
         return subprocess.Popen(
             [*program, *command],
             env=os.environ | self.env,
-            stdout=subprocess.PIPE,
+            stdout=stdout,
             stderr=subprocess.STDOUT,
             text=True,
             # A group of its own, to kill it with all it started, as Docker does.
@@ -64,7 +96,11 @@ class Platform:
         output, _ = process.communicate(timeout=120)
         return process.returncode, output
 
-    def back_up(self) -> str:
+    def back_up(self, day: str = "") -> str:
+        """`day`: as if on this one, such as 2026-03-02. Of the backups of one day, only the
+        newest stays."""
+        if day:
+            self.set_clock(f"{day}T02:00")
         code, output = self.run("now")
         assert code == 0, output
         return output
@@ -78,6 +114,32 @@ class Platform:
             return []
         assert lines[0].split() == ["TIME", "VERSION", "INSTALLATION", "SIZE"]
         return [re.split("  +", line) for line in lines[1:]]
+
+    # --- The service by itself, with a set clock ---
+
+    def set_clock(self, time: str) -> None:
+        """For all commands from now on, those that run too. In UTC."""
+        file = self.shims / "clock"
+        new = file.with_suffix(".new")
+        new.write_text(datetime.fromisoformat(f"{time}+00:00").isoformat())
+        new.replace(file)
+        self.changes |= {
+            "clock.now": f"lambda: datetime.fromisoformat(Path('{file}').read_text())",
+            "service.EVERY": "0.05",
+        }
+
+    @contextmanager
+    def service(self) -> Generator[Service]:
+        """Runs `serve`, and stops it as `docker stop` does."""
+        log = self.shims / "service.log"
+        with log.open("w") as output:
+            process = self.start("serve", stdout=output)
+            try:
+                yield Service(process, log)
+            finally:
+                if process.poll() is None:
+                    os.killpg(process.pid, signal.SIGTERM)
+                process.wait(timeout=10)
 
     # --- What happens while a backup runs ---
 

@@ -18,9 +18,9 @@ def contents(folder: Path) -> dict[str, bytes]:
 
 
 def test_list_shows_time_version_and_size_with_the_newest_first(platform: Platform) -> None:
-    for version in ("sha-1111111", "local-2222222-dirty"):
+    for day, version in (("2026-03-02", "sha-1111111"), ("2026-03-03", "local-2222222-dirty")):
         platform.env["TERNAKDATA_VERSION"] = version
-        platform.back_up()
+        platform.back_up(day)
 
     rows = platform.listed()
 

@@ -465,7 +465,7 @@ it:
 
 People and AI agents must log in again.
 $tokens
-New backups go to $place too, when you make them:
+New backups go to $place too, each day by the schedule in .env. To make one now:
   cd "$dir"; docker compose run --rm backup now
 
 What a backup does not hold, and more: $docs

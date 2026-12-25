@@ -4,7 +4,6 @@ import os
 import shutil
 import signal
 import subprocess
-import time
 from pathlib import Path
 
 import pytest
@@ -102,10 +101,9 @@ def test_of_a_file_that_changed_during_the_backup_the_last_copy_comes_back(
 
 
 def test_an_older_backup_can_be_chosen(platform: Platform) -> None:
-    platform.back_up()
-    time.sleep(1)  # A backup is chosen by its time, to the second.
+    platform.back_up("2026-03-02")
     write(RUSTFS / "bucket" / "orders.parquet", "later orders")
-    platform.back_up()
+    platform.back_up("2026-03-03")
     (newest, *_), (oldest, *_) = platform.listed()
     code, output = platform.run("restore", "list")
     assert code == 0
@@ -386,8 +384,8 @@ def test_a_restored_installation_has_an_id_of_its_own(platform: Platform) -> Non
     def installations() -> list[str]:
         return [row[2] for row in platform.listed()]
 
-    platform.back_up()
-    platform.back_up()
+    platform.back_up("2026-03-02")
+    platform.back_up("2026-03-03")
     (old, again) = installations()
     assert old == again
     new_server()

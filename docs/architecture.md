@@ -19,7 +19,7 @@ still unstable (see [CONTRIBUTING.md](https://github.com/moez-rd/ternakdata/blob
 | [Python runner](https://github.com/moez-rd/ternakdata/tree/main/runners/python) | PySpark (Spark Connect client), fsspec, nbclient | One run of a Python file or a notebook, in a process of its own, with a Spark it starts in its run container on first use |
 | [Volume file system](https://github.com/moez-rd/ternakdata/tree/main/runners/volume-fs) | Java, Hadoop `FileSystem` | Spark's `volume://` paths, in the Spark image: each S3 request signed by the control plane's volume signer |
 | [Catalog without tables](https://github.com/moez-rd/ternakdata/tree/main/runners/spark-catalog) | Java, Spark `TableCatalog` | In the runner image: refuses tables in `spark_catalog`, and tables named without a catalog in a Python run without a default one, saying what to write |
-| [Backup](https://github.com/moez-rd/ternakdata/tree/main/backup) | Python, restic, PostgreSQL's tools | Copies the whole platform, encrypted, to S3 storage or a folder ([Backup](./backup.md)). Does nothing until one is set |
+| [Backup](https://github.com/moez-rd/ternakdata/tree/main/backup) | Python, restic, PostgreSQL's tools | Copies the whole platform every day, encrypted, to S3 storage or a folder ([Backup](./backup.md)). Does nothing until one is set |
 | PostgreSQL 17 | | Three databases: `ternakdata` (control plane and orchestrator), `lakekeeper` and `openfga` |
 | Lakekeeper | | Iceberg REST catalog. Trusts only the control plane's issuer |
 | OpenFGA | | Lakekeeper's authorization: which subject may do what on which catalog |
@@ -346,8 +346,7 @@ project need no collection. `GET /api/v1/sharing-protocols` lists them for the c
 - **The orchestrator holds the Docker socket**, which gives root on the host. It runs no
   user code, and run and build containers get no socket.
 - **Builds reach the whole internet**, not only PyPI: there is no egress allowlist.
-- **No alerts** when a run fails.
-- **Backups are made only by hand.**
+- **No alerts** when a run or a backup fails: only their logs say so.
 - **No Iceberg maintenance**: snapshots, small files and orphan files pile up.
 - **Three connectors**: PostgreSQL, MySQL / MariaDB (no binlog CDC: changes come from a cursor column), and REST APIs that answer JSON to GET.
 

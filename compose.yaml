@@ -370,9 +370,10 @@ services:
       control-plane:
         condition: service_healthy
 
-  # Copies the whole platform, encrypted, to BACKUP_FOLDER or S3 storage (docs/backup.md).
-  # Without either it does nothing. It reads everything, so nothing may reach it: it publishes
-  # no port and is not on the runs' networks. No other service waits for it.
+  # Copies the whole platform, encrypted, to BACKUP_FOLDER or S3 storage, every day
+  # (docs/backup.md). Without either it does nothing. It reads everything, so nothing may
+  # reach it: it publishes no port and is not on the runs' networks. No other service waits
+  # for it.
   backup:
     build: &backup-build
       context: .
@@ -383,6 +384,10 @@ services:
     restart: unless-stopped
     environment:
       <<: *backup-destination-env
+      BACKUP_SCHEDULE: ${BACKUP_SCHEDULE:-0 2 * * *}
+      BACKUP_TIMEZONE: ${BACKUP_TIMEZONE:-UTC}
+      BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
+      BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-4}
       # Read by PostgreSQL's tools.
       PGHOST: postgres
       PGUSER: backup

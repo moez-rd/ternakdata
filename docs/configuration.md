@@ -100,6 +100,10 @@ See [Backup](./backup.md).
 | `BACKUP_S3_FOLDER` | *(unset)* | A folder in it, empty at first. Unset, the whole bucket |
 | `BACKUP_S3_ACCESS_KEY` | *(unset)* | The key. Only the backup service gets it. [The rights it needs](./backup.md#s3-storage) |
 | `BACKUP_S3_SECRET_KEY` | *(unset)* | Its secret |
+| `BACKUP_SCHEDULE` | `0 2 * * *` | When [a backup is made](./backup.md#every-day): a cron expression [as a job's](./jobs-and-runs.md#schedule-triggers), in quotes |
+| `BACKUP_TIMEZONE` | `UTC` | The time zone of the schedule, and of the days and weeks below, such as `Asia/Jakarta` |
+| `BACKUP_KEEP_DAILY` | `7` | Of how many days the newest backup [is kept](./backup.md#which-are-kept). At least 1 |
+| `BACKUP_KEEP_WEEKLY` | `4` | Of how many weeks the newest backup is kept too. `0` for none |
 | `BACKUP_RECOVERY_PASSWORD` | *(generated)* | Opens every backup in the destination. Only the backup service gets it. [Save it outside the server](./backup.md#what-to-keep-outside-the-server) |
 
 ## Authentication (OIDC)

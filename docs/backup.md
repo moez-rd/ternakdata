@@ -1,19 +1,23 @@
 # Backup
 
 A **backup** is an encrypted copy of the whole platform at one moment. It goes to the **backup
-destination**, S3 storage or a folder of your choice, while runs and queries go on. One
-**recovery password** opens every backup.
+destination**, S3 storage or a folder of your choice, every day, while runs and queries go on.
+One **recovery password** opens every backup.
 
 ## Set up
 
 1. Set one destination in `.env`, [S3 storage](#s3-storage) or [a folder](#a-folder).
 2. Save the value of `BACKUP_RECOVERY_PASSWORD` in `.env` [outside the server](#what-to-keep-outside-the-server).
    setup-env made it, a random one.
-3. Make the first backup, from the folder with `compose.yaml`:
+3. From the folder with `compose.yaml`, let the service read `.env` again, and make the first
+   backup:
 
    ```sh
+   docker compose up -d
    docker compose run --rm backup now
    ```
+
+From now on one is made [every day](#every-day), and old ones are removed.
 
 The recovery password belongs to the destination: with another one, the backups in it are refused,
 and left as they are. To change it, start again in another empty folder.
@@ -65,14 +69,16 @@ server knows nothing of:
 - **Object lock**, which needs versioning, also keeps other keys from removing them, for the time
   you set, counted from when each file was stored.
 
-Old versions cost storage. A lifecycle rule may remove them after some weeks, but never let one
-remove or archive current files by age: new backups use old files.
+Old versions cost storage, those of [removed backups](#which-are-kept) too. A lifecycle rule may
+remove them after some weeks, but never let one remove or archive current files by age: new
+backups use old files.
 :::
 
 - A provider without such policies: take a key that reads and writes in this bucket only. If it
   can remove old versions too, use object lock.
-- `s3:DeleteObject` can be left out. Backups then leave a few small lock files each. The key can
-  still overwrite, so this does not replace versioning.
+- Without `s3:DeleteObject`, backups are made, but old ones are never removed, as the log says
+  after each. They also leave a few small lock files each. The key can still overwrite, so this
+  does not replace versioning.
 
 ### A folder
 
@@ -91,10 +97,47 @@ does not help when that disk or the server is lost.
 
 | Command | Does |
 |---|---|
-| `docker compose run --rm backup now` | Makes a backup and shows how it goes |
+| `docker compose run --rm backup now` | Makes a backup, shows how it goes and removes old ones |
 | `docker compose run --rm backup list` | Lists the backups, the newest first: the moment their data is from, their [Ternakdata version](./configuration.md#ternakdata-version), the installation that made them, and how much a restore would bring back |
+| `docker compose logs backup` | Shows when the next one is made, and how the last ones went |
 
-A backup is made only when you ask for one.
+## Every day
+
+A backup is made at 02:00 UTC. To change that, set these in `.env`, then run
+`docker compose up -d`:
+
+```sh
+BACKUP_SCHEDULE="30 1 * * *"
+BACKUP_TIMEZONE=Asia/Jakarta
+```
+
+The schedule is written [as a job's](./jobs-and-runs.md#schedule-triggers). A wrong one is named in
+the log, and by `now`, and no backup is made until it is right.
+
+| When | Then |
+|---|---|
+| The server was off at the time | The backup is made a minute after the next start: one, however many were missed |
+| It fails | The log says why. It is tried again every hour, and a minute after a restart of the service, until one succeeds. Old backups stay meanwhile |
+| One made by hand is running | That one counts, if it succeeds |
+
+### Which are kept
+
+After each backup that succeeded, old ones are removed, with the data that no other needs. Kept are
+the newest backup of each of:
+
+| The last | Change it with |
+|---|---|
+| 7 days that have one | `BACKUP_KEEP_DAILY` |
+| 4 weeks that have one, from Monday to Sunday, this week too | `BACKUP_KEEP_WEEKLY` |
+
+- One made by hand counts as that day's: a second one on a day replaces the first.
+- Days and weeks are those of `BACKUP_TIMEZONE`.
+- **What you delete stays in the backups made before**, until they are removed: about four weeks
+  later.
+- An installation removes only its own backups. After a restore, those of the old server stay
+  until you delete them: later, start again in another empty folder, and delete the old one once
+  you no longer need it.
+- When they cannot be removed, the new backup counts all the same. The next one tries it again.
 
 ## Restore
 
@@ -143,7 +186,7 @@ Ternakdata. The backup comes from S3 storage or a folder.
 | People and AI agents | Must log in again. Agents ask for permission again |
 | Service account tokens (`tdk_…`) | Keep working, those revoked since the backup too. Or answer that all are to be revoked, such as when the old server may be in other hands |
 | Ternakdata version | The backup's, as `TERNAKDATA_IMAGE_TAG` in `.env`. To go on to newer ones, set it to `latest` and run `docker compose pull && docker compose up -d` |
-| New backups | Go to the folder or S3 storage that you restored from, with the same recovery password. `list` shows them as another installation's |
+| New backups | Are made every day, in the folder or S3 storage that you restored from, with the same recovery password. `list` shows them as another installation's. [The old ones stay](#which-are-kept) |
 | [What a backup does not hold](#what-is-in-a-backup) | Not back. Environments are built again when a run needs them |
 
 It checks first, and changes nothing when the install folder is not empty, Docker holds volumes or
@@ -235,16 +278,19 @@ Keep them apart: who has both can read everything, saved secrets too.
 2. They are copied again, then PostgreSQL, then the files once more, at once after each other.
 3. PostgreSQL's copy is checked and stored, then `.env`, the compose files and the manifest. Only
    now does the backup count.
+4. [Old backups](#which-are-kept) are removed.
 
 - One that stops halfway is not listed. The next one uses what it stored, but for the last ten
-  minutes at most.
-- One runs at a time.
+  minutes at most, and removes the rest.
+- One runs at a time. `now` says so when another runs.
+- Installations can share a destination. While one removes old backups, another waits for it, up to
+  an hour, and removes nothing while the other stores. One that was killed counts as running for
+  half an hour.
 - One that loses its connection to the destination waits a few minutes for it, then fails.
 - PostgreSQL's copy needs its size in free space on Docker's disk until it is stored.
 - A table whose files are both made and deleted during step 2 can be broken in that backup. A
   restore [names it](#broken-tables).
 - Files deleted while a backup is made can be back after a restore.
-- What you delete stays in the backups made before.
 
 The service `backup` does this with [restic](https://restic.net) and PostgreSQL's own tools. It
 may read everything, so it publishes no port, and runs cannot reach it.

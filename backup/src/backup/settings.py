@@ -5,6 +5,7 @@ RESTIC_PASSWORD (the recovery password), AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS
 of the S3 storage), PGHOST, PGUSER and PGPASSWORD."""
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,7 +19,8 @@ POSTGRES = Path("/postgres")
 INSTALL = Path("/install")
 # BACKUP_FOLDER.
 DESTINATION = Path("/destination")
-# The service's own volume: its lock, restic's cache and what a backup copies before storing it.
+# The service's own volume: its lock, the time of the next backup, restic's cache and what a
+# backup copies before storing it.
 WORK = Path("/var/lib/backup")
 
 
@@ -54,6 +56,31 @@ class DestinationSettings:
                 access_key=os.environ.get("AWS_ACCESS_KEY_ID", ""),
                 secret_key=os.environ.get("AWS_SECRET_ACCESS_KEY", ""),
             ),
+        )
+
+    def without_key(self, message: str) -> str:
+        """What the storage says may hold the key it was given."""
+        for key in filter(None, [self.s3.access_key, self.s3.secret_key]):
+            message = re.sub(rf"(?<![\w-]){re.escape(key)}(?![\w-])", "***", message)
+        return message
+
+
+@dataclass(frozen=True)
+class RoutineSettings:
+    """When backups are made by themselves, and how many are kept. As .env has them."""
+
+    schedule: str
+    timezone: str
+    keep_daily: str
+    keep_weekly: str
+
+    @classmethod
+    def from_environment(cls) -> RoutineSettings:
+        return cls(
+            schedule=os.environ["BACKUP_SCHEDULE"],
+            timezone=os.environ["BACKUP_TIMEZONE"],
+            keep_daily=os.environ["BACKUP_KEEP_DAILY"],
+            keep_weekly=os.environ["BACKUP_KEEP_WEEKLY"],
         )
 
 

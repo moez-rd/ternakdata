@@ -2,17 +2,18 @@
 and restore.ps1 run those of `restore`."""
 
 import argparse
-import re
 import signal
 import sys
+from typing import NoReturn
 
-from backup import backups, restore
+from backup import backups, restore, service
 from backup.backups import Backup
 from backup.destination import Destination, Folder, WrongPassword
 from backup.output import say, size
 from backup.restic import DestinationLost
 from backup.s3 import S3
-from backup.settings import DOCS, BackupError, DestinationSettings, PlatformSettings
+from backup.service import Plan, Routine
+from backup.settings import DOCS, BackupError, DestinationSettings, RoutineSettings
 
 OFF = f"Backups are off: neither BACKUP_FOLDER nor BACKUP_S3_ENDPOINT is set in .env. See {DOCS}"
 # restic notes what it stored every ten minutes, and at the end of each part.
@@ -24,17 +25,16 @@ WRONG_PASSWORD = 3
 def main() -> int:
     arguments = _parser().parse_args()
     settings = DestinationSettings.from_environment()
-    if arguments.command == "serve":
-        serve(settings)
-        return 0
     # A stopped container: ends as Ctrl+C does.
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
+        if arguments.command == "serve":
+            serve(settings)
         destination = choose(settings)
         if destination is None:
             raise BackupError(OFF)
         if arguments.command == "now":
-            backups.make(destination, PlatformSettings.from_environment())
+            Routine(RoutineSettings.from_environment()).back_up(destination, settings)
         elif arguments.command == "list":
             repository = destination.repository()
             found = backups.complete(repository.snapshots()) if repository else []
@@ -52,7 +52,7 @@ def main() -> int:
             restore.data(destination, arguments.backup)
     # An OSError is a full disk, most likely.
     except (BackupError, OSError) as error:
-        print(f"Error: {without_key(str(error), settings)}", file=sys.stderr)
+        print(f"Error: {settings.without_key(str(error))}", file=sys.stderr)
         if arguments.command == "now" and isinstance(error, DestinationLost):
             print(KEPT, file=sys.stderr)
         return WRONG_PASSWORD if isinstance(error, WrongPassword) else 1
@@ -65,9 +65,9 @@ def main() -> int:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="backup", description="Backs up the whole platform.")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("now", help="make a backup and show how it goes")
+    commands.add_parser("now", help="make a backup, show how it goes and remove old ones")
     commands.add_parser("list", help="list the complete backups, the newest first")
-    commands.add_parser("serve", help="stay up, as the service does")
+    commands.add_parser("serve", help="stay up and back up by the schedule, as the service does")
     steps = commands.add_parser(
         "restore", help="the steps of a restore, for scripts/restore.sh and restore.ps1"
     ).add_subparsers(dest="step", required=True)
@@ -105,25 +105,23 @@ def choose(settings: DestinationSettings) -> Destination | None:
     return Folder(settings.folder) if settings.folder else None
 
 
-def without_key(message: str, settings: DestinationSettings) -> str:
-    """What the storage says may hold the key it was given."""
-    for key in filter(None, [settings.s3.access_key, settings.s3.secret_key]):
-        message = re.sub(rf"(?<![\w-]){re.escape(key)}(?![\w-])", "***", message)
-    return message
-
-
-def serve(settings: DestinationSettings) -> None:
+def serve(settings: DestinationSettings) -> NoReturn:
     try:
         destination = choose(settings)
+        if destination is None:
+            say(OFF)
+            # Else those of the time without one would count as missed when it is set again.
+            Plan.forget()
+        else:
+            routine = Routine(RoutineSettings.from_environment())
+            say(
+                f"Backups go to {destination.name}, by the schedule {routine.schedule}. Make one "
+                "now with: docker compose run --rm backup now"
+            )
+            service.run(destination, settings, routine)
     except BackupError as error:
         say(f"Backups cannot be made: {error}")
-    else:
-        say(
-            f"Backups go to {destination.name}. Make one with: docker compose run --rm backup now"
-            if destination
-            else OFF
-        )
-    signal.pause()
+    service.stay_up()
 
 
 def show_list(found: list[Backup]) -> None:

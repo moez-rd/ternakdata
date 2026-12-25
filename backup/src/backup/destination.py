@@ -38,6 +38,10 @@ class Destination(ABC):
     def check_writable(self) -> None:
         """Raises when nothing can be stored here."""
 
+    @abstractmethod
+    def check_removable(self) -> None:
+        """Raises when nothing can be removed from here."""
+
     def repository(self) -> Restic | None:
         """The backups kept here, or None when the destination is new."""
         restic, new = self._find()
@@ -121,3 +125,6 @@ class Folder(Destination):
             raise BackupError(
                 f"{self.name} cannot be written to: {os.strerror(error.errno or 0)}"
             ) from error
+
+    def check_removable(self) -> None:
+        """Whoever may write to a folder may also remove what is in it."""

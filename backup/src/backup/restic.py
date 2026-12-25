@@ -8,11 +8,12 @@ import os
 import re
 import subprocess
 import threading
-from collections.abc import Generator, Iterable, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from time import monotonic, sleep
 
 from backup.output import say, size
 from backup.settings import DOCS, WORK, BackupError
@@ -20,6 +21,7 @@ from backup.settings import DOCS, WORK, BackupError
 # restic's exit codes (https://restic.readthedocs.io/en/v0.20.0/075_scripting.html#exit-codes).
 SOME_FILES_NOT_READ = 3
 NO_REPOSITORY = 10
+LOCKED = 11
 WRONG_PASSWORD = 12
 
 # restic takes the last snapshot of the same host and folder as the one to compare with, but
@@ -41,6 +43,14 @@ class Patience:
 # connection.
 QUESTION = Patience(request=30, failing=30)
 TRANSFER = Patience(request=120, failing=300)
+
+# restic locks the repository itself: while one stores, none removes, and while one removes, none
+# does either, whichever installation it is of. How long to wait for another, in seconds: a
+# backup must be made, while what is old can also go after the next one.
+WAIT_TO_STORE = 3600
+WAIT_TO_REMOVE = 600
+# How often to look meanwhile.
+LOOK_AGAIN = 10
 
 # What restic says of a request that it sends again, and then of how that ended.
 REQUEST = re.compile(
@@ -127,6 +137,9 @@ class Restic:
         if exclude is not None:
             command += ["--exclude", str(exclude)]
 
+        return self._when_free(lambda: self._backup(command, folder, in_use), WAIT_TO_STORE)
+
+    def _backup(self, command: Sequence[str], folder: Path, in_use: bool) -> Stored:
         summary = None
         with self._start(command, TRANSFER, folder) as running:
             for message in _messages(running.output):
@@ -144,6 +157,17 @@ class Restic:
             raise ResticError(code, "restic did not say what it stored")
         return Stored(bytes=summary["total_bytes_processed"], sent=summary["data_added_packed"])
 
+    def remove(self, snapshots: Sequence[str]) -> int:
+        """Removes snapshots, and all data that none of the others needs, also what a killed
+        restic left. Gives how many bytes that freed."""
+        command = ["forget", *snapshots, "--prune"] if snapshots else ["prune"]
+        output = self._when_free(lambda: self._run(*command, patience=TRANSFER), WAIT_TO_REMOVE)
+        return sum(
+            message["bytes"]["remove_total"]
+            for message in _messages(output.splitlines())
+            if message["message_type"] == "summary"
+        )
+
     def restore(self, snapshot: str, target: Path) -> None:
         """Puts all of a snapshot into a folder, with owners and rights. Leaves files that are
         there already, unless they differ in size or time: then the snapshot's replace them."""
@@ -156,8 +180,36 @@ class Restic:
         if code != 0:
             raise ResticError(code, _reason(errors))
 
-    def _run(self, *command: str) -> str:
-        with self._start(command, QUESTION) as running:
+    def _when_free[T](self, act: Callable[[], T], wait: int) -> T:
+        """Does it once no other restic has a lock in the way."""
+        started = monotonic()
+        waiting = False
+        while True:
+            try:
+                return act()
+            except ResticError as error:
+                if error.code != LOCKED:
+                    raise
+                if monotonic() - started > wait:
+                    raise ResticError(
+                        LOCKED,
+                        f"The backup destination was in use for {wait // 60} minutes, by another "
+                        "installation or by a backup that was killed.",
+                    ) from error
+            # Removes only the locks of a restic that was killed, which it knows by their age of
+            # half an hour: one that runs renews its own.
+            self._run("unlock")
+            if waiting:
+                sleep(LOOK_AGAIN)
+            else:
+                say(
+                    "Waiting for the backup destination: another installation uses it, or a "
+                    "backup was killed less than half an hour ago"
+                )
+                waiting = True
+
+    def _run(self, *command: str, patience: Patience | None = None) -> str:
+        with self._start(command, patience or QUESTION) as running:
             output = running.output.read()
             code, errors = running.finish()
         if code != 0:

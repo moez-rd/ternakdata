@@ -104,6 +104,20 @@ class S3(Destination):
         """Left to restic's first request, which is one to write: a file of our own could be one
         that nobody can remove again, in a bucket with object lock."""
 
+    def check_removable(self) -> None:
+        """Asks to remove a lock that is not there, which only a key without the right is
+        refused. restic cannot tell: its own locks stay then, and are all that it sees."""
+        try:
+            self._client(self._region()).delete_object(
+                Bucket=self._settings.bucket, Key=f"{self._prefix()}locks/none"
+            )
+        except (BotoCoreError, ClientError) as error:
+            if isinstance(error, ClientError) and _code(error) == "AccessDenied":
+                raise BackupError(
+                    f"The key may not delete files. Give it the right s3:DeleteObject, as in {DOCS}"
+                ) from error
+            raise BackupError(self._explain(error)) from error
+
     def _region(self) -> str:
         """The bucket's region, which each request must be signed for. Found as restic does."""
         try:
@@ -117,12 +131,15 @@ class S3(Destination):
         return "eu-west-1" if region == "EU" else region
 
     def _is_empty(self, region: str) -> bool:
-        prefix = f"{self._folder}/" if self._folder else ""
+        prefix = self._prefix()
         listed = self._client(region).list_objects_v2(
             Bucket=self._settings.bucket, Prefix=prefix, MaxKeys=2
         )
         # Storage consoles make a folder as an object with the folder's name.
         return all(entry["Key"] == prefix for entry in listed.get("Contents", []))
+
+    def _prefix(self) -> str:
+        return f"{self._folder}/" if self._folder else ""
 
     def _client(self, region: str):
         client = botocore.session.Session().create_client(

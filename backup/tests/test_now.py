@@ -186,11 +186,11 @@ def test_a_file_that_cannot_be_read_stops_the_backup(platform: Platform) -> None
 
 def test_a_second_backup_sends_only_what_changed(platform: Platform) -> None:
     write(RUSTFS / "bucket" / "large.parquet", os.urandom(40_000_000))
-    platform.back_up()
+    platform.back_up("2026-03-02")
     first = folder_size(DESTINATION)
     write(RUSTFS / "bucket" / "small.parquet", os.urandom(1_000_000))
 
-    platform.back_up()
+    platform.back_up("2026-03-03")
 
     assert first > 40_000_000
     assert 1_000_000 < folder_size(DESTINATION) - first < 5_000_000

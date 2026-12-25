@@ -12,7 +12,9 @@ settings
     `/install` (.env and the compose files) and `/manifest.json`. Also tagged
     `version:<version>`. Its time is the moment the data is from.
 
-The settings are stored last: a backup without them stopped halfway, and does not count."""
+The settings are stored last: a backup without them stopped halfway, and does not count.
+
+What is removed, and when, is in retention.py."""
 
 import fcntl
 import json
@@ -27,7 +29,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from backup import install, postgres
+from backup import clock, install, postgres
 from backup.destination import Destination
 from backup.output import say, size
 from backup.restic import Snapshot, Stored
@@ -52,15 +54,19 @@ class Backup:
     bytes: int
 
 
-def make(destination: Destination, settings: PlatformSettings) -> None:
-    """Copies the whole platform while it runs.
+class AnotherRuns(BackupError):
+    """Another backup of this installation is running."""
+
+
+def make(destination: Destination, settings: PlatformSettings) -> str:
+    """Copies the whole platform while it runs. Gives the backup's id. Call it `alone`.
 
     Tables in PostgreSQL point at files of RustFS, which runs make and delete meanwhile. So
     the files are copied before PostgreSQL, for those deleted since, and after it, for those
     made since. The first copy may take hours. The second makes the time that matters short:
     a table can break only when its files are both made and deleted between the second copy and
     the last. So nothing may come between those, and whatever can fail is tried before."""
-    with _alone(), _empty_folder(WORK / "copy") as work:
+    with _empty_folder(WORK / "copy") as work:
         say(f"Backing up to {destination.name}")
         if not (RUSTFS / ".rustfs.sys").is_dir():
             raise BackupError("RustFS has no files yet. Start Ternakdata first.")
@@ -68,7 +74,8 @@ def make(destination: Destination, settings: PlatformSettings) -> None:
         postgres_version = postgres.version()
         restic = destination.open()
 
-        tags = [f"backup:{uuid.uuid7()}", f"installation:{_installation()}"]
+        id = str(uuid.uuid7())
+        tags = [f"backup:{id}", f"installation:{installation()}"]
         stored: dict[str, Stored] = {}
 
         def copy_files(part: str) -> None:
@@ -85,7 +92,7 @@ def make(destination: Destination, settings: PlatformSettings) -> None:
         copy_files(FILES[0])
         say("Copying the files again (2 of 3)")
         copy_files(FILES[1])
-        time = datetime.now(UTC).replace(microsecond=0)
+        time = clock.now().replace(microsecond=0)
         say("Copying PostgreSQL")
         postgres.copy(work / "postgres")
         say("Copying the files again (3 of 3)")
@@ -116,6 +123,7 @@ def make(destination: Destination, settings: PlatformSettings) -> None:
         total = sum(stored[part].bytes for part in (FILES[-1], POSTGRES, SETTINGS))
         sent = sum(part.sent for part in stored.values())
         say(f"The backup of {show(time)} is complete: {size(total)}, of which {size(sent)} was new")
+        return id
 
 
 def complete(snapshots: list[Snapshot]) -> list[Backup]:
@@ -140,6 +148,19 @@ def complete(snapshots: list[Snapshot]) -> list[Backup]:
     return sorted(found, key=lambda backup: backup.time, reverse=True)
 
 
+def unfinished(snapshots: list[Snapshot], installation: str) -> list[str]:
+    """The snapshots that backups of this installation left which stopped halfway. Call it
+    `alone`: one that still runs looks the same."""
+    whole = {backup.id for backup in complete(snapshots)}
+    return [
+        snapshot.id
+        for snapshot in snapshots
+        if (tags := _tags(snapshot)).get("installation") == installation
+        and "backup" in tags
+        and tags["backup"] not in whole
+    ]
+
+
 def show(time: datetime) -> str:
     return time.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
 
@@ -150,7 +171,7 @@ def architecture() -> str:
     return {"x86_64": "amd64", "aarch64": "arm64"}.get(machine, machine)
 
 
-def _installation() -> str:
+def installation() -> str:
     """The id of this installation, which tells its backups from those that another keeps in the
     same place. Made here, in the service's own volume, which no backup holds: so a restored
     installation has a new one."""
@@ -166,14 +187,14 @@ def _tags(snapshot: Snapshot) -> dict[str, str]:
 
 
 @contextmanager
-def _alone() -> Generator[None]:
-    """One backup at a time, in any container. The kernel drops the lock when its process
-    ends, however it ends."""
+def alone() -> Generator[None]:
+    """One backup at a time, in any container of this installation. The kernel drops the lock
+    when its process ends, however it ends."""
     with (WORK / "lock").open("w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise BackupError("Another backup is running. Try again when it is done.") from None
+            raise AnotherRuns("Another backup is running. Try again when it is done.") from None
         yield
 
 

@@ -54,10 +54,10 @@ def test_backups_go_to_a_folder_of_a_bucket_and_come_back(
     assert platform.listed() == []
     assert bucket.contents() == others
 
-    output = platform.back_up()
+    output = platform.back_up("2026-03-02")
     first = sum(bucket.contents().values())
     write(RUSTFS / "bucket" / "orders.parquet", "more orders")
-    platform.back_up()
+    platform.back_up("2026-03-03")
 
     assert len(platform.listed()) == 2
     assert first > LARGE
@@ -204,6 +204,33 @@ def test_a_key_without_the_rights_is_named(platform: Platform, bucket: Bucket) -
     bucket.allow(rights)
     assert "The key may not read or store files there" in refused(platform, "now")
     assert bucket.contents() == {}
+
+
+def test_old_backups_go_only_with_the_right_to_delete_and_the_new_one_counts_without_it(
+    platform: Platform, bucket: Bucket
+) -> None:
+    platform.env |= {"BACKUP_KEEP_DAILY": "1", "BACKUP_KEEP_WEEKLY": "0"}
+    rights = policy(bucket.name, FOLDER)
+    for statement in rights["Statement"]:
+        if "s3:DeleteObject" in statement["Action"]:
+            statement["Action"].remove("s3:DeleteObject")
+    bucket.allow(rights)
+    platform.back_up()
+
+    output = platform.back_up()
+
+    assert "The backup is made, but old ones could not be removed" in output
+    assert "The key may not delete files. Give it the right s3:DeleteObject" in output
+    assert len(platform.listed()) == 2
+
+    bucket.allow(policy(bucket.name, FOLDER))
+    # The locks that restic could not remove go once they are half an hour old.
+    platform.shim("restic", when="unlock*", before='set -- "$@" --remove-all')
+    output = platform.back_up()
+
+    assert output.count("Removed the backup of") == 2
+    assert len(platform.listed()) == 1
+    assert not any("/locks/" in key for key in bucket.contents())
 
 
 def test_a_region_is_found_when_the_key_may_not_ask_for_it() -> None:
