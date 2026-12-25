@@ -3,12 +3,15 @@ runs in these tests: the service needs only its tables, and makes backups withou
 
 import json
 import os
+import re
 import signal
+import threading
 import time
 from datetime import datetime
 
 import pytest
 
+from backup.history import History
 from backup.settings import DESTINATION, WORK
 from tests.conftest import (
     DATABASE,
@@ -86,6 +89,50 @@ def test_a_running_backup_is_noted_and_says_that_it_goes_on(platform: Platform) 
     platform.resume("copying")
     backup.communicate(timeout=60)
     assert platform.history()[0]["status"] == "succeeded"
+
+
+def test_what_runs_says_its_step(platform: Platform) -> None:
+    """At once: long before its next sign of life."""
+    for command, program, when, step in (
+        (["now"], "pg_basebackup", "*", "Copying PostgreSQL"),
+        (["now"], "restic", "*prune*", "Removing old backups"),
+        (["check"], "restic", "*check*", "Checking the backups"),
+        (["check", "--read-all"], "restic", "*check*", "Reading all data of the backups"),
+    ):
+        name = f"{program}{len(platform.history())}"
+        platform.shim(program, when=when, before=platform.pause(name))
+        running = platform.start(*command)
+        platform.wait_for(name)
+        wait_until(lambda step=step: platform.history()[0]["step"] == step, seconds=8)
+        platform.resume(name)
+        running.communicate(timeout=60)
+        (platform.shims / program).unlink()
+        assert platform.history()[0]["status"] == "succeeded"
+        assert platform.history()[0]["step"] is None
+
+
+def test_a_step_does_not_wait_for_postgresql(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked, answers = threading.Event(), threading.Event()
+    written = []
+
+    def query(statement: str) -> str:
+        if "SET lease_expires_at" in statement:
+            asked.set()
+            assert answers.wait(20)
+            written.append(re.findall(r'"step": "(.*?)"', statement)[0])
+        return '{"id": "1", "others": []}'
+
+    monkeypatch.setattr("backup.postgres.query", query)
+    with History(str).record("backup", "command") as item:
+        item.now("first")
+        assert asked.wait(5)
+        started = time.monotonic()
+        item.now("second")
+        item.now("third")
+        assert time.monotonic() - started < 1
+        answers.set()
+        wait_until(lambda: len(written) == 2)
+    assert written == ["first", "third"]
 
 
 def test_what_the_schedule_makes_and_when_it_goes_on(platform: Platform) -> None:
@@ -331,6 +378,7 @@ def test_what_was_killed_does_not_stay_running(platform: Platform) -> None:
     assert killed["error"] == "It was killed before it was done, or the server went off."
     assert (made["status"], made["error"]) == ("succeeded", None)
     assert made["size"] > 0
+    assert made["step"] is killed["step"] is None
 
 
 def test_a_killed_one_ends_without_a_destination_too(platform: Platform) -> None:

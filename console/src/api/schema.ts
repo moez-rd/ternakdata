@@ -2206,6 +2206,11 @@ export interface components {
              */
             size: number | null;
             /**
+             * Step
+             * @description What it does now, such as "Copying the files again (2 of 3)". Unset unless it runs, and until it is known
+             */
+            step: string | null;
+            /**
              * Error
              * @description Why it failed. Of a check, also the damage it found
              */

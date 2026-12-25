@@ -1616,6 +1616,7 @@ def upgrade() -> None:
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("size", sa.BigInteger(), nullable=True),
+        sa.Column("step", sa.Text(), nullable=True),
         sa.Column("error", sa.Text(), nullable=True),
         sa.Column("warning", sa.Text(), nullable=True),
         sa.Column("tries", sa.Integer(), server_default=sa.text("1"), nullable=False),

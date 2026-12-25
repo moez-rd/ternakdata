@@ -32,6 +32,7 @@ import {
   Info,
   GitBranch,
   Globe,
+  History,
   KeyRound,
   Layers,
   LayoutDashboard,
@@ -75,6 +76,7 @@ import { cn } from '@/lib/cn'
 const ICONS = {
   access: ShieldUser,
   back: ArrowLeft,
+  backups: History,
   catalog: Shapes,
   check: Check,
   'chevron-down': ChevronDown,

@@ -94,6 +94,7 @@ export const ACCOUNT_NAV: NavGroup[] = [
   {
     label: 'Platform',
     items: [
+      { label: 'Backups', icon: 'backups', to: '/backups', show: platformAdmin },
       // Users and MCP clients come from the IdP: without one there is nothing to list.
       {
         label: 'Users',

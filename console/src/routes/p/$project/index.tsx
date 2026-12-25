@@ -4,6 +4,7 @@ import { meQuery } from '@/api/me'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
+import { BackupWarnings } from '@/features/backups/BackupWarnings'
 import { catalogsQuery } from '@/features/catalogs/api'
 import { ingestionsQuery } from '@/features/ingestions/api'
 import { jobsQuery } from '@/features/jobs/api'
@@ -91,6 +92,7 @@ function ProjectOverview() {
         </Banner>
       )}
       <NoOrchestrator when className="mb-0" />
+      <BackupWarnings />
       <OverviewShortcuts project={id} />
       <NeedsAttention
         project={id}

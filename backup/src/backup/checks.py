@@ -10,13 +10,13 @@ none: another part, or the structure, may well be fine."""
 
 import json
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from backup import clock
 from backup.destination import Destination
-from backup.output import say
 from backup.settings import DOCS, WORK, BackupError
 
 ALL = "all"
@@ -72,15 +72,15 @@ def check(destination: Destination, read: str = "") -> None:
         DAMAGE.unlink(missing_ok=True)
 
 
-def read_part(destination: Destination, parts: int) -> None:
+def read_part(destination: Destination, parts: int, step: Callable[[str], None]) -> None:
     """Checks, and reads the part that comes after the last one read, of `parts`. One that could
-    not be read is the next one again."""
+    not be read is the next one again. `step` is told which one it is."""
     try:
         last = int(PART.read_text(encoding="utf-8"))
     except FileNotFoundError, ValueError:
         last = 0
     part = last % parts + 1
-    say(f"Reading part {part} of {parts} of the backups again")
+    step(f"Reading part {part} of {parts} of the backups again")
     try:
         check(destination, f"{part}/{parts}")
     except Damaged:

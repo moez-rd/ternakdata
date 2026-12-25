@@ -43,6 +43,7 @@ There is no top bar: every page sits beside one sidebar (`src/components/Sidebar
 | Project selector | Filters the caller's projects; links to All projects, and Create project for platform admins |
 | Nav | Inside a project `PROJECT_NAV`, elsewhere `ACCOUNT_NAV`, both in `src/lib/nav.ts`: a page gets its item there, with who may see it |
 | Account menu | Name and role, theme, the account and platform pages, log out |
+| Backups mark | While there is a [warning about backups](../docs/backup.md#in-the-console): at the page's item, on the account button, and on the menu button under `md` |
 | Icon rail | The sidebar collapses to 56px; the choice is kept in this browser. A route with `staticData: { editor: true }` starts collapsed |
 | Under `md` | The sidebar is a drawer behind a menu button |
 

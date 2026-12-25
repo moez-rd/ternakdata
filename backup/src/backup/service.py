@@ -5,7 +5,7 @@ again. And what platform admins ask for in the control plane, which the history 
 import json
 import time
 import traceback
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 from typing import Any, NoReturn
 
@@ -96,7 +96,9 @@ class Routine:
         """Makes a backup, checks the destination and removes old ones. With `read_part`, reads a
         part of the backups again too. Gives the damage that is known to be there, or ""."""
         with backups.alone(), noted.record(history.BACKUP, cause) as item:
-            size = backups.make(destination, PlatformSettings.from_environment(), item.id)
+            size = backups.make(
+                destination, PlatformSettings.from_environment(), item.id, _steps(item)
+            )
             noted.made(item, size)
             self.plan.move_on()
             # The backup counts, whatever comes after it.
@@ -126,7 +128,8 @@ class Routine:
             item.warnings.append(f"{what[0].upper()}{what[1:]} {error}")
             say(f"The backup is made, but {what} {settings.without_secrets(str(error))}")
 
-        say("Checking the backups")
+        step = _steps(item)
+        step("Checking the backups")
         try:
             checks.check(destination)
         except checks.Damaged:
@@ -136,13 +139,14 @@ class Routine:
             return
         # What is left of a damaged destination may be all that there is.
         if not checks.damage(destination):
+            step("Removing old backups")
             try:
                 noted.match(remove_old(destination, self._retention, item.id))
             except Exception as error:
                 failed("old ones could not be removed. The next backup tries it again.", error)
         if read_part and self._parts:
             try:
-                checks.read_part(destination, self._parts)
+                checks.read_part(destination, self._parts, step)
             except checks.Damaged:
                 pass
             except Exception as error:
@@ -153,11 +157,12 @@ def check(destination: Destination, noted: History, cause: str, *, read_all: boo
     """Checks the backups. Raises `Damaged` when damage is known to be there, also when it was
     found before and this check cannot say that it is gone."""
     reads = history.ALL if read_all else history.STRUCTURE
-    with backups.alone(), noted.record(history.CHECK, cause, reads):
+    with backups.alone(), noted.record(history.CHECK, cause, reads) as item:
         if destination.repository() is None:
             raise NoBackups(f"No backups in {destination.name} yet")
         how = "and reading all their data" if read_all else "without reading their data"
         say(f"Checking the backups in {destination.name}, {how}")
+        item.now("Reading all data of the backups" if read_all else "Checking the backups")
         checks.check(destination, checks.ALL if read_all else "")
         if damage := checks.damage(destination):
             raise checks.Damaged(
@@ -311,6 +316,16 @@ def shown(destination: Destination, settings: DestinationSettings) -> dict[str, 
         "damage": damage
         and {"found": settings.without_secrets(damage.found), "found_at": damage.found_at},
     }
+
+
+def _steps(item: Item) -> Callable[[str], None]:
+    """Says each step in the log, and in the history."""
+
+    def step(text: str) -> None:
+        say(text)
+        item.now(text)
+
+    return step
 
 
 def _trace_unexpected(error: Exception) -> None:

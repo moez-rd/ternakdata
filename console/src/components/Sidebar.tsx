@@ -6,6 +6,9 @@ import { meQuery } from '@/api/me'
 import { canManageProject, membersQuery } from '@/features/projects/api'
 import { projectsQuery } from '@/features/projects/api'
 import { cn } from '@/lib/cn'
+import { useBackupWarnings } from '@/features/backups/api'
+import { worstTone, type WarningTone } from '@/features/backups/backups'
+import { BackupsDot, BackupsMark } from '@/features/backups/BackupsMark'
 import { pickDefaultProject, saveLastProject } from '@/features/projects/lastProject'
 import { ACCOUNT_NAV, PROJECT_NAV, visibleNav, type NavContext, type NavItem } from '@/lib/nav'
 import { loadSidebarCollapsed, saveSidebarCollapsed } from '@/lib/sidebar'
@@ -60,6 +63,7 @@ export function Sidebar() {
   const projectMatch = useMatch({ from: '/p/$project', shouldThrow: false })
   const routeProject = projectMatch?.status === 'success' ? projectMatch.params.project : null
   const { data: members } = useQuery({ ...membersQuery(routeProject ?? ''), enabled: routeProject !== null })
+  const backupsTone = worstTone(useBackupWarnings().warnings)
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const navigate = useNavigate()
 
@@ -99,6 +103,7 @@ export function Sidebar() {
     project,
     scope: routeProject ? ('project' as const) : ('account' as const),
     canManage: me !== undefined && members !== undefined && canManageProject(me, members),
+    backupsTone,
     onSelectProject: selectProject,
   }
 
@@ -109,6 +114,7 @@ export function Sidebar() {
       </aside>
       <SidebarMobileBar
         title={view.scope === 'project' ? project?.display_name : undefined}
+        backupsTone={backupsTone}
         open={drawerOn === pathname}
         onOpenChange={(open) => setDrawerOn(open ? pathname : null)}
       >
@@ -127,6 +133,8 @@ export interface SidebarViewProps {
   scope: 'project' | 'account'
   /** The caller manages the current project (an owner or a platform admin). */
   canManage: boolean
+  /** Set while backups need attention: marks their page, and what leads to it. */
+  backupsTone?: WarningTone | null
   collapsed: boolean
   /** The collapse button; left out in the drawer. */
   onToggleCollapsed?: () => void
@@ -142,6 +150,7 @@ export function SidebarView({
   project,
   scope,
   canManage,
+  backupsTone = null,
   collapsed,
   onToggleCollapsed,
   onClose,
@@ -260,7 +269,12 @@ export function SidebarView({
             <NavGroupView key={group.label ?? index} label={group.label} collapsed={collapsed}>
               {group.items.map((item) => (
                 <li key={item.label}>
-                  <NavLink item={item} projectId={projectId} collapsed={collapsed} />
+                  <NavLink
+                    item={item}
+                    projectId={projectId}
+                    tone={item.to === '/backups' ? backupsTone : null}
+                    collapsed={collapsed}
+                  />
                 </li>
               ))}
             </NavGroupView>
@@ -273,7 +287,15 @@ export function SidebarView({
             collapsed ? 'items-center px-2' : 'px-3',
           )}
         >
-          {me && <AccountMenu me={me} scope={scope} canManage={canManage} collapsed={collapsed} />}
+          {me && (
+            <AccountMenu
+              me={me}
+              scope={scope}
+              canManage={canManage}
+              backupsTone={backupsTone}
+              collapsed={collapsed}
+            />
+          )}
         </div>
       </div>
     </TooltipProvider>
@@ -334,10 +356,13 @@ function NavGroupView({
 function NavLink({
   item,
   projectId,
+  tone,
   collapsed,
 }: {
   item: NavItem
   projectId: string | undefined
+  /** Set while the page needs attention. */
+  tone: WarningTone | null
   collapsed: boolean
 }) {
   const link = (
@@ -345,11 +370,15 @@ function NavLink({
       to={item.to}
       params={(projectId ? { project: projectId } : {}) as never}
       activeOptions={{ exact: item.exact ?? false }}
-      aria-label={collapsed ? item.label : undefined}
-      className={cn(NAV_LINK, collapsed ? 'size-8 justify-center' : 'h-8 gap-2.5 px-2.5 max-md:h-11')}
+      aria-label={collapsed ? `${item.label}${tone ? ', needs attention' : ''}` : undefined}
+      className={cn(
+        NAV_LINK,
+        collapsed ? 'relative size-8 justify-center' : 'h-8 gap-2.5 px-2.5 max-md:h-11',
+      )}
     >
       <Icon name={item.icon} strokeWidth={2} />
       {!collapsed && item.label}
+      {tone && (collapsed ? <BackupsDot tone={tone} /> : <BackupsMark tone={tone} />)}
     </Link>
   )
 
@@ -472,6 +501,8 @@ function ProjectSelector({
   )
 }
 
+const BACKUPS_NEED_ATTENTION = 'backups need attention'
+
 const THEMES: { theme: Theme; label: string; icon: IconName }[] = [
   { theme: 'system', label: 'System', icon: 'theme-system' },
   { theme: 'light', label: 'Light', icon: 'theme-light' },
@@ -482,11 +513,13 @@ function AccountMenu({
   me,
   scope,
   canManage,
+  backupsTone,
   collapsed,
 }: {
   me: Me
   scope: 'project' | 'account'
   canManage: boolean
+  backupsTone: WarningTone | null
   collapsed: boolean
 }) {
   const navigate = useNavigate()
@@ -505,16 +538,24 @@ function AccountMenu({
     <>
       <Menu>
         <MenuTrigger
-          aria-label={collapsed ? `Account, ${me.display_name}` : undefined}
+          aria-label={
+            collapsed
+              ? `Account, ${me.display_name}${backupsTone ? `, ${BACKUPS_NEED_ATTENTION}` : ''}`
+              : undefined
+          }
           className={collapsed ? RAIL_ITEM : SIDEBAR_TRIGGER}
         >
-          <Avatar name={me.display_name} picture={me.picture} />
+          <span className="relative inline-flex">
+            <Avatar name={me.display_name} picture={me.picture} />
+            {backupsTone && <BackupsDot tone={backupsTone} />}
+          </span>
           {!collapsed && (
             <>
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-sm font-semibold text-text">{me.display_name}</span>
                 {role && <span className="truncate text-xs text-muted">{role}</span>}
               </span>
+              {backupsTone && <span className="sr-only">, {BACKUPS_NEED_ATTENTION}</span>}
               <Icon name="more" className="text-muted" />
             </>
           )}
@@ -551,6 +592,7 @@ function AccountMenu({
             <MenuItem key={page.label} onClick={() => void navigate({ to: page.to })}>
               <Icon name={page.icon} className="text-muted" />
               {page.label}
+              {backupsTone && page.to === '/backups' && <BackupsMark tone={backupsTone} />}
             </MenuItem>
           ))}
           {me.auth_enabled && (
@@ -573,11 +615,13 @@ function AccountMenu({
 /** Small screens: a menu button and the page's project above the page, the sidebar in a drawer. */
 export function SidebarMobileBar({
   title,
+  backupsTone = null,
   open,
   onOpenChange,
   children,
 }: {
   title: string | undefined
+  backupsTone?: WarningTone | null
   open: boolean
   onOpenChange: (open: boolean) => void
   children: ReactNode
@@ -589,12 +633,15 @@ export function SidebarMobileBar({
           type="button"
           variant="quiet"
           iconOnly
-          aria-label="Open navigation"
+          aria-label={`Open navigation${backupsTone ? `, ${BACKUPS_NEED_ATTENTION}` : ''}`}
           aria-expanded={open}
           className="size-11 border-transparent"
           onClick={() => onOpenChange(true)}
         >
-          <Icon name="menu" />
+          <span className="relative inline-flex">
+            <Icon name="menu" />
+            {backupsTone && <BackupsDot tone={backupsTone} />}
+          </span>
         </Button>
         {title ? (
           <span className="truncate font-semibold">{title}</span>

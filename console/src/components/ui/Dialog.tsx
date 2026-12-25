@@ -26,8 +26,16 @@ export function DialogContent({
 }) {
   const popup = useRef<HTMLDivElement>(null)
   // A form's first field, not the close button, unless the caller says otherwise.
-  const firstField = () =>
-    popup.current?.querySelector<HTMLElement>('input:not([type=hidden]):not(:disabled), textarea, select') ?? true
+  const firstField = () => {
+    const field = popup.current?.querySelector<HTMLElement>(
+      'input:not([type=hidden]):not(:disabled), textarea, select',
+    )
+    // Of radio buttons the chosen one, as the Tab key would.
+    const chosen =
+      field?.matches('[type=radio]') &&
+      popup.current?.querySelector<HTMLElement>('input[type=radio]:checked')
+    return chosen || field || true
+  }
   return (
     <BaseDialog.Portal>
       <BaseDialog.Backdrop className="fixed inset-0 z-40 bg-black/45 transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />

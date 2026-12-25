@@ -65,6 +65,15 @@ class Item:
     written: bool
     size: int | None = None
     warnings: list[str] = field(default_factory=list)
+    step: str | None = None
+    # Set when the history should hear of it before the next sign of life.
+    news: threading.Event = field(default_factory=threading.Event)
+
+    def now(self, step: str) -> None:
+        """What it does from now on. Another thread writes it, so nothing waits for PostgreSQL;
+        of steps that follow each other faster, some are never written."""
+        self.step = step
+        self.news.set()
 
 
 @dataclass(frozen=True)
@@ -103,7 +112,7 @@ class History:
         be one."""
         item = self._start(kind, cause, reads)
         try:
-            with self._keep(RENEW, id=item.id) if item.written else nullcontext():
+            with self._goes_on(item) if item.written else nullcontext():
                 yield item
         # A stop too.
         except BaseException as error:
@@ -122,6 +131,9 @@ class History:
         item.size = size
         if item.written:
             self._tell(MADE, id=item.id, size=size)
+
+    def _goes_on(self, item: Item) -> AbstractContextManager[None]:
+        return self._keep(RENEW, lambda: {"id": item.id, "step": item.step}, item.news)
 
     def _start(self, kind: str, cause: str, reads: str | None) -> Item:
         id = str(uuid.uuid7())
@@ -208,19 +220,31 @@ class History:
     # --- PostgreSQL ---
 
     @contextmanager
-    def _keep(self, statement: str, **values: str) -> Generator[None]:
-        """Runs a statement again and again meanwhile."""
+    def _keep(
+        self,
+        statement: str,
+        values: Callable[[], dict[str, Any]] = dict,
+        news: threading.Event | None = None,
+    ) -> Generator[None]:
+        """Runs a statement again and again meanwhile, and at once when there is `news`."""
+        wake = news or threading.Event()
         done = threading.Event()
 
         def beat() -> None:
-            while not done.wait(BEAT):
-                self._tell(statement, **values)
+            while True:
+                wake.wait(BEAT)
+                if done.is_set():
+                    return
+                # Before the values are read: what is set after that is news again.
+                wake.clear()
+                self._tell(statement, **values())
 
         threading.Thread(target=beat, daemon=True).start()
         try:
             yield
         finally:
             done.set()
+            wake.set()
 
     def _tell(self, statement: str, **values: Any) -> Any:
         """As `_ask`. None when that fails, which is said, but not again and again."""
@@ -288,7 +312,8 @@ SELECT json_build_object(
 """
 
 RENEW = f"""
-UPDATE backup_history SET lease_expires_at = now() + interval '{LEASE} seconds'
+UPDATE backup_history
+SET lease_expires_at = now() + interval '{LEASE} seconds', step = $data->>'step'
 WHERE id = ($data->>'id')::uuid AND status = 'running'
 """
 
@@ -305,7 +330,7 @@ CASE WHEN ($data->>'killed')::boolean THEN least(lease_expires_at, ($data->>'now
 # One that was killed succeeded if its backup was made.
 SUCCEED = f"""
 UPDATE backup_history
-SET status = 'succeeded', finished_at = {ENDED}, warning = $data->>'warning',
+SET status = 'succeeded', finished_at = {ENDED}, warning = $data->>'warning', step = NULL,
     lease_expires_at = NULL
 WHERE id = ($data->>'id')::uuid AND status = 'running'
     AND (NOT ($data->>'killed')::boolean OR size IS NOT NULL)
@@ -334,7 +359,8 @@ WITH this AS (
     WHERE backup_history.id = this.id AND EXISTS (SELECT FROM first)
 )
 UPDATE backup_history
-SET status = 'failed', finished_at = {ENDED}, error = $data->>'error', lease_expires_at = NULL
+SET status = 'failed', finished_at = {ENDED}, error = $data->>'error', step = NULL,
+    lease_expires_at = NULL
 WHERE id = (SELECT id FROM this) AND NOT EXISTS (SELECT FROM first)
 """
 
@@ -354,7 +380,7 @@ INSERT INTO backup_history AS item
 SELECT id, 'backup', 'succeeded', "time", "time", "time", size, installation FROM found
 ON CONFLICT (id) DO UPDATE
 SET status = 'succeeded', finished_at = coalesce(item.finished_at, excluded.finished_at),
-    size = excluded.size, error = NULL, removed = false, lease_expires_at = NULL
+    size = excluded.size, error = NULL, step = NULL, removed = false, lease_expires_at = NULL
 WHERE item.removed OR item.status = 'failed'
     OR (item.status = 'running' AND $data->'killed' ? item.id::text)
 """

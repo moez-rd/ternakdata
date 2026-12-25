@@ -103,10 +103,26 @@ does not help when that disk or the server is lost.
 | `docker compose run --rm backup list` | Lists the backups, the newest first: the moment their data is from, their [Ternakdata version](./configuration.md#ternakdata-version), the installation that made them, and how much a restore would bring back |
 | `docker compose logs backup` | Shows when the next one is made, and how the last ones went |
 
+## In the console
+
+[Platform admins](./rest-api.md#who-may-call-what) see how backups go on the page **Backups**, with
+each error, without a way into the server. **Back up now** and **Check backups** do what the
+[commands](#commands) `now` and `check` do.
+
+A warning shows there, on Projects and on each project's overview. The sidebar and the account
+button have a mark meanwhile.
+
+| Warning | Until |
+|---|---|
+| The last backup failed, or backups are late | One succeeds |
+| Backups cannot be made: a setting is wrong | It is right |
+| The backup service is not running | It runs |
+| A check found damage | A check of all data [finds none](#damage) |
+| Backups are off | A destination is set, or you dismiss it, in this browser. It is back when backups were on in between |
+
 ## In the API
 
-[Platform admins](./rest-api.md#who-may-call-what) see how backups go, and ask for one, without a
-way into the server:
+The same for programs, also for platform admins only:
 
 | Request | Does |
 |---|---|
@@ -127,6 +143,8 @@ or runs, and while the service is not running, backups are off or a setting is w
 | `late` | None succeeded for twice the time between two of the schedule |
 | `not_running` | The backup service was not seen for 30 seconds |
 
+- While a backup or a check runs, `step` says what it does, such as "Copying the files again
+  (2 of 3)".
 - Backups and checks of the schedule and of the [commands](#commands) are in the history too.
   Tries of the schedule that fail one after another are one item.
 - When the service starts, it brings the history in line with the destination. Of a backup that it

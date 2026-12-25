@@ -25,11 +25,14 @@ export function formatRelativeTime(iso: string): string {
   return formatDateTime(iso)
 }
 
-/** How long from one time to another, as "45 s" or "3 min 5 s". */
+/** How long from one time to another, as "45 s", "3 min 5 s" or "1 h 52 min". */
 export function formatDuration(fromIso: string, toIso: string): string {
   const seconds = Math.max(0, Math.round((Date.parse(toIso) - Date.parse(fromIso)) / 1000))
   if (seconds < 60) {
     return `${seconds} s`
+  }
+  if (seconds >= 3600) {
+    return `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`
   }
   return `${Math.floor(seconds / 60)} min ${seconds % 60} s`
 }

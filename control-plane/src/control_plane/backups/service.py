@@ -224,6 +224,7 @@ def _item_read(item: BackupItem, installation: str | None, now: datetime) -> Bac
         started_at=item.started_at,
         finished_at=finished_at,
         size=item.size,
+        step=item.step if status == BackupStatus.RUNNING else None,
         error=error,
         warning=warning,
         tries=item.tries,

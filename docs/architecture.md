@@ -346,7 +346,7 @@ project need no collection. `GET /api/v1/sharing-protocols` lists them for the c
 - **The orchestrator holds the Docker socket**, which gives root on the host. It runs no
   user code, and run and build containers get no socket.
 - **Builds reach the whole internet**, not only PyPI: there is no egress allowlist.
-- **No alerts** when a run or a backup fails: only its log and the API say so.
+- **No alerts** when a run or a backup fails: only the console, its log and the API say so.
 - **No Iceberg maintenance**: snapshots, small files and orphan files pile up.
 - **Three connectors**: PostgreSQL, MySQL / MariaDB (no binlog CDC: changes come from a cursor column), and REST APIs that answer JSON to GET.
 

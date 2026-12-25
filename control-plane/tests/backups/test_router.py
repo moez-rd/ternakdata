@@ -276,6 +276,17 @@ async def test_a_backup_of_a_program_that_is_gone_does_not_run(
     assert (await client.post(BACKUPS)).status_code == 202
 
 
+async def test_the_step_of_what_runs(client: httpx.AsyncClient, platform: Platform) -> None:
+    await platform.service()
+    gone = platform.now - timedelta(minutes=5)
+    await platform.item("running", HOUR, step="Copying PostgreSQL", lease_expires_at=gone)
+    await platform.item("running", timedelta(0), step="Copying the files (1 of 3)")
+
+    steps = [item["step"] for item in (await read(client))["items"]]
+
+    assert steps == ["Copying the files (1 of 3)", None]
+
+
 async def test_what_else_is_told(
     client: httpx.AsyncClient, platform: Platform, ada: Principal
 ) -> None:

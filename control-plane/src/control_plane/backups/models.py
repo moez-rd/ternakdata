@@ -99,6 +99,8 @@ class BackupItem(Base):
     # What a restore brings back, in bytes. Set as soon as the backup is made, so that one that
     # is killed while it checks still counts.
     size: Mapped[int | None] = mapped_column(BigInteger)
+    # What it does now, for people. Only while it runs.
+    step: Mapped[str | None] = mapped_column(Text)
     # Both safe to show.
     error: Mapped[str | None] = mapped_column(Text)
     warning: Mapped[str | None] = mapped_column(Text)

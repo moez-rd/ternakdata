@@ -23,7 +23,7 @@ import secrets
 import shutil
 import time
 from collections import defaultdict
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -59,9 +59,12 @@ class AnotherRuns(BackupError):
     """Another backup or check of this installation is running."""
 
 
-def make(destination: Destination, settings: PlatformSettings, id: str) -> int:
+def make(
+    destination: Destination, settings: PlatformSettings, id: str, step: Callable[[str], None]
+) -> int:
     """Copies the whole platform while it runs. Gives the bytes that a restore brings back. `id`: a
-    new one, for the backup. Call it `alone`.
+    new one, for the backup. `step` is told what is done next, and may neither fail nor wait.
+    Call it `alone`.
 
     Tables in PostgreSQL point at files of RustFS, which runs make and delete meanwhile. So
     the files are copied before PostgreSQL, for those deleted since, and after it, for those
@@ -89,23 +92,23 @@ def make(destination: Destination, settings: PlatformSettings, id: str) -> int:
                 in_use=True,
             )
 
-        say("Copying the files (1 of 3)")
+        step("Copying the files (1 of 3)")
         copy_files(FILES[0])
-        say("Copying the files again (2 of 3)")
+        step("Copying the files again (2 of 3)")
         copy_files(FILES[1])
         moment = clock.now().replace(microsecond=0)
-        say("Copying PostgreSQL")
+        step("Copying PostgreSQL")
         postgres.copy(work / "postgres")
-        say("Copying the files again (3 of 3)")
+        step("Copying the files again (3 of 3)")
         copy_files(FILES[2])
 
-        say("Checking and storing the copy of PostgreSQL")
+        step("Checking and storing the copy of PostgreSQL")
         postgres.verify(work / "postgres")
         stored[POSTGRES] = restic.backup(
             ["postgres"], folder=work, tags=[*tags, f"part:{POSTGRES}"]
         )
 
-        say("Storing .env, the compose files and the manifest")
+        step("Storing .env, the compose files and the manifest")
         manifest = {
             "time": moment.isoformat(),
             "ternakdata_version": settings.version,

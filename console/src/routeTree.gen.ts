@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthorizeRouteImport } from './routes/authorize'
+import { Route as BackupsRouteImport } from './routes/backups'
 import { Route as ConnectedAppsRouteImport } from './routes/connected-apps'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as McpClientsRouteImport } from './routes/mcp-clients'
@@ -93,6 +94,11 @@ const IndexRoute = IndexRouteImport.update({
 const AuthorizeRoute = AuthorizeRouteImport.update({
   id: '/authorize',
   path: '/authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BackupsRoute = BackupsRouteImport.update({
+  id: '/backups',
+  path: '/backups',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConnectedAppsRoute = ConnectedAppsRouteImport.update({
@@ -506,6 +512,7 @@ const PProjectCatalogCatalogNamespacesNamespaceTablesTableSampleRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/authorize': typeof AuthorizeRoute
+  '/backups': typeof BackupsRoute
   '/connected-apps': typeof ConnectedAppsRoute
   '/login': typeof LoginRoute
   '/mcp-clients': typeof McpClientsRoute
@@ -582,6 +589,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/authorize': typeof AuthorizeRoute
+  '/backups': typeof BackupsRoute
   '/connected-apps': typeof ConnectedAppsRoute
   '/login': typeof LoginRoute
   '/mcp-clients': typeof McpClientsRoute
@@ -647,6 +655,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/authorize': typeof AuthorizeRoute
+  '/backups': typeof BackupsRoute
   '/connected-apps': typeof ConnectedAppsRoute
   '/login': typeof LoginRoute
   '/mcp-clients': typeof McpClientsRoute
@@ -726,6 +735,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/authorize'
+    | '/backups'
     | '/connected-apps'
     | '/login'
     | '/mcp-clients'
@@ -802,6 +812,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/authorize'
+    | '/backups'
     | '/connected-apps'
     | '/login'
     | '/mcp-clients'
@@ -866,6 +877,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/authorize'
+    | '/backups'
     | '/connected-apps'
     | '/login'
     | '/mcp-clients'
@@ -944,6 +956,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthorizeRoute: typeof AuthorizeRoute
+  BackupsRoute: typeof BackupsRoute
   ConnectedAppsRoute: typeof ConnectedAppsRoute
   LoginRoute: typeof LoginRoute
   McpClientsRoute: typeof McpClientsRoute
@@ -969,6 +982,13 @@ declare module '@tanstack/react-router' {
       path: '/authorize'
       fullPath: '/authorize'
       preLoaderRoute: typeof AuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/backups': {
+      id: '/backups'
+      path: '/backups'
+      fullPath: '/backups'
+      preLoaderRoute: typeof BackupsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/connected-apps': {
@@ -1788,6 +1808,7 @@ const PProjectRouteRouteWithChildren = PProjectRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthorizeRoute: AuthorizeRoute,
+  BackupsRoute: BackupsRoute,
   ConnectedAppsRoute: ConnectedAppsRoute,
   LoginRoute: LoginRoute,
   McpClientsRoute: McpClientsRoute,

@@ -6,6 +6,7 @@ import { Icon } from '@/components/Icon'
 import { StatusBadge } from '@/components/StatusBadge'
 import { ListPage, type ListColumn } from '@/components/templates/ListPage'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { BackupWarnings } from '@/features/backups/BackupWarnings'
 import { projectsQuery } from '@/features/projects/api'
 import { formatDateTime } from '@/lib/format'
 import { buttonStyles } from '@/lib/styles'
@@ -63,6 +64,7 @@ function ProjectsPage() {
       breadcrumb={[{ label: 'Projects' }]}
       title="Projects"
       action={create}
+      banner={<BackupWarnings />}
       noun={['project', 'projects']}
       rows={projects}
       columns={columns}

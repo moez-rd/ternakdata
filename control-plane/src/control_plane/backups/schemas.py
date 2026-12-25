@@ -37,6 +37,10 @@ class BackupItemRead(BaseModel):
     started_at: datetime | None
     finished_at: datetime | None
     size: int | None = Field(description="What a restore of the backup brings back, in bytes")
+    step: str | None = Field(
+        description='What it does now, such as "Copying the files again (2 of 3)". Unset unless it '
+        "runs, and until it is known"
+    )
     error: str | None = Field(description="Why it failed. Of a check, also the damage it found")
     warning: str | None = Field(
         description="What went wrong after the backup was made: its check, or the removal of old "

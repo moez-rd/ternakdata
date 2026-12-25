@@ -73,6 +73,18 @@ export const WithoutSignIn = meta.story({
   decorators: [withRouter('/projects')],
 })
 
+/** Backups failed: a mark on their page, and a dot on the account button. */
+export const BackupsFailed = meta.story({
+  decorators: [withRouter('/projects')],
+  args: { scope: 'account', backupsTone: 'fail' },
+})
+
+/** Backups are off, in the icon rail. */
+export const BackupsOffCollapsed = meta.story({
+  decorators: [withRouter('/projects')],
+  args: { scope: 'account', backupsTone: 'warn', collapsed: true },
+})
+
 /** A platform admin before the first project. */
 export const NoProjects = meta.story({
   args: { projects: [], project: undefined, scope: 'account' },
@@ -84,7 +96,12 @@ export const Drawer = meta.story({
   render: (args) => {
     const [open, setOpen] = useState(true)
     return (
-      <SidebarMobileBar title="sales-analytics" open={open} onOpenChange={setOpen}>
+      <SidebarMobileBar
+        title="sales-analytics"
+        backupsTone={args.backupsTone}
+        open={open}
+        onOpenChange={setOpen}
+      >
         <SidebarView {...args} onToggleCollapsed={undefined} onClose={() => setOpen(false)} />
       </SidebarMobileBar>
     )

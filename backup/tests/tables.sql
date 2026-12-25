@@ -11,6 +11,7 @@ CREATE TABLE backup_history (
     started_at TIMESTAMP WITH TIME ZONE,
     finished_at TIMESTAMP WITH TIME ZONE,
     size BIGINT,
+    step TEXT,
     error TEXT,
     warning TEXT,
     tries INTEGER DEFAULT 1 NOT NULL,

@@ -51,7 +51,6 @@ class Retention:
 def remove_old(destination: Destination, retention: Retention, made: str) -> list[Backup]:
     """Call it after a backup succeeded, `made`, and still `alone`. Gives all backups that are left
     at the destination."""
-    say("Removing old backups")
     destination.check_removable()
     restic = destination.existing()
     snapshots = restic.snapshots()

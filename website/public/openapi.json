@@ -8942,6 +8942,18 @@
             "title": "Size",
             "description": "What a restore of the backup brings back, in bytes"
           },
+          "step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step",
+            "description": "What it does now, such as \"Copying the files again (2 of 3)\". Unset unless it runs, and until it is known"
+          },
           "error": {
             "anyOf": [
               {
@@ -9007,6 +9019,7 @@
           "started_at",
           "finished_at",
           "size",
+          "step",
           "error",
           "warning",
           "tries",

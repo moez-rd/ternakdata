@@ -1,6 +1,9 @@
 import createClient from 'openapi-fetch'
 import type { components, paths } from '@/api/schema'
 
+export type Backups = components['schemas']['BackupsRead']
+export type BackupItem = components['schemas']['BackupItemRead']
+export type CheckReads = components['schemas']['CheckReads']
 export type Project = components['schemas']['ProjectRead']
 export type ProjectCreate = components['schemas']['ProjectCreate']
 export type ProjectStatus = components['schemas']['ProjectStatus']
