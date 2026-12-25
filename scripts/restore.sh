@@ -375,6 +375,10 @@ main() {
     docker volume ls --quiet --filter "name=^${project}_"
     docker ps --all --filter "label=com.docker.compose.project=$project" --format '{{.Names}}'
   )
+  # Environments hold packages, no data. `docker compose down -v` leaves them, as the orchestrator
+  # made them. It uses them again, or removes them.
+  environments=$(docker volume ls --quiet --filter label=ternakdata.environment)
+  held=$(printf '%s\n' "$held" | grep -vxF "$environments" || true)
   [ -z "$held" ] ||
     fail "This server already has volumes or containers of the compose project $project, so a restore could overwrite data: $(printf '%s\n' "$held" | sort -u | tr '\n' ' ')"
 

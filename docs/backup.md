@@ -317,10 +317,10 @@ Ternakdata. The backup comes from S3 storage or a folder.
 | [What a backup does not hold](#what-is-in-a-backup) | Not back. Environments are built again when a run needs them |
 
 It checks first, and changes nothing when the install folder is not empty, Docker holds volumes or
-containers of Ternakdata, the processor is of another kind (Intel and AMD, or ARM), the password is
-wrong, the disk is too small, a port is taken and you choose no other, or an image is missing. One
-that fails later, or that you stop, removes what it put back. After a power failure, run it again:
-it says what to remove.
+containers of Ternakdata (other than [environments](./architecture.md#environments)), the
+processor is of another kind (Intel and AMD, or ARM), the password is wrong, the disk is too small,
+a port is taken and you choose no other, or an image is missing. One that fails later, or that you
+stop, removes what it put back. After a power failure, run it again: it says what to remove.
 
 To run it without a terminal, or on other ports, give the answers beforehand. For S3 storage, set
 the `BACKUP_S3_` settings under their names in `.env`, instead of `BACKUP_FOLDER`. The top of
@@ -411,6 +411,18 @@ Not in it:
    now does the backup count.
 4. The backups are [checked](#checks), [old ones](#which-are-kept) are removed, and after a backup
    of the schedule, a part is read again.
+
+How long it takes depends on the number of files more than on their size. Measured on a computer
+with 16 processor cores, with the S3 storage on the same one, while runs wrote:
+
+| Files | Size | Step 1, little new | Step 2 | A restore |
+|---|---|---|---|---|
+| 12,000 | 40 MB | - | 7 s | 2 min |
+| 48,000 | 200 MB | 7 s | 16 s | 2 min |
+| 70,000 | 820 MB | 16 s | 27 to 37 s | 2 to 2½ min |
+
+A [table can break](#broken-tables) only in step 2. In this test none did, in seven backups. Over
+the internet, add the time to send what is new, and for a restore, to download everything.
 
 - One that stops halfway is not listed. The next one uses what it stored, but for the last ten
   minutes at most, and removes the rest.

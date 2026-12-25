@@ -303,7 +303,9 @@ def test_data_of_a_backup_that_was_killed_in_its_first_minutes_goes(platform: Pl
 
     platform.back_up()
 
-    assert folder_size(DESTINATION) - before < 10_000_000
+    # Not all of what is left over is of the killed one: the new backup's copy of PostgreSQL also
+    # has the databases of other test runs that use the same server, about 17 MB more.
+    assert folder_size(DESTINATION) - before < 30_000_000
 
 
 @contextmanager

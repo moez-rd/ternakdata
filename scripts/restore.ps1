@@ -322,6 +322,10 @@ param()
         $held = @(Invoke-Docker volume ls --quiet --filter "label=com.docker.compose.project=$project"; Assert-Docker
             Invoke-Docker volume ls --quiet --filter "name=^${project}_"; Assert-Docker
             Invoke-Docker ps --all --filter "label=com.docker.compose.project=$project" --format '{{.Names}}'; Assert-Docker)
+        # Environments hold packages, no data. `docker compose down -v` leaves them, as the
+        # orchestrator made them. It uses them again, or removes them.
+        $environments = @(Invoke-Docker volume ls --quiet --filter label=ternakdata.environment; Assert-Docker)
+        $held = @($held | Where-Object { $_ -notin $environments })
         if ($held) {
             throw "This server already has volumes or containers of the compose project $project, so a restore could overwrite data: $(($held | Sort-Object -Unique) -join ' ')"
         }

@@ -72,6 +72,7 @@ const server = (command: string[], docker: Record<string, string> = {}) => {
           IMAGE_VERSION: "sha-abc1234",
           TAG: "sha-abc1234",
           VOLUMES: "",
+          ENVIRONMENTS: "",
           S3_ERROR: "",
           LOOK_ERROR: "",
           TAKEN: "none",
@@ -248,6 +249,14 @@ for (const [shell, command] of shells) {
         expect(calls()).not.toMatch(/^(create|cp|compose (?!version))/m);
       });
     }
+
+    test("restores beside environments, which removing a platform leaves", () => {
+      const environments = "ternakdata_runs-environment-1a2b\nternakdata_runs-environment-3c4d";
+
+      const { code, output } = start({ VOLUMES: environments, ENVIRONMENTS: environments }).restore();
+
+      expect({ code, output }).toMatchObject({ code: 0 });
+    });
 
     test("refuses a folder that holds something, and leaves it", () => {
       const { dir, calls, restore } = start();

@@ -27,6 +27,8 @@ else if (call.startsWith("image inspect --format ")) say(`TERNAKDATA_VERSION=${e
 else if (call === `image inspect ${env.MISSING}`) {
   // What is not here is, once it was pulled.
   if (!readFileSync(env.CALLS, "utf8").split("\n").includes(`pull ${env.MISSING}`)) process.exit(1);
+} else if (call === "volume ls --quiet --filter label=ternakdata.environment") {
+  if (env.ENVIRONMENTS) say(env.ENVIRONMENTS);
 } else if (call.startsWith("volume ls ")) {
   if (env.VOLUMES) say(env.VOLUMES);
 } else if (ends(" restore list")) {
