@@ -12,7 +12,8 @@ stores, and PostgreSQL 17's `pg_basebackup` and `pg_verifybackup`. It runs only 
 | Command | Does |
 |---|---|
 | `serve` | What the service runs: stays up, makes a backup at each time of the schedule, as `now` does |
-| `now` | Makes a backup, then removes old ones |
+| `now` | Makes a backup, checks the destination, then removes old ones |
+| `check [--read-all]` | Checks the destination, and with `--read-all`, reads all data |
 | `list` | Lists the complete ones |
 | `restore …` | The steps of a restore, for [`scripts/restore.sh`](../scripts/restore.sh) and [`restore.ps1`](../scripts/restore.ps1), which start them and do all that needs Docker. What they must know, the steps tell them |
 
@@ -30,6 +31,7 @@ service's own volume, which no backup holds, so a restored installation makes a 
 | `schedule.py`, `clock.py` | When the schedule comes, and what time it is |
 | `backups.py` | The steps of a backup, and which backups are complete |
 | `retention.py` | Which backups are old, and their removal |
+| `checks.py` | Checks, the part that is read next, and the damage that was found |
 | `destination.py`, `s3.py` | The folder or the S3 storage: whether it may be used, and what is wrong when not |
 | `restic.py`, `postgres.py` | Run restic and PostgreSQL's tools |
 | `install.py`, `env_file.py` | Which files of the install folder are kept, and how `.env` is read and changed |
@@ -49,9 +51,10 @@ look at what came back. For the schedule they set the service's clock. Both serv
 the next run.
 
 To move to another version of restic, change it and the checksums in the `Dockerfile` (from the
-release's `SHA256SUMS`), then check that its exit codes, JSON messages and messages of requests
-sent again are still those that `restic.py` reads, that it locks the repository as said there, and
-the licenses below (`go version -m restic` lists the modules).
+release's `SHA256SUMS`), then check that its exit codes, JSON messages, the last message of a check
+that found damage and the messages of requests sent again are still those that `restic.py` reads,
+that it locks the repository as said there, and the licenses below (`go version -m restic` lists the
+modules).
 
 ## Licenses
 

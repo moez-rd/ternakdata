@@ -73,6 +73,7 @@ class RoutineSettings:
     timezone: str
     keep_daily: str
     keep_weekly: str
+    check_parts: str
 
     @classmethod
     def from_environment(cls) -> RoutineSettings:
@@ -81,7 +82,16 @@ class RoutineSettings:
             timezone=os.environ["BACKUP_TIMEZONE"],
             keep_daily=os.environ["BACKUP_KEEP_DAILY"],
             keep_weekly=os.environ["BACKUP_KEEP_WEEKLY"],
+            check_parts=os.environ["BACKUP_CHECK_PARTS"],
         )
+
+
+def whole_number(setting: str, value: str, least: int, most: int = 9999) -> int:
+    if not re.fullmatch(r"[0-9]{1,4}", value) or not least <= int(value) <= most:
+        raise BackupError(
+            f"{setting} in .env must be a whole number from {least} to {most}, not {value}."
+        )
+    return int(value)
 
 
 @dataclass(frozen=True)

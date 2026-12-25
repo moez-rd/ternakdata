@@ -3,7 +3,6 @@
 Always whole backups, and only those of this installation. Another one may use the same
 destination, such as the server that this one was restored from."""
 
-import re
 from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 from datetime import date
@@ -13,7 +12,7 @@ from backup import backups
 from backup.backups import Backup
 from backup.destination import Destination
 from backup.output import say, size
-from backup.settings import BackupError
+from backup.settings import whole_number
 
 
 @dataclass(frozen=True)
@@ -26,8 +25,8 @@ class Retention:
     @classmethod
     def read(cls, daily: str, weekly: str, timezone: ZoneInfo) -> Retention:
         return cls(
-            _number("BACKUP_KEEP_DAILY", daily, least=1),
-            _number("BACKUP_KEEP_WEEKLY", weekly, least=0),
+            whole_number("BACKUP_KEEP_DAILY", daily, least=1),
+            whole_number("BACKUP_KEEP_WEEKLY", weekly, least=0),
             timezone,
         )
 
@@ -74,11 +73,3 @@ def remove_old(destination: Destination, retention: Retention, made: str) -> Non
     for backup in old:
         say(f"  Removed the backup of {backups.show(backup.time)}")
     say(f"{size(freed)} freed")
-
-
-def _number(setting: str, value: str, least: int) -> int:
-    if not re.fullmatch(r"[0-9]{1,4}", value) or int(value) < least:
-        raise BackupError(
-            f"{setting} in .env must be a whole number from {least} to 9999, not {value}."
-        )
-    return int(value)

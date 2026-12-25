@@ -24,6 +24,9 @@ NO_REPOSITORY = 10
 LOCKED = 11
 WRONG_PASSWORD = 12
 
+# How a check of restic ends that found something wrong.
+DAMAGE_FOUND = "repository contains errors"
+
 # restic takes the last snapshot of the same host and folder as the one to compare with, but
 # every container has a name of its own.
 HOST = "ternakdata"
@@ -45,8 +48,9 @@ QUESTION = Patience(request=30, failing=30)
 TRANSFER = Patience(request=120, failing=300)
 
 # restic locks the repository itself: while one stores, none removes, and while one removes, none
-# does either, whichever installation it is of. How long to wait for another, in seconds: a
-# backup must be made, while what is old can also go after the next one.
+# does either, whichever installation it is of. A check keeps both out. How long to wait for
+# another, in seconds: a backup must be made, while what is old can also go after the next one,
+# and a check can wait too.
 WAIT_TO_STORE = 3600
 WAIT_TO_REMOVE = 600
 # How often to look meanwhile.
@@ -179,6 +183,32 @@ class Restic:
             code, errors = running.finish()
         if code != 0:
             raise ResticError(code, _reason(errors))
+
+    def check(self, read: str = "", *, lock: bool = True) -> str:
+        """Checks that every file that snapshots need is there, in its size, and with `read`,
+        "3/7" for a part or "all", that its content is whole. Reads from the destination, not the
+        cache. Gives the first damage, or "" for none. Raises when it cannot check.
+
+        `lock`: keeps others from storing and removing meanwhile."""
+        command = ["check"]
+        if read:
+            command.append("--read-data" if read == "all" else f"--read-data-subset={read}")
+        if not lock:
+            command.append("--no-lock")
+
+        def act() -> str:
+            with self._start(command, TRANSFER) as running:
+                running.output.read()
+                code, errors = running.finish()
+            if code == 0:
+                return ""
+            # Else it could not check, such as a locked repository or without a connection. Its
+            # summary counts an error then too.
+            if _reason(errors) != DAMAGE_FOUND:
+                raise ResticError(code, _reason(errors))
+            return _first_error(errors)
+
+        return self._when_free(act, WAIT_TO_REMOVE)
 
     def _when_free[T](self, act: Callable[[], T], wait: int) -> T:
         """Does it once no other restic has a lock in the way."""
@@ -339,6 +369,17 @@ def _messages(lines: Iterable[str]) -> Iterator[dict]:
 def _say_progress(status: dict, done: str) -> None:
     if status.get("total_bytes"):
         say(f"  {size(status.get(done, 0))} of {size(status['total_bytes'])}")
+
+
+def _first_error(errors: str) -> str:
+    """The first thing that a check found: what follows says how to repair it with restic."""
+    found = [
+        message["message"]
+        for message in _messages(errors.splitlines())
+        if message["message_type"] == "error"
+    ]
+    first = found[0].strip().splitlines()[0] if found else _reason(errors)
+    return first if len(first) <= 200 else f"{first[:200]}…"
 
 
 def _reason(errors: str) -> str:

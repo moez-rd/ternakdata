@@ -104,6 +104,7 @@ See [Backup](./backup.md).
 | `BACKUP_TIMEZONE` | `UTC` | The time zone of the schedule, and of the days and weeks below, such as `Asia/Jakarta` |
 | `BACKUP_KEEP_DAILY` | `7` | Of how many days the newest backup [is kept](./backup.md#which-are-kept). At least 1 |
 | `BACKUP_KEEP_WEEKLY` | `4` | Of how many weeks the newest backup is kept too. `0` for none |
+| `BACKUP_CHECK_PARTS` | `7` | After each backup of the schedule, one of so many [parts is read again](./backup.md#checks). `1` to `256`, or `0` for none |
 | `BACKUP_RECOVERY_PASSWORD` | *(generated)* | Opens every backup in the destination. Only the backup service gets it. [Save it outside the server](./backup.md#what-to-keep-outside-the-server) |
 
 ## Authentication (OIDC)

@@ -6,7 +6,7 @@ import signal
 import sys
 from typing import NoReturn
 
-from backup import backups, restore, service
+from backup import backups, checks, restore, service
 from backup.backups import Backup
 from backup.destination import Destination, Folder, WrongPassword
 from backup.output import say, size
@@ -34,7 +34,11 @@ def main() -> int:
         if destination is None:
             raise BackupError(OFF)
         if arguments.command == "now":
-            Routine(RoutineSettings.from_environment()).back_up(destination, settings)
+            routine = Routine(RoutineSettings.from_environment())
+            if damage := routine.back_up(destination, settings):
+                raise checks.Damaged(damage)
+        elif arguments.command == "check":
+            check(destination, read_all=arguments.read_all)
         elif arguments.command == "list":
             repository = destination.repository()
             found = backups.complete(repository.snapshots()) if repository else []
@@ -67,6 +71,9 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("now", help="make a backup, show how it goes and remove old ones")
     commands.add_parser("list", help="list the complete backups, the newest first")
+    commands.add_parser(
+        "check", help="check that the backups are all there, and can be read"
+    ).add_argument("--read-all", action="store_true", help="read all their data again")
     commands.add_parser("serve", help="stay up and back up by the schedule, as the service does")
     steps = commands.add_parser(
         "restore", help="the steps of a restore, for scripts/restore.sh and restore.ps1"
@@ -122,6 +129,21 @@ def serve(settings: DestinationSettings) -> NoReturn:
     except BackupError as error:
         say(f"Backups cannot be made: {error}")
     service.stay_up()
+
+
+def check(destination: Destination, *, read_all: bool) -> None:
+    with backups.alone():
+        if destination.repository() is None:
+            say(f"No backups in {destination.name} yet")
+            return
+        read = "and reading all their data" if read_all else "without reading their data"
+        say(f"Checking the backups in {destination.name}, {read}")
+        checks.check(destination, checks.ALL if read_all else "")
+        if found := checks.damage(destination):
+            raise checks.Damaged(
+                f"{found}\nThis check did not see it again. Run it with --read-all."
+            )
+        say("No damage found")
 
 
 def show_list(found: list[Backup]) -> None:

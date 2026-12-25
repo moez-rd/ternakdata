@@ -17,7 +17,7 @@ One **recovery password** opens every backup.
    docker compose run --rm backup now
    ```
 
-From now on one is made [every day](#every-day), and old ones are removed.
+From now on one is made [every day](#every-day), [checked](#checks), and old ones are removed.
 
 The recovery password belongs to the destination: with another one, the backups in it are refused,
 and left as they are. To change it, start again in another empty folder.
@@ -97,7 +97,8 @@ does not help when that disk or the server is lost.
 
 | Command | Does |
 |---|---|
-| `docker compose run --rm backup now` | Makes a backup, shows how it goes and removes old ones |
+| `docker compose run --rm backup now` | Makes a backup, shows how it goes, checks and removes old ones |
+| `docker compose run --rm backup check` | [Checks](#checks) the backups at once. With `--read-all`, reads all their data |
 | `docker compose run --rm backup list` | Lists the backups, the newest first: the moment their data is from, their [Ternakdata version](./configuration.md#ternakdata-version), the installation that made them, and how much a restore would bring back |
 | `docker compose logs backup` | Shows when the next one is made, and how the last ones went |
 
@@ -119,11 +120,12 @@ the log, and by `now`, and no backup is made until it is right.
 | The server was off at the time | The backup is made a minute after the next start: one, however many were missed |
 | It fails | The log says why. It is tried again every hour, and a minute after a restart of the service, until one succeeds. Old backups stay meanwhile |
 | One made by hand is running | That one counts, if it succeeds |
+| A [check](#checks) is running | The backup is made after it |
 
 ### Which are kept
 
-After each backup that succeeded, old ones are removed, with the data that no other needs. Kept are
-the newest backup of each of:
+After each backup that succeeded and was [checked](#checks), old ones are removed, with the data
+that no other needs. Kept are the newest backup of each of:
 
 | The last | Change it with |
 |---|---|
@@ -138,6 +140,43 @@ the newest backup of each of:
   until you delete them: later, start again in another empty folder, and delete the old one once
   you no longer need it.
 - When they cannot be removed, the new backup counts all the same. The next one tries it again.
+
+## Checks
+
+A check finds damage at the destination before a restore does.
+
+| When | What is checked |
+|---|---|
+| After each backup | The structure: every file that a backup needs is there, in its size. A file whose content changed passes |
+| After each backup of the schedule | Also a part of the data is read again: a seventh, the next one each time. With a daily backup, everything within a week |
+| `docker compose run --rm backup check` | The structure, at once |
+| `… backup check --read-all` | The structure and all the data |
+
+To read less or more often, set this in `.env`, then run `docker compose up -d`:
+
+```sh
+BACKUP_CHECK_PARTS=14   # everything in 14 backups. 1: everything after each. 0: nothing
+```
+
+:::note[Reading can cost money]
+Some providers charge for each download or request. With 7 parts, a month downloads all backups
+about four times. `--read-all` downloads them once.
+:::
+
+### Damage
+
+A check that finds damage says what, in the log, and `check` and `now` fail. It changes nothing:
+every backup stays, the new one too.
+
+From then on, **no old backup is removed**, and each backup of the schedule logs the damage again,
+until `check --read-all` finds none. That needs one of these:
+
+- Put the file back, from a copy or from an [older version](#s3-storage) of the bucket.
+- Start again: in `.env`, set the destination to another, empty folder, run
+  `docker compose up -d`, and make a backup with `now`. Keep the old folder until the new one has
+  what you need: older backups in it may still [restore](#restore).
+
+New backups in a damaged destination use the files that are there, so they may be damaged too.
 
 ## Restore
 
@@ -278,14 +317,15 @@ Keep them apart: who has both can read everything, saved secrets too.
 2. They are copied again, then PostgreSQL, then the files once more, at once after each other.
 3. PostgreSQL's copy is checked and stored, then `.env`, the compose files and the manifest. Only
    now does the backup count.
-4. [Old backups](#which-are-kept) are removed.
+4. The backups are [checked](#checks), [old ones](#which-are-kept) are removed, and after a backup
+   of the schedule, a part is read again.
 
 - One that stops halfway is not listed. The next one uses what it stored, but for the last ten
   minutes at most, and removes the rest.
-- One runs at a time. `now` says so when another runs.
-- Installations can share a destination. While one removes old backups, another waits for it, up to
-  an hour, and removes nothing while the other stores. One that was killed counts as running for
-  half an hour.
+- One backup or check runs at a time. `now` and `check` say so when another runs.
+- Installations can share a destination. While one removes old backups or checks, another waits
+  for it, up to an hour, and removes nothing while the other stores. One that was killed counts as
+  running for half an hour.
 - One that loses its connection to the destination waits a few minutes for it, then fails.
 - PostgreSQL's copy needs its size in free space on Docker's disk until it is stored.
 - A table whose files are both made and deleted during step 2 can be broken in that backup. A

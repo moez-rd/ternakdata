@@ -219,6 +219,9 @@ def test_old_backups_go_only_with_the_right_to_delete_and_the_new_one_counts_wit
 
     output = platform.back_up()
 
+    # It is checked without a lock, which the key could not remove again.
+    assert "could not be checked" not in output
+    assert platform.run("check")[0] == 0
     assert "The backup is made, but old ones could not be removed" in output
     assert "The key may not delete files. Give it the right s3:DeleteObject" in output
     assert len(platform.listed()) == 2
@@ -231,6 +234,23 @@ def test_old_backups_go_only_with_the_right_to_delete_and_the_new_one_counts_wit
     assert output.count("Removed the backup of") == 2
     assert len(platform.listed()) == 1
     assert not any("/locks/" in key for key in bucket.contents())
+
+
+def test_a_file_that_is_gone_from_the_storage_fails_the_check(
+    platform: Platform, bucket: Bucket
+) -> None:
+    platform.back_up()
+    data = {key: size for key, size in bucket.contents().items() if "/data/" in key}
+    key = max(data, key=data.__getitem__)
+    bucket.root.delete_object(Bucket=bucket.name, Key=key)
+    before = bucket.contents()
+
+    code, output = platform.run("check")
+
+    assert code == 1, output
+    assert "The check found damage" in output
+    assert key.rpartition("/")[2] in output
+    assert bucket.contents() == before
 
 
 def test_a_region_is_found_when_the_key_may_not_ask_for_it() -> None:

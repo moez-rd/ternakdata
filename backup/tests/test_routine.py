@@ -188,7 +188,7 @@ def test_a_second_backup_says_that_the_scheduled_one_is_running(platform: Platfo
 
         assert platform.run("now") == (
             1,
-            "Error: Another backup is running. Try again when it is done.\n",
+            "Error: A backup or a check is running. Try again when it is done.\n",
         )
 
         assert (WORK / "copy").exists()
@@ -204,6 +204,7 @@ def test_a_second_backup_says_that_the_scheduled_one_is_running(platform: Platfo
         ("BACKUP_TIMEZONE", "WIB", "BACKUP_TIMEZONE in .env is not a time zone: WIB"),
         ("BACKUP_KEEP_DAILY", "0", "BACKUP_KEEP_DAILY in .env must be a whole number from 1"),
         ("BACKUP_KEEP_WEEKLY", "a few", "BACKUP_KEEP_WEEKLY in .env must be a whole number from 0"),
+        ("BACKUP_CHECK_PARTS", "300", "BACKUP_CHECK_PARTS in .env must be a whole number from 0"),
     ],
 )
 def test_wrong_settings_are_named_and_no_backup_is_made(
@@ -326,7 +327,7 @@ def test_nothing_is_removed_while_another_installation_stores(platform: Platform
         output = platform.back_up()
 
         assert "Waiting for the backup destination: another installation uses it" in output
-        assert "The backup is made, but old ones could not be removed" in output
+        assert "The backup is made, but it could not be checked, so no old one is removed" in output
         assert times(platform) == ["2026-03-03 02:00", "2026-03-02 02:00"]
 
     platform.set_clock("2026-03-04T02:00")

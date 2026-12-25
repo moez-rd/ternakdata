@@ -66,7 +66,8 @@ def test_only_one_backup_runs_at_a_time(platform: Platform) -> None:
     started = time.monotonic()
     code, output = platform.run("now")
 
-    assert (code, output) == (1, "Error: Another backup is running. Try again when it is done.\n")
+    refused = "Error: A backup or a check is running. Try again when it is done.\n"
+    assert (code, output) == (1, refused)
     assert time.monotonic() - started < 5
     platform.resume("first")
     first.communicate(timeout=60)

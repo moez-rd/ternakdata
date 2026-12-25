@@ -14,7 +14,7 @@ settings
 
 The settings are stored last: a backup without them stopped halfway, and does not count.
 
-What is removed, and when, is in retention.py."""
+What is removed, and when, is in retention.py, and how they are read again, in checks.py."""
 
 import fcntl
 import json
@@ -55,7 +55,7 @@ class Backup:
 
 
 class AnotherRuns(BackupError):
-    """Another backup of this installation is running."""
+    """Another backup or check of this installation is running."""
 
 
 def make(destination: Destination, settings: PlatformSettings) -> str:
@@ -188,13 +188,14 @@ def _tags(snapshot: Snapshot) -> dict[str, str]:
 
 @contextmanager
 def alone() -> Generator[None]:
-    """One backup at a time, in any container of this installation. The kernel drops the lock
-    when its process ends, however it ends."""
+    """One backup or check at a time, in any container of this installation. The kernel drops the
+    lock when its process ends, however it ends."""
     with (WORK / "lock").open("w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise AnotherRuns("Another backup is running. Try again when it is done.") from None
+            busy = "A backup or a check is running. Try again when it is done."
+            raise AnotherRuns(busy) from None
         yield
 
 
